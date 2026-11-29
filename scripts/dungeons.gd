@@ -37,6 +37,8 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if d is Dictionary:
 		data = d
+		print("dungeons: loaded %d dungeons from %s: %s" % [data.get("dungeons", []).size(), path,
+			", ".join(data.get("dungeons", []).map(func(x): return str(x.get("name", "?"))))])
 	else:
 		push_error("dungeons: could not read %s" % path)
 	main.hud.add_view_button(toggle_view)

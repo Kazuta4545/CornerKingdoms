@@ -655,7 +655,7 @@ Per level: HP x(1 + 0.2(L-1)), damage x(1 + 0.2(L-1)), +1 enemy, reward x(1 + 0.
 Level 1 is safe; from level 2 the cleave kills Shieldmen who don't step out of the red tiles. Tuning knobs: boss `damage`/`cooldown`, `hp_per_level`.
 
 ### Unresolved / not done this session (usage limit reached)
-- NOT DONE: Windows exe + zip re-export and smoke test; web export + browser check of the full game (only the light spike was tested in the browser); final full-suite table (the last run was started, see the commit message); hand play.
+- Exe and web smoke tests only START the game (and the web test placed the Keep). Entering a dungeon was tested in the editor build (tests + `dungeon_shot.gd`), not clicked through in the exe or the browser. No real hand play yet; the new sounds haven't been listened to.
 - Town bug found (pre-existing, not fixed, changes the overworld so Jamie decides): `army.rebuild_nav()` never re-opens tiles, so a demolished building stays blocked for soldiers. One-line fix: use `rebuild_nav_full()` in `_on_building_removed`.
 - Fresh-worktree import crashes (segfault) part-way through WAVs; re-running `--import` finishes it.
 - The test window was resized to 2x/3x twice during `dungeon_shot.gd` runs (only the menu's Size picker does that); probably real mouse input on the always-on-top window, not reproduced.
@@ -685,3 +685,13 @@ Level 1 is safe; from level 2 the cleave kills Shieldmen who don't step out of t
 - test_live_production exit=0 :: live production tests: 15 passed, 0 failed
 - test_dungeon exit=0 :: dungeon tests: 146 passed, 0 failed
 - dungeon_sim exit=0 :: dungeon balance: PASS
+
+### Step 7: exports (2026-11-29, after the usage-limit pause)
+- `scripts/dungeons.gd` now logs `dungeons: loaded 3 dungeons from res://data/dungeons.json: ...` at start, so a smoke test can prove the JSON is packed.
+- Exe: Mono console export, exit 0, `build/CornerKingdoms.exe` 110,090,472 bytes (SHA-256 starts `09E324777D2F5D70`). Started from `%TEMP%\ck_exe_test_dungeon` with `--quit-after 600`: exit code 0; log lines:
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`
+  - `catalog: loaded 11 building types from res://data/buildings.json: house, farm, storehouse, woodcutter, quarry, market, manor, road, pond, keep, barracks`
+  - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
+- Zip `build/CornerKingdoms_win64.zip` rebuilt: exe + PLAY.txt (two new lines: how to enter a dungeon, T and L). 38,420,891 bytes, SHA-256 starts `F179FA6ED0952380`; the exe inside matches.
+- Web: `godot --headless --path . --export-release "Web" build/web/index.html`, exit 0. Served from a local server, opened in the in-app browser: Godot 4.7.2, WebGL 2.0 Compatibility, single-threaded, `window: web build...`, the catalog line and the dungeons line; no errors. The first load (browser pane just opening, canvas 0x0) printed 4 WebGL "Framebuffer is incomplete: Attachment has zero size" warnings; a reload in the same tab printed none, and the old build loaded clean in that tab too, so they come from the zero-size canvas, not the game. Clicking placed the Keep, no errors. NOT copied to the Vercel site repo (local only).
+- After the log line: test_dungeon 146/146, test_scene 37/37, test_camera 44/44.
