@@ -575,3 +575,35 @@ resize_check skipped (needs Jamie's mouse out of the way). Note: test_army, test
 
 ### Hand-test checklist: sounds + impacts (Jamie)
 See the final report of this chat (same list).
+
+## Web build + Vercel chat (2026-11-29)
+Goal: play the game in any browser (computer, phone, tablet) from Jamie's Vercel site.
+
+### Decisions (Jamie's answers)
+- Downloaded the official `Godot_v4.7.2-stable_export_templates.tpz` (1222 MB, SHA-512 matched Godot's `SHA512-SUMS.txt`). Only `web_*.zip` + `version.txt` were installed into `%APPDATA%\Godot\export_templates\4.7.2.stable\` (about 90 MB); the big download was deleted. The Mono templates (Windows exe) are untouched.
+- The game lives on the existing site: `https://corner-kingdoms-site.vercel.app/play` (a redirect to `/game/index.html`; the files sit in the site repo's `public/game/`). Home page got "Play in your browser" buttons and up-to-date feature text + screenshot.
+- Touch controls added (Jamie chose yes).
+
+### Changes in this repo
+- `export_presets.cfg`: new preset "Web": single-threaded (`variant/thread_support=false`, so no COOP/COEP headers are needed on Vercel), output `build/web/index.html`, canvas resize policy adaptive, dark page background. `build/web/` is git-ignored here (it is committed in the site repo).
+- `scripts/window_sizer.gd`: in a browser it doesn't touch the window (prints `window: web build, the browser sets the size`). Stretch mode stays viewport + integer, so the browser shows the biggest whole multiple of 256 that fits, with dark bars (desktop 1024x768 browser = 3x; phone 375 px wide at 2x pixel density = 2x).
+- `scripts/pause_menu.gd`: Exit and Size are hidden in a browser.
+- `scripts/touch_input.gd` (new): Godot already turns the first finger into the left mouse button (`input_devices/pointing/emulate_mouse_from_touch=true`, now explicit in project.godot), so tap = click and one-finger drag = selection box / drag-build. Added: long press 0.5 s with the finger still (6 px slop) = right click (move/attack with soldiers selected, or drop the tool), ignored on the toolbar/minimap/buttons; two-finger drag pans the camera (whole pixels; cancels what the first finger started).
+- `scripts/camera_rig.gd`: no edge scrolling while a finger is down; lifting the last finger counts as the mouse leaving the window.
+- `scripts/grid_view.gd`: `secondary_click(screen)` shared by right click and long press.
+- `scripts/main.gd`: creates the touch node; on touch screens the status line shows touch hints ("Tap: build  Hold: order  2 fingers: scroll", "Place your Keep (free). 2 fingers scroll.").
+
+### Tests
+- New `tests/test_touch.gd` 16/16 (real ScreenTouch/ScreenDrag events through Input): tap places the Keep, lifting at the edge doesn't edge-scroll, two-finger pan moves exactly (whole pixels) and builds nothing, pan ends on lift, long press drops the tool and picks nothing on release, long press on a toolbar button is not a right click, long press orders the selection to the pressed spot and keeps it selected, a moving finger draws a box instead, no panning while paused.
+- All other suites still pass: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, live_production 15, balance_sim PASS, palette PASS.
+- Browser check (in-app browser, local server): the web build loads with no errors (console shows Godot 4.7.2, WebGL 2, single-threaded, the `window: web build` line and the catalog line); desktop size draws at exactly 3x; phone size (375x812, touch emulated) draws at 2x and shows the touch hints; a tap placed the Keep and the ring + toolbar appeared.
+
+### How to update the web version later
+1. Export: `godot --headless --path . --export-release "Web" build/web/index.html` (standard console exe, not Mono).
+2. Copy everything from `build\web\` into `C:\Users\jamie\Documents\corner-kingdoms-site\public\game\` (replace the old files).
+3. In the site folder: `git add -A`, `git commit -m "chore: update web build"`, `git push`. Vercel redeploys in a minute or two.
+
+### Not verified
+- Real phones/tablets and real two-finger gestures (the in-app browser can only emulate one-finger taps; two-finger pan and long press are covered by test_touch with real touch events).
+- Safari on iPhone/iPad (WebGL 2 is needed; recent iOS has it).
+- Sound in browsers starts only after the first tap/click (browser rule).
