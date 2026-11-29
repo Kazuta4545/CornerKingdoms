@@ -1,0 +1,243 @@
+extends Node2D
+## Villagers walking between their House and their workplace. Visual only:
+## walking never changes production.
+##
+## Path-finding: AStarGrid2D over the grid, 4 directions. Grass costs 1 per
+## tile; a building with "walk_cost" in the data (Road: 0.3) costs that much
+## and can be walked on; every other building is solid. So villagers take a
+## road even when it's a few tiles longer than cutting across grass.
+## Speed: WALK_SPEED px/s, times the tile's "walk_speed" (Road: 2.0).
+##
+## One villager per worker slot (Farm 1, Quarry 2, ...), up to MAX_WALKERS.
+## Each one walks home -> work, stays inside WORK_SECONDS, walks back, stays
+## inside HOME_SECONDS, and repeats.
+
+const TILE := 16
+const WALK_SPEED := 12.0     ## px per second on grass
+const WORK_SECONDS := 3.0
+const HOME_SECONDS := 2.0
+const MAX_WALKERS := 16
+const FX_DIR := "res://assets/sprites/fx/"
+const VARIANTS := 3
+
+var model: GridModel
+var catalog: BuildingCatalog
+var animate := true          ## false = freeze (screenshots / pixel tests)
+var walkers: Array[Dictionary] = []
+var astar := AStarGrid2D.new()
+var _frames: Array = []      ## [variant][frame] -> Texture2D
+
+
+func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
+	model = p_model
+	catalog = p_catalog
+	for v in VARIANTS:
+		var pair: Array[Texture2D] = []
+		for f in 2:
+			var path := FX_DIR + "villager_%d_%d.png" % [v, f]
+			pair.append(load(path) if ResourceLoader.exists(path) else null)
+		_frames.append(pair)
+	model.building_placed.connect(_on_building_placed)
+	model.building_removed.connect(_on_building_removed)
+	rebuild()
+
+
+func _on_building_placed(_id: int) -> void:
+	rebuild()
+
+
+func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	rebuild()
+
+
+# --- Path-finding -----------------------------------------------------------
+
+func _rebuild_grid() -> void:
+	astar.region = Rect2i(0, 0, model.width, model.height)
+	astar.cell_size = Vector2(TILE, TILE)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
+	astar.update()
+	# A* needs every step to cost at least the heuristic (1 per tile), or it may
+	# return a path that isn't the cheapest. So scale all costs so the cheapest
+	# tile costs 1: grass = 1 / 0.3 = 3.33, road = 1.
+	var cheapest := 1.0
+	for t in catalog.types:
+		if t.has("walk_cost"):
+			cheapest = minf(cheapest, maxf(float(t.walk_cost), 0.01))
+	for y in model.height:
+		for x in model.width:
+			var c := Vector2i(x, y)
+			if model.terrain_at(c) != "":
+				astar.set_point_solid(c, true)   # lakes and caves
+				continue
+			var id := model.building_at(c)
+			if id == GridModel.NO_BUILDING:
+				astar.set_point_weight_scale(c, 1.0 / cheapest)
+				continue
+			var type := catalog.get_type(model.get_building(id).type)
+			if type.has("walk_cost"):
+				astar.set_point_weight_scale(c, maxf(float(type.walk_cost), 0.01) / cheapest)
+			else:
+				astar.set_point_solid(c, true)
+
+
+func is_walkable(cell: Vector2i) -> bool:
+	return model.in_bounds(cell) and not astar.is_point_solid(cell)
+
+
+## Cheapest walkable path from `a` to `b` (both included), or [] if none.
+func path_between(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not is_walkable(a) or not is_walkable(b):
+		return out
+	for p in astar.get_id_path(a, b):
+		out.append(p)
+	return out
+
+
+## Speed multiplier on `cell`: the building's walk_speed (Road 2.0), else 1.
+func speed_at(cell: Vector2i) -> float:
+	var id := model.building_at(cell)
+	if id == GridModel.NO_BUILDING:
+		return 1.0
+	return float(catalog.get_type(model.get_building(id).type).get("walk_speed", 1.0))
+
+
+## Walkable tile next to building `id`, closest to `toward` (front tiles first).
+func door_of(id: int, toward: Vector2) -> Vector2i:
+	var info := model.get_building(id)
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for cell in model.footprint(info.origin, info.size):
+		for dir in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP]:
+			var n: Vector2i = cell + dir
+			if model.building_at(n) == id or not is_walkable(n):
+				continue
+			var d := Vector2(n).distance_to(toward) + (0.0 if dir == Vector2i.DOWN else 0.5)
+			if d < best_d:
+				best_d = d
+				best = n
+	return best
+
+
+# --- Villagers ----------------------------------------------------------------
+
+## Re-plan everyone (called whenever a building is placed or removed).
+func rebuild() -> void:
+	_rebuild_grid()
+	walkers.clear()
+	var all := model.get_all_buildings()
+	var homes: Array = []   # [id, free beds]
+	for id in all:
+		var pop := int(catalog.get_type(all[id].type).get("population", 0))
+		if pop > 0:
+			homes.append([id, pop])
+	for id in all:
+		var workers := int(catalog.get_type(all[id].type).get("workers", 0))
+		for k in workers:
+			if walkers.size() >= MAX_WALKERS:
+				return
+			var home := _nearest_home(homes, all[id])
+			if home < 0:
+				continue
+			_add_walker(home, id)
+
+
+func _nearest_home(homes: Array, work_info: Dictionary) -> int:
+	var best := -1
+	var best_d := INF
+	for h in homes:
+		if h[1] <= 0:
+			continue
+		var hi := model.get_building(h[0])
+		var d := Vector2(hi.origin).distance_to(Vector2(work_info.origin))
+		if d < best_d:
+			best_d = d
+			best = h[0]
+	for h in homes:
+		if h[0] == best:
+			h[1] -= 1
+	return best
+
+
+func _center(id: int) -> Vector2:
+	var info := model.get_building(id)
+	return Vector2(info.origin) + Vector2(info.size) / 2.0
+
+
+func _add_walker(home: int, work: int) -> void:
+	var a := door_of(home, _center(work))
+	var b := door_of(work, _center(home))
+	if a.x < 0 or b.x < 0:
+		return
+	var path := path_between(a, b)
+	if path.is_empty():
+		return
+	var n := walkers.size()
+	walkers.append({
+		"home": home, "work": work, "path": path, "back": false,
+		"idx": 0, "pos": _foot(path[0]), "wait": float(n) * 0.7,  # stagger starts
+		"walked": 0.0, "variant": n % VARIANTS,
+	})
+
+
+func _foot(cell: Vector2i) -> Vector2:
+	return Vector2(cell * TILE) + Vector2(TILE / 2.0, TILE - 3.0)
+
+
+func _process(delta: float) -> void:
+	if not animate or walkers.is_empty():
+		return
+	for w in walkers:
+		step(w, delta)
+	queue_redraw()
+
+
+## Advance one villager by `delta` seconds.
+func step(w: Dictionary, delta: float) -> void:
+	if w.wait > 0.0:
+		w.wait -= delta
+		return
+	var path: Array[Vector2i] = w.path
+	var budget := delta
+	while budget > 0.0:
+		if w.idx >= path.size() - 1:
+			# Arrived: go inside, then turn around.
+			w.wait = HOME_SECONDS if w.back else WORK_SECONDS
+			w.back = not w.back
+			path.reverse()
+			w.idx = 0
+			w.pos = _foot(path[0])
+			return
+		var cur := Vector2i((w.pos / TILE).floor())
+		var speed := WALK_SPEED * speed_at(cur)
+		var target := _foot(path[w.idx + 1])
+		var dist: float = w.pos.distance_to(target)
+		var can := speed * budget
+		if can >= dist:
+			w.pos = target
+			w.idx += 1
+			w.walked += dist
+			budget -= dist / speed
+		else:
+			w.pos += (target - w.pos).normalized() * can
+			w.walked += can
+			budget = 0.0
+
+
+func is_outside(w: Dictionary) -> bool:
+	return w.wait <= 0.0
+
+
+func _draw() -> void:
+	for w in walkers:
+		if not is_outside(w):
+			continue
+		var tex: Texture2D = _frames[w.variant][int(w.walked / 3.0) % 2]
+		var p: Vector2 = w.pos.round()
+		if tex:
+			draw_texture(tex, p - Vector2(2, 7))
+		else:
+			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), Color.WHITE)

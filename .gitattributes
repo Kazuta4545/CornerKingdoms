@@ -1,0 +1,5 @@
+# Keep text files with LF endings (Godot's default), on every OS
+* text=auto eol=lf
+*.zip binary
+*.png binary
+*.exe binary

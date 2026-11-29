@@ -1,0 +1,1355 @@
+"""Corner Kingdoms sprite generator.
+
+Draws every sprite pixel by pixel from ONE shared 32-colour palette, so all art
+stays consistent and crisp. All art here is original.
+
+Run from the project folder:
+    python tools/make_sprites.py            (safe: never overwrites hand edits)
+    python tools/make_sprites.py --force    (overwrite everything, hand edits too)
+Writes:
+    assets/palette/corner_kingdoms.gpl   (GIMP palette)
+    assets/palette/corner_kingdoms.png   (swatch image, 8 x 4 colours, 1 px each)
+    assets/sprites/...                   (see PROGRESS.md for the list)
+Then checks that every PNG uses only palette colours.
+
+Hand-edit protection (a sprite is SKIPPED, with a message, when either is true):
+  1. Its path (relative to assets/sprites, e.g. buildings/house.png) is listed in
+     tools/hand_edited.txt. Use this for sprites you paint in GIMP.
+  2. The file on disk changed since this script last wrote it (it keeps a
+     fingerprint of every file it writes in tools/sprite_hashes.json). This
+     catches a GIMP edit you forgot to list.
+--force ignores both and rewrites every sprite.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import random
+import sys
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+SPR = ROOT / "assets" / "sprites"
+PAL_DIR = ROOT / "assets" / "palette"
+HAND_EDITED = Path(__file__).resolve().parent / "hand_edited.txt"
+HASHES = Path(__file__).resolve().parent / "sprite_hashes.json"
+FORCE = "--force" in sys.argv
+SKIPPED: list[str] = []
+
+
+def _sha1(data: bytes) -> str:
+    return hashlib.sha1(data).hexdigest()
+
+
+def _hand_edited() -> set[str]:
+    if not HAND_EDITED.exists():
+        return set()
+    out = set()
+    for line in HAND_EDITED.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip().replace("\\", "/")
+        if line:
+            out.add(line)
+    return out
+
+
+_HASH_DB: dict[str, str] = json.loads(HASHES.read_text(encoding="utf-8")) if HASHES.exists() else {}
+
+
+def write_png(img: Image.Image, rel: str) -> Path:
+    """Save a sprite unless that would wipe a hand edit (see the module notes)."""
+    out = SPR / rel
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    new = buf.getvalue()
+    if out.exists() and not FORCE:
+        disk = out.read_bytes()
+        if rel in _hand_edited():
+            SKIPPED.append(f"{rel} (listed in tools/hand_edited.txt)")
+            return out
+        if disk != new and _HASH_DB.get(rel) != _sha1(disk):
+            SKIPPED.append(f"{rel} (changed outside this script; list it in hand_edited.txt, or use --force)")
+            return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(new)
+    _HASH_DB[rel] = _sha1(new)
+    return out
+
+# --------------------------------------------------------------------------
+# Palette: 32 colours. Light comes from the top-left.
+# --------------------------------------------------------------------------
+PALETTE = [
+    ("outline", "1a1420"), ("shadow", "2b2433"),
+    ("green0", "1e3b2c"), ("green1", "2c5534"), ("green2", "3e6f38"),
+    ("green3", "5a8a3c"), ("green4", "7fa645"), ("green5", "b0c85a"),
+    ("brown0", "3a2318"), ("brown1", "5b3822"), ("brown2", "7e522d"),
+    ("brown3", "a5703c"), ("brown4", "cc9b5a"), ("brown5", "e8c48a"),
+    ("red0", "5c1f2a"), ("red1", "8a2e30"), ("red2", "b54838"), ("red3", "d9714a"),
+    ("grey0", "393a48"), ("grey1", "595b68"), ("grey2", "81838c"),
+    ("grey3", "aeaeb0"), ("grey4", "d8d6cc"),
+    ("gold0", "7a5a1a"), ("gold1", "b98c26"), ("gold2", "e6bf3e"), ("gold3", "f6e49a"),
+    ("blue0", "263a66"), ("blue1", "3f66a3"), ("blue2", "78a8d0"),
+    ("white", "f4efe2"), ("purple", "6a3f74"),
+]
+C = {n: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for n, h in PALETTE}
+CLEAR = (0, 0, 0, 0)
+
+
+# --------------------------------------------------------------------------
+# Tiny drawing helpers (all coordinates inclusive)
+# --------------------------------------------------------------------------
+class Canvas:
+    def __init__(self, w: int, h: int):
+        self.w, self.h = w, h
+        self.img = Image.new("RGBA", (w, h), CLEAR)
+        self.p = self.img.load()
+
+    def px(self, x, y, c, wrap=False):
+        if wrap:
+            x, y = x % self.w, y % self.h
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.p[x, y] = C[c] if isinstance(c, str) else c
+
+    def get(self, x, y):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            return self.p[x, y]
+        return CLEAR
+
+    def rect(self, x0, y0, x1, y1, c):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                self.px(x, y, c)
+
+    def hline(self, x0, x1, y, c):
+        self.rect(x0, y, x1, y, c)
+
+    def vline(self, x, y0, y1, c):
+        self.rect(x, y0, x, y1, c)
+
+    def box(self, x0, y0, x1, y1, fill, edge="outline"):
+        self.rect(x0, y0, x1, y1, edge)
+        self.rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill)
+
+    def outline(self, c="outline"):
+        """Add a 1 px outline around every opaque shape (4-neighbour)."""
+        src = self.img.copy().load()
+        for y in range(self.h):
+            for x in range(self.w):
+                if src[x, y][3]:
+                    continue
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nx, ny = x + dx, y + dy
+                    if 0 <= nx < self.w and 0 <= ny < self.h and src[nx, ny][3]:
+                        self.p[x, y] = C[c]
+                        break
+
+    def shadow(self, dx=1, dy=1, c="green1"):
+        """Ground shadow down-right of the sprite (sprites always sit on grass)."""
+        src = self.img.copy().load()
+        for y in range(self.h):
+            for x in range(self.w):
+                sx, sy = x - dx, y - dy
+                if src[x, y][3] == 0 and 0 <= sx < self.w and 0 <= sy < self.h and src[sx, sy][3]:
+                    self.p[x, y] = C[c]
+
+    def save(self, rel: str):
+        return write_png(self.img, rel)
+
+
+# --------------------------------------------------------------------------
+# Terrain: 16 x 16 grass variants, tileable in any mix
+# --------------------------------------------------------------------------
+def grass_base(seed: int) -> Canvas:
+    rnd = random.Random(seed)
+    cv = Canvas(16, 16)
+    cv.rect(0, 0, 15, 15, "green3")
+    # speckle noise (per pixel, so it wraps cleanly)
+    for y in range(16):
+        for x in range(16):
+            r = rnd.random()
+            if r < 0.10:
+                cv.px(x, y, "green2")
+            elif r < 0.16:
+                cv.px(x, y, "green4")
+    return cv
+
+
+def tuft(cv: Canvas, x, y):
+    """Small grass tuft: light tips, dark root. Wraps across tile edges."""
+    cv.px(x, y, "green4", True)
+    cv.px(x - 1, y + 1, "green4", True)
+    cv.px(x + 1, y + 1, "green5", True)
+    cv.px(x, y + 1, "green2", True)
+    cv.px(x - 1, y + 2, "green2", True)
+    cv.px(x + 1, y + 2, "green2", True)
+
+
+def make_terrain():
+    files = []
+    # 1: plain grass with two tufts
+    cv = grass_base(11)
+    tuft(cv, 4, 3)
+    tuft(cv, 11, 10)
+    files.append(cv.save("terrain/grass_1.png"))
+
+    # 2: grass with tiny flowers
+    cv = grass_base(22)
+    tuft(cv, 12, 2)
+    for (x, y, c) in ((3, 5, "white"), (9, 12, "gold2"), (13, 8, "white"), (5, 13, "gold3")):
+        cv.px(x, y, c)
+        cv.px(x, y + 1, "green1")
+    files.append(cv.save("terrain/grass_2.png"))
+
+    # 3: grass with a pebble
+    cv = grass_base(33)
+    tuft(cv, 3, 10)
+    cv.rect(9, 5, 11, 6, "grey2")
+    cv.px(9, 5, "grey3")
+    cv.px(10, 5, "grey3")
+    cv.hline(9, 11, 7, "green1")
+    cv.px(12, 6, "green1")
+    cv.px(4, 3, "grey2")
+    files.append(cv.save("terrain/grass_3.png"))
+
+    # 4: darker clover patch
+    cv = grass_base(44)
+    for (x, y) in ((5, 6), (7, 5), (6, 8), (8, 7), (10, 9), (4, 9)):
+        cv.px(x, y, "green2")
+        cv.px(x + 1, y, "green2")
+        cv.px(x, y + 1, "green1")
+    cv.px(7, 6, "green4")
+    tuft(cv, 13, 12)
+    files.append(cv.save("terrain/grass_4.png"))
+
+    # 5: worn dirt patch (used sparingly for variety)
+    cv = grass_base(55)
+    for (x0, x1, y) in ((5, 9, 5), (4, 11, 6), (4, 11, 7), (5, 10, 8), (6, 9, 9)):
+        cv.hline(x0, x1, y, "brown3")
+    for (x, y) in ((6, 6), (9, 7), (7, 8)):
+        cv.px(x, y, "brown2")
+    cv.px(5, 6, "brown4")
+    cv.px(7, 5, "brown4")
+    cv.hline(6, 9, 10, "green2")
+    files.append(cv.save("terrain/grass_5.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Buildings (3/4 top-down view, roofs seen from above, front walls below)
+# --------------------------------------------------------------------------
+def make_farm(frame: int = 0):
+    """frame 0 = farm.png, frame 1 = farm_1.png (crops lean one pixel: sway)."""
+    cv = Canvas(32, 32)
+    # field: crop rows inside a wooden fence
+    cv.rect(1, 1, 29, 29, "brown2")
+    for y in range(3, 28):
+        row = (y - 3) % 3
+        for x in range(3, 28):
+            if row == 0:
+                cv.px(x, y, "gold1" if (x + y + frame) % 4 else "gold0")
+            elif row == 1:
+                cv.px(x, y, "gold2" if (x * 3 + y + frame * 3) % 5 else "gold3")
+            else:
+                cv.px(x, y, "brown1" if x % 2 else "brown2")
+    # wheat ear tips sticking up on the light rows (lean right on frame 1)
+    for x in range(4 + frame, 27 + frame, 3):
+        for y in range(4, 28, 3):
+            cv.px(x, y - 1, "gold3")
+    # path into the field
+    cv.rect(14, 21, 16, 29, "brown3")
+    cv.vline(14, 21, 29, "brown2")
+    cv.px(16, 24, "brown4")
+    cv.px(15, 27, "brown4")
+    # fence (posts every 4 px, rails between)
+    for i in range(1, 30):
+        for (x, y) in ((i, 1), (i, 29), (1, i), (29, i)):
+            cv.px(x, y, "brown3")
+    for i in range(1, 30, 4):
+        for (x, y) in ((i, 1), (i, 29), (1, i), (29, i)):
+            cv.px(x, y, "brown4")
+    for x in range(14, 17):  # gate gap
+        cv.px(x, 29, "brown3")
+    # barn in the top-left corner
+    bx, by = 2, 2
+    cv.rect(bx, by, bx + 12, by + 6, "red1")          # roof
+    cv.hline(bx, bx + 12, by, "red3")                  # roof highlight
+    for x in range(bx, bx + 13, 2):
+        cv.vline(x, by + 1, by + 6, "red2")            # roof planks
+    cv.hline(bx, bx + 12, by + 6, "red0")              # roof eave
+    cv.rect(bx, by + 7, bx + 12, by + 11, "brown3")    # front wall
+    for x in range(bx, bx + 13, 3):
+        cv.vline(x, by + 7, by + 11, "brown2")
+    cv.rect(bx + 5, by + 8, bx + 7, by + 11, "brown0")  # door
+    cv.px(bx + 6, by + 8, "brown1")
+    cv.px(bx + 2, by + 8, "gold2")                     # little window glow
+    cv.px(bx + 10, by + 8, "gold2")
+    # scarecrow (red shirt and dark hat so it stands out from the wheat)
+    cv.vline(23, 13, 17, "brown0")
+    cv.hline(21, 25, 13, "brown1")
+    cv.rect(22, 12, 24, 14, "red2")
+    cv.px(22, 12, "red3")
+    cv.px(23, 11, "brown5")
+    cv.hline(22, 24, 10, "brown0")
+    cv.px(23, 9, "brown0")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/farm.png" if frame == 0 else f"buildings/farm_{frame}.png")
+
+
+def make_house():
+    cv = Canvas(32, 32)
+    # roof (gable seen from above): rows 3..17
+    x0, x1 = 3, 27
+    # Two slopes meet at the ridge (row 10): the far slope faces the light
+    # (red3 tiles, red2 lines), the near (front) slope is one step darker but
+    # still bright: red2 tiles with red1 lines and red3 sunlit tile edges.
+    # Each tile course is 3 rows: a thin shadow line, then tile faces with one
+    # gap pixel every 4 px, staggered per course so it doesn't form stripes.
+    for y in range(3, 18):
+        near = y > 10
+        course = (y - 3) // 3 if not near else (y - 11) // 3
+        row = (y - 3) % 3 if not near else (y - 11) % 3
+        for x in range(x0, x1 + 1):
+            if near:
+                c = "red2"
+                if row == 2:
+                    c = "red1"                                # course shadow
+                elif row == 0 and (x + course * 2) % 4 == 0:
+                    c = "red1"                                # tile gap
+                elif row == 0 and (x + course * 2) % 4 == 1:
+                    c = "red3"                                # tile edge catching light
+            else:
+                c = "red3"
+                if row == 0:
+                    c = "red2"                                # course shadow
+                elif row == 1 and (x + course * 2) % 4 == 0:
+                    c = "red2"                                # tile gap
+                elif row == 1 and (x + course * 2) % 4 == 1:
+                    c = "brown5"                              # sunlit tile edge
+            cv.px(x, y, c)
+    cv.hline(x0, x1, 10, "red3")      # ridge cap
+    cv.hline(x0, x1, 11, "red1")      # thin shadow under the ridge
+    cv.hline(x0, x1, 3, "red2")
+    cv.hline(x0, x1, 17, "red0")      # eave
+    # chimney
+    cv.rect(21, 1, 24, 7, "grey2")
+    cv.hline(21, 24, 1, "grey3")
+    cv.vline(24, 2, 7, "grey1")
+    cv.px(22, 4, "grey1")
+    cv.px(23, 6, "grey1")
+    cv.hline(20, 25, 0, "grey0")
+    # front wall: plaster with timber frame, rows 18..28
+    cv.rect(x0, 18, x1, 28, "brown5")
+    cv.hline(x0, x1, 18, "brown1")    # eave shadow
+    cv.hline(x0, x1, 28, "brown1")    # sill beam
+    for x in (x0, 9, 21, x1):
+        cv.vline(x, 18, 28, "brown2")
+    for y in range(19, 28):            # diagonal braces
+        cv.px(x0 + (y - 19) * 6 // 9, y, "brown2")
+        cv.px(x1 - (y - 19) * 6 // 9, y, "brown2")
+    for y in range(20, 27):            # plaster shading
+        cv.px(x0 + 1 + (y % 2), y, "brown4")
+    # door
+    cv.rect(13, 21, 17, 28, "brown1")
+    cv.hline(14, 16, 20, "brown1")
+    cv.vline(15, 21, 28, "brown0")
+    cv.px(16, 25, "gold2")
+    cv.hline(12, 18, 28, "grey2")      # step
+    # windows with shutters
+    for wx in (5, 23):
+        cv.rect(wx, 21, wx + 2, 24, "blue1")
+        cv.px(wx, 21, "blue2")
+        cv.px(wx + 1, 21, "blue2")
+        cv.px(wx + 2, 24, "blue0")
+        cv.vline(wx - 1, 21, 24, "green2")
+        cv.vline(wx + 3, 21, 24, "green2")
+        cv.hline(wx - 1, wx + 3, 25, "brown3")
+    # flower box under left window
+    cv.px(5, 26, "red3")
+    cv.px(7, 26, "white")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/house.png")
+
+
+def make_storehouse():
+    cv = Canvas(16, 16)
+    # plank roof rows 1..7
+    cv.rect(1, 1, 13, 7, "brown3")
+    for x in range(1, 14, 2):
+        cv.vline(x, 1, 7, "brown2")
+    cv.hline(1, 13, 1, "brown4")
+    cv.hline(1, 13, 7, "brown1")
+    cv.hline(1, 13, 4, "brown4")
+    # stone walls rows 8..13
+    cv.rect(1, 8, 13, 13, "grey2")
+    for y in range(8, 14):
+        off = 0 if y % 2 else 2
+        for x in range(1 + off, 14, 4):
+            cv.px(x, y, "grey1")
+    cv.hline(1, 13, 8, "grey3")
+    # big double door
+    cv.rect(5, 9, 9, 13, "brown1")
+    cv.vline(7, 9, 13, "brown0")
+    cv.px(6, 10, "brown2")
+    cv.px(8, 10, "brown2")
+    # crate outside
+    cv.rect(11, 11, 13, 13, "brown4")
+    cv.px(11, 11, "brown5")
+    cv.px(13, 13, "brown2")
+    cv.px(12, 12, "brown2")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/storehouse.png")
+
+
+def make_woodcutter():
+    cv = Canvas(16, 16)
+    # pine tree on the right
+    # pine tree (narrower bottom row and shifted left so its outline and
+    # shadow stay inside the 16 px tile)
+    tree = [(9, 1, 1), (8, 2, 3), (8, 3, 3), (7, 4, 5), (7, 5, 5),
+            (6, 6, 7), (6, 7, 7), (6, 8, 7)]
+    for (x, y, w) in tree:
+        for i in range(w):
+            c = "green3" if i < w // 2 else "green1"
+            if i == 0:
+                c = "green4"
+            cv.px(x + i, y, c)
+    cv.vline(9, 9, 10, "brown1")
+    # log pile bottom-left (end grain circles)
+    for (lx, ly) in ((1, 11), (4, 11), (7, 11), (2, 8), (5, 8)):
+        cv.rect(lx, ly, lx + 2, ly + 2, "brown4")
+        cv.px(lx + 1, ly + 1, "brown3")
+        cv.px(lx + 2, ly + 2, "brown2")
+        cv.px(lx, ly, "brown5")
+    # stump with axe
+    cv.rect(11, 12, 13, 13, "brown2")
+    cv.hline(11, 13, 11, "brown4")
+    cv.vline(12, 8, 10, "brown3")       # axe handle
+    cv.rect(13, 8, 14, 9, "grey3")      # axe head
+    cv.px(14, 9, "grey2")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/woodcutter.png")
+
+
+def make_quarry():
+    cv = Canvas(32, 32)
+    rnd = random.Random(7)
+    # rocky ground
+    cv.rect(1, 1, 29, 29, "grey2")
+    for y in range(1, 30):
+        for x in range(1, 30):
+            r = rnd.random()
+            if r < 0.12:
+                cv.px(x, y, "grey3")
+            elif r < 0.2:
+                cv.px(x, y, "grey1")
+    # stepped pit (terraces get darker going down)
+    for (inset, c, lip) in ((5, "grey1", "grey3"), (8, "grey0", "grey2"), (11, "shadow", "grey1")):
+        cv.rect(inset + 2, inset, 27 - inset, 25 - inset, c)
+        cv.hline(inset + 2, 27 - inset, inset, lip)
+    cv.px(15, 15, "blue0")                # puddle at the bottom
+    cv.px(16, 15, "blue1")
+    # cut blocks stacked bottom-right
+    for (bx, by) in ((20, 23), (24, 23), (22, 20)):
+        cv.rect(bx, by, bx + 3, by + 2, "grey4")
+        cv.hline(bx, bx + 3, by + 2, "grey2")
+        cv.vline(bx + 3, by, by + 2, "grey2")
+    # wooden crane top-left
+    cv.vline(3, 3, 12, "brown2")
+    cv.vline(4, 3, 12, "brown1")
+    cv.hline(3, 11, 3, "brown3")
+    cv.vline(11, 4, 8, "grey0")          # rope
+    cv.rect(10, 9, 12, 10, "grey3")      # hanging stone
+    # cart bottom-left
+    cv.rect(3, 22, 8, 24, "brown3")
+    cv.hline(3, 8, 22, "brown4")
+    cv.rect(4, 21, 7, 21, "grey3")       # rocks in cart
+    cv.px(4, 25, "outline")
+    cv.px(7, 25, "outline")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/quarry.png")
+
+
+def make_market():
+    cv = Canvas(32, 32)
+    # cobblestone plaza
+    cv.rect(1, 1, 29, 29, "grey3")
+    for y in range(1, 30):
+        for x in range(1, 30):
+            if (y % 3 == 0) or ((x + (y // 3) * 2) % 4 == 0):
+                cv.px(x, y, "grey2")
+    # two stalls with striped awnings
+    for (sx, sy, stripe, goods) in ((3, 4, "red2", "red3"), (16, 4, "blue1", "green4")):
+        for x in range(sx, sx + 11):
+            c = stripe if ((x - sx) // 2) % 2 == 0 else "white"
+            cv.vline(x, sy, sy + 5, c)
+        cv.hline(sx, sx + 10, sy, "white")
+        cv.hline(sx, sx + 10, sy + 5, "outline")
+        for x in range(sx, sx + 11, 2):   # scalloped edge
+            cv.px(x, sy + 6, stripe)
+        cv.rect(sx, sy + 7, sx + 10, sy + 10, "brown3")   # counter
+        cv.hline(sx, sx + 10, sy + 7, "brown4")
+        for x in range(sx + 1, sx + 10, 2):               # goods on counter
+            cv.px(x, sy + 8, goods)
+        cv.vline(sx, sy + 7, sy + 12, "brown1")
+        cv.vline(sx + 10, sy + 7, sy + 12, "brown1")
+    # banner pole with purple flag in the middle
+    cv.vline(15, 15, 27, "brown1")
+    cv.px(15, 14, "gold2")
+    cv.rect(16, 15, 20, 18, "purple")
+    cv.px(18, 16, "gold2")
+    cv.px(20, 18, "shadow")
+    # sacks and coin chest
+    cv.rect(4, 20, 7, 23, "brown5")
+    cv.px(5, 19, "brown4")
+    cv.hline(4, 7, 23, "brown3")
+    cv.rect(22, 21, 26, 24, "brown2")
+    cv.hline(22, 26, 21, "gold1")
+    cv.px(23, 20, "gold3")
+    cv.px(25, 20, "gold2")
+    cv.px(24, 22, "gold2")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/market.png")
+
+
+# --------------------------------------------------------------------------
+# Resource icons (8 x 8)
+# --------------------------------------------------------------------------
+def icon(rows: list[str], key: dict[str, str], name: str):
+    cv = Canvas(8, 8)
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                cv.px(x, y, key[ch])
+    return cv.save(f"ui/icon_{name}.png")
+
+
+def make_icons():
+    files = []
+    # Food: red apple with a leaf
+    files.append(icon([
+        "....ol..",
+        "..oobo..",
+        ".oHrrro.",
+        "oHrrrrdo",
+        "orrrrrdo",
+        "orrrrddo",
+        ".orddo..",
+        "..ooo..."], {"o": "outline", "l": "green4", "b": "brown1", "H": "red3",
+                      "r": "red2", "d": "red1"}, "food"))
+    # Wood: log, light end grain on the left, dark bark
+    files.append(icon([
+        "........",
+        ".oooooo.",
+        "oRrRbBbo",
+        "orGrbbbo",
+        "oRrRdddo",
+        ".oooooo.",
+        "........",
+        "........"], {"o": "outline", "R": "brown4", "r": "brown5", "G": "brown3",
+                      "b": "brown2", "B": "brown3", "d": "brown1"}, "wood"))
+    # Stone: rock
+    files.append(icon([
+        "........",
+        "...ooo..",
+        "..oHsso.",
+        ".oHssdso",
+        "oHssdddo",
+        "osddddko",
+        ".oooooo.",
+        "........"], {"o": "outline", "H": "grey4", "s": "grey3", "d": "grey2", "k": "grey1"}, "stone"))
+    # Gold: coin
+    files.append(icon([
+        "..oooo..",
+        ".oHggdo.",
+        "oHgDDgdo",
+        "ogDggDdo",
+        "ogDggDdo",
+        "odgDDdko",
+        ".odddko.",
+        "..oooo.."], {"o": "outline", "H": "gold3", "g": "gold2", "D": "gold1", "d": "gold1",
+                      "k": "gold0"}, "gold"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# UI: 9-slice frame and buttons
+# --------------------------------------------------------------------------
+def make_ui():
+    files = []
+    # Panel frame 16x16, 4 px border: dark outline, wooden frame, gold rivets,
+    # dark inner fill.
+    cv = Canvas(16, 16)
+    cv.rect(0, 0, 15, 15, "outline")
+    cv.rect(1, 1, 14, 14, "brown2")
+    cv.hline(1, 14, 1, "brown3")       # light top / left edge
+    cv.vline(1, 1, 14, "brown3")
+    cv.hline(1, 14, 14, "brown1")      # dark bottom / right edge
+    cv.vline(14, 1, 14, "brown1")
+    cv.rect(3, 3, 12, 12, "outline")   # inner line
+    cv.rect(4, 4, 11, 11, "shadow")    # fill
+    for (x, y) in ((2, 2), (13, 2), (2, 13), (13, 13)):
+        cv.px(x, y, "gold2")           # corner rivets
+    files.append(cv.save("ui/frame.png"))
+
+    # Thin bar for the stockpile line: 6x6, 2 px border
+    cv = Canvas(6, 6)
+    cv.rect(0, 0, 5, 5, "outline")
+    cv.rect(1, 1, 4, 4, "shadow")
+    cv.hline(1, 4, 4, "brown2")
+    files.append(cv.save("ui/bar.png"))
+
+    # Buttons 8x8, 3 px border
+    def button(name, face, light, dark, edge):
+        b = Canvas(8, 8)
+        b.rect(0, 0, 7, 7, edge)
+        b.rect(1, 1, 6, 6, face)
+        b.hline(1, 6, 1, light)
+        b.vline(1, 1, 6, light)
+        b.hline(1, 6, 6, dark)
+        b.vline(6, 1, 6, dark)
+        files.append(b.save(f"ui/{name}.png"))
+
+    button("button", "grey1", "grey2", "grey0", "outline")
+    button("button_hover", "grey2", "grey3", "grey1", "outline")
+    button("button_pressed", "brown2", "brown1", "brown3", "gold2")
+
+    # Pause-menu button for the top bar: 8x7 "three bars" icon (normal /
+    # hover / pressed), drawn on the dark bar so no background of its own.
+    def menu_icon(name, bar, shade):
+        m = Canvas(8, 7)
+        for y in (0, 3, 6):
+            m.hline(0, 6, y, bar)
+            m.px(7, y, shade)
+        files.append(m.save(f"ui/{name}.png"))
+
+    menu_icon("menu_icon", "grey4", "grey2")
+    menu_icon("menu_icon_hover", "gold3", "gold1")
+    menu_icon("menu_icon_pressed", "gold2", "gold0")
+
+    # Volume slider: 5x9 knob (normal / hover) and 4x4 track pieces (9-slice,
+    # 1 px border): empty part dark, filled part gold.
+    def knob(name, face, light, dark):
+        k = Canvas(5, 9)
+        k.rect(0, 0, 4, 8, "outline")
+        k.rect(1, 1, 3, 7, face)
+        k.vline(1, 1, 7, light)
+        k.hline(1, 3, 1, light)
+        k.vline(3, 2, 7, dark)
+        files.append(k.save(f"ui/{name}.png"))
+
+    knob("knob", "brown3", "brown4", "brown2")
+    knob("knob_hover", "gold2", "gold3", "gold1")
+    for name, fill in (("slider_track", "grey0"), ("slider_fill", "gold1")):
+        t = Canvas(4, 4)
+        t.rect(0, 0, 3, 3, "outline")
+        t.rect(1, 1, 2, 2, fill)
+        files.append(t.save(f"ui/{name}.png"))
+
+    # Dropdown arrow 5x3 (Size picker) and a 5x5 tick for the chosen size.
+    a = Canvas(5, 3)
+    a.hline(0, 4, 0, "grey4")
+    a.hline(1, 3, 1, "grey4")
+    a.px(2, 2, "grey4")
+    files.append(a.save("ui/arrow_down.png"))
+    t = Canvas(5, 5)
+    for (x, y) in ((4, 0), (3, 1), (0, 2), (2, 2), (1, 3)):
+        t.px(x, y, "gold2")
+    files.append(t.save("ui/tick.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Manor (2x2): stone hall with a slate roof (the Gold/Stone building)
+# --------------------------------------------------------------------------
+def make_manor():
+    cv = Canvas(32, 32)
+    x0, x1 = 2, 28
+    # hipped slate roof rows 2..14, lit far half, darker near half
+    for y in range(2, 15):
+        inset = max(0, 4 - (y - 2)) if y < 6 else 0
+        for x in range(x0 + inset, x1 - inset + 1):
+            near = y > 8
+            c = "blue1" if near else "blue2"
+            if (y - 2) % 3 == 0:
+                c = "blue0" if near else "blue1"              # course line
+            elif (x + (y // 3) * 2) % 5 == 0:
+                c = "blue0" if near else "blue1"              # slate gap
+            cv.px(x, y, c)
+    cv.hline(x0 + 4, x1 - 4, 2, "grey4")    # ridge
+    cv.px(15, 1, "gold2")                    # finial
+    cv.px(15, 0, "gold3")
+    cv.hline(x0, x1, 14, "blue0")           # eave
+    # front wall rows 15..28: cut stone blocks
+    cv.rect(x0, 15, x1, 28, "grey3")
+    for y in range(15, 29):
+        if (y - 15) % 3 == 2:
+            cv.hline(x0, x1, y, "grey2")     # mortar course
+        else:
+            off = 0 if ((y - 15) // 3) % 2 else 2
+            for x in range(x0 + off, x1 + 1, 4):
+                cv.px(x, y, "grey2")
+    cv.hline(x0, x1, 15, "grey1")           # shadow under the eave
+    cv.vline(x1, 16, 28, "grey2")           # shaded right edge
+    cv.vline(x0, 16, 28, "grey4")           # lit left edge
+    # arched door with gold handle
+    cv.rect(13, 21, 17, 28, "brown1")
+    cv.hline(14, 16, 20, "brown1")
+    cv.vline(15, 21, 28, "brown0")
+    cv.px(16, 25, "gold2")
+    cv.hline(12, 18, 28, "grey4")           # step
+    # lit windows
+    for wx in (5, 9, 20, 24):
+        cv.rect(wx, 18, wx + 1, 21, "gold2")
+        cv.px(wx, 18, "gold3")
+        cv.hline(wx, wx + 1, 22, "grey1")
+    # purple banners beside the door
+    for bx in (11, 19):
+        cv.rect(bx, 17, bx, 23, "purple")
+        cv.px(bx, 20, "gold2")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/manor.png")
+
+
+# --------------------------------------------------------------------------
+# Water, pond shore and road tiles (auto-joining by neighbour mask)
+# Mask bits: N=1, E=2, S=4, W=8 (set = the same kind of tile is on that side)
+# --------------------------------------------------------------------------
+N, E, S, W = 1, 2, 4, 8
+
+
+def make_water():
+    """terrain/water_0.png and water_1.png: tileable water, ripples move on frame 1."""
+    files = []
+    for frame in (0, 1):
+        cv = Canvas(16, 16)
+        cv.rect(0, 0, 15, 15, "blue1")
+        rnd = random.Random(77)
+        for _ in range(10):
+            x, y = rnd.randrange(16), rnd.randrange(16)
+            cv.px(x, y, "blue0", True)
+        for (x, y) in ((2, 3), (9, 6), (4, 11), (12, 13)):
+            x += frame                      # ripples drift one pixel
+            cv.px(x, y, "blue2", True)
+            cv.px(x + 1, y, "blue2", True)
+            cv.px(x + 2, y + 1, "blue2", True)
+            cv.px(x - 1, y + 1, "blue0", True)
+        cv.px((13 + frame * 2) % 16, 2, "white")   # glint
+        files.append(cv.save(f"terrain/water_{frame}.png"))
+    return files
+
+
+def make_pond_shores():
+    """buildings/pond_<mask>.png: shore overlay drawn on top of animated water.
+    Sides with no pond neighbour get a mud bank; outer corners are rounded
+    with grass so separate ponds look round and joined ponds merge."""
+    files = []
+    for mask in range(16):
+        cv = Canvas(16, 16)
+        sides = {N: [(x, 0) for x in range(16)], S: [(x, 15) for x in range(16)],
+                 W: [(0, y) for y in range(16)], E: [(15, y) for y in range(16)]}
+        inner = {N: [(x, 1) for x in range(1, 15)], S: [(x, 14) for x in range(1, 15)],
+                 W: [(1, y) for y in range(1, 15)], E: [(14, y) for y in range(1, 15)]}
+        for bit in (N, E, S, W):
+            if not mask & bit:
+                for (x, y) in sides[bit]:
+                    cv.px(x, y, "brown2")
+                for (x, y) in inner[bit]:
+                    cv.px(x, y, "blue2")
+        for (bx, by, cx, cy) in ((N, W, 0, 0), (N, E, 15, 0), (S, W, 0, 15), (S, E, 15, 15)):
+            if not mask & bx and not mask & by:
+                dx = 1 if cx == 0 else -1
+                dy = 1 if cy == 0 else -1
+                cv.px(cx, cy, "green3")
+                cv.px(cx + dx, cy, "green2")
+                cv.px(cx, cy + dy, "green2")
+                cv.px(cx + dx, cy + dy, "brown2")
+        files.append(cv.save(f"buildings/pond_{mask}.png"))
+    return files
+
+
+def make_roads():
+    """buildings/road_<mask>.png: a 6 px dirt path joining to neighbouring roads."""
+    files = []
+    for mask in range(16):
+        cv = Canvas(16, 16)
+        fill = set()
+        for y in range(5, 11):
+            for x in range(5, 11):
+                fill.add((x, y))
+        if mask & N:
+            fill |= {(x, y) for x in range(5, 11) for y in range(0, 5)}
+        if mask & S:
+            fill |= {(x, y) for x in range(5, 11) for y in range(11, 16)}
+        if mask & W:
+            fill |= {(x, y) for x in range(0, 5) for y in range(5, 11)}
+        if mask & E:
+            fill |= {(x, y) for x in range(11, 16) for y in range(5, 11)}
+        for (x, y) in fill:
+            edge = any(0 <= x + dx < 16 and 0 <= y + dy < 16 and (x + dx, y + dy) not in fill
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge:
+                c = "brown2"
+            elif (x * 7 + y * 3) % 11 == 0:
+                c = "brown4"
+            elif (x * 5 + y * 9) % 23 == 0:
+                c = "grey2"
+            else:
+                c = "brown3"
+            cv.px(x, y, c)
+        # soft grass shadow along the lower / right edges of the path
+        src = cv.img.copy().load()
+        for y in range(16):
+            for x in range(16):
+                if src[x, y][3] == 0 and ((x - 1 >= 0 and (x - 1, y) in fill) or (y - 1 >= 0 and (x, y - 1) in fill)):
+                    cv.px(x, y, "green2")
+        files.append(cv.save(f"buildings/road_{mask}.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Animation overlays: chimney smoke (4 frames), walking villagers (3 x 2)
+# --------------------------------------------------------------------------
+def make_smoke():
+    """fx/smoke_0..3.png, 7 x 9: two puffs rising from the bottom (chimney)."""
+    files = []
+    for t in range(4):
+        cv = Canvas(7, 9)
+        for k in (0, 2):
+            p = (t + k) % 4                      # age of this puff, 0 = newest
+            y = 7 - p * 2
+            x = 2 + (p % 2)
+            if p == 0:
+                cv.rect(x, y, x + 1, y + 1, "grey3")
+            elif p == 1:
+                cv.rect(x - 1, y, x + 1, y + 1, "grey3")
+                cv.px(x - 1, y, "grey4")
+            elif p == 2:
+                cv.rect(x - 1, y - 1, x + 1, y + 1, "grey4")
+                cv.px(x + 1, y + 1, "grey3")
+                cv.px(x - 1, y - 1, "white")
+            else:
+                cv.rect(x - 1, y, x, y, "grey4")
+                cv.px(x + 1, y, "white")
+        files.append(cv.save(f"fx/smoke_{t}.png"))
+    return files
+
+
+def make_villagers():
+    """fx/villager_<v>_<f>.png, 5 x 8: three tunic colours x two walk frames."""
+    files = []
+    for v, tunic in enumerate(("red2", "blue1", "green4")):
+        for f in (0, 1):
+            cv = Canvas(5, 8)
+            cv.px(2, 1, "brown1")                 # hair
+            cv.px(2, 2, "brown5")                 # face
+            cv.rect(1, 3, 3, 4, tunic)            # tunic + arms
+            cv.px(1, 3, "brown5" if f else tunic)  # arm swing
+            cv.px(3, 4, "brown5" if not f else tunic)
+            if f == 0:
+                cv.px(1, 5, "brown0")
+                cv.px(3, 5, "brown0")
+            else:
+                cv.px(2, 5, "brown0")
+            cv.outline()
+            files.append(cv.save(f"fx/villager_{v}_{f}.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# RTS pieces: Keep, Barracks, caves, soldiers, enemy, arrows, markers, UI
+# --------------------------------------------------------------------------
+def rows_to(cv: Canvas, rows: list[str], key: dict[str, str], ox: int = 0, oy: int = 0):
+    """Paint a list of strings ('.' = empty) at (ox, oy) using key char -> palette name."""
+    for y, row in enumerate(rows):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                cv.px(ox + x, oy + y, key[ch])
+
+
+def make_keep():
+    """buildings/keep.png, 48 x 48 (3x3 tiles): stone keep, two corner towers,
+    central tower with a red banner, wooden gate."""
+    rnd = random.Random(48)
+    cv = Canvas(48, 48)
+
+    def stone(x0, y0, x1, y1, base="grey2"):
+        cv.rect(x0, y0, x1, y1, base)
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                if (y - y0) % 4 == 3:
+                    cv.px(x, y, "grey1")                       # mortar rows
+                elif (x + (4 if ((y - y0) // 4) % 2 else 0)) % 8 == 0:
+                    cv.px(x, y, "grey1")                       # staggered joints
+                elif rnd.random() < 0.06:
+                    cv.px(x, y, "grey3")
+        cv.vline(x0, y0, y1, "grey3")                          # lit left edge
+        cv.vline(x1, y0, y1, "grey1")                          # shaded right edge
+
+    def crenels(x0, x1, y):
+        for x in range(x0, x1 + 1):
+            if (x - x0) % 3 != 2:
+                cv.rect(x, y, x, y + 1, "grey3" if (x - x0) % 3 == 0 else "grey2")
+
+    stone(6, 20, 41, 44)                    # curtain wall
+    crenels(6, 41, 18)
+    stone(1, 12, 12, 45, "grey2")           # left tower
+    crenels(1, 12, 10)
+    stone(35, 12, 46, 45, "grey2")          # right tower
+    crenels(35, 46, 10)
+    stone(16, 9, 31, 34, "grey3")           # central tower (lighter, closer)
+    crenels(16, 31, 7)
+    # windows
+    for (x, y) in ((5, 20), (39, 20), (22, 15), (24, 15)):
+        cv.rect(x, y, x + 1, y + 2, "outline")
+    cv.rect(20, 22, 21, 24, "outline")
+    cv.rect(26, 22, 27, 24, "outline")
+    # gate
+    cv.rect(19, 33, 28, 44, "brown1")
+    cv.hline(20, 27, 32, "brown1")
+    cv.hline(21, 26, 31, "brown1")
+    for x in (21, 24, 27):
+        cv.vline(x, 33, 44, "brown0")
+    cv.hline(19, 28, 38, "brown0")
+    cv.px(20, 33, "grey1")
+    cv.px(27, 33, "grey1")
+    # banner on the central tower
+    cv.vline(24, 0, 7, "brown1")
+    cv.rect(25, 1, 29, 4, "red2")
+    cv.hline(25, 29, 1, "red3")
+    cv.px(27, 2, "gold2")
+    cv.px(27, 3, "gold2")
+    cv.px(29, 4, CLEAR)
+    cv.outline()
+    return cv.save("buildings/keep.png")
+
+
+def make_barracks():
+    """buildings/barracks.png, 32 x 32: timber hall, shingle roof, red banner
+    with crossed swords, sword rack by the door."""
+    cv = Canvas(32, 32)
+    # walls
+    cv.rect(4, 15, 27, 29, "brown3")
+    for x in range(4, 28, 4):
+        cv.vline(x, 15, 29, "brown2")
+    cv.vline(4, 15, 29, "brown4")
+    cv.hline(4, 27, 29, "brown1")
+    # roof (gable seen from the front, slight overhang)
+    for y in range(5, 15):
+        inset = max(0, 5 - (y - 5))
+        cv.hline(2 + inset, 29 - inset, y, "brown1" if (y - 5) % 3 == 2 else "brown2")
+    cv.hline(7, 24, 5, "brown3")
+    for x in range(3, 29, 5):
+        cv.px(x, 13, "brown0")
+    # door + windows
+    cv.rect(13, 20, 18, 29, "brown0")
+    cv.vline(15, 21, 29, "brown1")
+    cv.hline(13, 18, 19, "brown1")
+    for x0 in (7, 22):
+        cv.rect(x0, 19, x0 + 2, 21, "outline")
+        cv.px(x0, 19, "gold1")
+    # banner
+    cv.vline(6, 0, 9, "brown0")
+    cv.rect(7, 1, 11, 6, "red2")
+    cv.hline(7, 11, 1, "red3")
+    for i in range(4):
+        cv.px(8 + i, 2 + i, "gold2")
+        cv.px(11 - i, 2 + i, "gold2")
+    # sword rack
+    cv.hline(20, 26, 27, "brown1")
+    for x in (21, 23, 25):
+        cv.vline(x, 23, 26, "grey4")
+        cv.px(x, 26, "gold1")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/barracks.png")
+
+
+def make_caves():
+    """buildings/cave.png and cave_cleared.png, 32 x 32 (2x2 tiles): a mossy
+    rock mound with a dark mouth. Cleared: rubble in the mouth, gold flag."""
+    files = []
+    for cleared in (False, True):
+        rnd = random.Random(31)
+        cv = Canvas(32, 32)
+        for y in range(32):
+            for x in range(32):
+                if ((x - 15.5) / 15.0) ** 2 + ((y - 19.0) / 12.5) ** 2 <= 1.0 and y <= 30:
+                    shade = (x - 15.5) / 15.0 + (y - 19.0) / 12.5
+                    c = "grey3" if shade < -0.7 else "grey2" if shade < 0.5 else "grey1"
+                    if rnd.random() < 0.05:
+                        c = "grey0"
+                    cv.px(x, y, c)
+        for (x, y) in ((9, 8), (10, 8), (11, 7), (12, 7), (13, 7), (19, 8), (20, 8), (8, 9), (21, 9)):
+            cv.px(x, y, "green3")
+            cv.px(x, y + 1, "green2")
+        for y in range(16, 31):
+            for x in range(9, 23):
+                if ((x - 15.5) / 6.0) ** 2 + ((y - 24.0) / 8.0) ** 2 <= 1.0:
+                    cv.px(x, y, "outline" if ((x - 15.5) / 5.0) ** 2 + ((y - 25.0) / 7.0) ** 2 <= 1.0 else "shadow")
+        if not cleared:
+            cv.px(13, 23, "red3")
+            cv.px(17, 23, "red3")
+            for (x, y) in ((6, 29), (7, 28), (24, 29), (25, 29)):
+                cv.px(x, y, "white")
+        else:
+            for (x, y, c) in ((10, 28, "grey3"), (11, 27, "grey2"), (12, 28, "grey3"), (14, 27, "grey3"),
+                              (15, 28, "grey2"), (17, 27, "grey3"), (18, 28, "grey2"), (20, 28, "grey3"),
+                              (13, 29, "grey2"), (16, 29, "grey3"), (19, 29, "grey2"), (12, 26, "grey2"),
+                              (16, 26, "grey3"), (19, 26, "grey2")):
+                cv.px(x, y, c)
+            cv.vline(22, 1, 10, "brown1")
+            cv.rect(23, 1, 27, 4, "gold2")
+            cv.hline(23, 27, 1, "gold3")
+            cv.px(27, 4, CLEAR)
+        cv.outline()
+        files.append(cv.save("buildings/cave_cleared.png" if cleared else "buildings/cave.png"))
+    return files
+
+
+UNIT_ROWS = {
+    # Shieldman (melee): grey helmet, blue tunic, round shield, sword. Faces right.
+    "melee": {
+        "key": {"h": "grey3", "H": "grey4", "f": "brown5", "b": "blue1", "B": "blue2",
+                "s": "brown3", "S": "gold2", "w": "grey4", "g": "gold1", "l": "brown0"},
+        "body": ["...hHh...",
+                 "...hhh...",
+                 "...fff..w",
+                 "..sbBb..w",
+                 ".sSsbb..w",
+                 ".sssbbbgg",
+                 "..sbbb..."],
+        "legs": [["...b.b...", "...l.l...", "...l.l..."],
+                 ["...b.b...", "..l...l..", "..l...l.."]],
+        "attack": ["...hHh...",
+                   "...hhh...",
+                   "...fff...",
+                   "..sbBb...",
+                   ".sSsbbgww",
+                   ".sssbb...",
+                   "..sbbb..."],
+    },
+    # Archer: green hood and tunic, bow. Faces right.
+    "archer": {
+        "key": {"g": "green3", "G": "green4", "f": "brown5", "c": "green2", "C": "green3",
+                "b": "brown3", "w": "white", "l": "brown0", "a": "brown4", "t": "grey4"},
+        "body": ["...gGg...",
+                 "..gggg...",
+                 "...fff.b.",
+                 "..cCcc.wb",
+                 "..cccf.wb",
+                 "..cccc.b.",
+                 "...cc...."],
+        "legs": [["...c.c...", "...l.l...", "...l.l..."],
+                 ["...c.c...", "..l...l..", "..l...l.."]],
+        "attack": ["...gGg...",
+                   "...ggg...",
+                   "...fff..b",
+                   "..cCccfwb",
+                   "..cccaaat",
+                   "..cccc.wb",
+                   "...cc...b"],
+    },
+    # Burrowling (cave enemy): purple, red belly, gold eyes, grey claws.
+    "enemy": {
+        "key": {"p": "purple", "r": "red2", "Y": "gold3", "k": "grey4", "d": "red0"},
+        "body": [".........",
+                 "..pp.pp..",
+                 ".ppppppp.",
+                 ".pYpppYp.",
+                 ".ppppppp.",
+                 "pprrrrrpp",
+                 ".prrrrrp."],
+        "legs": [[".pp...pp.", ".kk...kk.", "........."],
+                 ["..pp.pp..", "..kk.kk..", "........."]],
+        "attack": [".........",
+                   "..pp.pp..",
+                   ".ppppppp.",
+                   ".pYpppYp.",
+                   "kppppppp.",
+                   "kprrrrrpk",
+                   ".prrrrrpk"],
+    },
+}
+
+
+def make_units():
+    """units/<kind>_0.png, _1.png (walk) and _2.png (attack), 11 x 12 each."""
+    files = []
+    for kind, spec in UNIT_ROWS.items():
+        frames = [spec["body"] + spec["legs"][0], spec["body"] + spec["legs"][1],
+                  spec["attack"] + spec["legs"][0]]
+        for f, rows in enumerate(frames):
+            cv = Canvas(11, 12)
+            rows_to(cv, rows, spec["key"], 1, 1)
+            cv.outline()
+            files.append(cv.save(f"units/{kind}_{f}.png"))
+    return files
+
+
+def make_train_icons():
+    """icons/train_melee.png, train_ranged.png 16 x 16: two soldiers, one behind."""
+    files = []
+    for name, kind in (("train_melee", "melee"), ("train_ranged", "archer")):
+        spec = UNIT_ROWS[kind]
+        cv = Canvas(16, 16)
+        for (ox, oy) in ((6, 1), (2, 4)):
+            layer = Canvas(11, 12)
+            rows_to(layer, spec["body"] + spec["legs"][0], spec["key"], 1, 1)
+            layer.outline()
+            cv.img.alpha_composite(layer.img, (ox - 1, oy - 1))
+        files.append(cv.save(f"icons/{name}.png"))
+    return files
+
+
+def make_arrows():
+    """fx/arrow_0..7.png, 7 x 7. Direction d: 0=E, then clockwise (screen y down).
+    (First draft by Agentern, reviewed.)"""
+    paths = []
+    directions = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)]
+    for d, (dx, dy) in enumerate(directions):
+        cv = Canvas(7, 7)
+        cv.px(3 - 3 * dx, 3 - 3 * dy, "red3")              # fletching
+        for i in range(-2, 3):
+            cv.px(3 + i * dx, 3 + i * dy, "brown4")        # shaft
+        hx, hy = 3 + 3 * dx, 3 + 3 * dy
+        cv.px(hx, hy, "white")                             # head
+        for (px, py) in ((hx - dy, hy + dx), (hx + dy, hy - dx)):
+            if 0 <= px < 7 and 0 <= py < 7:
+                cv.px(px, py, "grey3")
+        paths.append(cv.save(f"fx/arrow_{d}.png"))
+    return paths
+
+
+def make_selection_marker():
+    """fx/select.png (gold) and fx/target.png (red), 12 x 5 ellipse rings drawn under feet."""
+    files = []
+    rows = ["...xxxxxx...",
+            ".xx......xx.",
+            "x..........x",
+            ".yy......yy.",
+            "...yyyyyy..."]
+    for name, top, bottom in (("select", "gold3", "gold2"), ("target", "red3", "red2")):
+        cv = Canvas(12, 5)
+        rows_to(cv, rows, {"x": top, "y": bottom})
+        files.append(cv.save(f"fx/{name}.png"))
+    return files
+
+
+def make_demolish_icon():
+    """icons/demolish.png 16 x 16: hammer over rubble."""
+    cv = Canvas(16, 16)
+    rows_to(cv, [
+        "................",
+        ".......HHHHHH...",
+        ".......hhhhhhh..",
+        ".......dddddd...",
+        "..........b.....",
+        ".........b......",
+        "........b.......",
+        ".......B........",
+        "......B.........",
+        ".....B.....rR...",
+        "....B.....rrrR..",
+        "...B.....RrrRrr.",
+        "..........rrrrr.",
+        "................",
+        "................",
+        "................"],
+        {"H": "grey4", "h": "grey3", "d": "grey1", "b": "brown3", "B": "brown2",
+         "r": "grey1", "R": "grey2"})
+    cv.outline()
+    return cv.save("icons/demolish.png")
+
+
+def make_army_icons():
+    """ui/army_melee.png (sword) and ui/army_ranged.png (bow), 8 x 8."""
+    files = []
+    cv = Canvas(8, 8)
+    rows_to(cv, ["........",
+                 "....W...",
+                 "....W...",
+                 "....w...",
+                 "....w...",
+                 "...ggg..",
+                 "....b...",
+                 "........"], {"W": "grey4", "w": "grey3", "g": "gold2", "b": "brown2"})
+    cv.outline()
+    files.append(cv.save("ui/army_melee.png"))
+    cv = Canvas(8, 8)
+    rows_to(cv, ["........",
+                 "...Ls...",
+                 "..L.s...",
+                 ".L..s...",
+                 ".l..s...",
+                 "..l.s...",
+                 "...ls...",
+                 "........"], {"L": "brown4", "l": "brown3", "s": "white"})
+    cv.outline()
+    files.append(cv.save("ui/army_ranged.png"))
+    return files
+
+
+def make_minimap_frame():
+    """ui/minimap_frame.png 6 x 6, a 9-slice with 2 px corners: dark edge, gold rim."""
+    cv = Canvas(6, 6)
+    cv.rect(0, 0, 5, 5, "outline")
+    cv.rect(1, 1, 4, 4, "gold1")
+    cv.hline(1, 4, 1, "gold2")
+    cv.vline(1, 1, 4, "gold2")
+    cv.rect(2, 2, 3, 3, "outline")
+    return cv.save("ui/minimap_frame.png")
+
+
+DIGITS = {
+    "0": ["###", "#.#", "#.#", "#.#", "###"], "1": [".#.", "##.", ".#.", ".#.", "###"],
+    "2": ["###", "..#", "###", "#..", "###"], "3": ["###", "..#", ".##", "..#", "###"],
+    "4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "###", "..#", "###"],
+    "6": ["###", "#..", "###", "#.#", "###"], "7": ["###", "..#", ".#.", ".#.", ".#."],
+    "8": ["###", "#.#", "###", "#.#", "###"], "9": ["###", "#.#", "###", "..#", "###"],
+    "/": ["..#", "..#", ".#.", "#..", "#.."],
+}
+
+
+def make_digits():
+    """ui/digits.png 44 x 5: '0123456789/' as 3 x 5 white glyphs, 4 px apart
+    (HP text "7/10" above units)."""
+    order = "0123456789/"
+    cv = Canvas(len(order) * 4, 5)
+    for i, ch in enumerate(order):
+        rows_to(cv, [r.replace("#", "w") for r in DIGITS[ch]], {"w": "white"}, i * 4, 0)
+    return cv.save("ui/digits.png")
+
+
+def make_rts():
+    files = [make_keep(), make_barracks()]
+    files += make_caves()
+    files += make_units()
+    files += make_train_icons()
+    files += make_arrows()
+    files += make_selection_marker()
+    files += [make_demolish_icon()]
+    files += make_army_icons()
+    files += [make_minimap_frame(), make_digits()]
+    return files
+
+
+# --------------------------------------------------------------------------
+# Toolbar icons (16 x 16), made from the building sprites on disk
+# --------------------------------------------------------------------------
+def _halve(img: Image.Image) -> Image.Image:
+    """2x2 -> 1 px: most common opaque colour of each block (darker wins ties);
+    a block that is mostly transparent stays transparent. Keeps palette colours."""
+    src = img.convert("RGBA").load()
+    w, h = img.width // 2, img.height // 2
+    out = Image.new("RGBA", (w, h), CLEAR)
+    for y in range(h):
+        for x in range(w):
+            block = [src[x * 2 + dx, y * 2 + dy] for dy in (0, 1) for dx in (0, 1)]
+            opaque = [c for c in block if c[3]]
+            if len(opaque) < 2:
+                continue
+            best = max(set(opaque), key=lambda c: (opaque.count(c), -sum(c[:3])))
+            out.putpixel((x, y), best)
+    return out
+
+
+def make_toolbar_icons(building_ids):
+    files = []
+    for bid in building_ids:
+        src = SPR / "buildings" / f"{bid}.png"
+        if bid == "road":
+            src = SPR / "buildings" / f"road_{E | W}.png"
+        if bid == "pond":
+            img = Image.open(SPR / "terrain" / "water_0.png").convert("RGBA")
+            img.alpha_composite(Image.open(SPR / "buildings" / "pond_0.png").convert("RGBA"))
+        elif src.exists():
+            img = Image.open(src).convert("RGBA")
+        else:
+            continue
+        while img.width > 16 or img.height > 16:
+            if img.width <= 32 or img.height <= 32:
+                img = _halve(img)
+            else:   # big sprites (3x3 Keep): halve once, then keep the middle
+                img = _halve(img)
+                cx, cy = img.width // 2, img.height // 2
+                img = img.crop((cx - 8, cy - 9, cx + 8, cy + 7))
+        canvas = Image.new("RGBA", (16, 16), CLEAR)
+        canvas.alpha_composite(img, ((16 - img.width) // 2, (16 - img.height) // 2))
+        files.append(write_png(canvas, f"icons/{bid}.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Palette files + checks
+# --------------------------------------------------------------------------
+def write_palette():
+    PAL_DIR.mkdir(parents=True, exist_ok=True)
+    lines = ["GIMP Palette", "Name: Corner Kingdoms", "Columns: 8",
+             "# 32 colours shared by every Corner Kingdoms sprite."]
+    for name, h in PALETTE:
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+        lines.append(f"{r:3d} {g:3d} {b:3d}\t{name}")
+    (PAL_DIR / "corner_kingdoms.gpl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    sw = Image.new("RGBA", (8, 4))
+    for i, (name, _h) in enumerate(PALETTE):
+        sw.putpixel((i % 8, i // 8), C[name])
+    sw.save(PAL_DIR / "corner_kingdoms.png")
+
+
+def check_palette(paths) -> bool:
+    allowed = set(C.values())
+    ok = True
+    for p in paths:
+        im = Image.open(p).convert("RGBA")
+        data = [im.getpixel((x, y)) for y in range(im.height) for x in range(im.width)]
+        bad = {c for c in data if c[3] != 0 and c not in allowed}
+        partial = {c for c in data if 0 < c[3] < 255}
+        used = {c for c in data if c[3]}
+        status = "ok" if not bad and not partial else f"BAD {len(bad)} off-palette, {len(partial)} semi-transparent"
+        if bad or partial:
+            ok = False
+        print(f"  {p.relative_to(ROOT).as_posix():40s} {im.width}x{im.height}  {len(used):2d} colours  {status}")
+    return ok
+
+
+def main(argv):
+    args = [a for a in argv[1:] if not a.startswith("--")]
+    only = args[0] if args else "all"
+    write_palette()
+    files = []
+    if only in ("all", "farm"):
+        files += [make_farm(0), make_farm(1)]
+    if only == "all":
+        files += make_terrain()
+        files += make_water()
+        files += [make_house(), make_storehouse(), make_woodcutter(), make_quarry(), make_market(),
+                  make_manor()]
+        files += make_pond_shores()
+        files += make_roads()
+        files += make_smoke()
+        files += make_villagers()
+        files += make_icons()
+        files += make_ui()
+        files += make_rts()
+        files += make_toolbar_icons(["house", "farm", "storehouse", "woodcutter", "quarry",
+                                     "market", "manor", "road", "pond", "keep", "barracks"])
+    HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
+    ok = check_palette(files)
+    for s in SKIPPED:
+        print("  SKIPPED (kept your version):", s)
+    print("palette check:", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

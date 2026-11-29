@@ -1,0 +1,133 @@
+class_name Barracks
+extends RefCounted
+## Training queues, one per Barracks building (any building whose data has
+## "trains": [party ids]). Parties come from data/units.json "parties".
+##
+## Queueing a party pays its cost at once and holds `count` population
+## (economy.reserved) so the town can't over-commit. The first party in each
+## queue trains for train_seconds; then its soldiers appear on free tiles
+## next to the Barracks (reserved -> soldiers). At most army.queue_max parties
+## wait per Barracks. Training pauses while the town is out of Food, like
+## every other building that doesn't make Food. Demolishing a Barracks gives
+## back the full cost of everything still in its queue.
+
+signal trained(building_id: int, units: Array)
+
+var model: GridModel
+var catalog: BuildingCatalog
+var economy: Economy
+var army: Node2D                 ## army.gd
+var queues: Dictionary = {}      ## building id -> [{"party": id, "left": seconds}]
+
+
+func _init(p_model: GridModel, p_catalog: BuildingCatalog, p_economy: Economy, p_army: Node2D) -> void:
+	model = p_model
+	catalog = p_catalog
+	economy = p_economy
+	army = p_army
+	model.building_removed.connect(_on_removed)
+
+
+func is_barracks(id: int) -> bool:
+	var info := model.get_building(id)
+	return not info.is_empty() and catalog.get_type(info.type).has("trains")
+
+
+func trainable(id: int) -> Array:
+	if not is_barracks(id):
+		return []
+	var out := []
+	for pid in catalog.get_type(model.get_building(id).type).trains:
+		var p: Dictionary = army.party_def(str(pid))
+		if not p.is_empty():
+			out.append(p)
+	return out
+
+
+func queue_of(id: int) -> Array:
+	return queues.get(id, [])
+
+
+## "" if party `party_id` can be queued at Barracks `id` now, else why not.
+func can_train(id: int, party_id: String) -> String:
+	if not is_barracks(id):
+		return "Not a Barracks"
+	var p: Dictionary = army.party_def(party_id)
+	if p.is_empty():
+		return "Unknown party"
+	if queue_of(id).size() >= army.queue_max:
+		return "Queue full (%d/%d)" % [queue_of(id).size(), army.queue_max]
+	var n := int(p.get("count", 3))
+	if economy.pop_used() + n > economy.population_capacity():
+		return "Need a House (pop %d/%d)" % [economy.pop_used(), economy.population_capacity()]
+	if not economy.resources.can_afford(p.cost):
+		return "Need " + economy.amounts_text(economy.resources.missing(p.cost))
+	return ""
+
+
+func enqueue(id: int, party_id: String) -> String:
+	var why := can_train(id, party_id)
+	if why != "":
+		return why
+	var p: Dictionary = army.party_def(party_id)
+	economy.resources.spend(p.cost)
+	economy.reserved += int(p.get("count", 3))
+	if not queues.has(id):
+		queues[id] = []
+	queues[id].append({"party": party_id, "left": float(p.get("train_seconds", 10))})
+	economy.resources.changed.emit()   # Pop on the stock bar changed
+	return ""
+
+
+func tick(delta: float) -> void:
+	if economy.is_hungry():
+		return
+	for id in queues.keys():
+		var q: Array = queues[id]
+		if q.is_empty():
+			continue
+		q[0].left -= delta
+		if q[0].left <= 0.0:
+			q[0].left = 0.0
+			var p: Dictionary = army.party_def(q[0].party)
+			var n := int(p.get("count", 3))
+			var units: Array = army.spawn_party(str(p.unit), n, door_of(id))
+			if units.is_empty():
+				continue   # no room right now: try again next frame
+			q.pop_front()
+			economy.reserved -= n
+			economy.resources.changed.emit()
+			trained.emit(id, units)
+
+
+## Walkable tile next to the Barracks, below it if possible.
+func door_of(id: int) -> Vector2i:
+	var info := model.get_building(id)
+	var below: Vector2i = info.origin + Vector2i(0, info.size.y)
+	for c in [below, below + Vector2i(1, 0), info.origin + Vector2i(info.size.x, 0),
+			info.origin + Vector2i(-1, 0), info.origin + Vector2i(0, -1)]:
+		if army.walkable(c):
+			return c
+	return below
+
+
+func status_text(id: int) -> String:
+	var q := queue_of(id)
+	if q.is_empty():
+		return "Barracks: pick a party to train (%d max)" % army.queue_max
+	var p: Dictionary = army.party_def(q[0].party)
+	var s := "Training %s %ds (%d/%d)" % [p.get("name", q[0].party), ceili(q[0].left), q.size(), army.queue_max]
+	if economy.is_hungry():
+		s += " paused: no Food"
+	return s
+
+
+func _on_removed(id: int, _info: Dictionary) -> void:
+	if not queues.has(id):
+		return
+	for item in queues[id]:
+		var p: Dictionary = army.party_def(item.party)
+		for r in p.get("cost", {}):
+			economy.resources.add(str(r), float(p.cost[r]))
+		economy.reserved -= int(p.get("count", 3))
+	queues.erase(id)

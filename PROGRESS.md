@@ -1,0 +1,498 @@
+# Corner Kingdoms: progress
+
+## Decisions
+- **RTS update (2026-11-29):** see "RTS expansion chat" at the end: 48x40 scrolling map, Keep + influence, Barracks, soldiers, caves. Right click now gives orders; removing buildings is the Demolish tool (X).
+- **Engine: Godot 4.7.2 stable** (standard build, GDScript, GL Compatibility renderer). Reason: free, small 2D footprint, built-in borderless and always-on-top window settings, beginner-friendly GDScript, exports a standalone Windows .exe.
+- Window: 256 x 256 viewport, borderless, always on top, placed at the bottom-right of the primary monitor's usable area (above the taskbar) by `scripts/window_sizer.gd`. Window size 256/512/768/1024 (Settings). Esc opens the pause menu (when no building is selected); Exit in the menu quits.
+- Pixel art: nearest-neighbour default texture filter, stretch mode `viewport` + scale mode `integer`, 2D pixel snapping.
+- Layout (updated by grid chat, see below): `scenes/main.tscn` is a single Main Node2D; everything else is built in code by `scripts/main.gd`. `scripts/grid.gd` (setup chat's placeholder grid) is no longer used: `scripts/grid_view.gd` draws the grid now. It can be deleted once Jamie agrees.
+
+## Done (setup chat, 2026-11-29)
+- Godot 4.7.2.stable.official.ed1daf0bf found (winget install). Mono 4.7.2 also installed.
+- Project ran (`--quit-after`): log printed `usable=1920x1032 size=(256,256) pos=(1664,776) borderless=true on_top=true`. A screenshot showed the grid in the bottom-right corner.
+
+## Conflict between chats (2026-11-29), resolved
+- The setup chat and the grid chat ran at the same time in this folder. The grid chat created `project.godot` and `scenes/main.tscn` at the same moment the setup chat did, and replaced the setup chat's `scripts/main.gd`.
+- Jamie told the grid chat to continue. `project.godot` now merges both chats' settings (stretch viewport + integer, pixel snap, GL Compatibility, borderless, always on top). Corner placement and Esc-to-quit were moved into the new `main.gd`. A windowed run printed `usable=(1920, 1032) size=(256, 256) pos=(1664, 776)`, the same as the setup chat's result.
+- The economy chat also changed `data/buildings.json` during this time (it added `grid`, `economy` and more buildings). The grid code reads that format.
+
+## Done (grid / base-building chat, 2026-11-29)
+Files:
+- `scripts/grid_model.gd` (`GridModel`): grid data only, with no drawing. Tracks bounds and occupied tiles; provides `can_place`, `place`, `remove_at`, `building_at`, `get_all_buildings`, `count_by_type`, and the signals `building_placed(id)` and `building_removed(id, info)`. **The economy should hook in here.**
+- `scripts/building_catalog.gd` (`BuildingCatalog`): loads `data/buildings.json`, which can be a plain array or an object with `grid` / `economy` / `buildings`. Each type has `id`, `name`, `size` (Vector2i), `cost` (Dictionary), `color` (Color), plus any extra keys left untouched (`population`, `workers`, `produces`, `needs_adjacent`). Also provides `grid_size` (from `grid`), `raw` (the whole file, e.g. `raw.economy`) and `cost_text()`. Bad entries are skipped with a warning.
+- `scripts/grid_view.gd`: draws a checker ground, grid lines, buildings (color plus name, or the first letter if the name doesn't fit) and the hover highlight. It handles mouse input.
+- `scripts/toolbar.gd`: a bottom strip with one button per building from the data (keys 1-9) and a status line (name, size, cost).
+- `scripts/main.gd`: wires everything together and places the window.
+- Tests: `tests/test_grid_model.gd` (33 checks) and `tests/test_scene.gd` (24 checks, which send real mouse and keyboard events through the main scene).
+
+Controls: 1-9 or a toolbar button picks a building. Left click or drag places it (the top-left tile goes under the cursor). Right click or drag removes a building (no refund). Tab hides/shows the toolbar. Esc deselects, or quits if nothing is selected.
+
+Grid size comes from `grid` in the data file (currently 16 x 13 = 208 px). The 48 px strip below it holds the toolbar, so the toolbar never covers tiles.
+
+To add a building: add one entry to `buildings` in `data/buildings.json` (id, name, size [w,h], cost, color). The toolbar button appears automatically; no code edit is needed. Tested with a 4th/6th type.
+
+Verified by running (Godot 4.7.2 console exe):
+- Headless: `--headless --path . -s res://tests/test_grid_model.gd` printed 33 passed, 0 failed. `-s res://tests/test_scene.gd` printed 24 passed, 0 failed. These cover hover on all 208 tiles, valid/invalid highlight, overlap, off-edge, flush in the corner, drag-place skipping occupied tiles, drag over occupied tiles, no placing after release, toolbar clicks not reaching the grid, right-click removal through a non-origin tile, right-drag removal, and Esc deselect.
+- Windowed screenshot: grid, labelled buildings, red invalid highlight, and the 6-button toolbar below the grid all rendered correctly.
+
+Not verified:
+- Real hand testing with a mouse (all input was simulated).
+- The green highlight in a screenshot (it is checked in code only).
+- Window position on a second monitor.
+
+## Done (economy chat, 2026-11-29)
+Files (new):
+- `scripts/resource_manager.gd` (`ResourceManager`): stockpile with `add`, `can_afford`, `spend` (all-or-nothing), `missing`, signal `changed`. Amounts are floats; the UI shows whole numbers (rounded down).
+- `scripts/economy.gd` (`Economy`): rules on top of GridModel: `check_place`/`try_place` (tiles, then population, then cost; pays only on success), `try_remove` (no refund; a House whose people are working can't be removed), `population_capacity`, `workers_used`, `is_active` (needs_adjacent rule), `production_rates`, `tick(delta)`.
+- Tests: `tests/test_economy.gd` (49 checks, headless), `tests/test_live_production.gd` (real 60 s run of the main scene; `-- --seconds=N --shot=path.png`).
+
+Small edits to the grid chat's files (GridModel API and data format unchanged):
+- `scripts/grid_view.gd`: optional `economy` var. When set, the highlight uses `economy.check_place` (so it's red when you can't afford it or have no free workers), and placing/removing goes through the economy. New signal `action_blocked(reason)`. Idle buildings (a Woodcutter with no Storehouse touching it) get a red dot in the top-right corner.
+- `scripts/main.gd`: creates the Economy, calls `economy.tick(delta)` every frame, adds the stockpile line at the top (mouse passes through it), and shows block reasons ("Need 5W", "Need a House (pop 4/4)") in the toolbar status line for 2 s.
+- `tests/test_scene.gd`: gives itself 99999 of each resource plus extra population at the start, because it tests grid input, not costs.
+
+Screen: top line `F38 W43 S1 G1  Pop 6/8` (resources, then workers used / capacity). The toolbar status shows the selected building's cost, output, workers and population, e.g. `Market 10F 30W 20S  +0.2G/s  2wk`.
+
+### Starting numbers and rates (all in `data/buildings.json`)
+| What | Value |
+|---|---|
+| Starting stockpile | Food 20, Wood 50, Stone 0, Gold 0 |
+| Base population (without houses) | 0 |
+| House 2x2 | 15 Wood, +4 population |
+| Farm 2x2 | 10 Wood, 1 worker, +0.5 Food/s |
+| Storehouse 1x1 | 10 Wood (enables Woodcutters touching it) |
+| Woodcutter 1x1 | 5 Wood + 5 Food, 1 worker, +0.5 Wood/s only if edge-touching a Storehouse |
+| Quarry 2x2 | 25 Wood + 10 Food, 2 workers, +0.25 Stone/s |
+| Market 2x2 | 30 Wood + 20 Stone + 10 Food, 2 workers, +0.2 Gold/s |
+
+Opening the start pays for: House, Storehouse, Woodcutter, Farm. That leaves F15 W10, Pop 2/4.
+
+How to tune: edit the numbers in `data/buildings.json` and press F5. Keys: `economy.starting_stockpile`, `economy.base_population`, and per building `cost`, `population`, `workers`, `produces` (resource: amount per second), `needs_adjacent` (building id that must touch it). No code changes are needed; the tests read their expected values from the same file.
+
+### Verified by running (Godot 4.7.2 console, headless unless noted)
+- `test_grid_model.gd` 33 passed, `test_scene.gd` 24 passed, `test_economy.gd` 49 passed.
+- Economy test covers: all-or-nothing spend; the start affords the opening; a failed buy (too poor, overlap, off-grid, no house) changes neither stock nor tiles; the cost is taken once; a simulated 60 s gives exactly +30 Food, +30 Wood (only the woodcutter touching a storehouse), +15 Stone, +12 Gold; the woodcutter stops when its storehouse is removed; placement is blocked at the population limit; a house in use can't be removed; removing an unused house lowers capacity; changing `produces` changes the rate.
+- `test_live_production.gd`, 60 s of real time: 14 passed. The game produced +30.00 Food, +30.00 Wood, +15.00 Stone and +12.00 Gold in 59.84 s of measured wall time (within 0.3%), and the label changed 37 times and ended matching the stockpile (`F65 W70 S15 G12  Pop 6/8`). Also a windowed 6 s run with a screenshot: the top line updated live, there was a red highlight on an unaffordable Market, and the status line showed the cost.
+
+### Balance problems noticed (not fixed: tuning decisions for Jamie)
+- Gold has no use yet: nothing costs Gold. Stone is only used by the Market.
+- Food only pays for building costs (there's no upkeep), so it piles up once 1-2 farms run.
+- The Woodcutter pays itself back in about 10 s (5W+5F for 0.5W/s). Wood snowballs, and population (one 15W House per 4 workers) is the only brake.
+- A 1x1 Storehouse can serve at most 4 Woodcutters (its 4 sides). That's the only reason to build more storehouses.
+- No storage cap, so resources grow forever while idle. Removing a building refunds nothing.
+
+### Next
+- Tune the numbers above, or give Gold a use (e.g. a gold cost on a later building).
+- `HANDOVER_PROMPT3.md` deleted (Jamie agreed, 2026-11-29).
+
+## Done (pixel art chat, 2026-11-29)
+All art is original and drawn pixel by pixel by `tools/make_sprites.py` (Python + Pillow) from one shared palette. To change a sprite, edit its `make_*` function and run `python tools/make_sprites.py`. The script rewrites every PNG and checks that each one uses only palette colours, with no half-transparent pixels. You can also open any PNG in GIMP and paint over it (steps below), but running the script again will overwrite those edits.
+
+### Palette: `assets/palette/corner_kingdoms.gpl` (32 colours)
+- Ramps: outline + shadow (2), green 0-5 (6), brown 0-5 (6), red 0-3 (4), grey 0-4 (5), gold 0-3 (4), blue 0-2 (3), white, purple. Light comes from the top-left.
+- `assets/palette/corner_kingdoms.png` is an 8 x 4 swatch (1 px per colour).
+- Installed in GIMP: copied to `%APPDATA%\GIMP\3.2\palettes\`. A GIMP 3.2.8 batch check printed `LOADED 32 8` (32 colours, 8 columns).
+
+### Sprite files (all PNG, all in the palette above)
+| File | Size | Colours | Notes |
+|---|---|---|---|
+| `assets/sprites/terrain/grass_1.png` | 16x16 | 4 | plain grass + tufts |
+| `assets/sprites/terrain/grass_2.png` | 16x16 | 8 | tiny white/yellow flowers |
+| `assets/sprites/terrain/grass_3.png` | 16x16 | 7 | pebble |
+| `assets/sprites/terrain/grass_4.png` | 16x16 | 5 | clover patch |
+| `assets/sprites/terrain/grass_5.png` | 16x16 | 6 | dirt patch (rare: about 1 in 30 cells) |
+| `assets/sprites/buildings/farm.png` | 32x32 (2x2) | 16 | wheat rows, fence, red barn, scarecrow |
+| `assets/sprites/buildings/house.png` | 32x32 (2x2) | 22 | red tile roof, chimney, timber-frame wall |
+| `assets/sprites/buildings/storehouse.png` | 16x16 (1x1) | 11 | plank roof, stone wall, crate |
+| `assets/sprites/buildings/woodcutter.png` | 16x16 (1x1) | 11 | pine, log pile, stump + axe |
+| `assets/sprites/buildings/quarry.png` | 32x32 (2x2) | 14 | stepped pit, crane, cut blocks, cart |
+| `assets/sprites/buildings/market.png` | 32x32 (2x2) | 19 | two striped stalls, banner, coin chest |
+| `assets/sprites/ui/icon_food.png` / `icon_wood.png` / `icon_stone.png` / `icon_gold.png` | 8x8 | 5-6 | apple, log, rock, coin |
+| `assets/sprites/ui/frame.png` | 16x16 | 6 | toolbar 9-slice frame (4 px border, gold rivets) |
+| `assets/sprites/ui/bar.png` | 6x6 | 3 | stockpile bar 9-slice (2 px border) |
+| `assets/sprites/ui/button.png`, `button_hover.png`, `button_pressed.png` | 8x8 | 4 | toolbar buttons, 9-slice (3 px border) |
+
+### Code changes
+- `scripts/grid_view.gd`: draws grass tiles (the same tile in the same cell every run) and building sprites. A building with no `assets/sprites/buildings/<id>.png` still falls back to its data colour + name, so a new building added only in the data file still shows up. Grid lines are now 1 px rects at 10% black, so they land on whole pixels.
+- `scripts/stock_bar.gd` (new): the top line now shows an icon + amount per resource, then `Pop x/y`. `main.stock_label.text` still equals `economy.stock_text()`, so the tests are unchanged.
+- `scripts/toolbar.gd`: the panel uses the wooden frame, and the buttons use the pixel button textures (gold border = selected). It falls back to the old flat boxes if the PNGs are missing. Padding was trimmed so the toolbar still fits in the 48 px strip.
+- `project.godot`: font antialiasing off and subpixel positioning off, so 8 px text is crisp instead of blurry.
+- `data/buildings.json` is unchanged. The `color` values are kept as the fallback.
+- Tests (new): `tests/art_preview.gd` (sprites on grass, 1x + 2x shots) and `tests/art_shot.gd` (the real game with every building, 1x + 2x shots). Run: `godot --path . -s res://tests/art_shot.gd -- --out=C:/path/prefix`.
+
+### Verified in Godot 4.7.2
+- Farm first: the 1x capture matched the PNG exactly (0 pixel mismatches), and the 2x window looked crisp.
+- Terrain: an 8 x 8 mix of all 5 tiles showed no visible seams.
+- Whole game window (`screenshots/art_1x.png`, `screenshots/art_2x.png`): all 6 buildings, the icon stock bar and the framed toolbar read clearly at 1x. At 2x (512 x 512 window grabbed from the screen), every 2x2 block is a single colour, so nothing is blurred. The only differences from a perfect 2x copy are 1-step colour rounding where the see-through grid lines blend, plus the Windows "Activate Windows" watermark that sits over the screen.
+- Existing tests still pass: grid 33/33, economy 49/49, scene 24/24, live production 14/14 (5 s run).
+
+### Polish pass (same day)
+- House roof redrawn: the far slope is lit (red2/red3) and the near slope is one step darker, with staggered tile gaps instead of vertical stripes.
+- Woodcutter: the pine was moved left and its tip trimmed, so its outline and shadow stay inside the 16 px tile.
+- Hover highlight checked with the new art: `art_shot.gd` now sends a real mouse-move event. The green highlight on a free spot (`screenshots/art_1x.png`) and the red one over the Quarry (`screenshots/art_1x_invalid.png`, run with `--invalid`) both read clearly. The 2x grab still has 0 blurred 2x2 blocks, and all tests pass again (33/49/24/14).
+
+### Still rough / not done
+- The toolbar buttons wrap to 2 rows (6 buttons). A 7th building would need a 3rd row, which won't fit in the 48 px strip.
+- No building art yet for future buildings, no animation (smoke, crops) and no water or road tiles.
+- Blender wasn't used (and isn't installed). Every sprite is flat pixel art.
+
+### Edit a sprite or use the palette in GIMP (beginner steps)
+1. Open GIMP (Start menu > GIMP 3).
+2. File > Open > `C:\Users\jamie\Documents\Corner Kingdoms\assets\sprites\buildings\house.png`.
+3. View > Zoom > 800% (or press 8 a few times).
+4. Windows > Dockable Dialogs > Palettes, then double-click **Corner Kingdoms**. Click a swatch to make it the paint colour.
+5. Press N for the Pencil tool (hard 1 px edges, not the Paintbrush). In Tool Options, set Size to 1.
+6. Paint. Use Shift+E for the eraser, and in its Tool Options tick "Hard edge".
+7. File > Overwrite house.png (this keeps it a PNG). Then press F5 in Godot.
+Remember: `python tools/make_sprites.py` regenerates every sprite and will undo hand edits. Run it only if you edit the script instead.
+
+## Open bugs / notes (older; all resolved by the fix chat below)
+- ~~*.json export filter~~: done in `export_presets.cfg`.
+- ~~Tooltips cut off~~: replaced by an in-window info box.
+- ~~16 x 16 grid under the toolbar~~: startup layout guard + test.
+- ~~Resize check~~ and ~~Windows export~~: done.
+
+## Fix chat (17 issues), 2026-11-29
+### Jamie's answers (batch questions)
+- Export: Mono 4.7.2 editor + its installed templates (no download).
+- `scripts/grid.gd`: OK to delete.
+- Balance: apply all four parts: slower Woodcutter (10W+5F, 0.3 W/s), Food upkeep (0.05 F/s per worker; at 0 Food everything except Farms pauses), storage cap (100 per resource, +50 per Storehouse), Manor (20W 20S 15G, +10 pop) + 50% refund on removal.
+- Roads: Jamie wants a gameplay effect: villagers walk faster on roads and prefer roads over grass. There were no villagers yet, so this chat adds visual walkers (house <-> workplace) that path-find with roads costing less. Production is not affected by walking.
+### Progress
+- Step 1: baseline tests pass (33 / 49 / 24 / 14).
+- Step 2 Export: done (see below). Step 3 Resize check: done. Step 4 Toolbar + info box: done.
+- Step 5 Layout guard: done. Step 6 Art: done. Step 7 Balance: done. Step 8 grid.gd deleted.
+- Step 9 Hand-test checklist + second-monitor review: below. Step 10 final run: see "Final test run".
+
+### Windows export (issues 6, 7)
+- `export_presets.cfg`: preset "Windows Desktop", x86_64, pck embedded in the exe, `include_filter="*.json"` (non-resource files, so `data/buildings.json` is packed), excludes `tests/ tools/ screenshots/ build/`. `application/modify_resources=false` so no rcedit tool is needed (the exe keeps Godot's default icon).
+- Built with the **Mono 4.7.2 console editor** and its installed `4.7.2.stable.mono` templates. This works for a GDScript-only project: no .NET errors, and `project.godot` was not changed.
+- Re-export command (PowerShell, one line):
+  `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
+- Output: `build/CornerKingdoms.exe` (one ~110 MB file, runs on its own). Verified by starting it from another folder: its log (`%APPDATA%\Godot\app_userdata\Corner Kingdoms\logs\godot.log`) shows the `window:` line with the bottom-right position and `catalog: loaded 9 building types from res://data/buildings.json: ...`.
+
+### Resize crispness (issue 8)
+- New `tests/resize_check.gd` (needs a window): resizes the real window to 256/512/768 px, moves it to the top-left of the screen (away from the Windows watermark), checks that it stayed there (main.gd only moves the window once, in `_ready`), grabs the pixels from the screen and checks that every NxN block is one colour and matches the game's own 256x256 frame. Animations and the economy are frozen during the grab.
+- Result: 12/12 passed, 0 blurred blocks and 0 differing blocks at 1x, 2x and 3x. Shots: `screenshots/resize_1x.png`, `resize_2x.png`, `resize_3x.png`.
+
+### Toolbar + info box (issues 1, 11)
+- `scripts/toolbar.gd` rewritten: status line + ONE row of 20x20 icon buttons (16x16 icons from `assets/sprites/icons/<id>.png`; a building without an icon gets a box in its data colour). 11 buttons fit; with more, `<` `>` arrows page through them (10 per page). Keys 1-9 still pick the first 9 (and flip to their page).
+- Native tooltips are off. Hovering a button shows an info box just above the toolbar, clamped inside the window: `[1] House 2x2 / Cost / Makes / Must touch / Workers + food eaten / Houses N people / Storage / info / Remove: refund`.
+- Tested with 3 temporary extra entries (12 types): test_scene 31/31 including paging, every button inside the window and below the grid, and the info box fully inside the window with no text cut off for every button. The temporary entries were then removed (data file restored from a backup).
+
+### Layout guard (issue 17)
+- `main.gd` `check_layout(view_h, grid_h, toolbar_h)`: if the strip below the grid is shorter than the toolbar needs, it prints a startup warning naming how many rows are covered and the largest grid.height that fits. `main.layout_problem` holds it; test_scene checks it is empty now and that a 16x16 grid is flagged.
+
+### Art (issues 2, 3, 4)
+All drawn by `tools/make_sprites.py` in the same 32-colour palette (palette check PASS):
+- House roof: front (lower) slope is now red2 tiles with red1 lines and red3 edges (was red1/red0); far slope red3.
+- `terrain/water_0.png`, `water_1.png` (2-frame ripple), `buildings/pond_<0-15>.png` (shore overlays that join neighbouring ponds), `buildings/road_<0-15>.png` (straight, corner, T, cross, end; auto-join), `buildings/manor.png`, `buildings/farm_1.png` (crop sway frame), `fx/smoke_0-3.png` (chimney smoke), `fx/villager_<0-2>_<0-1>.png` (3 colours x 2 walk frames), `icons/<id>.png` (toolbar icons, made from the building sprites).
+- `scripts/grid_view.gd` reads optional data keys: `anim_fps` (Farm sways at 2 fps, only while working), `fx` (House smoke overlay), `autotile` (Road, Pond), `underlay` (water under the Pond). `animate = false` freezes everything for pixel tests.
+- **Hand-edit protection:** `make_sprites.py` now never silently overwrites a sprite. It skips (and prints `SKIPPED (kept your version)`) any file listed in `tools/hand_edited.txt`, and any file that changed since the script last wrote it (fingerprints in `tools/sprite_hashes.json`, so a forgotten GIMP edit is also kept). `python tools/make_sprites.py --force` overwrites everything. Tested: a simulated GIMP edit was kept, a listed file was kept, `--force` restored it.
+- To register a GIMP edit: open `tools\hand_edited.txt` in Notepad and add a line like `buildings/house.png`.
+- After adding NEW png files, Godot must import them before the game can see them: open the project in the Godot editor once, or run `godot --headless --path . --import`.
+
+### Villagers and roads (Jamie's road answer)
+- `scripts/walkers.gd`: one villager per worker slot (max 16) walks House -> workplace -> House (3 s inside at work, 2 s at home). Path-finding with AStarGrid2D: buildings are solid, except ones with `walk_cost` (Road 0.3, so grass costs 3.3x a road tile and villagers take a road even when it is longer). Speed 12 px/s on grass, x `walk_speed` (Road 2.0) on roads. Visual only: walking does not change production.
+- `tests/test_walkers.gd` (14 checks, headless): prefers a road that is 4 tiles longer, 2x faster on road, walks around ponds, one villager per worker, re-plans when buildings change.
+
+### Balance applied (issues 12-16), all in `data/buildings.json`
+| Change | Numbers | Code |
+|---|---|---|
+| Woodcutter slower / costlier | cost 10W + 5F (was 5+5), 0.3 W/s (was 0.5). Payback ~50 s | data only |
+| Food upkeep | `economy.upkeep_per_worker.food = 0.05` per worker per second. At 0 Food every building that doesn't make Food pauses (gold dot, Food shows red), Farms keep going. Food never goes below 0 | economy.gd |
+| Storage cap | `economy.base_storage = 100` for every resource; Storehouse `storage: 50` each. Gains stop at the cap (amount shows gold); stock above a lowered cap is kept | economy.gd, resource_manager.gd |
+| Gold + Stone use | new Manor 2x2: 20W 20S 15G, +10 population | data + sprite |
+| Refund | `economy.refund_fraction = 0.5`: removing gives back floor(cost x 0.5) | economy.gd |
+All keys are optional: data without them behaves as before. New tests in test_economy (now 81 checks): storage cap, upkeep + hunger, refund, Manor.
+
+### Second-monitor code review (issue 10)
+`main.gd _place_window_in_corner()` uses `window_get_current_screen()` + `screen_get_usable_rect(screen)`. The usable rect is in desktop coordinates, so the maths (`usable.position + usable.size - win.size`) is right on any monitor, including one to the left of / above the main one (negative x/y) and with the taskbar on any side. Limits: the game always opens on the screen Godot starts it on (the main monitor), the borderless window can't be dragged to another monitor, and on a monitor with Windows scaling above 100% the 256 px window looks smaller. The log line now prints `screen=N of M` to help the hand test.
+
+### Hand-test checklist for Jamie (issues 9, 10)
+Run the game: double-click `build\CornerKingdoms.exe` (or press F5 in Godot).
+Mouse:
+1. Hover over grass: a light square follows the mouse, one tile at a time.
+2. Click a toolbar icon: it gets a gold border and the status line shows its cost.
+3. Hover each toolbar icon: an info box appears above the toolbar, fully readable, not cut off at the window edge (check the left-most and right-most icons).
+4. Left click on free grass: the building appears and its cost leaves the top bar. Left-drag along a row: several are placed, never on top of each other.
+5. Hold left click over the toolbar: nothing is placed under it.
+6. Right click a building (also on its edge tiles): it disappears and half its cost comes back.
+7. Pick Road and drag a line with a corner: the road joins up. Build a House, a Farm and a road between them: villagers walk on the road.
+8. Press Tab (toolbar hides/shows), Esc (deselects, then opens the pause menu; see the pause-menu checklist below).
+Second monitor (only if you have one):
+9. Windows Settings > System > Display: click the second monitor, tick "Make this my main display". Start the game: it should sit in the bottom-right corner of that monitor, just above its taskbar.
+10. Switch the main display back. If the second monitor is to the LEFT of the main one, start the game again and check it is still bottom-right of the main monitor.
+11. If something is wrong, open `%APPDATA%\Godot\app_userdata\Corner Kingdoms\logs\godot.log` and send the `window:` line.
+
+### Issue status (fix chat)
+| # | Issue | Status |
+|---|---|---|
+| 1 | Toolbar full | Fixed: icon row + paging, tested with 12 types |
+| 2 | Missing art | Fixed: water, pond, roads (16 joins), Manor, smoke, crop sway, villagers, icons |
+| 3 | House front roof dark | Fixed: one step lighter |
+| 4 | make_sprites wipes hand edits | Fixed: hand_edited.txt + fingerprints, --force to override |
+| 5 | grid.gd unused | Fixed: deleted (Jamie said yes) |
+| 6 | No .exe | Fixed: build/CornerKingdoms.exe (Mono templates) |
+| 7 | *.json filter | Fixed: include_filter="*.json" |
+| 8 | Resize check | Fixed: 1x/2x/3x pass (tests/resize_check.gd) |
+| 9 | Mouse by hand | Left for Jamie: checklist above |
+| 10 | Second monitor | Code reviewed; hand test left for Jamie |
+| 11 | Tooltips cut off | Fixed: in-window info box, tested |
+| 12 | Gold/Stone no use | Fixed: Manor |
+| 13 | Food piles up | Fixed: upkeep 0.05/worker/s |
+| 14 | Wood snowballs | Fixed: Woodcutter 10W+5F, 0.3/s |
+| 15 | Storehouse only feeds 4 | Fixed: Storehouse also +50 storage cap |
+| 16 | No cap / no refund | Fixed: cap 100 (+50/Storehouse), 50% refund |
+| 17 | 16x16 under toolbar | Fixed: layout guard + test |
+
+### Final test run (fix chat, 2026-11-29)
+- test_grid_model 33/33, test_economy 81/81, test_scene 30/30 (31 with 12 types), test_live_production 14/14 (5 s run; the 60 s run also passed: Food +12.0, Wood +18.0, Stone +15.0, Gold +12.0 in 59.76 s), test_walkers 14/14, resize_check 12/12, art_shot ran, palette check PASS.
+- Screenshots: `screenshots/final_1x.png`, `final_2x.png` (green highlight), `final_1x_invalid.png`, `final_2x_invalid.png` (red), `resize_1x/2x/3x.png`, `exe_running.png` (screen grab of the exported exe in the corner).
+- New test commands: `godot --headless --path . -s res://tests/test_walkers.gd` and `godot --path . -s res://tests/resize_check.gd -- --out=C:/path/prefix` (needs a window).
+
+### Next (ideas, not started)
+- Jamie's hand tests (checklist above).
+- An .ico for the exe needs rcedit (free) and `application/modify_resources=true`.
+
+## Pause menu + settings chat (2026-11-29)
+### Decisions
+- Corner code moved to `scripts/window_sizer.gd` (`WindowSizer`): pure functions `corner_position`, `fits`, `fitting_scales`, `clamp_scale` (take the usable rect, so tests can fake any screen) + `apply(window, scale)` which resizes and re-places and prints the `window:` log line (now with `scale=Nx`).
+- Pause = `get_tree().paused`; the menu runs with `PROCESS_MODE_ALWAYS`. Esc: main handles it while playing (deselect, else open menu); the menu handles it while open (Settings -> back to menu, menu -> close).
+- Menu button: small "≡" icon at the right end of the top stock bar.
+- Settings file: `user://settings.cfg` (ConfigFile/INI): `[audio] sfx, bgm` (0-100, slider step 5), `[display] scale` (1-4).
+- 1024 on a 1080p screen: Jamie's usable area is 1920x1032, so 1024x1024 FITS (8 px spare). The too-small case is tested with fake screens.
+### Progress
+- Step 1 done: runtime resize + re-place proven on Jamie's screen (1x/2x/3x/4x/2x/1x): every position exact, e.g. `scale=4x size=(1024, 1024) pos=(896, 8)`, `scale=2x size=(512, 512) pos=(1408, 520)`.
+- Step 2 done: `scripts/settings_store.gd` (`SettingsStore`) + `default_bus_layout.tres` (SFX, BGM -> Master). `tests/test_settings.gd` 19/19; two-process restart check (`--phase=write` then `--phase=read`) kept sfx=35 bgm=0 scale=3.
+- Step 3 done: `scripts/pause_menu.gd`. The menu button first went in the top stock bar, but it covered grid tile (15,0) and test_scene's click there opened the menu, so it now sits at the right end of the toolbar status line (below the grid, never over a tile). If the toolbar is hidden with Tab, use Esc. test_scene 30/30 (info box checks included).
+- Step 4 done: Settings page (SFX/BGM sliders, Size dropdown, Back). New art in `make_sprites.py` `make_ui()`: `ui/menu_icon*.png`, `knob*.png`, `slider_track.png`, `slider_fill.png`, `arrow_down.png`, `tick.png` (palette check PASS). Screenshots `screenshots/menu_game.png`, `menu_menu.png`, `menu_settings.png`, `menu_dropdown.png` (`tests/menu_shot.gd`, laptop screen faked so 768/1024 show "too big").
+- Step 5 done: new `tests/test_menu.gd` (59 checks): Esc/button open-close, Esc on Settings goes back, pause stops economy + villagers + animations, clicks/drags/right-clicks on every tile around the panel do nothing, toolbar/1-9/Tab blocked while paused, panel fits + centred at 256x256 with no cut-off text, slider -> bus volumes (0 mutes, mouse drag too), saved at once, dropdown on 6 fake screens, disabled size can't be picked, Exit, next start loads saved values. `tests/resize_check.gd` now 1x-4x (36 checks): resize through `main.set_window_scale`, corner position, mouse events through `Input` land on the right tile up to each tile edge, crispness. All suites pass (see Final test run below).
+- Step 6 done: `build/CornerKingdoms.exe` re-exported (Mono console editor, same command as above). Started from %TEMP% with a saved scale of 1, 2 and 4; its log printed:
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=2x size=(512, 512) pos=(1408, 520)`
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=4x size=(1024, 1024) pos=(896, 8)`
+  Screen grabs: `screenshots/exe_1x.png`, `exe_2x.png`, `exe_4x.png`, `exe_2x_menu.png` (Esc sent to the exe opened the menu). The log is only written when the game closes normally; a force-killed game leaves an empty log.
+- Note: `user://settings.cfg` was written once by a failing test_scene run during this chat. It was reset to the defaults (sfx 80, bgm 80, scale 1). All tests now use `user://test_settings.cfg`, never the real file.
+
+### Controls (new)
+- Esc: deselects the building if one is selected; otherwise opens the menu. With the menu open: Esc on Settings goes back to the menu page, Esc on the menu page closes it.
+- The "≡" button at the right end of the toolbar status line opens the menu (hidden along with the toolbar when Tab hides it; Esc still works).
+- Menu: Resume, Settings, Exit (Exit saves and quits; it's the only way to quit now).
+- Settings: SFX and BGM sliders 0-100 % in steps of 5 (0 = muted), Size dropdown 256 x 256 / 512 x 512 / 768 x 768 / 1024 x 1024, Back. Every change is saved at once.
+- While the menu is open the game is paused: no production, no food upkeep, villagers and animations stop, and clicks/keys never reach the grid or toolbar.
+
+### Screen too small for a size
+- On Jamie's 1080p screen the usable area is 1920x1032, so 1024x1024 fits (8 px spare) and is enabled: the window goes to (896, 8).
+- On a smaller usable area (tested with fake screens: 1920x1000, 1080p at 125% = 1536x824, a 1366x728 laptop, 1280x480, 200x200) the sizes that don't fit are greyed out and labelled e.g. "1024 too big"; they can't be picked. 256 is always allowed.
+- If the saved size doesn't fit at start-up (e.g. the game is moved to a laptop), it starts at the largest size that fits; the saved value is kept until you pick a new size.
+
+### Final test run (pause menu chat, 2026-11-29)
+| Suite | Result |
+|---|---|
+| test_grid_model | 33/33 |
+| test_economy | 81/81 |
+| test_scene | 30/30 |
+| test_live_production (5 s) | 14/14 |
+| test_walkers | 14/14 |
+| test_settings (new) | 19/19, restart write+read 1/1 + 2/2 |
+| test_menu (new) | 59/59 |
+| resize_check (1x-4x, windowed) | 36/36 |
+| palette check | PASS |
+New commands (`godot` = the standard console exe):
+- `godot --headless --path . -s res://tests/test_menu.gd`
+- `godot --headless --path . -s res://tests/test_settings.gd` (restart: add `-- --phase=write`, then run again with `-- --phase=read`)
+- `godot --path . -s res://tests/resize_check.gd -- --out=C:/path/prefix` (needs a window)
+- `godot --path . -s res://tests/menu_shot.gd -- --out=C:/path/prefix` (menu screenshots)
+Screenshots: `screenshots/menu_game.png`, `menu_menu.png`, `menu_settings.png`, `menu_dropdown.png`, `resize_1x.png` ... `resize_4x.png`, `exe_1x.png`, `exe_2x.png`, `exe_4x.png`, `exe_2x_menu.png`.
+
+### Hand-test checklist: pause menu (Jamie)
+Double-click `build\CornerKingdoms.exe`.
+1. Press Esc: a "Paused" panel appears in the middle and the game goes darker. The numbers in the top bar stop changing.
+2. Press Esc again: the menu closes and the numbers move again.
+3. Click the "≡" icon at the right end of the toolbar's text line: the menu opens. Click Resume: it closes.
+4. Press 1 (House is picked), then Esc: only the selection goes away, the menu does NOT open. Esc again: now it opens.
+5. With the menu open, click on grass around the panel and right-click a building: nothing is built or removed.
+6. Settings: drag the SFX slider to 0 % and BGM to 50 % (no sound in the game yet, so just check the numbers move). Click Back, then Settings again: the values are still there.
+7. Size: pick 512 x 512. The window doubles and stays in the bottom-right corner above the taskbar. Hover over grass: the highlight sits exactly under the mouse. Try 768 and 1024 too (1024 nearly fills the screen height). The pixels should look sharp, never blurry.
+8. Click Exit: the game closes. Start it again: it opens at the size you picked last, and Settings shows your slider values.
+9. If something looks wrong, open `%APPDATA%\Godot\app_userdata\Corner Kingdoms\logs\godot.log` and send the `window:` line. To reset everything, delete `%APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg`.
+
+### Next (ideas)
+- Real sounds/music: put an AudioStreamPlayer on bus "SFX" or "BGM" and the sliders already control it.
+- Keyboard navigation in the menu (arrow keys) is not done; mouse + Esc only.
+
+## RTS expansion chat (2026-11-29)
+Jamie approved combat against cave enemies only. Still no raids: enemies never leave their cave area and buildings never take damage.
+Backup made mid-task (Jamie asked): `backups/CornerKingdoms_backup_2026-11-29_0714.zip` (39 MB: the old working exe + the half-changed source at that moment). `backups/` has a `.gdignore`, so Godot and the export ignore it.
+
+### Decisions
+- **Map** 48 x 40 tiles (768 x 640 px, about 3 x 3 screens). Lakes come from `data/map.json` (rectangles). Lakes and caves are "terrain" in `GridModel` (`set_terrain` / `terrain_at`): nothing can be built on them, nobody walks through them.
+- **Camera** `scripts/camera_rig.gd` is a Camera2D (top-left anchor, no smoothing). Its position `cam` is always a whole-pixel Vector2i. Range: x 0-512, y 0-432 (the map's bottom row stops just above the 48 px toolbar strip). Speed 160 px/s for keys and edge. Edge zone 4 game px; the mouse must rest there 0.2 s first (so crossing the edge on the way into the window doesn't scroll). Middle-drag moves 1:1. Frozen while paused; it still tracks key releases during the pause, so no key gets stuck.
+- **UI stays fixed**: stock bar, toolbar, minimap, army buttons and menu are on CanvasLayers. The map is drawn in world pixels; `make_input_local()` turns window pixels into world pixels, so clicks land right at any camera position and window size.
+- **Minimap** (`scripts/minimap.gd` inside `scripts/hud.gd`): top-right under the stock bar, 52 x 44 px (1 px per tile + 2 px frame). Under it are the two army buttons (sword / bow + how many are alive). **M** hides/shows both. The map's top-right corner tiles sit under them; M frees those tiles. Q/E still work while hidden.
+- **Keep + influence** (`scripts/territory.gd`, checked by `Economy.check_place` before costs): a new game starts with the Keep tool selected and only the Keep (and Demolish) button showing. The Keep is free, unique and `"removable": false`. It can't go within (keep radius 8 + leash 7 + clearance 2) = 17 tiles of a cave centre, so every cave starts outside the first ring. Influence is a union of discs: a tile is inside when its centre is within the building's `influence` radius of the building's centre. Every footprint tile must be inside. The ring is a 1 px line along the edge of the inside tiles (light when a building tool is picked, gold otherwise), with a 1 px dark line just outside it.
+- **Demolish** is a tool now (toolbar hammer button at the left end, or **X**): left click/drag removes with a 50% refund. Right click drops whatever tool is selected; with no tool, right click gives orders.
+- **Toolbar**: Demolish + one button per visible building. The Keep button hides once the Keep exists, leaving 10 buildings, which fit one row (no paging). Clicking a Barracks (no tool) swaps the row for its train buttons + queue text.
+- **Soldiers and population**: queuing a party pays its cost at once and holds 3 population (`economy.reserved`). When it is trained they become `economy.soldiers`. Pop on the stock bar = workers + soldiers + held. Soldiers eat Food like workers (0.05/s each). Training pauses at 0 Food, like other non-food buildings. A dead soldier frees his place. Demolishing a Barracks refunds everything still queued. Reason for holding pop at queue time: you can't queue more soldiers than you can house.
+- **Units** (`scripts/army.gd`): 8-direction A* (AStarGrid2D, no corner cutting). Buildings/lakes/caves are solid, Roads are walkable. No stacking: every unit claims one tile. Group moves give each unit its own tile (breadth-first from the clicked tile, checkerboard first so the group stands loosely and HP labels don't overlap). Melee takes free tiles next to the target; archers take the nearest free tile in range. Idle soldiers attack enemies within their aggro range; ones that auto-chase give up 3 tiles past it and go back.
+- **Enemies** use a per-cave A* grid where every tile beyond the leash radius is solid, and their position is also clamped to the leash circle. They attack soldiers inside the leash within 4 tiles. If the target leaves the area they walk home; at home they heal.
+- **Caves** (`scripts/caves.gd`): first wave at the start. Each wave goes on free tiles within spawn_radius, no two touching (8-way). The layout comes from a generator seeded with cave id + wave number, so every run is the same. The next wave comes `wave_delay` s after the last enemy dies. Cleared: sprite with gold flag + rubble, reward added once (each resource stops at the cap), status line e.g. `Mossy Hollow cleared! +30S 20G` (`(store full)` if the cap cut it).
+- **HP text** uses a new 3x5 pixel digit font (`ui/digits.png`) on a dark backing, so "12/12" is 19 px wide and sharp at 1x. The HP bar is 10 x 2 px and shows on every unit. **Jamie's choice (after seeing the 1x screenshots): the "cur/max" text shows only on selected units, the unit under the mouse, and hurt units** (`army.shows_hp_text`).
+- **Data layout**: `data/units.json` (units, parties, queue, regen), `data/caves.json` (caves, waves, rewards, delay, keep clearance), `data/map.json` (lakes, start camera). `data/buildings.json` only got new optional keys (`influence`, `keep`, `removable`, `trains`), two new entries (Keep, Barracks) and the bigger `grid`.
+
+### Controls (new)
+| Key / mouse | Does |
+|---|---|
+| Arrow keys / W A S D | scroll the camera |
+| Mouse resting on the window edge | scroll (after 0.2 s) |
+| Middle mouse drag | pan |
+| Click / drag on the minimap | jump the camera there |
+| M | hide/show minimap + army buttons |
+| X or hammer button | Demolish tool |
+| Left click soldier | select his party |
+| Left drag on ground | selection box |
+| Right click ground / enemy | move / attack (selected soldiers) |
+| Right click with a tool | drop the tool |
+| Q or sword button | select every Melee soldier |
+| E or bow button | select every Ranged soldier |
+| Left click a Barracks (no tool) | show its train buttons |
+| Esc | drop tool, then close Barracks buttons, then clear soldier selection, then open the menu |
+Unchanged: 1-9 pick buildings (only after the Keep exists), Tab hides/shows the toolbar.
+
+### Numbers
+Influence (`influence` in buildings.json): Keep 8 tiles, House 4, Manor 6. Keep: free, 3x3, +2 population. Barracks: 2x2, 30 Wood + 10 Stone.
+
+| Unit (`data/units.json`) | HP | Damage | Range (tiles) | Cooldown | Speed | Aggro |
+|---|---|---|---|---|---|---|
+| Shieldman (melee) | 12 | 3 | 1.5 (next tile) | 1.0 s | 24 px/s | 4 |
+| Archer (ranged, arrow 110 px/s) | 8 | 2 | 4.5 | 1.4 s | 24 px/s | 5.5 |
+| Burrowling (cave enemy) | 10 | 2 | 1.5 | 1.2 s | 20 px/s | 4 |
+
+| Party | Soldiers | Cost | Training |
+|---|---|---|---|
+| Melee party | 3 Shieldmen | 20 Food 15 Wood | 10 s |
+| Ranged party | 3 Archers | 20 Food 25 Wood | 12 s |
+Queue: 3 parties per Barracks. Healing: 1 HP every 2 s after 4 s out of combat.
+
+| Cave (`data/caves.json`) | Tile | Waves | Reward |
+|---|---|---|---|
+| Mossy Hollow (top-right) | 40, 3 | 3, 4 | 30 Stone 20 Gold |
+| Rootdeep Den (bottom-left) | 3, 34 | 3, 4, 5 | 40 Stone 30 Gold 20 Food |
+| Ember Pit (bottom-right) | 42, 34 | 4, 5, 5 | 50 Gold 50 Stone |
+Spawn radius 3, leash radius 7, wave delay 3 s.
+
+### Balance pass (`tests/balance_sim.gd`, simulated time, real rules)
+A fresh game with a simple build order (Keep in the middle, then House, Storehouse, Woodcutter, Farm, Woodcutter, Quarry, House, Barracks, House, one Melee + one Ranged party), marching to the nearest cave:
+| Time | Event | Stock after |
+|---|---|---|
+| 0:00 | Keep, House, Storehouse, Woodcutter, Farm | F15 W5 Pop 2/6 |
+| 0:16 | 2nd Woodcutter | |
+| 0:58 | Quarry | Pop 5/6 |
+| 1:23 | 2nd House | Pop 5/10 |
+| 2:13 | **Barracks** | |
+| 2:38 | 3rd House | Pop 5/14 |
+| 3:03 / 3:45 | Melee party / Ranged party queued | Pop 11/14 |
+| 3:57 | army of 6 ready | |
+| 4:13 | arrived at Mossy Hollow (23 tiles from the Keep) | |
+| **4:26** | **Mossy Hollow cleared**, +30 Stone 20 Gold, 0 soldiers lost | S71 G20 |
+Survivors' HP: 6/12, 4/12, 12/12, 8/8, 2/8, 8/8. So the first cave is winnable in about 4.5 minutes, but two soldiers came close to dying. The bigger caves (4-5-5 for Ember Pit) need a second army or healing between waves. No numbers were changed after this run.
+
+### Tests (final run, Godot 4.7.2)
+| Suite | Result |
+|---|---|
+| test_grid_model | 33/33 |
+| test_economy | 81/81 (unchanged; Economy without a Territory still works as before) |
+| test_walkers | 14/14 |
+| test_settings | 19/19 |
+| test_scene | 37/37 (was 30: Keep first + whole-map influence like its 99999 resources; hover checked on all 1920 tiles by moving the camera screen by screen; right-click removal became Demolish-tool checks; new: right click drops the tool, removes nothing) |
+| test_menu | 60/60 (Keep placed first; clicks through the menu on every on-screen tile) |
+| test_live_production (5 s) | 15/15 |
+| resize_check (windowed, 1x-4x) | 44/44, including clicks at camera (0,0) and (37,53) at each size and the crispness grab at the offset camera. A later re-run failed the 4x hover check only, because Jamie's real mouse cursor was resting where the 4x window opens (Windows sends its own mouse events); the test now prints that cause. Clicks still landed right at 4x in that run. |
+| **test_camera (new)** | 44/44: 48x40, pan limits, whole pixels after odd frame times / edge / drag, all 8 keys, edge delay + 4 edges + mouse-exit, middle drag, hover at 4 offsets, Keep placed by click at an offset, UI fixed, minimap colours / view rectangle / click + drag jump / M, pause |
+| **test_influence (new)** | 48/48: Keep first, free, one only, can't be removed (economy + Demolish), exact disc maths, edge, House grows ring, red highlight + "Outside influence", Demolish refund, right click no longer removes, villagers + production still work, Keep vs caves for every allowed spot |
+| **test_army (new)** | 65/65 (after the HP-text change): train by clicking (cost, pop held, 10 s, party of 3 on 3 tiles), soldiers eat Food, "Need a House", death frees pop, army-button counts, queue max 3, only first trains, hunger pauses, Barracks demolish refund, click/box select, Q/E/buttons, paths avoid buildings + water, no stacking + loose spacing, melee kills, archer fires a visible arrow from 4 tiles and it hits on arrival, HP text, healing, pause freezes combat/training/waves |
+| **test_caves (new)** | 29/29: 2-3 caves, 2-3 waves of 3-5, first wave near each cave, spread out, next wave after the delay with the right size, reward once + storage cap + status text, cleared sprite + minimap, kiting for 4 rounds never pulls an enemy past its leash, they go home, same layout every run |
+| balance_sim | PASS (table above) |
+| palette check | PASS |
+New commands (`godot` = the standard console exe):
+- `godot --headless --path . -s res://tests/test_camera.gd` (also test_influence, test_army, test_caves, balance_sim)
+- `godot --path . -s res://tests/rts_shot.gd -- --out=C:/path/prefix` (RTS screenshots, needs a window)
+
+### Screenshots
+`screenshots/rts_start.png` (camera + minimap, Keep tool), `rts_ring.png` (ring + green highlight), `rts_ring_red.png` (red + "Outside influence"), `rts_party.png` (selected party), `rts_combat.png` (fight with HP bars), `rts_cleared.png` (cleared cave + reward message), `exe_rts.png` (exported exe), `resize_1x.png`-`resize_4x.png`, `art_1x.png`, `menu_*.png`.
+
+### Exe
+Re-exported with the same Mono console command (2026-11-29 08:48, after the HP-text change). Started from `%TEMP%\ck_exe_test` with `--quit-after 600`; exit code 0; its log:
+- `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`
+- `catalog: loaded 11 building types from res://data/buildings.json: house, farm, storehouse, woodcutter, quarry, market, manor, road, pond, keep, barracks`
+Screen grab `screenshots/exe_rts.png`: Keep tool, minimap and army buttons in the corner.
+
+### Not verified
+- Real hand play with a mouse (all input in tests is simulated).
+- HP text clutter: with text on every unit, labels overlapped in fights at 1x. Jamie chose "selected/hurt only": now text shows on selected, hovered and hurt units; bars on all. New shots `rts_party.png` (selected party with text, others bars only) and `rts_combat.png` (only the hurt soldier shows "8/12").
+- Agentern drafted: data/units.json + data/caves.json (kept as given), the four test scaffolds (helpers kept, checks written by Claude), the arrow sprites (kept), this hand-test checklist (corrected). Its other small-sprite draft was cut off, so those were drawn by Claude.
+
+### Hand-test checklist: RTS (Jamie)
+Double-click `build\CornerKingdoms.exe`.
+**Start and Keep**
+1. The status line says "Place your Keep (free). Arrows/WASD scroll." The toolbar shows only the hammer (Demolish) and the Keep.
+2. Move the mouse over the map: a 3x3 highlight follows it. Green = allowed. Scroll to a corner (arrow keys) near a dark rock cave: the highlight turns red and the status says "Too close to a cave".
+3. Left click on green ground: the Keep appears, the status says "Keep built! Build inside the ring.", the Keep button goes and the other 10 buildings appear. A thin gold line now circles the Keep.
+**Camera and minimap**
+4. Arrow keys and W A S D scroll; the map stops at its edges.
+5. Rest the mouse on the window's right edge (push it against the screen edge): after a moment the map scrolls right. Try the left, top and bottom edges.
+6. Hold the middle mouse button (wheel click) and drag: the map follows the mouse.
+7. Top-right minimap: blue lakes, dark grey caves, your town, white rectangle = what you see. Click anywhere on it: the view jumps there. Drag on it: the view follows.
+8. Press M: the minimap and the two small buttons under it hide. M again: they come back.
+**Building and influence**
+9. Press 1 (House). Inside the ring the highlight is green (the ring turns light while a building is picked). Move outside: red, and the status says "Outside influence". A click outside builds nothing.
+10. Build a House right at the ring's edge: the ring grows out around it.
+**Demolish**
+11. Press X (or click the hammer): the status says "Demolish: click buildings (half refund)". Click a House: it disappears and 7 Wood comes back.
+12. Click the Keep with Demolish: it stays, and the status says "Can't demolish the Keep".
+13. Right click anywhere: the Demolish tool drops. Right click a building with no tool: nothing is removed.
+**Barracks and soldiers**
+14. Build a Quarry, wait for 10 Stone, then build a Barracks (last button, 30 Wood 10 Stone) inside the ring.
+15. With no tool picked (Esc), left click the Barracks: the toolbar shows two soldier buttons and "Queue empty". Hover each: cost, time, HP.
+16. Click the left button (Melee party): 20 Food 15 Wood leave the top bar and Pop goes up by 3. The queue text counts down from 10 s; then 3 soldiers appear below the Barracks, a little apart.
+17. Queue 3 parties fast: the 4th click says "Queue full (3/3)". With Pop full it says "Need a House".
+18. Esc closes the soldier buttons.
+**Orders and fighting**
+19. Click a soldier: his whole party gets gold rings under their feet. Click empty grass: the rings go.
+20. Drag a box over soldiers on empty grass: a white box shows; everyone inside gets selected.
+21. Press Q: all melee soldiers selected; E: all archers. The sword/bow buttons under the minimap do the same and show how many are alive.
+22. Right click grass behind a building or lake: the selected soldiers walk around it and stop on separate tiles.
+23. Every soldier and enemy shows a small HP bar. The "12/12" text appears only above selected soldiers, the unit under your mouse, and anyone hurt. Hover a healthy archer: its text appears; move away: it goes.
+**Caves**
+24. Scroll to the top-right cave (Mossy Hollow): 3 purple Burrowlings stand around it, spread out.
+25. Select your soldiers and right click a Burrowling: a red ring marks it; melee soldiers walk up next to it, archers stop at a distance and shoot arrows. Hit units lose HP; at 0 they vanish.
+26. Kill a wave: about 3 s later the next one appears. Lead one soldier away from the cave: the Burrowlings chase only a short way, then walk back. They never come to town and never hurt buildings.
+27. After the last wave: the cave gets a gold flag and rubble, and the status line says "Mossy Hollow cleared! +30S 20G". Those resources are in the top bar (up to the storage cap).
+**Pause**
+28. During a fight press Esc until the menu opens (Esc first drops a tool, then closes the Barracks buttons, then clears the selection): the fight, the training countdown and the waves all stop, and the map doesn't scroll at the edge. Esc again resumes.
+If something looks wrong, send the `window:` line from `%APPDATA%\Godot\app_userdata\Corner Kingdoms\logs\godot.log` and a screenshot.
+
+### Next (ideas)
+- Sounds for hits/arrows (the SFX bus is ready).
+- An attack-move order, and soldiers healing faster near the Keep.
+
+## GitHub push chat (2026-11-29)
+Goal: fresh exe, zipped, and the whole source + zip pushed to `main` of the private repo `Kazuta4545/CornerKingdoms`.
+
+### Decisions
+- The raw exe (104.6 MB) is over GitHub's 100 MB limit, so it is ignored; `build/CornerKingdoms_win64.zip` (exe at the zip root + `PLAY.txt`) is committed instead. No LFS, no Release.
+- `.gitignore` drops `.godot/`, `backups/`, `.codemap/`, `New folder/`, `build/*.exe`, Godot export credentials / mono folders, Python cache, OS junk, and Jamie's notes `CHAT_PROMPTS.md` + `HANDOVER_*.md` (Jamie chose: keep them local). `*.import` files and `screenshots/` are kept.
+- `.gitattributes`: `* text=auto eol=lf` (Godot's default) so Git for Windows keeps LF endings instead of switching files to CRLF.
+- History: local repo made with `git init -b main`, then `git reset origin/main` + `git checkout -- LICENSE README.md`, so the new commit sits on top of the remote's "Initial commit" (`f44672f`). Normal push, no force.
+
+### Done
+1. Remote check: PRIVATE, default branch `main`, holds only LICENSE + README.md (1 commit). No local README/LICENSE, so no clash. Only file over 50 MB (outside .godot/backups): `build/CornerKingdoms.exe`.
+2. Tests (Godot 4.7.2 standard console exe): test_grid_model 33/33, test_economy 81/81, test_walkers 14/14, test_settings 19/19, test_scene 37/37, test_menu 60/60, test_camera 44/44, test_influence 48/48, test_army 65/65, test_caves 29/29, balance_sim PASS (Mossy Hollow cleared at 4:26, 0 lost), test_live_production (5 s) 15/15, palette check PASS. resize_check skipped (needs a window).
+3. Exe re-exported 2026-11-29 09:06 (Mono console command, exit 0). Smoke test from `%TEMP%\ck_exe_test` with `--quit-after 600`: exit code 0, log has `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)` and `catalog: loaded 11 building types ...`. Exe SHA-256 `DD9D9C779EA87A6667D92D5520AF34055D3EC16E8FF55651303FC511FC2220D5`.
+   Zip `build/CornerKingdoms_win64.zip`: 36.5 MB (38,316,635 bytes), SHA-256 `DEA655BF475EFF6610501BD5560DD01E601F64402A98951AF96C55C171D29EF9`.
+4. Git: 383 files staged (assets 235, screenshots 58, scripts 40, tests 35, tools 3, data 4, scenes 1, build zip 1, root files). Nothing from the ignored folders; only staged file over 1 MB is the zip. Secret scan (gho_/ghp_/github_pat_/api key/password/secret/token/private key/AWS/Slack/Google key patterns, own email) found nothing.
+
+### Next
+5. Commit + `git push -u origin main`.
+6. Check on GitHub: zip listed with its size, download it back, compare SHA-256, smoke-test that exe, visibility still PRIVATE.

@@ -1,0 +1,20 @@
+{
+  "queue_max": 3,
+  "regen_after": 4.0,
+  "regen_every": 2.0,
+  "units": {
+    "melee": { "name": "Shieldman", "side": "player", "hp": 12, "damage": 3, "range": 1.5,
+      "cooldown": 1.0, "speed": 24, "aggro": 4.0, "sprite": "melee" },
+    "ranged": { "name": "Archer", "side": "player", "hp": 8, "damage": 2, "range": 4.5,
+      "cooldown": 1.4, "speed": 24, "aggro": 5.5, "sprite": "archer",
+      "projectile": "arrow", "projectile_speed": 110 },
+    "burrowling": { "name": "Burrowling", "side": "enemy", "hp": 10, "damage": 2, "range": 1.5,
+      "cooldown": 1.2, "speed": 20, "aggro": 4.0, "sprite": "enemy" }
+  },
+  "parties": [
+    { "id": "melee", "name": "Melee party", "unit": "melee", "count": 3,
+      "cost": { "food": 20, "wood": 15 }, "train_seconds": 10, "icon": "train_melee" },
+    { "id": "ranged", "name": "Ranged party", "unit": "ranged", "count": 3,
+      "cost": { "food": 20, "wood": 25 }, "train_seconds": 12, "icon": "train_ranged" }
+  ]
+}

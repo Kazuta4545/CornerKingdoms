@@ -1,0 +1,13 @@
+{
+  "enemy": "burrowling",
+  "wave_delay": 3.0,
+  "keep_clearance": 2,
+  "caves": [
+    { "id": "hollow", "name": "Mossy Hollow", "tile": [40, 3], "waves": [3, 4],
+      "spawn_radius": 3, "leash_radius": 7, "reward": { "stone": 30, "gold": 20 } },
+    { "id": "den", "name": "Rootdeep Den", "tile": [3, 34], "waves": [3, 4, 5],
+      "spawn_radius": 3, "leash_radius": 7, "reward": { "stone": 40, "gold": 30, "food": 20 } },
+    { "id": "pit", "name": "Ember Pit", "tile": [42, 34], "waves": [4, 5, 5],
+      "spawn_radius": 3, "leash_radius": 7, "reward": { "gold": 50, "stone": 50 } }
+  ]
+}

@@ -1,0 +1,337 @@
+extends Control
+## Pause menu: a centred panel over a dimmed game.
+##   Menu page:     Resume, Settings, Exit
+##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Size dropdown
+##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
+##                  are greyed out), Back
+## Opening pauses the whole game (get_tree().paused); this node keeps running
+## (PROCESS_MODE_ALWAYS). The full-window background takes every mouse click,
+## so nothing behind the menu can be clicked.
+## Esc: on the Settings page -> back to the menu; on the menu -> close.
+
+signal opened
+signal closed
+
+const UI_DIR := "res://assets/sprites/ui/"
+const FONT_SIZE := 8
+const TEXT_COLOR := Color("f4efe2")   # palette white
+const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
+const TITLE_COLOR := Color("e6bf3e")  # palette gold2
+const DIM := Color(0.06, 0.04, 0.08, 0.55)
+const BUTTON_W := 72
+const SLIDER_STEP := 5
+
+var settings: SettingsStore
+## func(scale: int) -> int: resize the window, return the scale really used.
+var on_scale_changed: Callable
+## func() -> Rect2i: the usable screen area (tests pass a fake screen).
+var usable_provider: Callable = WindowSizer.current_usable
+## Called by Exit. Default saves and quits; tests replace it.
+var on_exit: Callable
+
+var main_page: VBoxContainer
+var settings_page: VBoxContainer
+var resume_button: Button
+var settings_button: Button
+var exit_button: Button
+var back_button: Button
+var sfx_slider: HSlider
+var bgm_slider: HSlider
+var sfx_value: Label
+var bgm_value: Label
+var size_picker: OptionButton
+var panel: PanelContainer
+
+
+func build(p_settings: SettingsStore) -> void:
+	settings = p_settings
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP   # eats clicks meant for the game
+	visible = false
+	if not on_exit.is_valid():
+		on_exit = func():
+			settings.save()
+			get_tree().quit()
+
+	var dim := ColorRect.new()
+	dim.color = DIM
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", _tex_box("frame.png", 4, 6, 5))
+	center.add_child(panel)
+	var pages := VBoxContainer.new()
+	panel.add_child(pages)
+
+	# --- Menu page
+	main_page = _page("Paused")
+	pages.add_child(main_page)
+	resume_button = _button("Resume", close)
+	settings_button = _button("Settings", show_settings)
+	exit_button = _button("Exit", func(): on_exit.call())
+	for b in [resume_button, settings_button, exit_button]:
+		main_page.add_child(b)
+
+	# --- Settings page
+	settings_page = _page("Settings")
+	pages.add_child(settings_page)
+	var sfx_row := _slider_row("SFX")
+	sfx_slider = sfx_row[0]
+	sfx_value = sfx_row[1]
+	var bgm_row := _slider_row("BGM")
+	bgm_slider = bgm_row[0]
+	bgm_value = bgm_row[1]
+	sfx_slider.value = settings.sfx
+	bgm_slider.value = settings.bgm
+	_show_percent(sfx_value, settings.sfx)
+	_show_percent(bgm_value, settings.bgm)
+	sfx_slider.value_changed.connect(_on_sfx)
+	bgm_slider.value_changed.connect(_on_bgm)
+
+	var size_row := HBoxContainer.new()
+	size_row.add_theme_constant_override("separation", 3)
+	size_row.add_child(_label("Size", 22))
+	size_picker = _picker()
+	size_row.add_child(size_picker)
+	settings_page.add_child(size_row)
+
+	back_button = _button("Back", show_main)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	settings_page.add_child(back_button)
+	show_main()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func open() -> void:
+	if visible:
+		return
+	visible = true
+	get_tree().paused = true
+	show_main()
+	opened.emit()
+
+
+func close() -> void:
+	if not visible:
+		return
+	size_picker.get_popup().hide()
+	visible = false
+	get_tree().paused = false
+	settings.save()
+	closed.emit()
+
+
+func toggle() -> void:
+	if visible:
+		close()
+	else:
+		open()
+
+
+func show_main() -> void:
+	main_page.visible = true
+	settings_page.visible = false
+	panel.reset_size()
+
+
+func show_settings() -> void:
+	main_page.visible = false
+	settings_page.visible = true
+	refresh_sizes()
+	panel.reset_size()
+
+
+func on_settings_page() -> bool:
+	return visible and settings_page.visible
+
+
+## Grey out sizes that don't fit the usable screen area; tick the current one.
+func refresh_sizes() -> void:
+	var usable: Rect2i = usable_provider.call()
+	var headless := DisplayServer.get_name() == "headless" and usable.size == Vector2i.ZERO
+	for i in size_picker.item_count:
+		var n := i + 1
+		var ok := headless or WindowSizer.fits(usable, n)
+		size_picker.set_item_disabled(i, not ok and n != 1)
+		size_picker.set_item_text(i, _size_text(n, ok or n == 1))
+	size_picker.select(clampi(settings.scale, 1, WindowSizer.MAX_SCALE) - 1)
+
+
+## Pick a size by scale (1-4) the same way a click in the dropdown does.
+func choose_scale(n: int) -> void:
+	var i := n - 1
+	if i < 0 or i >= size_picker.item_count or size_picker.is_item_disabled(i):
+		return
+	size_picker.select(i)
+	_on_size_picked(i)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if settings_page.visible:
+			show_main()
+		else:
+			close()
+		get_viewport().set_input_as_handled()
+
+
+func _on_sfx(v: float) -> void:
+	settings.sfx = int(v)
+	SettingsStore.set_bus_percent(SettingsStore.SFX_BUS, settings.sfx)
+	_show_percent(sfx_value, settings.sfx)
+	settings.save()
+
+
+func _on_bgm(v: float) -> void:
+	settings.bgm = int(v)
+	SettingsStore.set_bus_percent(SettingsStore.BGM_BUS, settings.bgm)
+	_show_percent(bgm_value, settings.bgm)
+	settings.save()
+
+
+func _on_size_picked(i: int) -> void:
+	var used := i + 1
+	if on_scale_changed.is_valid():
+		used = on_scale_changed.call(i + 1)
+	settings.scale = used
+	settings.save()
+	size_picker.select(used - 1)
+
+
+func _show_percent(l: Label, v: int) -> void:
+	l.text = "%d%%" % v
+
+
+static func _size_text(n: int, fits: bool) -> String:
+	var px := WindowSizer.BASE * n
+	return ("%d x %d" % [px, px]) if fits else ("%d too big" % px)
+
+
+# --- Building blocks --------------------------------------------------------
+
+func _page(title: String) -> VBoxContainer:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 3)
+	var t := _label(title)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_color_override("font_color", TITLE_COLOR)
+	v.add_child(t)
+	return v
+
+
+func _button(text: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(BUTTON_W, 13)
+	_style_button(b)
+	b.pressed.connect(action)
+	return b
+
+
+func _slider_row(name: String) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.add_child(_label(name, 22))
+	var s := HSlider.new()
+	s.min_value = 0
+	s.max_value = 100
+	s.step = SLIDER_STEP
+	s.focus_mode = Control.FOCUS_NONE
+	s.custom_minimum_size = Vector2(64, 9)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.add_theme_stylebox_override("slider", _tex_box("slider_track.png", 1, 0, 2))
+	s.add_theme_stylebox_override("grabber_area", _tex_box("slider_fill.png", 1, 0, 2))
+	s.add_theme_stylebox_override("grabber_area_highlight", _tex_box("slider_fill.png", 1, 0, 2))
+	s.add_theme_icon_override("grabber", load(UI_DIR + "knob.png"))
+	s.add_theme_icon_override("grabber_highlight", load(UI_DIR + "knob_hover.png"))
+	s.add_theme_constant_override("center_grabber", 0)
+	row.add_child(s)
+	var value := _label("", 22)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(value)
+	settings_page.add_child(row)
+	return [s, value]
+
+
+func _picker() -> OptionButton:
+	var o := OptionButton.new()
+	o.focus_mode = Control.FOCUS_NONE
+	o.custom_minimum_size = Vector2(89, 13)
+	o.fit_to_longest_item = false
+	o.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_style_button(o)
+	o.add_theme_icon_override("arrow", load(UI_DIR + "arrow_down.png"))
+	o.add_theme_constant_override("arrow_margin", 3)
+	for n in range(1, WindowSizer.MAX_SCALE + 1):
+		o.add_item(_size_text(n, true), n)
+	o.item_selected.connect(_on_size_picked)
+	var p := o.get_popup()
+	p.add_theme_font_size_override("font_size", FONT_SIZE)
+	p.add_theme_color_override("font_color", TEXT_COLOR)
+	p.add_theme_color_override("font_hover_color", TITLE_COLOR)
+	p.add_theme_color_override("font_disabled_color", DIM_TEXT)
+	p.add_theme_stylebox_override("panel", _tex_box("bar.png", 2, 3, 2))
+	p.add_theme_stylebox_override("hover", _tex_box("button_hover.png", 3, 2, 1))
+	var tick: Texture2D = load(UI_DIR + "tick.png")
+	var none := ImageTexture.create_from_image(Image.create(5, 5, false, Image.FORMAT_RGBA8))
+	for k in ["radio_checked", "checked"]:
+		p.add_theme_icon_override(k, tick)
+	for k in ["radio_unchecked", "unchecked"]:
+		p.add_theme_icon_override(k, none)
+	p.add_theme_constant_override("v_separation", 2)
+	p.add_theme_constant_override("h_separation", 3)
+	p.add_theme_constant_override("item_start_padding", 2)
+	p.add_theme_constant_override("item_end_padding", 2)
+	return o
+
+
+func _label(text: String, min_w: int = 0) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.custom_minimum_size.x = min_w
+	l.add_theme_font_size_override("font_size", FONT_SIZE)
+	l.add_theme_color_override("font_color", TEXT_COLOR)
+	l.add_theme_constant_override("line_spacing", 0)
+	return l
+
+
+func _style_button(b: Button) -> void:
+	b.add_theme_font_size_override("font_size", FONT_SIZE)
+	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color",
+			"font_focus_color"]:
+		b.add_theme_color_override(k, TEXT_COLOR)
+	b.add_theme_color_override("font_disabled_color", DIM_TEXT)
+	var normal := _tex_box("button.png", 3, 4, 2)
+	b.add_theme_stylebox_override("normal", normal)
+	b.add_theme_stylebox_override("hover", _tex_box("button_hover.png", 3, 4, 2))
+	b.add_theme_stylebox_override("pressed", _tex_box("button_pressed.png", 3, 4, 2))
+	b.add_theme_stylebox_override("hover_pressed", _tex_box("button_pressed.png", 3, 4, 2))
+	b.add_theme_stylebox_override("disabled", normal)
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+
+
+## 9-slice box from a pixel-art texture (same look as the toolbar).
+func _tex_box(file: String, edge: int, pad_x: int, pad_y: int) -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = load(UI_DIR + file)
+	s.set_texture_margin_all(edge)
+	s.content_margin_left = pad_x
+	s.content_margin_right = pad_x
+	s.content_margin_top = pad_y
+	s.content_margin_bottom = pad_y
+	return s

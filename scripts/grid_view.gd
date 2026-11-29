@@ -1,0 +1,425 @@
+extends Node2D
+## Draws the buildings, the influence ring and the hover highlight, and turns
+## mouse input into GridModel / Economy / army calls. The ground is drawn by
+## terrain_view.gd (a child drawn behind this node). Positions here are WORLD
+## pixels: the camera (camera_rig.gd) moves the canvas, and make_input_local()
+## turns window pixels into world pixels, so clicks land right at any camera
+## position and window size.
+##
+## Mouse, by tool:
+##   building selected   left click / drag places (top-left tile at the cursor)
+##   Demolish tool       left click / drag removes (refund: see Economy)
+##   no tool             left click selects a soldier's party (or opens a
+##                       Barracks); left drag draws a selection box
+##   right click         with a tool: drops the tool; else orders the selected
+##                       soldiers (attack the enemy under the cursor, or move)
+##
+## Art (all optional; a building with no art falls back to its data colour +
+## name): buildings/<id>.png (+ <id>_1.png... frames, "anim_fps"), "autotile"
+## (<id>_<mask>.png, N=1 E=2 S=4 W=8), "underlay": "water", "fx" overlays.
+## `animate = false` freezes every animation (pixel-exact screenshot tests).
+
+const TILE := 16
+const NO_CELL := Vector2i(-1, -1)
+const BUILDING_DIR := "res://assets/sprites/buildings/"
+const TERRAIN_DIR := "res://assets/sprites/terrain/"
+const FX_DIR := "res://assets/sprites/fx/"
+const WATER_FPS := 1.5
+const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
+const WalkersScript := preload("res://scripts/walkers.gd")
+const TerrainScript := preload("res://scripts/terrain_view.gd")
+
+const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
+const COLOR_INVALID := Color(1.0, 0.15, 0.15, 0.45)
+const COLOR_HOVER_EMPTY := Color(1, 1, 1, 0.18)
+const COLOR_REMOVE := Color(1.0, 0.15, 0.15, 0.9)
+const COLOR_RING := Color("f4efe2")       ## palette white: ring while building
+const COLOR_RING_IDLE := Color("b98c26")  ## palette gold1: ring otherwise
+const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the ring
+
+enum Drag { NONE, PLACE, REMOVE, BOX }
+
+## Why the last place/remove attempt failed ("Need 5W", "Outside influence"...).
+signal action_blocked(reason: String)
+## Left click on a building with no tool (main opens the Barracks panel).
+signal building_clicked(id: int)
+## Right click while a tool is selected: main drops the tool.
+signal tool_cancel_requested
+## Left click on empty ground with no tool.
+signal ground_clicked
+
+var model: GridModel
+var economy: Economy                ## optional: costs, population, influence
+var catalog: BuildingCatalog
+var territory: Territory            ## optional: draws the influence ring
+var army: Node2D                    ## optional: army.gd (selection + orders)
+var selected_type: Dictionary = {}  ## empty = no building tool
+var demolish := false               ## Demolish tool active
+var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
+var ui_blocker: Control:            ## older single-blocker API (adds to the list)
+	set(c):
+		if c and not ui_blockers.has(c):
+			ui_blockers.append(c)
+	get:
+		return ui_blockers[0] if ui_blockers.size() > 0 else null
+
+var hover_cell: Vector2i = NO_CELL
+var terrain: Node2D                 ## terrain_view.gd
+var walkers: Node2D                 ## walkers.gd, drawn above the buildings
+var animate := true:                ## false = freeze smoke, crops, water, walkers
+	set(v):
+		animate = v
+		if walkers:
+			walkers.animate = v
+		if terrain:
+			terrain.animate = v
+var anim_time := 0.0
+
+var _drag: Drag = Drag.NONE
+var _box_start := Vector2.ZERO      ## world px
+var _box_start_screen := Vector2.ZERO
+var _building_tex: Dictionary = {}
+var _cache: Dictionary = {}
+
+
+func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
+	model = p_model
+	catalog = p_catalog
+	model.building_placed.connect(func(_id): queue_redraw())
+	model.building_removed.connect(func(_id, _info): queue_redraw())
+	terrain = TerrainScript.new()
+	add_child(terrain)
+	terrain.setup(model)
+	walkers = WalkersScript.new()
+	walkers.setup(model, catalog)
+	add_child(walkers)
+
+
+func _process(delta: float) -> void:
+	if not animate:
+		return
+	var tick_before := floori(anim_time * 8.0)
+	anim_time += delta
+	if floori(anim_time * 8.0) != tick_before:
+		queue_redraw()   # 8 redraws a second is enough for every animation here
+
+
+func _tex(path: String) -> Texture2D:
+	if not _cache.has(path):
+		_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[path]
+
+
+func _frame(count: int, fps: float, phase := 0.0) -> int:
+	if count <= 1 or fps <= 0.0:
+		return 0
+	return floori(anim_time * fps + phase) % count
+
+
+func _frames_for(type_id: String) -> Array[Texture2D]:
+	var key := "frames:" + type_id
+	if not _cache.has(key):
+		var list: Array[Texture2D] = []
+		var first := _texture_for(type_id)
+		if first:
+			list.append(first)
+			var n := 1
+			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [type_id, n]):
+				list.append(load(BUILDING_DIR + "%s_%d.png" % [type_id, n]))
+				n += 1
+		_cache[key] = list
+	return _cache[key]
+
+
+## N=1 E=2 S=4 W=8 for each side that has the same building type.
+func neighbour_mask(info: Dictionary) -> int:
+	var mask := 0
+	var bits := [[Vector2i.UP, 1], [Vector2i.RIGHT, 2], [Vector2i.DOWN, 4], [Vector2i.LEFT, 8]]
+	for b in bits:
+		var other := model.building_at(info.origin + b[0])
+		if other != GridModel.NO_BUILDING and model.get_building(other).type == info.type:
+			mask |= b[1]
+	return mask
+
+
+func _texture_for(type_id: String) -> Texture2D:
+	if not _building_tex.has(type_id):
+		var path := BUILDING_DIR + type_id + ".png"
+		_building_tex[type_id] = load(path) if ResourceLoader.exists(path) else null
+	return _building_tex[type_id]
+
+
+# --- Tools ------------------------------------------------------------------
+
+func select_type(type: Dictionary) -> void:
+	selected_type = type
+	if not type.is_empty():
+		demolish = false
+	queue_redraw()
+
+
+func set_demolish(on: bool) -> void:
+	demolish = on
+	if on:
+		selected_type = {}
+	queue_redraw()
+
+
+func has_tool() -> bool:
+	return demolish or not selected_type.is_empty()
+
+
+## "" when the selected building may go at the hovered spot, else the reason.
+func hover_reason() -> String:
+	if hover_cell == NO_CELL or selected_type.is_empty():
+		return "Nothing selected"
+	if economy:
+		return economy.check_place(selected_type, hover_cell)
+	return "" if model.can_place(hover_cell, selected_type.size) else "Tiles blocked"
+
+
+func hover_is_valid() -> bool:
+	return hover_reason() == ""
+
+
+func clear_hover() -> void:
+	_set_hover(NO_CELL)
+
+
+## Stop any drag (the pause menu opening mid-drag).
+func cancel_drag() -> void:
+	_drag = Drag.NONE
+	if army:
+		army.box_rect = Rect2()
+	clear_hover()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_MOUSE_EXIT:
+		if army:
+			army.hover_uid = 0
+		if _drag != Drag.BOX:
+			_drag = Drag.NONE
+		clear_hover()
+
+
+# --- Input ------------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	# Hover and releases are tracked here (before the GUI eats them) so the
+	# highlight hides over the toolbar and a drag never gets stuck on.
+	if event is InputEventMouseMotion:
+		var world: Vector2 = make_input_local(event).position
+		if _drag == Drag.BOX:
+			_update_box(world)
+		if army:
+			army.hover_uid = 0 if _over_ui(event.position) else int(army.unit_at(world).get("uid", 0))
+		if _over_ui(event.position):
+			clear_hover()
+		else:
+			_set_hover(_cell_at(world))
+			if _drag == Drag.PLACE:
+				_try_place()
+			elif _drag == Drag.REMOVE:
+				_try_remove()
+	elif event is InputEventMouseButton and not event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT and _drag == Drag.BOX:
+			_finish_box(make_input_local(event).position, event.position, event.shift_pressed)
+		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+			_drag = Drag.NONE
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Presses only arrive here if no UI control took them.
+	if not (event is InputEventMouseButton and event.pressed):
+		return
+	var world: Vector2 = make_input_local(event).position
+	_set_hover(_cell_at(world))
+	if event.button_index == MOUSE_BUTTON_LEFT:
+		if not selected_type.is_empty():
+			_drag = Drag.PLACE
+			_try_place()
+		elif demolish:
+			_drag = Drag.REMOVE
+			_try_remove()
+		else:
+			_drag = Drag.BOX
+			_box_start = world
+			_box_start_screen = event.position
+		get_viewport().set_input_as_handled()
+	elif event.button_index == MOUSE_BUTTON_RIGHT:
+		if has_tool():
+			tool_cancel_requested.emit()
+		elif army and not army.selected_units().is_empty():
+			army.order_at(world)
+		get_viewport().set_input_as_handled()
+
+
+func _update_box(world: Vector2) -> void:
+	if army:
+		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(world)
+
+
+func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
+	_drag = Drag.NONE
+	if army:
+		army.box_rect = Rect2()
+	if screen.distance_to(_box_start_screen) > CLICK_SLOP:
+		if army:
+			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
+		return
+	# A click: a soldier first, then a building, else clear the selection.
+	if army and army.click_select(world, additive):
+		return
+	var cell := _cell_at(world)
+	var id := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
+	if id != GridModel.NO_BUILDING:
+		building_clicked.emit(id)
+	else:
+		ground_clicked.emit()
+
+
+func _try_place() -> void:
+	if hover_cell == NO_CELL or selected_type.is_empty():
+		return
+	if economy:
+		var reason := economy.try_place(selected_type, hover_cell)
+		if reason != "":
+			action_blocked.emit(reason)
+	elif hover_is_valid():
+		model.place(selected_type.id, hover_cell, selected_type.size)
+
+
+func _try_remove() -> void:
+	if hover_cell == NO_CELL:
+		return
+	if economy:
+		var reason := economy.try_remove(hover_cell)
+		if reason != "" and reason != "Nothing here":
+			action_blocked.emit(reason)
+	else:
+		model.remove_at(hover_cell)
+
+
+func _over_ui(screen_pos: Vector2) -> bool:
+	for c in ui_blockers:
+		if c and c.is_visible_in_tree() and c.get_global_rect().has_point(screen_pos):
+			return true
+	return false
+
+
+func _cell_at(local_pos: Vector2) -> Vector2i:
+	var cell := Vector2i(floori(local_pos.x / TILE), floori(local_pos.y / TILE))
+	return cell if model.in_bounds(cell) else NO_CELL
+
+
+func _set_hover(cell: Vector2i) -> void:
+	if cell != hover_cell:
+		hover_cell = cell
+		queue_redraw()
+
+
+# --- Drawing ----------------------------------------------------------------
+
+func _draw() -> void:
+	if model == null:
+		return
+	var buildings := model.get_all_buildings()
+	var overlays: Array = []   # [texture, position] drawn after every building
+	for id in buildings:
+		var info: Dictionary = buildings[id]
+		var type := catalog.get_type(info.type)
+		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+		var working: bool = economy == null or economy.is_working(id)
+		if type.has("underlay"):
+			var u := _tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
+			if u:
+				draw_texture_rect(u, rect, true)
+		var tex: Texture2D = null
+		if type.get("autotile", false):
+			tex = _tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
+		else:
+			var frames := _frames_for(str(info.type))
+			if not frames.is_empty():
+				var f := _frame(frames.size(), float(type.get("anim_fps", 0)) if working else 0.0, id * 0.37)
+				tex = frames[f]
+		if type.has("fx") and type.fx is Dictionary:
+			var fx: Dictionary = type.fx
+			var n := int(fx.get("frames", 1))
+			var ftex := _tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
+			var off: Array = fx.get("offset", [0, 0])
+			if ftex:
+				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
+		if tex:
+			draw_texture_rect(tex, rect, false)
+		else:
+			var color: Color = type.get("color", Color.MAGENTA)
+			draw_rect(rect.grow(-1), color)
+			draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
+			_draw_label(rect, str(type.get("name", info.type)), color)
+		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
+			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
+			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
+	for o in overlays:
+		draw_texture(o[0], o[1])
+
+	_draw_ring()
+
+	# Hover highlight
+	if hover_cell == NO_CELL:
+		return
+	if selected_type.is_empty():
+		var under := model.building_at(hover_cell)
+		if demolish and under != GridModel.NO_BUILDING:
+			var info := model.get_building(under)
+			var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+			draw_rect(r.grow(-0.5), COLOR_REMOVE, false, 1.0)
+		elif demolish:
+			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_INVALID)
+		elif under == GridModel.NO_BUILDING:
+			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_HOVER_EMPTY)
+		return
+	var tint := COLOR_VALID if hover_is_valid() else COLOR_INVALID
+	for cell in model.footprint(hover_cell, selected_type.size):
+		if model.in_bounds(cell):
+			draw_rect(Rect2(Vector2(cell * TILE), Vector2(TILE, TILE)), tint)
+	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
+	outline = outline.intersection(Rect2(0, 0, model.width * TILE, model.height * TILE))
+	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## Influence ring: a 1 px line along every edge between an inside tile and an
+## outside tile (drawn just inside the buildable area), with a dark 1 px line
+## just outside it so it reads on any ground. Whole pixels only.
+func _draw_ring() -> void:
+	if territory == null:
+		return
+	var cells := territory.cells()
+	if cells.is_empty():
+		return
+	var col := COLOR_RING if not selected_type.is_empty() else COLOR_RING_IDLE
+	for cell in cells:
+		var p := Vector2(cell * TILE)
+		if not cells.has(cell + Vector2i.UP):
+			draw_rect(Rect2(p.x, p.y - 1, TILE, 1), COLOR_RING_SHADE)
+			draw_rect(Rect2(p.x, p.y, TILE, 1), col)
+		if not cells.has(cell + Vector2i.DOWN):
+			draw_rect(Rect2(p.x, p.y + TILE, TILE, 1), COLOR_RING_SHADE)
+			draw_rect(Rect2(p.x, p.y + TILE - 1, TILE, 1), col)
+		if not cells.has(cell + Vector2i.LEFT):
+			draw_rect(Rect2(p.x - 1, p.y, 1, TILE), COLOR_RING_SHADE)
+			draw_rect(Rect2(p.x, p.y, 1, TILE), col)
+		if not cells.has(cell + Vector2i.RIGHT):
+			draw_rect(Rect2(p.x + TILE, p.y, 1, TILE), COLOR_RING_SHADE)
+			draw_rect(Rect2(p.x + TILE - 1, p.y, 1, TILE), col)
+
+
+func _draw_label(rect: Rect2, text: String, bg: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var font_size := 8
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > rect.size.x - 4:
+		text = text.substr(0, 1)
+	var fg := Color.BLACK if bg.get_luminance() > 0.5 else Color.WHITE
+	var baseline := rect.position.y + rect.size.y * 0.5 + font_size * 0.35
+	draw_string(font, Vector2(rect.position.x, baseline), text,
+		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, fg)

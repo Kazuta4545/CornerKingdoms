@@ -1,0 +1,335 @@
+class_name Economy
+extends RefCounted
+## Economy rules on top of GridModel: building costs, population (houses give
+## capacity, buildings use workers) and timed production. No drawing here.
+## Every number comes from data/buildings.json:
+##   economy.resources / starting_stockpile / base_population
+##   per building: cost, population, workers, produces {id: per second},
+##   needs_adjacent (type id that must touch it edge to edge to produce).
+## Optional (all default to "off" when missing, so older data still works):
+##   economy.base_storage       cap for every resource (missing = no cap)
+##   per building "storage"     adds to every resource cap (Storehouse)
+##   economy.upkeep_per_worker  {food: 0.05}: eaten per worker per second. When
+##                              that resource runs out, every building that
+##                              doesn't produce it pauses ("hungry").
+##   economy.refund_fraction    share of the cost given back on removal (0.5)
+##   per building "removable": false   can never be removed (the Keep)
+## Army hooks (set by main.gd / barracks.gd; 0 in plain economy tests):
+##   soldiers   living soldiers: count as population and eat like workers
+##   reserved   population held for parties waiting in a Barracks queue
+##   territory  Territory (Keep + influence rules), checked before the cost
+##   unit_blocker  func(cells) -> "" or a reason (units standing there)
+
+const ResourceManagerScript := preload("res://scripts/resource_manager.gd")
+
+var model: GridModel
+var catalog: BuildingCatalog
+var resources: ResourceManager
+var short_names: Dictionary = {}  ## resource id -> "F"
+var base_population := 0
+var base_storage := -1.0           ## < 0 = no storage cap
+var upkeep_per_worker: Dictionary = {}  ## resource id -> amount per worker per second
+var refund_fraction := 0.0
+var soldiers := 0
+var reserved := 0
+var territory: Territory
+var unit_blocker: Callable
+
+
+func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
+	model = p_model
+	catalog = p_catalog
+	var eco: Dictionary = catalog.raw.get("economy", {}) if catalog.raw is Dictionary else {}
+	var ids: Array = []
+	for r in eco.get("resources", []):
+		ids.append(str(r.id))
+		short_names[str(r.id)] = str(r.get("short", str(r.id).left(1).to_upper()))
+	resources = ResourceManagerScript.new(ids, eco.get("starting_stockpile", {}))
+	base_population = int(eco.get("base_population", 0))
+	base_storage = float(eco.get("base_storage", -1))
+	upkeep_per_worker = eco.get("upkeep_per_worker", {})
+	refund_fraction = clampf(float(eco.get("refund_fraction", 0.0)), 0.0, 1.0)
+	# Method callables (not lambdas): a lambda would keep this RefCounted alive
+	# through the model's signal and leak it.
+	model.building_placed.connect(_on_building_placed)
+	model.building_removed.connect(_on_building_removed)
+	update_caps()
+
+
+func _on_building_placed(_id: int) -> void:
+	update_caps()
+
+
+func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	update_caps()
+
+
+# --- Population -------------------------------------------------------------
+
+func population_capacity() -> int:
+	var cap := base_population
+	for info in model.get_all_buildings().values():
+		cap += int(catalog.get_type(info.type).get("population", 0))
+	return cap
+
+
+func workers_used() -> int:
+	var used := 0
+	for info in model.get_all_buildings().values():
+		used += int(catalog.get_type(info.type).get("workers", 0))
+	return used
+
+
+## Workers + soldiers + places held for parties in training.
+func pop_used() -> int:
+	return workers_used() + soldiers + reserved
+
+
+## Mouths to feed: workers and soldiers.
+func eaters() -> int:
+	return workers_used() + soldiers
+
+
+# --- Storage ----------------------------------------------------------------
+
+## Cap shared by every resource: base_storage + each building's "storage".
+## Returns INF when the data has no base_storage.
+func storage_capacity() -> float:
+	if base_storage < 0.0:
+		return INF
+	var cap := base_storage
+	for info in model.get_all_buildings().values():
+		cap += float(catalog.get_type(info.type).get("storage", 0))
+	return cap
+
+
+func update_caps() -> void:
+	var cap := storage_capacity()
+	for id in resources.ids:
+		if is_inf(cap):
+			resources.caps.erase(id)
+		else:
+			resources.caps[id] = cap
+
+
+# --- Placing and removing ---------------------------------------------------
+
+## "" when `type` can be placed at `origin` right now, else a short reason.
+func check_place(type: Dictionary, origin: Vector2i) -> String:
+	if not model.can_place(origin, type.size):
+		return "Tiles blocked"
+	if territory:
+		var why := territory.check(type, origin)
+		if why != "":
+			return why
+	if unit_blocker.is_valid():
+		var why: String = unit_blocker.call(model.footprint(origin, type.size))
+		if why != "":
+			return why
+	var w := int(type.get("workers", 0))
+	if w > 0 and pop_used() + w > population_capacity():
+		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
+	if not resources.can_afford(type.cost):
+		return "Need " + amounts_text(resources.missing(type.cost))
+	return ""
+
+
+## Pays and places, or changes nothing. Returns "" on success, else the reason.
+func try_place(type: Dictionary, origin: Vector2i) -> String:
+	var reason := check_place(type, origin)
+	if reason != "":
+		return reason
+	resources.spend(type.cost)
+	model.place(type.id, origin, type.size)
+	return ""
+
+
+## A House can't be removed while its people work.
+func check_remove(cell: Vector2i) -> String:
+	var id := model.building_at(cell)
+	if id == GridModel.NO_BUILDING:
+		return "Nothing here"
+	var type := catalog.get_type(model.get_building(id).type)
+	if not type.get("removable", true):
+		return "Can't demolish the %s" % type.get("name", "building")
+	var pop := int(type.get("population", 0))
+	if pop > 0 and population_capacity() - pop < pop_used():
+		return "House in use: remove workers first"
+	return ""
+
+
+## Removes the building under `cell` and refunds refund_fraction of its cost
+## (rounded down, up to the storage cap). "" on success, else the reason.
+func try_remove(cell: Vector2i) -> String:
+	var reason := check_remove(cell)
+	if reason == "":
+		var type := catalog.get_type(model.get_building(model.building_at(cell)).type)
+		model.remove_at(cell)   # caps drop first (Storehouse), then the refund lands
+		var refund := refund_for(type)
+		for id in refund:
+			resources.add(id, refund[id])
+	return reason
+
+
+## {wood: 7} = what removing a building of `type` gives back.
+func refund_for(type: Dictionary) -> Dictionary:
+	var out := {}
+	for id in type.get("cost", {}):
+		var amount := floori(float(type.cost[id]) * refund_fraction)
+		if amount > 0:
+			out[id] = amount
+	return out
+
+
+# --- Production -------------------------------------------------------------
+
+## False when the building's needs_adjacent rule is not met (it produces nothing).
+func is_active(id: int) -> bool:
+	var info := model.get_building(id)
+	var need := str(catalog.get_type(info.type).get("needs_adjacent", ""))
+	return need == "" or _touches_type(info, need)
+
+
+## True while an upkeep resource (Food) is at 0: only its producers work.
+func is_hungry() -> bool:
+	if eaters() == 0:
+		return false
+	for r in upkeep_per_worker:
+		if float(upkeep_per_worker[r]) > 0.0 and resources.get_amount(r) <= 0.0:
+			return true
+	return false
+
+
+## Active and not paused by hunger.
+func is_working(id: int) -> bool:
+	if not is_active(id):
+		return false
+	if not is_hungry():
+		return true
+	var produces: Dictionary = catalog.get_type(model.get_building(id).type).get("produces", {})
+	for r in upkeep_per_worker:
+		if produces.has(r):
+			return true   # Farms keep working so the town can recover
+	return false
+
+
+## Resource id -> amount eaten per second by all workers.
+func upkeep_rates() -> Dictionary:
+	var out := {}
+	var w := eaters()
+	for r in upkeep_per_worker:
+		out[r] = float(upkeep_per_worker[r]) * w
+	return out
+
+
+## Production minus upkeep, per second (what the stockpile really does, ignoring caps).
+func net_rates() -> Dictionary:
+	var rates := production_rates()
+	var upkeep := upkeep_rates()
+	for r in upkeep:
+		if rates.has(r):
+			rates[r] -= upkeep[r]
+	return rates
+
+
+## Resource id -> total amount per second from all working buildings.
+func production_rates() -> Dictionary:
+	var rates := {}
+	for id in resources.ids:
+		rates[id] = 0.0
+	var all := model.get_all_buildings()
+	for id in all:
+		if not is_working(id):
+			continue
+		var produces: Dictionary = catalog.get_type(all[id].type).get("produces", {})
+		for r in produces:
+			if rates.has(r):
+				rates[r] += float(produces[r])
+	return rates
+
+
+## Call every frame with the frame time.
+func tick(delta: float) -> void:
+	var rates := production_rates()
+	var upkeep := upkeep_rates()
+	for id in rates:
+		var net: float = rates[id] - float(upkeep.get(id, 0.0))
+		resources.add(id, net * delta)   # never below 0, gains stop at the cap
+
+
+func _touches_type(info: Dictionary, type_id: String) -> bool:
+	for cell in model.footprint(info.origin, info.size):
+		for dir in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var other := model.building_at(cell + dir)
+			if other != GridModel.NO_BUILDING and model.building_at(cell) != other \
+					and model.get_building(other).type == type_id:
+				return true
+	return false
+
+
+# --- Text -------------------------------------------------------------------
+
+## "F20 W50 S0 G0  Pop 0/0"
+func stock_text() -> String:
+	var parts: PackedStringArray = []
+	for id in resources.ids:
+		parts.append("%s%d" % [short_names[id], floori(resources.get_amount(id))])
+	return " ".join(parts) + "  Pop %d/%d" % [pop_used(), population_capacity()]
+
+
+## {wood: 10, food: 5} -> "10W 5F"
+func amounts_text(amounts: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for id in resources.ids:
+		if amounts.has(id):
+			parts.append("%d%s" % [int(amounts[id]), short_names[id]])
+	return " ".join(parts) if parts.size() > 0 else "free"
+
+
+## Status-line summary for the toolbar: "Farm 10W  +0.5F/s  1 worker"
+func type_summary(type: Dictionary) -> String:
+	var s := "%s %s" % [type.name, amounts_text(type.cost)]
+	var produces: Dictionary = type.get("produces", {})
+	for r in produces:
+		s += "  +%s%s/s" % [str(produces[r]), short_names.get(r, r)]
+	if type.has("needs_adjacent"):
+		s += " (by %s)" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent)
+	if int(type.get("workers", 0)) > 0:
+		s += "  %dwk" % int(type.workers)
+	if int(type.get("population", 0)) > 0:
+		s += "  +%d pop" % int(type.population)
+	if int(type.get("storage", 0)) > 0:
+		s += "  +%d store" % int(type.storage)
+	return s
+
+
+## Lines for the toolbar's hover info box (full details, one fact per line).
+func type_details(type: Dictionary) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	lines.append("%s  %dx%d" % [type.name, type.size.x, type.size.y])
+	lines.append("Cost: " + amounts_text(type.cost))
+	var produces: Dictionary = type.get("produces", {})
+	for r in produces:
+		lines.append("Makes %s%s/s" % [str(produces[r]), short_names.get(r, r)])
+	if type.has("needs_adjacent"):
+		lines.append("Must touch a %s" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent))
+	var w := int(type.get("workers", 0))
+	if w > 0:
+		var eat := ""
+		for r in upkeep_per_worker:
+			eat += " eats %s%s/s" % [str(float(upkeep_per_worker[r]) * w), short_names.get(r, r)]
+		lines.append("Workers: %d%s" % [w, eat])
+	if int(type.get("population", 0)) > 0:
+		lines.append("Houses %d people" % int(type.population))
+	if int(type.get("storage", 0)) > 0:
+		lines.append("Storage +%d each" % int(type.storage))
+	if type.has("info"):
+		lines.append(str(type.info))
+	if int(type.get("influence", 0)) > 0:
+		lines.append("Influence: %d tiles" % int(type.influence))
+	if not type.get("removable", true):
+		lines.append("Can't be demolished")
+	elif refund_fraction > 0.0:
+		var back := refund_for(type)
+		lines.append(("Remove: refund " + amounts_text(back)) if back.size() > 0 else "Remove: no refund")
+	return lines

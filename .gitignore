@@ -1,0 +1,31 @@
+# Godot cache and export secrets (rebuilt automatically)
+.godot/
+.import/
+export_credentials.cfg
+.mono/
+data_*/
+mono_crash.*
+
+# Raw export: the exe is over GitHub's 100 MB limit, so only
+# build/CornerKingdoms_win64.zip is committed
+build/*.exe
+build/*.pck
+build/*.console.exe
+
+# Local backups and tools
+backups/
+.codemap/
+New folder/
+
+# Personal notes (kept on this PC only)
+CHAT_PROMPTS.md
+HANDOVER_*.md
+
+# Python cache (tools/)
+__pycache__/
+*.pyc
+
+# OS junk
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,810 @@
+extends Node2D
+## Soldiers, cave enemies and arrows: selection, orders, path-finding,
+## combat, HP bars. All numbers come from data/units.json.
+##
+## Path-finding: AStarGrid2D over the tile grid, 8 directions (no corner
+## cutting). Buildings, water and caves are solid; Roads can be walked on.
+## Enemies use their own grid per cave, where every tile further than the
+## cave's leash radius is also solid, so an enemy can never path out of its
+## cave area (and its position is clamped to the leash circle as well).
+##
+## No stacking: every unit "claims" one tile (where it stands or where it is
+## heading). Group moves give each unit its own free tile near the target
+## (breadth-first search from the clicked tile); melee attackers take free
+## tiles next to the enemy; archers take the nearest free tile in range.
+##
+## Combat: an attacker in range hits every `cooldown` seconds. Melee damage
+## lands at once; ranged attacks fire an arrow that flies at
+## projectile_speed and hits when it arrives. HP are whole numbers; a unit
+## dies at 0. Out of combat for regen_after s, units heal 1 HP every
+## regen_every s (enemies only while idle at home).
+## HP display: every unit has an HP bar; the "cur/max" text shows only on
+## selected units, the unit under the mouse, and hurt units (Jamie's choice,
+## so a fight at 1x isn't a wall of overlapping numbers).
+
+signal unit_died(unit: Dictionary)
+signal soldiers_changed(count: int)
+signal selection_changed
+
+const TILE := 16
+const NONE := Vector2i(-1, -1)
+const UNIT_DIR := "res://assets/sprites/units/"
+const FX_DIR := "res://assets/sprites/fx/"
+const UI_DIR := "res://assets/sprites/ui/"
+const DEFAULT_PATH := "res://data/units.json"
+const REPATH := 0.4       ## seconds between re-plans while chasing
+const SCAN := 0.25        ## seconds between looks for a new enemy
+const DIRS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
+	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+## HP display: bar width and the tiny 3x5 digit font (ui/digits.png:
+## "0123456789/" at 4 px steps).
+const BAR_W := 10
+const GLYPH_W := 3
+const GLYPH_STEP := 4
+const GLYPH_H := 5
+const COL_TEXT_BG := Color("1a1420")
+const COL_BAR_BG := Color("1a1420")
+const COL_BAR_EMPTY := Color("5c1f2a")
+const COL_HP_PLAYER := Color("7fa645")
+const COL_HP_ENEMY := Color("d9714a")
+const COL_BOX := Color("f4efe2")
+
+var model: GridModel
+var catalog: BuildingCatalog
+var defs: Dictionary = {}          ## unit id -> definition (units.json "units")
+var parties: Array = []            ## units.json "parties"
+var queue_max := 3
+var regen_after := 4.0
+var regen_every := 2.0
+var units: Array[Dictionary] = []
+var projectiles: Array[Dictionary] = []
+var time := 0.0
+var animate := true                ## false = freeze (pixel tests)
+var show_hp_text := true
+var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
+var box_rect := Rect2()            ## selection box being dragged (world px)
+var astar := AStarGrid2D.new()
+var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px)}
+var _by_uid: Dictionary = {}
+var _next_uid := 1
+var _next_party := 1
+var _cache: Dictionary = {}
+
+
+func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH) -> void:
+	model = p_model
+	catalog = p_catalog
+	var data = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if data is Dictionary:
+		defs = data.get("units", {})
+		parties = data.get("parties", [])
+		queue_max = int(data.get("queue_max", 3))
+		regen_after = float(data.get("regen_after", 4.0))
+		regen_every = float(data.get("regen_every", 2.0))
+	else:
+		push_error("army: could not read %s" % path)
+	model.building_placed.connect(_on_building_changed)
+	model.building_removed.connect(_on_building_removed)
+	rebuild_nav()
+
+
+func party_def(id: String) -> Dictionary:
+	for p in parties:
+		if p.id == id:
+			return p
+	return {}
+
+
+func _on_building_changed(_id: int) -> void:
+	rebuild_nav()
+
+
+func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	rebuild_nav()
+
+
+# --- Navigation ---------------------------------------------------------------
+
+## Static walkability: inside the map, no lake/cave, no building (Roads are ok).
+func walkable(c: Vector2i) -> bool:
+	if not model.in_bounds(c) or model.terrain_at(c) != "":
+		return false
+	var id := model.building_at(c)
+	if id == GridModel.NO_BUILDING:
+		return true
+	return catalog.get_type(model.get_building(id).type).has("walk_cost")
+
+
+func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
+	g.region = region
+	g.cell_size = Vector2(TILE, TILE)
+	g.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	g.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	g.update()
+
+
+func rebuild_nav() -> void:
+	_setup_grid(astar, Rect2i(0, 0, model.width, model.height))
+	for y in model.height:
+		for x in model.width:
+			if not walkable(Vector2i(x, y)):
+				astar.set_point_solid(Vector2i(x, y), true)
+	for id in leash:
+		_build_leash(id)
+
+
+## Enemies of cave `id` stay within `radius_tiles` of `center_tile` (a Vector2
+## in tiles, e.g. the middle of a 2x2 cave).
+func register_leash(id: String, center_tile: Vector2, radius_tiles: float) -> void:
+	leash[id] = {"astar": AStarGrid2D.new(), "center": center_tile * TILE, "radius": radius_tiles * TILE}
+	_build_leash(id)
+
+
+func _build_leash(id: String) -> void:
+	var L: Dictionary = leash[id]
+	var c: Vector2 = L.center / TILE
+	var r: float = L.radius / TILE
+	var region := Rect2i(Vector2i(floori(c.x - r) - 1, floori(c.y - r) - 1),
+		Vector2i(ceili(r * 2) + 3, ceili(r * 2) + 3)).intersection(Rect2i(0, 0, model.width, model.height))
+	_setup_grid(L.astar, region)
+	for y in range(region.position.y, region.end.y):
+		for x in range(region.position.x, region.end.x):
+			var cell := Vector2i(x, y)
+			if not walkable(cell) or center_of(cell).distance_to(L.center) > L.radius:
+				L.astar.set_point_solid(cell, true)
+
+
+func _grid_for(u: Dictionary) -> AStarGrid2D:
+	if u.cave != "" and leash.has(u.cave):
+		return leash[u.cave].astar
+	return astar
+
+
+func grid_ok(g: AStarGrid2D, c: Vector2i) -> bool:
+	return g.is_in_boundsv(c) and not g.is_point_solid(c)
+
+
+static func center_of(c: Vector2i) -> Vector2:
+	return Vector2(c * TILE) + Vector2(TILE / 2.0, TILE / 2.0)
+
+
+static func tile_at(p: Vector2) -> Vector2i:
+	return Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+
+
+func tile_of(u: Dictionary) -> Vector2i:
+	return tile_at(u.pos)
+
+
+## uid of the unit (other than `except`) that claims tile `c`, else 0.
+func claimed_by(c: Vector2i, except := 0) -> int:
+	for u in units:
+		if u.uid != except and u.goal == c:
+			return u.uid
+	return 0
+
+
+## Up to `n` free tiles near `start` (breadth-first, 8 directions, nearest
+## first). Tiles claimed by units in `ignore` (uids) count as free.
+## `spread`: prefer a checkerboard (no two side by side), so a group stands
+## loosely and the HP labels of neighbours don't overlap.
+func free_tiles_near(start: Vector2i, n: int, ignore: Array = [], g: AStarGrid2D = null,
+		max_steps := 600, spread := false) -> Array[Vector2i]:
+	if g == null:
+		g = astar
+	var claims := {}
+	for u in units:
+		if not ignore.has(u.uid):
+			claims[u.goal] = true
+	var out: Array[Vector2i] = []
+	var other: Array[Vector2i] = []   # off-checkerboard tiles, used only if needed
+	var parity := posmod(start.x + start.y, 2)
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	var steps := 0
+	while not queue.is_empty() and out.size() < n and steps < max_steps:
+		var c: Vector2i = queue.pop_front()
+		steps += 1
+		if grid_ok(g, c) and not claims.has(c):
+			if spread and posmod(c.x + c.y, 2) != parity:
+				other.append(c)
+			else:
+				out.append(c)
+		for d in DIRS8:
+			var nc: Vector2i = c + d
+			if not seen.has(nc) and g.is_in_boundsv(nc):
+				seen[nc] = true
+				queue.append(nc)
+	while out.size() < n and not other.is_empty():
+		out.append(other.pop_front())
+	return out
+
+
+## Tiles from `u`'s tile to `goal` (start not included). Partial paths are
+## allowed: an unreachable goal gets as close as possible.
+func path_for(u: Dictionary, goal: Vector2i) -> Array[Vector2i]:
+	var g := _grid_for(u)
+	var out: Array[Vector2i] = []
+	var start := tile_of(u)
+	if not grid_ok(g, goal):
+		return out
+	if not grid_ok(g, start):
+		out.append(goal)   # standing somewhere odd: walk straight there
+		return out
+	for p in g.get_id_path(start, goal, true):
+		if p != start:
+			out.append(p)
+	return out
+
+
+func _set_goal(u: Dictionary, goal: Vector2i) -> void:
+	u.path = path_for(u, goal)
+	u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
+	if u.path.is_empty() and grid_ok(_grid_for(u), goal) and goal == tile_of(u):
+		u.goal = goal
+
+
+# --- Units ------------------------------------------------------------------------
+
+## Adds a unit of type `kind` standing on `tile`. `extra` overrides fields
+## (party, cave, home...). Returns the unit Dictionary.
+func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
+	var d: Dictionary = defs.get(kind, {})
+	var u := {
+		"uid": _next_uid, "kind": kind, "side": str(d.get("side", "player")),
+		"hp": int(d.get("hp", 10)), "max_hp": int(d.get("hp", 10)),
+		"pos": center_of(tile), "goal": tile, "path": [] as Array[Vector2i],
+		"order": "idle", "target": 0, "auto": false, "guard": tile,
+		"cooldown": 0.0, "party": 0, "selected": false, "last_combat": -999.0,
+		"regen_t": 0.0, "walked": 0.0, "face": 1, "cave": "", "home": tile,
+		"repath": 0.0, "scan": fmod(_next_uid * 0.07, SCAN),
+	}
+	u.merge(extra, true)
+	_next_uid += 1
+	units.append(u)
+	_by_uid[u.uid] = u
+	if u.side == "player":
+		soldiers_changed.emit(soldier_count())
+	return u
+
+
+## Spawns `count` units of `kind` on free tiles near `near` as one party.
+## Returns [] (and spawns nothing) if there isn't room.
+func spawn_party(kind: String, count: int, near: Vector2i) -> Array:
+	var tiles := free_tiles_near(near, count, [], null, 600, true)
+	if tiles.size() < count:
+		return []
+	var pid := _next_party
+	_next_party += 1
+	var out := []
+	for t in tiles:
+		out.append(spawn(kind, t, {"party": pid}))
+	return out
+
+
+func get_unit(uid: int) -> Dictionary:
+	return _by_uid.get(uid, {})
+
+
+func is_alive(uid: int) -> bool:
+	return _by_uid.has(uid)
+
+
+func soldiers() -> Array:
+	return units.filter(func(u): return u.side == "player")
+
+
+func enemies() -> Array:
+	return units.filter(func(u): return u.side == "enemy")
+
+
+func soldier_count() -> int:
+	return soldiers().size()
+
+
+func def_of(u: Dictionary) -> Dictionary:
+	return defs.get(u.kind, {})
+
+
+func hp_text(u: Dictionary) -> String:
+	return "%d/%d" % [u.hp, u.max_hp]
+
+
+## True when the "cur/max" text is drawn above `u` (the bar always is).
+func shows_hp_text(u: Dictionary) -> bool:
+	return show_hp_text and (u.selected or u.uid == hover_uid or u.hp < u.max_hp)
+
+
+## Reason ("" = fine) for building on `cells`: no building on top of a unit.
+func blocks_cells(cells: Array) -> String:
+	for u in units:
+		if cells.has(tile_of(u)) or cells.has(u.goal):
+			return "Units in the way"
+	return ""
+
+
+func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
+	if not is_alive(t.uid):
+		return
+	t.hp = maxi(0, t.hp - amount)
+	t.last_combat = time
+	if t.hp <= 0:
+		kill(t)
+		return
+	# Fight back if standing around.
+	if t.order == "idle" and not src.is_empty() and is_alive(src.uid):
+		if t.side == "enemy":
+			if inside_leash(t, src.pos):
+				t.order = "attack"
+				t.target = src.uid
+		else:
+			t.order = "attack"
+			t.target = src.uid
+			t.auto = true
+
+
+func kill(u: Dictionary) -> void:
+	if not is_alive(u.uid):
+		return
+	units.erase(u)
+	_by_uid.erase(u.uid)
+	unit_died.emit(u)
+	if u.side == "player":
+		soldiers_changed.emit(soldier_count())
+		if u.selected:
+			selection_changed.emit()
+
+
+func inside_leash(u: Dictionary, p: Vector2) -> bool:
+	if u.cave == "" or not leash.has(u.cave):
+		return true
+	return p.distance_to(leash[u.cave].center) <= leash[u.cave].radius
+
+
+# --- Selection and orders --------------------------------------------------------
+
+func selected_units() -> Array:
+	return units.filter(func(u): return u.selected)
+
+
+func clear_selection() -> void:
+	var any := false
+	for u in units:
+		if u.selected:
+			u.selected = false
+			any = true
+	if any:
+		selection_changed.emit()
+
+
+func _select(list: Array, additive: bool) -> void:
+	if not additive:
+		for u in units:
+			u.selected = false
+	for u in list:
+		u.selected = true
+	selection_changed.emit()
+
+
+## The unit whose body covers world point `p` (side "player"/"enemy"/"" any).
+func unit_at(p: Vector2, side := "") -> Dictionary:
+	var best := {}
+	var best_d := INF
+	for u in units:
+		if side != "" and u.side != side:
+			continue
+		var r := Rect2(u.pos - Vector2(6, 11), Vector2(12, 15))
+		if r.has_point(p) or tile_of(u) == tile_at(p):
+			var d: float = u.pos.distance_to(p)
+			if d < best_d:
+				best_d = d
+				best = u
+	return best
+
+
+## Click: selects the whole party of the soldier under `p`. Returns true if
+## a soldier was hit; otherwise clears the selection (unless additive).
+func click_select(p: Vector2, additive := false) -> bool:
+	var u := unit_at(p, "player")
+	if u.is_empty():
+		if not additive:
+			clear_selection()
+		return false
+	var party := []
+	for o in units:
+		if o.side == "player" and (o.uid == u.uid or (u.party != 0 and o.party == u.party)):
+			party.append(o)
+	_select(party, additive)
+	return true
+
+
+func box_select(rect: Rect2, additive := false) -> void:
+	var r := rect.abs()
+	_select(soldiers().filter(func(u): return r.grow(2).has_point(u.pos)), additive)
+
+
+## Selects every soldier of unit type `kind` ("melee" / "ranged").
+func select_kind(kind: String) -> int:
+	var list := soldiers().filter(func(u): return u.kind == kind)
+	_select(list, false)
+	return list.size()
+
+
+## Right click with soldiers selected: attack the enemy under `p`, else move
+## there. Returns "attack", "move" or "".
+func order_at(p: Vector2) -> String:
+	var sel := selected_units()
+	if sel.is_empty():
+		return ""
+	var e := unit_at(p, "enemy")
+	if not e.is_empty():
+		order_attack(sel, e)
+		return "attack"
+	order_move(sel, tile_at(p))
+	return "move"
+
+
+func order_attack(list: Array, e: Dictionary) -> void:
+	for u in list:
+		u.order = "attack"
+		u.target = e.uid
+		u.auto = false
+		u.repath = 0.0
+
+
+## Each unit gets its own free tile near `target` (closest tiles go to the
+## closest units), then paths there.
+func order_move(list: Array, target: Vector2i) -> void:
+	var ids := list.map(func(u): return u.uid)
+	var goals := free_tiles_near(target, list.size(), ids, null, 600, true)
+	var left := list.duplicate()
+	for g in goals:
+		var best: Dictionary = left[0]
+		for u in left:
+			if u.pos.distance_to(center_of(g)) < best.pos.distance_to(center_of(g)):
+				best = u
+		left.erase(best)
+		best.order = "move"
+		best.target = 0
+		best.auto = false
+		_set_goal(best, g)
+		best.guard = best.goal
+	for u in left:   # no room at all: stay put
+		u.order = "idle"
+
+
+# --- Simulation -----------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	if not animate:
+		return
+	step(delta)
+	queue_redraw()
+
+
+## Advance everything by `delta` seconds (tests call this directly).
+func step(delta: float) -> void:
+	time += delta
+	for u in units.duplicate():
+		if not is_alive(u.uid):
+			continue
+		u.cooldown = maxf(0.0, u.cooldown - delta)
+		if u.side == "player":
+			_think_soldier(u, delta)
+		else:
+			_think_enemy(u, delta)
+		if is_alive(u.uid):
+			_move(u, delta)
+			_regen(u, delta)
+	_step_projectiles(delta)
+
+
+func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:
+	var best := {}
+	var best_d := radius_px
+	for o in units:
+		if o.side == u.side:
+			continue
+		if filter.is_valid() and not filter.call(o):
+			continue
+		var d: float = u.pos.distance_to(o.pos)
+		if d <= best_d:
+			best_d = d
+			best = o
+	return best
+
+
+func _think_soldier(u: Dictionary, delta: float) -> void:
+	var d := def_of(u)
+	match u.order:
+		"move":
+			if u.path.is_empty() and u.pos.distance_to(center_of(u.goal)) < 0.5:
+				u.order = "idle"
+				u.guard = u.goal
+		"attack":
+			var t := get_unit(u.target)
+			if t.is_empty():
+				_go_idle(u)
+				return
+			if u.auto and t.pos.distance_to(center_of(u.guard)) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+				_return_to_guard(u)   # don't chase forever
+				return
+			_engage(u, t, delta)
+		_:
+			u.scan -= delta
+			if u.scan <= 0.0:
+				u.scan = SCAN
+				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE)
+				if not t.is_empty():
+					u.order = "attack"
+					u.target = t.uid
+					u.auto = true
+					u.repath = 0.0
+
+
+func _go_idle(u: Dictionary) -> void:
+	u.order = "idle"
+	u.target = 0
+	u.auto = false
+	if u.path.is_empty():
+		u.guard = u.goal
+
+
+func _return_to_guard(u: Dictionary) -> void:
+	var g: Vector2i = u.guard
+	if claimed_by(g, u.uid) != 0:
+		var free := free_tiles_near(g, 1, [u.uid], _grid_for(u))
+		if free.is_empty():
+			_go_idle(u)
+			return
+		g = free[0]
+	u.order = "move" if u.side == "player" else "return"
+	u.target = 0
+	u.auto = false
+	_set_goal(u, g)
+
+
+func _think_enemy(u: Dictionary, delta: float) -> void:
+	var d := def_of(u)
+	match u.order:
+		"attack":
+			var t := get_unit(u.target)
+			if t.is_empty() or not inside_leash(u, t.pos):
+				_go_home(u)
+				return
+			_engage(u, t, delta)
+		"return":
+			if u.path.is_empty() and u.pos.distance_to(center_of(u.goal)) < 0.5:
+				u.order = "idle"
+		_:
+			u.scan -= delta
+			if u.scan <= 0.0:
+				u.scan = SCAN
+				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE,
+					func(o): return inside_leash(u, o.pos))
+				if not t.is_empty():
+					u.order = "attack"
+					u.target = t.uid
+					u.repath = 0.0
+
+
+func _go_home(u: Dictionary) -> void:
+	u.guard = u.home
+	_return_to_guard(u)
+
+
+## Get in range of `t` and hit it.
+func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
+	var d := def_of(u)
+	var rng := float(d.get("range", 1.5)) * TILE
+	var g := _grid_for(u)
+	if u.pos.distance_to(t.pos) <= rng:
+		if not u.path.is_empty():
+			var cur := tile_of(u)
+			if grid_ok(g, cur) and claimed_by(cur, u.uid) == 0 and center_of(cur).distance_to(t.pos) <= rng:
+				u.path.clear()
+				u.goal = cur
+		if u.path.is_empty() and u.cooldown <= 0.0:
+			_attack(u, t)
+		return
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
+		var dest := _approach_tile(u, t)
+		if dest != NONE and (dest != u.goal or u.path.is_empty()):
+			_set_goal(u, dest)
+
+
+## Free tile within attack range of `t`, nearest to `u` (melee: next to it).
+func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
+	var g := _grid_for(u)
+	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var tt := tile_of(t)
+	var reach := ceili(rng / TILE)
+	var best := NONE
+	var best_d := INF
+	for dy in range(-reach, reach + 1):
+		for dx in range(-reach, reach + 1):
+			var c := tt + Vector2i(dx, dy)
+			if c == tt or not grid_ok(g, c):
+				continue
+			if center_of(c).distance_to(t.pos) > rng - 1.0:
+				continue
+			if claimed_by(c, u.uid) != 0:
+				continue
+			var dist: float = center_of(c).distance_to(u.pos)
+			if dist < best_d:
+				best_d = dist
+				best = c
+	return best
+
+
+func _attack(u: Dictionary, t: Dictionary) -> void:
+	var d := def_of(u)
+	u.cooldown = float(d.get("cooldown", 1.0))
+	u.last_combat = time
+	t.last_combat = time
+	if t.pos.x != u.pos.x:
+		u.face = 1 if t.pos.x > u.pos.x else -1
+	if d.has("projectile"):
+		var start: Vector2 = u.pos + Vector2(0, -5)
+		projectiles.append({"pos": start, "start": start, "target": t.uid,
+			"aim": t.pos + Vector2(0, -4), "dmg": int(d.get("damage", 1)),
+			"speed": float(d.get("projectile_speed", 100)), "from": u.uid,
+			"dir": (t.pos - u.pos).normalized(), "sprite": str(d.projectile)})
+	else:
+		damage(t, int(d.get("damage", 1)), u)
+
+
+func _step_projectiles(delta: float) -> void:
+	for p in projectiles.duplicate():
+		var t := get_unit(p.target)
+		if not t.is_empty():
+			p.aim = t.pos + Vector2(0, -4)
+		var to: Vector2 = p.aim - p.pos
+		var dist := to.length()
+		var travel: float = p.speed * delta
+		if dist > 0.0:
+			p.dir = to / dist
+		if travel >= dist:
+			projectiles.erase(p)
+			if not t.is_empty():
+				damage(t, p.dmg, get_unit(p.from))
+		else:
+			p.pos += to / dist * travel
+
+
+func _move(u: Dictionary, delta: float) -> void:
+	var speed := float(def_of(u).get("speed", 20))
+	var budget := speed * delta
+	var start: Vector2 = u.pos
+	while budget > 0.0:
+		var target := center_of(u.path[0]) if not u.path.is_empty() else center_of(u.goal)
+		var dist: float = u.pos.distance_to(target)
+		if dist <= budget:
+			u.pos = target
+			budget -= dist
+			if u.path.is_empty():
+				break
+			u.path.pop_front()
+		else:
+			u.pos += (target - u.pos) / dist * budget
+			budget = 0.0
+	if u.cave != "" and leash.has(u.cave):
+		var L: Dictionary = leash[u.cave]
+		var off: Vector2 = u.pos - L.center
+		if off.length() > L.radius:
+			u.pos = L.center + off.limit_length(L.radius)
+	var moved: float = u.pos.distance_to(start)
+	u.walked += moved
+	if absf(u.pos.x - start.x) > 0.01:
+		u.face = 1 if u.pos.x > start.x else -1
+
+
+func _regen(u: Dictionary, delta: float) -> void:
+	var resting: bool = time - u.last_combat >= regen_after
+	if u.side == "enemy":
+		resting = resting and u.order == "idle"
+	if u.hp >= u.max_hp or not resting:
+		u.regen_t = 0.0
+		return
+	u.regen_t += delta
+	if u.regen_t >= regen_every:
+		u.regen_t -= regen_every
+		u.hp = mini(u.max_hp, u.hp + 1)
+
+
+# --- Drawing ----------------------------------------------------------------------
+
+func _tex(path: String) -> Texture2D:
+	if not _cache.has(path):
+		_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _cache[path]
+
+
+func is_moving(u: Dictionary) -> bool:
+	return not u.path.is_empty() or u.pos.distance_to(center_of(u.goal)) > 0.5
+
+
+## 8-way arrow sprite index (0 = east, clockwise, screen y down).
+static func dir8(v: Vector2) -> int:
+	return posmod(roundi(v.angle() / (PI / 4.0)), 8)
+
+
+func text_width(s: String) -> int:
+	return s.length() * GLYPH_STEP - 1
+
+
+func _draw_text(s: String, top_left: Vector2) -> void:
+	var font := _tex(UI_DIR + "digits.png")
+	draw_rect(Rect2(top_left - Vector2(1, 1), Vector2(text_width(s) + 2, GLYPH_H + 2)), COL_TEXT_BG)
+	for i in s.length():
+		var idx := "0123456789/".find(s[i])
+		if idx < 0:
+			continue
+		var at := top_left + Vector2(i * GLYPH_STEP, 0)
+		if font:
+			draw_texture_rect_region(font, Rect2(at, Vector2(GLYPH_W, GLYPH_H)),
+				Rect2(idx * GLYPH_STEP, 0, GLYPH_W, GLYPH_H))
+		else:
+			draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), Color.WHITE)
+
+
+func _draw() -> void:
+	var sorted := units.duplicate()
+	sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	var marked := {}
+	for u in units:
+		if u.selected and u.order == "attack":
+			marked[u.target] = true
+	for u in sorted:
+		var p: Vector2 = u.pos.round()
+		if u.selected or marked.has(u.uid):
+			var m := _tex(FX_DIR + ("select.png" if u.selected else "target.png"))
+			if m:
+				draw_texture(m, p + Vector2(-6, 2))
+		var sprite := str(def_of(u).get("sprite", u.kind))
+		var f := (int(u.walked / 4.0) % 2) if is_moving(u) else 0
+		if u.cooldown > float(def_of(u).get("cooldown", 1.0)) - 0.25:
+			f = 2   # attack pose for a moment after each hit
+		var tex := _tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
+		if tex == null:
+			tex = _tex(UNIT_DIR + "%s_0.png" % sprite)
+		if tex:
+			var w := tex.get_width()
+			var h := tex.get_height()
+			var tl := p + Vector2(-floori(w / 2.0), 5 - h)
+			if u.face < 0:
+				draw_texture_rect(tex, Rect2(tl.x + w, tl.y, -w, h), false)
+			else:
+				draw_texture(tex, tl)
+		else:
+			draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
+				Color("78a8d0") if u.side == "player" else Color("b54838"))
+	for p in projectiles:
+		var at: Vector2 = p.pos.round()
+		var a := _tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])
+		if a:
+			draw_texture(a, at - Vector2(3, 3))
+		else:
+			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
+	# HP bars + "cur/max" on top of everything.
+	for u in sorted:
+		var p: Vector2 = u.pos.round()
+		var bar := Rect2(p + Vector2(-BAR_W / 2.0, -12), Vector2(BAR_W, 2))
+		draw_rect(bar.grow(1), COL_BAR_BG)
+		draw_rect(bar, COL_BAR_EMPTY)
+		var fill := roundi(float(BAR_W) * u.hp / maxf(u.max_hp, 1))
+		if fill > 0:
+			draw_rect(Rect2(bar.position, Vector2(fill, 2)),
+				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
+		if shows_hp_text(u):
+			var s := hp_text(u)
+			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), -12 - 2 - GLYPH_H))
+	if box_rect.size != Vector2.ZERO:
+		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
+		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x + 1, 1)), COL_BOX)
+		draw_rect(Rect2(r.position, Vector2(1, r.size.y)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(r.size.x, 0), Vector2(1, r.size.y)), COL_BOX)

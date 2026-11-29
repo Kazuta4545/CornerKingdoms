@@ -1,0 +1,140 @@
+extends Control
+## Small map of the whole 48 x 40 tile world, 1 pixel per tile, inside a 2 px
+## frame (ui/minimap_frame.png). Shows ground (lighter green inside your
+## influence), lakes, buildings, caves, soldiers (white, gold when selected),
+## enemies (red) and the camera's view as a white rectangle.
+## Left click or drag on it moves the camera there (camera.jump_to).
+
+const BORDER := 2
+const UI_DIR := "res://assets/sprites/ui/"
+const C_GRASS := Color("3e6f38")
+const C_INSIDE := Color("5a8a3c")
+const C_WATER := Color("3f66a3")
+const C_CAVE := Color("393a48")
+const C_CAVE_CLEAR := Color("aeaeb0")
+const C_BUILDING := Color("cc9b5a")
+const C_ROAD := Color("7e522d")
+const C_KEEP := Color("f4efe2")
+const C_BARRACKS := Color("b54838")
+const C_SOLDIER := Color("f4efe2")
+const C_SELECTED := Color("f6e49a")
+const C_ENEMY := Color("d9714a")
+const C_VIEW := Color("f4efe2")
+const C_FILL := Color("1a1420")
+
+var model: GridModel
+var catalog: BuildingCatalog
+var territory: Territory
+var army: Node2D
+var caves: Node2D
+var camera: Camera2D
+var _img: Image
+var _tex: ImageTexture
+var _frame: StyleBoxTexture
+var _dirty := true
+
+
+func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territory,
+		p_army: Node2D, p_caves: Node2D, p_camera: Camera2D) -> void:
+	model = p_model
+	catalog = p_catalog
+	territory = p_territory
+	army = p_army
+	caves = p_caves
+	camera = p_camera
+	custom_minimum_size = Vector2(model.width + BORDER * 2, model.height + BORDER * 2)
+	size = custom_minimum_size
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	_img = Image.create(model.width, model.height, false, Image.FORMAT_RGBA8)
+	_tex = ImageTexture.create_from_image(_img)
+	if ResourceLoader.exists(UI_DIR + "minimap_frame.png"):
+		_frame = StyleBoxTexture.new()
+		_frame.texture = load(UI_DIR + "minimap_frame.png")
+		_frame.set_texture_margin_all(BORDER)
+	model.building_placed.connect(func(_id): _dirty = true)
+	model.building_removed.connect(func(_id, _info): _dirty = true)
+	if caves.has_signal("cave_cleared"):
+		caves.cave_cleared.connect(func(_c, _p): _dirty = true)
+
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	if _dirty:
+		_refresh_terrain()
+	queue_redraw()
+
+
+## Colour of tile `c` on the minimap (also used by tests).
+func tile_color(c: Vector2i) -> Color:
+	var kind := model.terrain_at(c)
+	if kind == "water":
+		return C_WATER
+	if kind == "cave":
+		for cave in caves.caves:
+			if Rect2i(cave.tile, Vector2i(2, 2)).has_point(c):
+				return C_CAVE_CLEAR if cave.cleared else C_CAVE
+		return C_CAVE
+	var id := model.building_at(c)
+	if id != GridModel.NO_BUILDING:
+		var t := catalog.get_type(model.get_building(id).type)
+		if t.get("keep", false):
+			return C_KEEP
+		if t.has("trains"):
+			return C_BARRACKS
+		if t.has("walk_cost"):
+			return C_ROAD
+		if t.get("underlay", "") == "water":
+			return C_WATER
+		return C_BUILDING
+	return C_INSIDE if territory and territory.is_inside(c) else C_GRASS
+
+
+func _refresh_terrain() -> void:
+	for y in model.height:
+		for x in model.width:
+			_img.set_pixel(x, y, tile_color(Vector2i(x, y)))
+	_tex.update(_img)
+	_dirty = false
+
+
+## Camera view in minimap pixels (whole pixels).
+func view_rect() -> Rect2i:
+	var tiles: Vector2 = Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin) / 16.0
+	return Rect2i(Vector2i(BORDER, BORDER) + camera.cam / 16, Vector2i(tiles.round()))
+
+
+## World pixel that minimap point `local` stands for.
+func local_to_world(local: Vector2) -> Vector2:
+	var t := (local - Vector2(BORDER, BORDER)).floor()
+	t = t.clamp(Vector2.ZERO, Vector2(model.width - 1, model.height - 1))
+	return t * 16.0 + Vector2(8, 8)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		camera.jump_to(local_to_world(event.position))
+		accept_event()
+	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		camera.jump_to(local_to_world(event.position))
+		accept_event()
+
+
+func _draw() -> void:
+	var r := Rect2(Vector2.ZERO, size)
+	if _frame:
+		draw_style_box(_frame, r)
+	else:
+		draw_rect(r, C_FILL)
+	draw_texture(_tex, Vector2(BORDER, BORDER))
+	for u in army.units:
+		var t: Vector2i = army.tile_of(u)
+		var col := C_ENEMY
+		if u.side == "player":
+			col = C_SELECTED if u.selected else C_SOLDIER
+		draw_rect(Rect2(Vector2(t) + Vector2(BORDER, BORDER), Vector2.ONE), col)
+	var v := view_rect()
+	draw_rect(Rect2(v.position.x, v.position.y, v.size.x, 1), C_VIEW)
+	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)
+	draw_rect(Rect2(v.position.x, v.position.y, 1, v.size.y), C_VIEW)
+	draw_rect(Rect2(v.end.x - 1, v.position.y, 1, v.size.y), C_VIEW)

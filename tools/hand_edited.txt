@@ -1,0 +1,5 @@
+# Sprites painted by hand in GIMP. tools/make_sprites.py never overwrites these
+# (unless you run it with --force). One path per line, relative to
+# assets/sprites, for example:
+#   buildings/house.png
+# Lines starting with # are notes and are ignored.

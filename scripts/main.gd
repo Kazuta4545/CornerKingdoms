@@ -1,0 +1,389 @@
+extends Node2D
+## Wires the map, economy, army, caves, camera and UI together, and places the
+## borderless window in the bottom-right screen corner.
+##
+## Controls:
+##   camera     arrow keys / WASD, mouse on the window edge, middle-drag,
+##              click or drag on the minimap
+##   building   1-9 or toolbar = pick a building, left click/drag = place
+##   X          Demolish tool (left click/drag removes, half refund)
+##   soldiers   left click = select a party, left drag = box select,
+##              right click = move / attack, Q = Melee Army, E = Ranged Army
+##   Barracks   left click it (no tool) to show its train buttons
+##   M          hide/show the minimap
+##   Tab        hide/show the toolbar
+##   Esc        drop the tool / close the Barracks row / clear the soldier
+##              selection, else open/close the pause menu
+## Quitting only happens through the menu's Exit button.
+
+const GridModelScript := preload("res://scripts/grid_model.gd")
+const CatalogScript := preload("res://scripts/building_catalog.gd")
+const GridViewScript := preload("res://scripts/grid_view.gd")
+const ToolbarScript := preload("res://scripts/toolbar.gd")
+const EconomyScript := preload("res://scripts/economy.gd")
+const StockBarScript := preload("res://scripts/stock_bar.gd")
+const PauseMenuScript := preload("res://scripts/pause_menu.gd")
+const CameraScript := preload("res://scripts/camera_rig.gd")
+const ArmyScript := preload("res://scripts/army.gd")
+const CavesScript := preload("res://scripts/caves.gd")
+const HudScript := preload("res://scripts/hud.gd")
+const MAP_PATH := "res://data/map.json"
+const ICON_DIR := "res://assets/sprites/icons/"
+
+const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
+const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
+const STRIP := 48             ## toolbar strip at the bottom; the map ends above it
+
+var model: GridModel
+var catalog: BuildingCatalog
+var view: Node2D
+var toolbar: PanelContainer
+var economy: Economy
+var territory: Territory
+var army: Node2D                 ## army.gd
+var caves: Node2D                ## caves.gd
+var barracks: Barracks
+var camera: Camera2D             ## camera_rig.gd
+var hud: VBoxContainer           ## hud.gd (minimap + army buttons)
+var stock_label: PanelContainer  ## stock_bar.gd; `.text` = economy.stock_text()
+var _selected: Dictionary = {}
+var open_barracks := GridModel.NO_BUILDING   ## Barracks whose train row is shown
+## "" when the toolbar fits its strip; otherwise the startup warning.
+var layout_problem := ""
+var _message_left := 0.0
+var settings: SettingsStore
+var menu: Control                ## pause_menu.gd
+var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
+
+
+func _ready() -> void:
+	settings = SettingsStore.new()
+	settings.load_file()
+	settings.apply_audio()
+	window_scale = set_window_scale(settings.scale)
+
+	catalog = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
+	print("catalog: loaded %d building types from %s: %s" % [catalog.types.size(),
+		CatalogScript.DEFAULT_PATH, ", ".join(catalog.types.map(func(t): return t.id))])
+	model = GridModelScript.new(catalog.grid_size.x, catalog.grid_size.y)
+	var map_data := _load_map()
+	economy = EconomyScript.new(model, catalog)
+	territory = Territory.new(model, catalog)
+	economy.territory = territory
+
+	# Terrain first (lakes, caves), then everything that path-finds over it.
+	army = ArmyScript.new()
+	caves = CavesScript.new()
+	caves.setup(model, army, economy)
+	army.setup(model, catalog)
+	caves.register_leashes()
+	territory.caves = caves.keep_rules()
+	territory.keep_clearance = caves.keep_clearance
+	economy.unit_blocker = army.blocks_cells
+	barracks = Barracks.new(model, catalog, economy, army)
+
+	view = GridViewScript.new()
+	view.setup(model, catalog)
+	view.economy = economy
+	view.territory = territory
+	view.army = army
+	view.add_child(caves)
+	add_child(view)
+	add_child(army)
+
+	var view_size := Vector2i(get_viewport().get_visible_rect().size)
+	camera = CameraScript.new()
+	add_child(camera)
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, STRIP)
+	var start: Array = map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
+	camera.jump_to(Vector2(int(start[0]), int(start[1])) * GridViewScript.TILE)
+
+	var ui := CanvasLayer.new()
+	add_child(ui)
+	var view_h := view_size.y
+	toolbar = ToolbarScript.new()
+	ui.add_child(toolbar)
+	toolbar.build(catalog, STRIP, economy.type_details)
+	layout_problem = check_layout(view_h, view_h - STRIP, int(toolbar.get_combined_minimum_size().y))
+	if layout_problem != "":
+		push_warning(layout_problem)
+	toolbar.type_selected.connect(_on_type_selected)
+	toolbar.demolish_toggled.connect(_on_demolish_toggled)
+	view.ui_blocker = toolbar
+	view.action_blocked.connect(_on_action_blocked)
+	view.tool_cancel_requested.connect(func(): toolbar.deselect())
+	view.building_clicked.connect(_on_building_clicked)
+	view.ground_clicked.connect(close_barracks)
+
+	# Stockpile line across the top (icons + amounts). Ignores the mouse so the
+	# map under it works. Its `text` mirrors economy.stock_text().
+	stock_label = StockBarScript.new()
+	ui.add_child(stock_label)
+	stock_label.build(economy)
+	economy.resources.changed.connect(_refresh_stock)
+	model.building_placed.connect(_on_building_placed)
+	model.building_removed.connect(_on_building_removed)
+	army.soldiers_changed.connect(_on_soldiers_changed)
+	army.selection_changed.connect(_show_selection_status)
+	caves.cave_cleared.connect(_on_cave_cleared)
+	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
+	_refresh_stock()
+	toolbar.add_menu_button(open_menu)
+
+	# Minimap + army buttons, top-right under the stock bar.
+	hud = HudScript.new()
+	ui.add_child(hud)
+	hud.build(stock_label.get_combined_minimum_size().y, select_army)
+	hud.setup_minimap(model, catalog, territory, army, caves, camera)
+	for c in hud.blockers():
+		view.ui_blockers.append(c)
+	_on_soldiers_changed(0)
+
+	# Pause menu on its own layer above everything. It keeps running while the
+	# rest of the game is paused.
+	var menu_layer := CanvasLayer.new()
+	menu_layer.layer = 10
+	menu_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(menu_layer)
+	menu = PauseMenuScript.new()
+	menu.on_scale_changed = set_window_scale
+	menu_layer.add_child(menu)
+	menu.build(settings)
+
+	_update_keep_buttons()
+	if not territory.has_keep():
+		toolbar.select_id(territory.keep_type().get("id", "keep"))
+	else:
+		_on_type_selected({})
+
+
+## Lakes from data/map.json. Returns the whole file (start_camera_tile...).
+func _load_map() -> Dictionary:
+	var data = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
+	if not data is Dictionary:
+		return {}
+	for r in data.get("water", []):
+		for y in range(int(r[1]), int(r[1]) + int(r[3])):
+			for x in range(int(r[0]), int(r[0]) + int(r[2])):
+				model.set_terrain(Vector2i(x, y), "water")
+	return data
+
+
+func _process(delta: float) -> void:
+	economy.tick(delta)
+	barracks.tick(delta)
+	if open_barracks != GridModel.NO_BUILDING:
+		toolbar.set_queue_text(_queue_text(open_barracks))
+	if _message_left > 0.0:
+		_message_left -= delta
+		if _message_left <= 0.0:
+			_show_selection_status()
+	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL:
+		var why: String = view.hover_reason()
+		toolbar.set_status(economy.type_summary(_selected) if why == "" else why)
+
+
+func _refresh_stock() -> void:
+	if stock_label.text != economy.stock_text():
+		stock_label.refresh(economy)
+		view.queue_redraw()  # affordability may have changed the highlight colour
+
+
+func show_message(text: String, seconds := MESSAGE_SECONDS) -> void:
+	toolbar.set_status(text)
+	_message_left = seconds
+
+
+func _on_action_blocked(reason: String) -> void:
+	show_message(reason)
+
+
+func _on_building_placed(id: int) -> void:
+	_refresh_stock()
+	if catalog.get_type(model.get_building(id).type).get("keep", false):
+		_update_keep_buttons()
+		toolbar.deselect()
+		show_message("Keep built! Build inside the ring.", NEWS_SECONDS)
+
+
+func _on_building_removed(id: int, _info: Dictionary) -> void:
+	_refresh_stock()
+	if id == open_barracks:
+		close_barracks()
+
+
+## Before the Keep: only the Keep button. After: every button but the Keep.
+func _update_keep_buttons() -> void:
+	var keep_id: String = territory.keep_type().get("id", "")
+	if territory.has_keep():
+		toolbar.set_hidden([keep_id] if keep_id != "" else [])
+	else:
+		toolbar.set_hidden(catalog.types.map(func(t): return t.id).filter(func(i): return i != keep_id))
+
+
+func _on_soldiers_changed(_count: int) -> void:
+	economy.soldiers = army.soldier_count()
+	var m: int = army.soldiers().filter(func(u): return u.kind == "melee").size()
+	hud.set_counts(m, army.soldier_count() - m)
+	_refresh_stock()
+
+
+func _on_cave_cleared(cave: Dictionary, paid: Dictionary) -> void:
+	var got := economy.amounts_text(paid)
+	var all_paid := true
+	for r in cave.reward:
+		if int(paid.get(r, 0)) < int(cave.reward[r]):
+			all_paid = false
+	show_message("%s cleared! +%s%s" % [cave.name, got, "" if all_paid else " (store full)"], NEWS_SECONDS)
+
+
+## Army button / Q / E: select every soldier of that type.
+func select_army(kind: String) -> void:
+	toolbar.deselect()
+	close_barracks()
+	var n: int = army.select_kind(kind)
+	if n == 0:
+		show_message("No %s soldiers yet: train them at a Barracks" % kind)
+
+
+func _on_building_clicked(id: int) -> void:
+	army.clear_selection()
+	if barracks.is_barracks(id):
+		open_barracks_row(id)
+	else:
+		close_barracks()
+		show_message(economy.type_summary(catalog.get_type(model.get_building(id).type)))
+
+
+func open_barracks_row(id: int) -> void:
+	open_barracks = id
+	var entries := []
+	for p in barracks.trainable(id):
+		var icon_path: String = ICON_DIR + str(p.get("icon", p.id)) + ".png"
+		var unit: Dictionary = army.defs.get(p.unit, {})
+		var n := int(p.get("count", 3))
+		entries.append({
+			"icon": load(icon_path) if ResourceLoader.exists(icon_path) else null,
+			"lines": PackedStringArray([
+				"%s: %d x %s" % [p.name, n, unit.get("name", p.unit)],
+				"Cost: " + economy.amounts_text(p.cost),
+				"Trains in %ds, +%d pop" % [int(p.train_seconds), n],
+				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
+			]),
+			"on_press": func(): _train(id, str(p.id)),
+		})
+	toolbar.show_train(entries)
+	toolbar.set_queue_text(_queue_text(id))
+	show_message(barracks.status_text(id), MESSAGE_SECONDS)
+
+
+func _train(id: int, party_id: String) -> void:
+	var why := barracks.enqueue(id, party_id)
+	show_message(why if why != "" else barracks.status_text(id))
+
+
+func _queue_text(id: int) -> String:
+	var q := barracks.queue_of(id)
+	if q.is_empty():
+		return "Queue empty"
+	return "%ds  %d/%d" % [ceili(q[0].left), q.size(), army.queue_max]
+
+
+func close_barracks() -> void:
+	if open_barracks == GridModel.NO_BUILDING and not toolbar.train_open():
+		return
+	open_barracks = GridModel.NO_BUILDING
+	toolbar.hide_train()
+	_show_selection_status()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	var k: int = event.keycode
+	if k >= KEY_1 and k <= KEY_9:
+		if not toolbar.select_index(k - KEY_1) and not territory.has_keep():
+			show_message("Place your Keep first")
+	elif k == KEY_TAB:
+		toolbar.visible = not toolbar.visible
+		view.clear_hover()
+	elif k == KEY_X:
+		if territory.has_keep():
+			toolbar.toggle_demolish()
+	elif k == KEY_Q:
+		select_army("melee")
+	elif k == KEY_E:
+		select_army("ranged")
+	elif k == KEY_M:
+		hud.toggle_minimap()
+	elif k == KEY_ESCAPE:
+		if toolbar.has_selection():
+			toolbar.deselect()
+		elif toolbar.train_open():
+			close_barracks()
+		elif not army.selected_units().is_empty():
+			army.clear_selection()
+		else:
+			open_menu()
+		get_viewport().set_input_as_handled()
+
+
+## Opens the pause menu (Esc with nothing selected, or the menu button).
+func open_menu() -> void:
+	view.cancel_drag()
+	toolbar.hide_info()
+	if camera:
+		camera.release_all()
+	menu.open()
+
+
+## Resize the window to 256 x scale (clamped to what fits the screen) and put
+## it back in the bottom-right corner. Returns the scale really used.
+func set_window_scale(scale: int) -> int:
+	window_scale = WindowSizer.apply(get_window(), scale)
+	return window_scale
+
+
+func _on_type_selected(type: Dictionary) -> void:
+	view.select_type(type)
+	if not type.is_empty():
+		view.set_demolish(false)
+	_selected = type
+	_message_left = 0.0
+	_show_selection_status()
+
+
+func _on_demolish_toggled(on: bool) -> void:
+	view.set_demolish(on)
+	if on:
+		_message_left = 0.0
+	_show_selection_status()
+
+
+func _show_selection_status() -> void:
+	if toolbar == null or _message_left > 0.0:
+		return
+	if not territory.has_keep():
+		toolbar.set_status("Place your Keep (free). Arrows/WASD scroll.")
+	elif view.demolish:
+		toolbar.set_status("Demolish: click buildings (half refund)")
+	elif not _selected.is_empty():
+		toolbar.set_status(economy.type_summary(_selected))
+	elif not army.selected_units().is_empty():
+		toolbar.set_status("%d selected: right click moves/attacks" % army.selected_units().size())
+	else:
+		toolbar.set_status("1-9 build  X demolish  Q/E army  M map")
+
+
+## Layout guard: the toolbar lives in the strip at the bottom of the window.
+## If that strip is shorter than the toolbar, the toolbar would cover map rows
+## the camera can never scroll out from under it. Returns "" if it fits.
+static func check_layout(view_h: int, grid_h: int, toolbar_h: int) -> String:
+	var strip := view_h - grid_h
+	if strip >= toolbar_h:
+		return ""
+	var rows_covered := ceili(float(toolbar_h - strip) / GridViewScript.TILE)
+	return ("Layout: the map view is %d px tall in a %d px window, leaving %d px for the toolbar, "
+		+ "which needs %d px. The toolbar covers the bottom %d row(s). Make the toolbar strip "
+		+ "taller or the map view %d px or less.") % [grid_h, view_h, strip, toolbar_h,
+		rows_covered, (view_h - toolbar_h) / GridViewScript.TILE * GridViewScript.TILE]

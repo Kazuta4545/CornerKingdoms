@@ -1,0 +1,92 @@
+extends SceneTree
+## Balance check: plays a simple opening from a fresh game in simulated time
+## (0.1 s steps, all real game rules) and prints when each step happened:
+## Keep -> town -> Barracks -> parties -> walk to the nearest cave -> cleared.
+##   godot --headless --path . -s res://tests/balance_sim.gd
+## Fails if the first cave isn't cleared within LIMIT simulated seconds.
+
+const DT := 0.1
+const LIMIT := 900.0
+
+var main: Node
+var t := 0.0
+var log_lines: PackedStringArray = []
+
+
+func note(text: String) -> void:
+	var line := "%4d s  (%d:%02d)  %s   [%s]" % [int(t), int(t) / 60, int(t) % 60, text, main.economy.stock_text()]
+	log_lines.append(line)
+	print(line)
+
+
+func tick() -> void:
+	main.economy.tick(DT)
+	main.barracks.tick(DT)
+	main.caves.tick(DT)
+	main.army.step(DT)
+	t += DT
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	SettingsStore.default_path = "user://test_settings.cfg"
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	var e: Economy = main.economy
+	var cat: BuildingCatalog = main.catalog
+	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
+		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
+		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
+		["house", Vector2i(28, 17)]]
+	for step in build:
+		while e.try_place(cat.get_type(step[0]), step[1]) != "":
+			tick()
+			if t > LIMIT:
+				break
+		note("built %s" % step[0])
+	var bid: int = main.model.building_at(Vector2i(26, 21))
+	var parties := ["melee", "ranged"]
+	for p in parties:
+		while main.barracks.enqueue(bid, p) != "":
+			tick()
+			if t > LIMIT:
+				break
+		note("queued %s party" % p)
+	while main.army.soldier_count() < 6 and t < LIMIT:
+		tick()
+	note("army ready: %d soldiers" % main.army.soldier_count())
+	# March to the nearest cave and fight (soldiers attack anything in range).
+	var keep_c := Vector2(23.5, 19.5)
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
+			best = c
+	var army = main.army
+	var dest := Vector2i((best.center + (keep_c - best.center).normalized() * 5.0).round())
+	army.order_move(army.soldiers(), dest)
+	while army.soldiers().any(func(u): return army.is_moving(u)) and t < LIMIT:
+		tick()
+	note("arrived at %s (%.0f tiles from the Keep)" % [best.name, best.center.distance_to(keep_c)])
+	var lost := [0]   # an Array, so the lambda below can change it
+	army.unit_died.connect(func(u): if u.side == "player": lost[0] += 1)
+	while not best.cleared and army.soldier_count() > 0 and t < LIMIT:
+		# Idle soldiers walk into the cave area to look for the next wave.
+		for u in army.soldiers():
+			if u.order == "idle" and not army.enemies().filter(func(o): return o.cave == best.id).is_empty():
+				army.order_attack([u], army.enemies().filter(func(o): return o.cave == best.id)[0])
+		tick()
+	if best.cleared:
+		note("%s CLEARED, paid %s, soldiers lost %d of 6" % [best.name, e.amounts_text(best.paid), lost[0]])
+	else:
+		note("NOT cleared (soldiers left %d)" % army.soldier_count())
+	var hp: Array = army.soldiers().map(func(u): return army.hp_text(u))
+	print("survivors HP: ", hp)
+	print("balance: %s" % ("PASS" if best.cleared and t <= LIMIT else "FAIL"))
+	quit(0 if best.cleared else 1)

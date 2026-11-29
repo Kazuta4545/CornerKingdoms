@@ -1,0 +1,36 @@
+GIMP Palette
+Name: Corner Kingdoms
+Columns: 8
+# 32 colours shared by every Corner Kingdoms sprite.
+ 26  20  32	outline
+ 43  36  51	shadow
+ 30  59  44	green0
+ 44  85  52	green1
+ 62 111  56	green2
+ 90 138  60	green3
+127 166  69	green4
+176 200  90	green5
+ 58  35  24	brown0
+ 91  56  34	brown1
+126  82  45	brown2
+165 112  60	brown3
+204 155  90	brown4
+232 196 138	brown5
+ 92  31  42	red0
+138  46  48	red1
+181  72  56	red2
+217 113  74	red3
+ 57  58  72	grey0
+ 89  91 104	grey1
+129 131 140	grey2
+174 174 176	grey3
+216 214 204	grey4
+122  90  26	gold0
+185 140  38	gold1
+230 191  62	gold2
+246 228 154	gold3
+ 38  58 102	blue0
+ 63 102 163	blue1
+120 168 208	blue2
+244 239 226	white
+106  63 116	purple
