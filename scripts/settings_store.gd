@@ -4,6 +4,7 @@ extends RefCounted
 ##   [audio]   sfx = 0..100, bgm = 0..100   (percent; 0 mutes the bus)
 ##   [display] scale = 1..4                 (window = 256 x scale pixels)
 ##             shake = true/false           (1 px screen shake on deaths / cave clears)
+##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
 ## Tests set `SettingsStore.default_path` to a different file first, so they
@@ -14,6 +15,10 @@ const BGM_BUS := "BGM"
 const DEFAULT_VOLUME := 80
 const DEFAULT_SCALE := 1
 const DEFAULT_SHAKE := true
+const DEFAULT_DIFFICULTY := 100
+const DIFFICULTY_MIN := 50
+const DIFFICULTY_MAX := 200
+const DIFFICULTY_STEP := 25
 
 static var default_path := "user://settings.cfg"
 
@@ -22,6 +27,7 @@ var sfx := DEFAULT_VOLUME
 var bgm := DEFAULT_VOLUME
 var scale := DEFAULT_SCALE
 var screen_shake := DEFAULT_SHAKE
+var difficulty := DEFAULT_DIFFICULTY
 
 
 func _init(p_path: String = "") -> void:
@@ -39,6 +45,7 @@ func load_file() -> bool:
 	scale = clampi(int(s), 1, WindowSizer.MAX_SCALE) if (s is int or s is float) else DEFAULT_SCALE
 	var sh = cfg.get_value("display", "shake", DEFAULT_SHAKE)
 	screen_shake = sh if sh is bool else DEFAULT_SHAKE
+	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
 	return true
 
 
@@ -48,7 +55,28 @@ func save() -> Error:
 	cfg.set_value("audio", "bgm", bgm)
 	cfg.set_value("display", "scale", scale)
 	cfg.set_value("display", "shake", screen_shake)
+	cfg.set_value("game", "difficulty", difficulty)
 	return cfg.save(path)
+
+
+## Any value -> a legal difficulty (50..200, nearest step of 25; junk = 100).
+static func clean_difficulty(v) -> int:
+	if not (v is int or v is float):
+		return DEFAULT_DIFFICULTY
+	var n := clampi(roundi(float(v) / DIFFICULTY_STEP) * DIFFICULTY_STEP, DIFFICULTY_MIN, DIFFICULTY_MAX)
+	return n
+
+
+## "Normal", "Hard"... for a difficulty percent.
+static func difficulty_name(pct: int) -> String:
+	match clean_difficulty(pct):
+		50: return "Very easy"
+		75: return "Easy"
+		100: return "Normal"
+		125: return "Hard"
+		150: return "Harder"
+		175: return "Brutal"
+	return "Brutal+"
 
 
 ## Push both volumes to the audio buses.

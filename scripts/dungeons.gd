@@ -63,6 +63,7 @@ func world(cave_id: String) -> Node2D:
 		return null
 	var w: Node2D = DungeonScript.new()
 	w.setup(data, d, data.get("dungeons", []).find(d), main.catalog, main.economy, main.sfx)
+	w.army.enemy_scale = main.army.enemy_scale   # difficulty, before any enemy spawns
 	w.visible = false
 	w.impacts.camera = main.camera
 	w.impacts.settings = main.settings
@@ -220,6 +221,44 @@ func _on_run_ended(w: Node2D, wiped: bool, was_cleared: bool) -> void:
 		var cave: Dictionary = main.caves.get_cave(w.cave_id)
 		show_view("")
 		main.camera.jump_to(Vector2(cave.tile * TILE) + Vector2(TILE, TILE))
+
+
+# --- Save games ---------------------------------------------------------------------
+
+## Town camera position (the one in use, or the one remembered while a
+## dungeon is on screen).
+func town_cam() -> Vector2i:
+	return main.camera.cam if viewing == "" else _town_cam
+
+
+## Every dungeon made so far (level, run, units), soldiers walking in, view.
+func save_state() -> Dictionary:
+	var ws := {}
+	for id in worlds:
+		ws[id] = worlds[id].save_state()
+	var cams := _cams.duplicate()
+	if viewing != "":
+		cams[viewing] = main.camera.cam
+	return {"worlds": ws, "entering": entering.duplicate(true), "viewing": viewing,
+		"last_viewed": last_viewed, "follow": _follow, "cams": cams}
+
+
+## Rebuild the dungeons from `s`. The town camera must already be in place;
+## this switches to the saved view last.
+func load_state(s: Dictionary) -> void:
+	var ws: Dictionary = s.get("worlds", {})
+	for id in ws:
+		var w := world(str(id))
+		if w:
+			w.load_state(ws[id])
+	entering = Dictionary(s.get("entering", {})).duplicate(true)
+	last_viewed = str(s.get("last_viewed", ""))
+	_follow = str(s.get("follow", ""))
+	_cams = Dictionary(s.get("cams", {})).duplicate()
+	var v := str(s.get("viewing", ""))
+	if v != "" and worlds.has(v):
+		show_view(v)
+	tick()
 
 
 # --- View switching ---------------------------------------------------------------

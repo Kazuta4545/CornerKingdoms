@@ -164,6 +164,30 @@ func _clear(c: Dictionary) -> void:
 	queue_redraw()
 
 
+## Wave progress of every cave (save games).
+func save_state() -> Array:
+	var out := []
+	for c in caves:
+		out.append({"id": c.id, "wave": c.wave, "alive": c.alive.duplicate(), "delay": c.delay,
+			"cleared": c.cleared, "paid": c.paid.duplicate()})
+	return out
+
+
+## Put the wave progress back (units are loaded by the army). No reward is
+## paid again for a cave that was already cleared.
+func load_state(list: Array) -> void:
+	for s in list:
+		var c := get_cave(str(s.get("id", "")))
+		if c.is_empty():
+			continue
+		c.wave = int(s.get("wave", 0))
+		c.alive = Array(s.get("alive", [])).duplicate()
+		c.delay = float(s.get("delay", 0.0))
+		c.cleared = bool(s.get("cleared", false))
+		c.paid = Dictionary(s.get("paid", {})).duplicate()
+	queue_redraw()
+
+
 func cleared_count() -> int:
 	return caves.filter(func(c): return c.cleared).size()
 

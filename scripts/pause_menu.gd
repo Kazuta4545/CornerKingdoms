@@ -1,8 +1,13 @@
 extends Control
 ## Pause menu: a centred panel over a dimmed game.
-##   Menu page:     Resume, Settings, Exit
+##   Menu page:     Resume, Save game, Load game, Load autosave, Settings, Exit
+##                  + a message line ("Saved 14:03", "No save yet"...). Load
+##                  asks for a second click first (the game in progress is
+##                  replaced). Load buttons are greyed out while there is no
+##                  such file.
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
-##                  on/off, Size dropdown
+##                  on/off, Difficulty slider (50-200 %, step 25, takes effect
+##                  at once, name under it), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
@@ -31,8 +36,24 @@ var on_scale_changed: Callable
 var usable_provider: Callable = WindowSizer.current_usable
 ## Called by Exit. Default saves and quits; tests replace it.
 var on_exit: Callable
+## func() -> String: save the game ("" = saved, else the reason).
+var on_save: Callable
+## func(slot: String) -> String: load slot "manual"/"auto" ("" = loading).
+var on_load: Callable
+## func(slot: String) -> bool: does that save file exist?
+var has_save: Callable
+## func(pct: int): the Difficulty slider moved.
+var on_difficulty_changed: Callable
 
 var main_page: VBoxContainer
+var save_button: Button
+var load_button: Button
+var load_auto_button: Button
+var message: Label               ## result of Save / Load on the menu page
+var difficulty_slider: HSlider
+var difficulty_value: Label
+var difficulty_name: Label
+var _armed := ""                 ## slot whose Load was clicked once (asks again)
 var settings_page: VBoxContainer
 var resume_button: Button
 var settings_button: Button
@@ -79,10 +100,20 @@ func build(p_settings: SettingsStore) -> void:
 	main_page = _page("Paused")
 	pages.add_child(main_page)
 	resume_button = _button("Resume", close)
+	save_button = _button("Save game", press_save)
+	load_button = _button("Load game", func(): press_load(SaveGame.MANUAL))
+	load_auto_button = _button("Load autosave", func(): press_load(SaveGame.AUTO))
 	settings_button = _button("Settings", show_settings)
 	exit_button = _button("Exit", func(): on_exit.call())
-	for b in [resume_button, settings_button, exit_button]:
+	for b in [resume_button, save_button, load_button, load_auto_button, settings_button, exit_button]:
 		main_page.add_child(b)
+	message = _label("")
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.custom_minimum_size = Vector2(BUTTON_W, 0)
+	message.add_theme_color_override("font_color", TITLE_COLOR)
+	message.visible = false
+	main_page.add_child(message)
 
 	# --- Settings page
 	settings_page = _page("Settings")
@@ -109,6 +140,19 @@ func build(p_settings: SettingsStore) -> void:
 	shake_row.add_child(shake_button)
 	settings_page.add_child(shake_row)
 	_show_shake()
+
+	var diff_row := _slider_row("Foes")
+	difficulty_slider = diff_row[0]
+	difficulty_value = diff_row[1]
+	difficulty_slider.min_value = SettingsStore.DIFFICULTY_MIN
+	difficulty_slider.max_value = SettingsStore.DIFFICULTY_MAX
+	difficulty_slider.step = SettingsStore.DIFFICULTY_STEP
+	difficulty_slider.value = settings.difficulty
+	difficulty_name = _label("")
+	difficulty_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	settings_page.add_child(difficulty_name)
+	_show_difficulty()
+	difficulty_slider.value_changed.connect(_on_difficulty)
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -137,6 +181,7 @@ func open() -> void:
 		return
 	visible = true
 	get_tree().paused = true
+	set_message("")
 	show_main()
 	opened.emit()
 
@@ -161,7 +206,51 @@ func toggle() -> void:
 func show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
+	_armed = ""
+	refresh_saves()
 	panel.reset_size()
+
+
+## Grey out Load buttons whose file doesn't exist; reset their text.
+func refresh_saves() -> void:
+	for pair in [[load_button, SaveGame.MANUAL, "Load game"], [load_auto_button, SaveGame.AUTO, "Load autosave"]]:
+		var b: Button = pair[0]
+		b.text = pair[2]
+		b.disabled = has_save.is_valid() and not has_save.call(pair[1])
+
+
+## Message line under the buttons ("" hides it).
+func set_message(text: String) -> void:
+	message.text = text
+	message.visible = text != ""
+	panel.reset_size()
+
+
+## Save game button.
+func press_save() -> void:
+	_armed = ""
+	refresh_saves()
+	if not on_save.is_valid():
+		return
+	var why: String = on_save.call()
+	set_message(why if why != "" else "Saved " + Time.get_time_string_from_system().left(5))
+	refresh_saves()
+
+
+## Load buttons: the first click asks, the second loads.
+func press_load(slot: String) -> void:
+	if _armed != slot:
+		refresh_saves()
+		_armed = slot
+		(load_auto_button if slot == SaveGame.AUTO else load_button).text = "Click to confirm"
+		set_message("This game is replaced. Click again to load.")
+		return
+	_armed = ""
+	refresh_saves()
+	if not on_load.is_valid():
+		return
+	var why: String = on_load.call(slot)
+	set_message(why if why != "" else "Loading...")
 
 
 func show_settings() -> void:
@@ -221,6 +310,21 @@ func _on_bgm(v: float) -> void:
 	_show_percent(bgm_value, settings.bgm)
 	settings.save()
 	slider_moved.emit("bgm")
+
+
+func _on_difficulty(v: float) -> void:
+	var pct := SettingsStore.clean_difficulty(v)
+	settings.difficulty = pct
+	_show_difficulty()
+	if on_difficulty_changed.is_valid():
+		on_difficulty_changed.call(pct)
+	settings.save()
+	slider_moved.emit("difficulty")
+
+
+func _show_difficulty() -> void:
+	_show_percent(difficulty_value, settings.difficulty)
+	difficulty_name.text = "Difficulty: " + SettingsStore.difficulty_name(settings.difficulty)
 
 
 ## Turn the 1 px screen shake on or off (saved at once).

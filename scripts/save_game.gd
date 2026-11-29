@@ -1,0 +1,137 @@
+class_name SaveGame
+extends RefCounted
+## Save files: read, write and check them. What goes INTO a save is collected
+## by main.gd (collect_state / apply_save) and the systems it asks.
+##
+## Files (user:// = %APPDATA%\Godot\app_userdata\Corner Kingdoms on Windows,
+## the browser's IndexedDB in the web build, kept across reloads):
+##   user://savegame.json   Save game button in the pause menu
+##   user://autosave.json   every AUTOSAVE_SECONDS of unpaused play (once the
+##                          Keep exists)
+## Tests never touch those: when a test has redirected SettingsStore's file
+## (they all do), saves go to user://test_savegame.json / test_autosave.json.
+##
+## Format: JSON {"game": GAME, "version": VERSION, "saved_at": "...",
+## "play_time": seconds, "state": ...}. `state` is written with
+## JSON.from_native (ints, floats, Vector2/Vector2i and typed arrays come back
+## exactly) and read with JSON.to_native with objects NOT allowed, so a save
+## file can never run code.
+## Version history: 1 = first version (this one). A file with a higher
+## version is refused ("newer version"); older versions would be upgraded
+## step by step in _upgrade().
+
+const GAME := "Corner Kingdoms"
+const VERSION := 1
+const AUTOSAVE_SECONDS := 120.0
+const MANUAL := "manual"
+const AUTO := "auto"
+
+## Set just before the scene reloads for a Load: {"state", "label", "scale"}.
+## The new Main applies it at the end of _ready().
+static var pending: Dictionary = {}
+
+
+## File for slot MANUAL or AUTO.
+static func path_for(slot: String) -> String:
+	var test := SettingsStore.default_path != "user://settings.cfg"
+	var base := "autosave" if slot == AUTO else "savegame"
+	return "user://%s%s.json" % ["test_" if test else "", base]
+
+
+static func exists(slot: String) -> bool:
+	return FileAccess.file_exists(path_for(slot))
+
+
+## Writes `state` to `path`. Returns "" on success, else a short reason.
+static func write(path: String, state: Dictionary, play_time := 0.0) -> String:
+	var doc := {
+		"game": GAME, "version": VERSION,
+		"saved_at": Time.get_datetime_string_from_system(false, true),
+		"play_time": play_time,
+		"state": JSON.from_native(state),
+	}
+	var text := JSON.stringify(doc, "", true, true)   # full float precision
+	# Write to a temp file first, then swap it in, so a crash mid-write never
+	# leaves a half-written save behind.
+	var tmp := path + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return "Save failed (%s)" % error_string(FileAccess.get_open_error())
+	f.store_string(text)
+	f.close()
+	var dir := DirAccess.open(path.get_base_dir())
+	if dir == null:
+		return "Save failed (no folder)"
+	if dir.file_exists(path.get_file()):
+		dir.remove(path.get_file())
+	var err := dir.rename(tmp.get_file(), path.get_file())
+	if err != OK:
+		return "Save failed (%s)" % error_string(err)
+	return ""
+
+
+## Reads and checks a save. Returns {"ok": true, "state", "saved_at",
+## "play_time", "version"} or {"ok": false, "error": "short reason"}.
+static func read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"ok": false, "error": "No save yet"}
+	var text := FileAccess.get_file_as_string(path)
+	var json := JSON.new()
+	if text.strip_edges() == "" or json.parse(text) != OK or not json.data is Dictionary:
+		return {"ok": false, "error": "Save file is broken"}
+	var doc: Dictionary = json.data
+	if str(doc.get("game", "")) != GAME:
+		return {"ok": false, "error": "Not a Corner Kingdoms save"}
+	var v = doc.get("version", null)
+	if not (v is float or v is int):
+		return {"ok": false, "error": "Save file is broken"}
+	if int(v) > VERSION:
+		return {"ok": false, "error": "Save is from a newer version"}
+	if int(v) < 1:
+		return {"ok": false, "error": "Save file is broken"}
+	var state = JSON.to_native(doc.get("state", null), false)
+	if not state is Dictionary:
+		return {"ok": false, "error": "Save file is broken"}
+	state = _upgrade(state, int(v))
+	var why := check_state(state)
+	if why != "":
+		return {"ok": false, "error": why}
+	return {"ok": true, "state": state, "version": int(v),
+		"saved_at": str(doc.get("saved_at", "")), "play_time": float(doc.get("play_time", 0.0))}
+
+
+## Old save -> current layout (nothing to do yet: version 1 is the first).
+static func _upgrade(state: Dictionary, _from_version: int) -> Dictionary:
+	return state
+
+
+## "" if `state` has everything apply_save needs, else why not. Checks the
+## shape only (keys and types), so a hand-edited or cut-off file is refused
+## before the running game is thrown away.
+static func check_state(state: Dictionary) -> String:
+	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT, "stock": TYPE_DICTIONARY,
+		"reserved": TYPE_INT, "queues": TYPE_DICTIONARY, "army": TYPE_DICTIONARY,
+		"caves": TYPE_ARRAY, "dungeons": TYPE_DICTIONARY, "camera": TYPE_VECTOR2I}
+	for k in need:
+		if not state.has(k) or typeof(state[k]) != need[k]:
+			return "Save file is broken"
+	for b in state.buildings:
+		if not (b is Dictionary and b.get("type") is String and b.get("origin") is Vector2i and b.get("id") is int):
+			return "Save file is broken"
+	if not _army_ok(state.army):
+		return "Save file is broken"
+	for d in state.dungeons.get("worlds", {}).values():
+		if not (d is Dictionary and d.get("army") is Dictionary and _army_ok(d.army)):
+			return "Save file is broken"
+	return ""
+
+
+static func _army_ok(a: Dictionary) -> bool:
+	if not (a.get("units") is Array and a.get("projectiles") is Array):
+		return false
+	for u in a.units:
+		if not (u is Dictionary and u.get("uid") is int and u.get("hp") is int and u.get("max_hp") is int
+				and u.get("pos") is Vector2 and u.get("goal") is Vector2i and u.get("kind") is String
+				and u.get("side") is String and u.get("path") is Array):
+			return false
+	return true

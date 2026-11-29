@@ -79,6 +79,25 @@ func place(type_id: String, origin: Vector2i, size: Vector2i) -> int:
 	return id
 
 
+## Id the next placed building gets.
+func next_id() -> int:
+	return _next_id
+
+
+## Loading a save: place a building with the id it had (so Barracks queues
+## still match). The next new id stays above every id used.
+func place_with_id(id: int, type_id: String, origin: Vector2i, size: Vector2i) -> int:
+	var keep := _next_id
+	_next_id = id
+	var got := place(type_id, origin, size)
+	_next_id = maxi(keep, id + 1)
+	return got
+
+
+func set_next_id(n: int) -> void:
+	_next_id = maxi(_next_id, n)
+
+
 ## Removes whichever building covers `cell`. Returns true if one was removed.
 func remove_at(cell: Vector2i) -> bool:
 	var id := building_at(cell)

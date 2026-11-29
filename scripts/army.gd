@@ -91,6 +91,11 @@ var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
 var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px)}
+## Difficulty (Settings page, main.gd): enemy max HP and enemy damage are
+## multiplied by this. 1.0 = the numbers from the data, untouched. Every enemy
+## remembers its unscaled max HP in "base_hp", so the slider can be moved
+## while enemies are alive (set_enemy_scale).
+var enemy_scale := 1.0
 var _by_uid: Dictionary = {}
 var _next_uid := 1
 var _next_party := 1
@@ -335,6 +340,10 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 	if d.has("body"):
 		u["body"] = int(d.body)
 	u.merge(extra, true)
+	if u.side == "enemy":
+		u["base_hp"] = u.max_hp
+		u.max_hp = scaled(u.base_hp, enemy_scale)
+		u.hp = u.max_hp
 	_next_uid += 1
 	units.append(u)
 	_by_uid[u.uid] = u
@@ -355,6 +364,69 @@ func spawn_party(kind: String, count: int, near: Vector2i) -> Array:
 	for t in tiles:
 		out.append(spawn(kind, t, {"party": pid}))
 	return out
+
+
+## `base` x `k` as a whole number, at least 1 (k == 1.0 gives `base` exactly).
+static func scaled(base: int, k: float) -> int:
+	if k == 1.0:
+		return base
+	return maxi(1, roundi(float(base) * k))
+
+
+## Difficulty changed: every living enemy gets its new max HP and keeps its
+## share of HP (rounded, at least 1, never above max). New enemies and every
+## hit from now on use `k` too.
+func set_enemy_scale(k: float) -> void:
+	enemy_scale = k
+	for u in units:
+		if u.side != "enemy":
+			continue
+		var base := int(u.get("base_hp", u.max_hp))
+		u["base_hp"] = base
+		var new_max := scaled(base, k)
+		if new_max == u.max_hp:
+			continue
+		u.hp = clampi(roundi(float(u.hp) / maxf(u.max_hp, 1) * new_max), 1, new_max)
+		u.max_hp = new_max
+	queue_redraw()
+
+
+## Damage one hit of `u` does (enemies: scaled by the difficulty).
+func damage_of(u: Dictionary) -> int:
+	var base := int(def_of(u).get("damage", 1))
+	return scaled(base, enemy_scale) if u.side == "enemy" else base
+
+
+## Everything needed to rebuild this army exactly (save games).
+func save_state() -> Dictionary:
+	var list := []
+	for u in units:
+		list.append(u.duplicate(true))
+	return {"units": list, "projectiles": projectiles.duplicate(true),
+		"next_uid": _next_uid, "next_party": _next_party, "time": time}
+
+
+## Replace every unit and projectile with the ones in `s` (from save_state).
+func load_state(s: Dictionary) -> void:
+	units.clear()
+	_by_uid.clear()
+	projectiles.clear()
+	hover_uid = 0
+	for u in s.get("units", []):
+		var d: Dictionary = u
+		var path: Array[Vector2i] = []
+		path.assign(d.get("path", []))
+		d.path = path
+		units.append(d)
+		_by_uid[d.uid] = d
+	for p in s.get("projectiles", []):
+		projectiles.append(p)
+	_next_uid = maxi(_next_uid, int(s.get("next_uid", 1)))
+	_next_party = maxi(_next_party, int(s.get("next_party", 1)))
+	time = float(s.get("time", 0.0))
+	soldiers_changed.emit(soldier_count())
+	selection_changed.emit()
+	queue_redraw()
 
 
 func get_unit(uid: int) -> Dictionary:
@@ -817,13 +889,13 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 	if d.has("projectile"):
 		var start: Vector2 = u.pos + Vector2(0, -5)
 		projectiles.append({"pos": start, "start": start, "target": t.uid,
-			"aim": t.pos + Vector2(0, -4), "dmg": int(d.get("damage", 1)),
+			"aim": t.pos + Vector2(0, -4), "dmg": damage_of(u),
 			"speed": float(d.get("projectile_speed", 100)), "from": u.uid,
 			"dir": (t.pos - u.pos).normalized(), "sprite": str(d.projectile)})
 		shot.emit(u, t)
 	else:
 		struck.emit(t, u, false, t.pos - u.pos)
-		damage(t, int(d.get("damage", 1)), u)
+		damage(t, damage_of(u), u)
 
 
 ## True if world point `p` is inside the area a winding-up unit `u` will hit:
@@ -854,7 +926,7 @@ func swing_tiles(u: Dictionary) -> Array[Vector2i]:
 
 
 func _release_swing(u: Dictionary) -> void:
-	var d := def_of(u)
+	var dmg := damage_of(u)
 	u.last_combat = time
 	var hits := []
 	for o in units:
@@ -863,7 +935,7 @@ func _release_swing(u: Dictionary) -> void:
 	for o in hits:
 		if is_alive(o.uid):
 			struck.emit(o, u, false, o.pos - u.pos)
-			damage(o, int(d.get("damage", 1)), u)
+			damage(o, dmg, u)
 	cleaved.emit(u, hits)
 
 

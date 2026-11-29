@@ -329,6 +329,34 @@ func _play(key: String, at: Vector2) -> void:
 		sfx.play(key, at)
 
 
+# --- Save games ---------------------------------------------------------------------
+
+## Level, counters and the run in progress (every unit, door, boss).
+func save_state() -> Dictionary:
+	return {"level": level, "runs": runs, "clears": clears, "run_active": run_active,
+		"boss_dead": boss_dead, "door_open": door_open, "door_uid": door_uid,
+		"boss_uid": boss_uid, "army": army.save_state()}
+
+
+func load_state(s: Dictionary) -> void:
+	level = maxi(1, int(s.get("level", 1)))
+	runs = int(s.get("runs", 0))
+	clears = int(s.get("clears", 0))
+	run_active = bool(s.get("run_active", false))
+	boss_dead = bool(s.get("boss_dead", false))
+	door_open = bool(s.get("door_open", false))
+	door_uid = int(s.get("door_uid", 0))
+	boss_uid = int(s.get("boss_uid", 0))
+	_apply_level_defs()
+	if door_tile.x >= 0:
+		model.set_terrain(door_tile, "" if door_open else "door")
+	army.load_state(s.get("army", {}))
+	army.rebuild_nav_full()
+	_door_state = ""
+	view.queue_redraw()
+	_update_lights()
+
+
 # --- Every frame -------------------------------------------------------------------
 
 func _process(delta: float) -> void:

@@ -69,13 +69,19 @@ var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
+var play_time := 0.0             ## seconds of unpaused play (kept in saves)
+var _autosave_left := SaveGame.AUTOSAVE_SECONDS
 
 
 func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
 	settings.apply_audio()
-	window_scale = set_window_scale(settings.scale)
+	var loading := not SaveGame.pending.is_empty()
+	if loading:
+		window_scale = int(SaveGame.pending.get("scale", settings.scale))   # window stays put
+	else:
+		window_scale = set_window_scale(settings.scale)
 	sfx = SfxScript.new()
 	add_child(sfx)
 
@@ -90,6 +96,7 @@ func _ready() -> void:
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.
 	army = ArmyScript.new()
+	army.enemy_scale = difficulty_scale()
 	caves = CavesScript.new()
 	caves.setup(model, army, economy)
 	army.setup(model, catalog)
@@ -178,6 +185,10 @@ func _ready() -> void:
 	menu = PauseMenuScript.new()
 	menu.on_scale_changed = set_window_scale
 	menu.on_exit = exit_game
+	menu.on_save = func(): return save_game(SaveGame.MANUAL)
+	menu.on_load = load_game
+	menu.has_save = SaveGame.exists
+	menu.on_difficulty_changed = set_difficulty
 	menu_layer.add_child(menu)
 	menu.build(settings)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
@@ -191,6 +202,12 @@ func _ready() -> void:
 		toolbar.select_id(territory.keep_type().get("id", "keep"))
 	else:
 		_on_type_selected({})
+
+	if loading:
+		var p: Dictionary = SaveGame.pending
+		SaveGame.pending = {}
+		apply_save(p.state)
+		show_message(str(p.get("label", "Game loaded")), NEWS_SECONDS)
 
 
 ## Lakes from data/map.json. Returns the whole file (start_camera_tile...).
@@ -206,6 +223,14 @@ func _load_map() -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	play_time += delta
+	if territory.has_keep():
+		_autosave_left -= delta
+		if _autosave_left <= 0.0:
+			_autosave_left = SaveGame.AUTOSAVE_SECONDS
+			var why := save_game(SaveGame.AUTO)
+			if why != "" or _message_left <= 0.0:
+				show_message(why if why != "" else "Autosaved", 1.0 if why == "" else MESSAGE_SECONDS)
 	economy.tick(delta)
 	barracks.tick(delta)
 	if open_barracks != GridModel.NO_BUILDING:
@@ -435,6 +460,114 @@ func exit_game() -> void:
 	sfx.stop_all()
 	await get_tree().create_timer(0.15).timeout
 	get_tree().quit()
+
+
+# --- Difficulty -----------------------------------------------------------------
+
+## Enemy HP/damage multiplier from the Settings page (1.0 = Normal).
+func difficulty_scale() -> float:
+	return settings.difficulty / 100.0
+
+
+## Settings slider: store it and rescale every enemy on every map right away.
+func set_difficulty(pct: int) -> void:
+	settings.difficulty = SettingsStore.clean_difficulty(pct)
+	army.set_enemy_scale(difficulty_scale())
+	if dungeons:
+		for w in dungeons.worlds.values():
+			w.army.set_enemy_scale(difficulty_scale())
+
+
+# --- Save / Load ----------------------------------------------------------------
+
+## Everything needed to continue this game (see save_game.gd for the file).
+func collect_state() -> Dictionary:
+	var buildings := []
+	var all := model.get_all_buildings()
+	var ids := all.keys()
+	ids.sort()
+	for id in ids:
+		buildings.append({"id": id, "type": all[id].type, "origin": all[id].origin})
+	var queues := {}
+	for id in barracks.queues:
+		queues[id] = barracks.queues[id].duplicate(true)
+	return {
+		"buildings": buildings, "next_building": model.next_id(),
+		"stock": economy.resources.stock.duplicate(), "reserved": economy.reserved,
+		"queues": queues, "army": army.save_state(), "caves": caves.save_state(),
+		"dungeons": dungeons.save_state(), "camera": dungeons.town_cam(),
+		"hud_visible": hud.visible, "toolbar_visible": toolbar.visible,
+		"play_time": play_time,
+	}
+
+
+## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
+## after a Load reloaded the scene; tests call it the same way.
+func apply_save(s: Dictionary) -> void:
+	impacts.loading = true
+	for b in s.buildings:
+		var t := catalog.get_type(str(b.type))
+		if t.is_empty():
+			push_warning("save: unknown building type %s skipped" % b.type)
+			continue
+		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
+	model.set_next_id(int(s.next_building))
+	impacts.loading = false
+	for id in s.stock:
+		if economy.resources.stock.has(id):
+			economy.resources.stock[id] = float(s.stock[id])
+	economy.reserved = int(s.reserved)
+	barracks.queues.clear()
+	for id in s.queues:
+		if barracks.is_barracks(int(id)):
+			barracks.queues[int(id)] = Array(s.queues[id]).duplicate(true)
+	army.load_state(s.army)
+	caves.load_state(s.caves)
+	camera.set_cam(s.camera)
+	dungeons.load_state(s.dungeons)
+	set_difficulty(settings.difficulty)   # saved enemies follow today's slider
+	hud.visible = bool(s.get("hud_visible", true))
+	toolbar.visible = bool(s.get("toolbar_visible", true))
+	play_time = float(s.get("play_time", 0.0))
+	_autosave_left = SaveGame.AUTOSAVE_SECONDS
+	toolbar.deselect()
+	_update_keep_buttons()
+	if not territory.has_keep():
+		toolbar.select_id(territory.keep_type().get("id", "keep"))
+	hud.minimap.mark_dirty()
+	view.queue_redraw()
+	economy.resources.changed.emit()
+	_on_soldiers_changed(0)
+	_message_left = 0.0
+	_show_selection_status()
+
+
+## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.
+func save_game(slot: String) -> String:
+	return SaveGame.write(SaveGame.path_for(slot), collect_state(), play_time)
+
+
+## Load slot MANUAL or AUTO: the file is checked first (a bad file leaves this
+## game untouched and returns the reason); then the scene reloads and the new
+## Main applies it. Returns "" when the load is under way.
+func load_game(slot: String) -> String:
+	var r: Dictionary = SaveGame.read(SaveGame.path_for(slot))
+	if not r.ok:
+		return r.error
+	if get_tree().current_scene != self:
+		return "Can't load here"
+	SaveGame.pending = {"state": r.state, "scale": window_scale,
+		"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
+	sfx.stop_all()
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
+	return ""
+
+
+## "2026-11-29 14:03:11" -> "14:03".
+static func _short_time(s: String) -> String:
+	var parts := s.split(" ")
+	return parts[-1].left(5) if parts.size() > 1 else s
 
 
 ## Resize the window to 256 x scale (clamped to what fits the screen) and put

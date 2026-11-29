@@ -46,6 +46,9 @@ var effects: Array[Dictionary] = []   ## {name, at (Vector2i centre), age, fresh
 ## true = this world isn't on screen (the other map is being viewed): its
 ## combat sounds and death shakes are skipped; effects still run (unseen).
 var muted := false
+## true while a save game is being loaded: rebuilt buildings make no build
+## sound or dust.
+var loading := false
 var shake_left := 0.0
 var _shake_age := 0.0
 var _cache: Dictionary = {}
@@ -127,6 +130,8 @@ func _on_cave_cleared(c: Dictionary, paid: Dictionary) -> void:
 
 
 func _on_building_placed(id: int) -> void:
+	if loading:
+		return
 	var r := footprint_rect(model.get_building(id))
 	sfx.play("build", r.get_center())
 	for x in _dust_columns(r):
