@@ -845,3 +845,54 @@ Goal: an always-on-top (pin) button, the approved town nav fix, a stranger's cod
   - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
   Zip rebuilt (exe + PLAY.txt with one new line about the pin): 38,437,418 bytes, SHA-256 starts `D45D32C70E7BB557`; the exe inside matches.
   Web: `--export-release "Web"` exit 0 (needs `build/web` to exist first in a fresh worktree). Local server 127.0.0.1:8774, in-app browser: Godot 4.7.2, WebGL 2.0 Compatibility, single-threaded, the window/catalog/dungeons lines. First load printed the known 4 "Attachment has zero size" warnings (pane opening with a 0x0 canvas, seen in earlier chats); a reload printed none and no errors. Click placed the Keep; no pin in the toolbar; Settings has no Always on top and no Size row.
+- Step 6 (merge + push) done. Main folder: on `main`, only an untracked `screenshots/web_live.jpg` (left alone). Scan of `origin/main..HEAD` (16 commits, 251 files): no tokens/keys/passwords/email; only big file the 36.7 MB zip; `build/*.exe` still ignored. `main` fast-forwarded 63b8979 -> ed9237b in the main folder and pushed normally (`63b8979..ed9237b main -> main`, no force). `gh api repos/Kazuta4545/CornerKingdoms/commits/main` = ed9237b9b8ff...; the zip on GitHub has the same size (38,437,418) and git blob hash (65f5827d...) as the local one.
+- Step 7 (Vercel): new `build/web` copied into `corner-kingdoms-site/public/game/` (the live game was still the old pre-dungeon build: pck 403,048 -> 595,060 bytes); home page feature texts got two short additions (dungeon under each cleared cave; save any time, pick your difficulty) instead of a new card, so the 3x2 grid stays. Site commit 896c9a6, pushed normally.
+  Vercel deploy for 896c9a6: success. Live `https://corner-kingdoms-site.vercel.app/play` (opened in Chrome): console shows Godot 4.7.2, WebGL 2.0 Compatibility, single-threaded, `window: web build, the browser sets the size`, the catalog line and `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`; no errors, no warnings. A click placed the Keep ("Keep built! Build inside the ring."), no pin in the browser toolbar.
+- Step 8 (this write-up) done.
+
+### Controls (new)
+| Mouse | Does |
+|---|---|
+| Pin button (bottom right, left of the menu button; desktop only) | window always on top on/off: gold = on top, grey = not. Saved. |
+| Esc > Settings > Always on top [On/Off] | the same switch (hidden in a browser) |
+No new keys.
+
+### Tests (final run, Godot 4.7.2, 2026-11-29)
+| Suite | Baseline | Now |
+|---|---|---|
+| test_grid_model | 33 | 33 |
+| test_economy | 81 | 81 |
+| test_walkers | 14 | 14 |
+| test_settings | 19 | 19 |
+| test_scene | 37 | 37 |
+| test_menu | 60 | 60 (Settings page with the new row still fits) |
+| test_camera | 44 | 44 |
+| test_influence | 48 | 48 |
+| test_army | 65 | 65 |
+| test_caves | 29 | 29 |
+| test_sfx | 158 | 158 |
+| test_touch | 16 | 16 |
+| test_dungeon | 155 | 155 |
+| test_save | 59 | 59 |
+| test_difficulty | 49 | 49 |
+| test_live_production (5 s) | 15 | 15 |
+| **test_pin (new)** | - | 38 |
+| **test_nav (new)** | - | 16 (5 fail on the old code) |
+| balance_sim | PASS | PASS, table identical (filtered for the exit-time leak warning) |
+| dungeon_sim | PASS | PASS, table identical |
+| pin_check (windowed, new) | - | 7/7 + real WS_EX_TOPMOST followed every click |
+| palette check | PASS | PASS |
+| make_sprites / make_sfx outputs | - | byte-identical (only the 4 new pin PNGs added) |
+No old test's checks were changed; suites only moved their copied helpers into `tests/test_base.gd`.
+
+### Unresolved / not done (Review + pin + release chat)
+1. Not hand-played: the pin was clicked by simulated input (headless + a real window); nobody has clicked it with a real mouse yet. Windowed resize_check, light_check, dungeon_shot, save_shot were not re-run (no change touched them; light/dungeon drawing only swapped to the shared texture cache, covered by test_dungeon).
+2. With always-on-top off the window can go behind others; there's no key to bring it back (click it in the taskbar). By design: no new key.
+3. Turning the pin off at start: the window starts on top (project setting) and drops it in the first frame, so it can flash on top for a moment.
+4. The web test only checks a small part of the game (load, Keep, Settings page); the full game in browsers is covered by older chats' notes (real phones and Safari still untested).
+5. Older notes still open: "N resources still in use" exit warnings in some suites; HP text overlap at 1x; fresh-worktree `--import` can segfault on WAVs (re-run it); test_scene and test_live_production read Jamie's real settings.cfg (changing them needs Jamie's OK); the first load in a freshly opened in-app browser pane prints 4 zero-size canvas warnings (a reload doesn't).
+6. The windowed screenshot scripts in tests/ still carry their own copies of the input helpers (left alone, see findings).
+7. `screenshots/web_live.jpg` sits untracked in the main folder (not from this chat; left alone).
+
+### Next session plan
+Raids + walls, exactly as written at the end of the "Save + difficulty chat" section above (the nav fix it needed is now in). Jamie has also queued a new brief (failed-dungeon raiders that attack a building, building HP + regen, 20 biome maps, destructibles) that overlaps that plan: merge the two when planning.
