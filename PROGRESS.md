@@ -718,3 +718,101 @@ Goal: (1) right click (or long press) on a cleared cave sends the selected soldi
 - Step 3 (right click on caves) done: `grid_view.gd` `_secondary()` asks `cave_handler` after dropping the tool and before `army.order_at`; the left-click call in `_finish_box` is gone. Hover hint: "<Dungeon> LvN: right click to send selected" ("hold" on touch screens); the T message says "right click a cleared cave". test_dungeon 146 -> 155: left click on an uncleared cave clears the selection (old ground click); right click on an uncleared cave = move order, selection kept, nobody enters; cleared + nothing selected + right click = "Select soldiers first"; cleared + left click = ground click (nobody enters, nobody moves); hint says right click; right click sends exactly the selected party and keeps it selected; a real touch long press (0.6 s) on the cleared cave sends the selected party and keeps it selected. test_touch 16, test_army 65 unchanged. PLAY.txt (only inside the zip) is updated when the zip is rebuilt in step 6.
 - Step 4 (Save / Load) done. New `scripts/save_game.gd` (class SaveGame: paths, write via temp file + rename, read + checks, version, `pending`). Hooks: `main.gd` (`collect_state`, `apply_save`, `save_game`, `load_game`, autosave timer, `play_time`), `army.gd` (`save_state`/`load_state`), `grid_model.gd` (`place_with_id`, `next_id`, `set_next_id`), `caves.gd`, `dungeon.gd`, `dungeons.gd` (`save_state`/`load_state`, `town_cam`), `impacts.gd` (`loading`: no build sound/dust while a save is rebuilt), `pause_menu.gd` (Save game / Load game / Load autosave + message line; Load asks for a second click; Load buttons greyed out without a file). Loading keeps the window where it is (no resize/move). New `tests/test_save.gd` 57/57.
 - Step 5 (Difficulty) done. `settings_store.gd` `[game] difficulty` (clean_difficulty, difficulty_name), `army.gd` (`enemy_scale`, `scaled`, `set_enemy_scale`, `damage_of`; enemies keep `base_hp`), `main.gd` (`set_difficulty`, applied at start, on the slider and after a load), `dungeons.gd` (new worlds start at today's scale), Settings row "Foes [slider] 100%" + "Difficulty: Normal" under it. New `tests/test_difficulty.gd` 49/49 (uses its own settings file so no other suite sees a changed slider). balance_sim and dungeon_sim print exactly the old tables (Mossy Hollow cleared 4:26, survivors 6/12 4/12 12/12 8/8 2/8 8/8; Hollow Crypt boss 0:47 / 1:15 / 2:05).
+- Found while testing in the browser (fixed): after the first Load click the confirm message made the centred menu taller, so the buttons jumped and the second click hit a different button. The message area now always keeps room for 2 lines; test_save checks the Load button doesn't move between the two clicks (test_save 57 -> 59).
+- Step 6 (full run + exports) done, see below. Step 7 (this write-up) done.
+
+### Controls (new / changed)
+| Key / mouse | Does |
+|---|---|
+| Right click (touch: hold 0.5 s) on a CLEARED cave, soldiers selected | only the selected soldiers walk in and go down into its dungeon; they stay selected |
+| Right click / hold on a cleared cave, nothing selected | "Select soldiers first" (or shows that dungeon if soldiers are already inside) |
+| Right click on an uncleared cave | normal move order (as before) |
+| Left click on any cave | plain ground click (as before the dungeons) |
+| Esc > Save game | saves to `savegame.json`, message "Saved 14:18" |
+| Esc > Load game / Load autosave | first click asks ("Click to confirm"), second click loads; greyed out when there is no such file |
+| Esc > Settings > Foes slider | Difficulty 50-200 % (name shown under it), works at once |
+
+No new keys. Autosave every 120 s of unpaused play once the Keep exists (status line "Autosaved" for 1 s).
+
+### Numbers
+- Difficulty: 50 Very easy, 75 Easy, 100 Normal (default), 125 Hard, 150 Harder, 175 Brutal, 200 Brutal+. Enemy max HP and damage = max(1, round(base x %/100)); dungeon level scaling is applied first, difficulty on top. At 150 %: Burrowling 15 HP / 3 dmg, Skeleton 15 HP, Bone Caller 12 HP, Grave Warden 120 HP / 8 dmg, door 45 HP. At 50 %: Burrowling 5 HP / 1 dmg. Soldiers, enemy counts, wave delay and rewards never change.
+- Autosave interval: 120 s (`SaveGame.AUTOSAVE_SECONDS` in `scripts/save_game.gd`).
+
+### Tests (final run, Godot 4.7.2, 2026-11-29)
+| Suite | Before | Now |
+|---|---|---|
+| test_grid_model | 33 | 33 |
+| test_economy | 81 | 81 |
+| test_walkers | 14 | 14 |
+| test_settings | 19 | 19 |
+| test_scene | 37 | 37 |
+| test_menu | 60 | 60 |
+| test_camera | 44 | 44 |
+| test_influence | 48 | 48 |
+| test_army | 65 | 65 |
+| test_caves | 29 | 29 |
+| test_sfx | 158 | 158 |
+| test_touch | 16 | 16 |
+| test_dungeon | 146 | 155 (new right click / left click / long press checks; the task asked for this update) |
+| test_save (new) | - | 59 |
+| test_difficulty (new) | - | 49 |
+| test_live_production | 15 | 15 |
+| balance_sim | PASS | PASS, same table (Mossy Hollow cleared 4:26, survivors 6/12 4/12 12/12 8/8 2/8 8/8) |
+| dungeon_sim | PASS | PASS, same table |
+| palette check (`python tools/make_sprites.py`) | PASS | PASS (no art changed; the generator's output is byte-identical, git clean) |
+
+### Exports (local only, nothing pushed or deployed)
+- Exe: Mono console export of THIS worktree (`--path` = the worktree folder), exit 0, `build/CornerKingdoms.exe` 110,105,424 bytes (SHA-256 starts `4DC3690920C10488`). Started from `%TEMP%\ck_exe_test_save` with `--quit-after 600`: exit code 0, no errors; log:
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=2x size=(512, 512) pos=(1408, 520)` (2x because Jamie's own settings.cfg says 2x)
+  - `catalog: loaded 11 building types from res://data/buildings.json: house, farm, storehouse, woodcutter, quarry, market, manor, road, pond, keep, barracks`
+  - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
+- Zip `build/CornerKingdoms_win64.zip` rebuilt: exe + PLAY.txt (new lines: Difficulty in Settings, Save/Load + autosave, right click the cave). 38,619,678 bytes (SHA-256 starts `889868F8C4787748`).
+- Web: `godot --headless --path . --export-release "Web" build/web/index.html`, exit 0. Served from `build/web` on 127.0.0.1:8772 and driven in headless Microsoft Edge through its DevTools port (a small Python script in the session scratchpad): console shows Godot 4.7.2, WebGL 2.0 Compatibility, single-threaded, `window: web build, the browser sets the size`, the catalog line and the dungeons line; no errors, no warnings. Clicked: place Keep -> menu -> Save game -> page reload (fresh game, "Place your Keep") -> menu -> Load game twice -> the scene reloaded with the Keep back and "Loaded save (14:29)". Shots: `screenshots/save_web_saved.png`, `save_web_fresh.png`, `save_web_loaded.png`.
+- Desktop shots (`tests/save_shot.gd`, needs a window): `screenshots/save_cave_hint.png` (hint "Hollow Crypt Lv1: right click to send selected"), `save_cave_sent.png` (party walking in, still selected), `save_menu.png` (Save/Load menu after saving), `save_load_confirm.png`, `save_settings.png` (Difficulty row at 150 %).
+- NOT copied to the Vercel site repo, NOT pushed.
+
+### Unresolved / not done (Save + difficulty chat)
+1. Not merged: `claude/dungeon-crawling-system-b86781` and the new `claude/save-difficulty` (on top of it) are local branches; `main` has neither. Merging is Jamie's call (it would be a fast-forward).
+2. Town nav bug still there (pre-existing, not fixed, Jamie decides): a demolished building's tiles stay blocked for soldiers. Fix = `rebuild_nav_full()` in `army.gd` `_on_building_removed`. (After a Load the bug is gone for buildings removed BEFORE saving, because the new game builds its grid from the saved buildings only.)
+3. The exe was only started (smoke test). Saving/loading by clicking inside the exe was not done; it is covered by the file spike in an exported exe (user:// survives a restart), by test_save in the editor build and by the clicked save/reload/load in the exported web build.
+4. Web checks used headless Edge (software WebGL), not the in-app browser (not available this session), not a real phone, not Safari.
+5. Export templates were missing from `%APPDATA%\Godot\export_templates` (earlier sessions had them only in the Claude app's private copy of AppData). The needed ones were copied over (no download). If an export fails with "No export template found", check that folder.
+6. test_scene and test_live_production don't redirect the settings file, so they read Jamie's real settings.cfg (now including difficulty). They don't check enemy numbers, so their counts don't change, but they run at Jamie's difficulty. Changing those old tests needs Jamie's OK.
+7. One manual save slot + one autosave slot; no slot picker, no "save before Exit?" question. A building tool in hand, an open Barracks row, hit flashes and sounds are not saved.
+8. Rounding happens at every slider change, so after many back-and-forth moves a hurt enemy can end up 1 HP different from where it started. HP is always whole and between 1 and max (tested).
+9. The Settings row is labelled "Foes" (with "Difficulty: Normal" under it) because "Difficulty" doesn't fit the 22 px label column of the slider rows.
+10. No old-version saves exist yet; `SaveGame._upgrade()` is an empty hook for version 2+.
+11. A tiny `spike_probe.json` (from the persistence spike) is left in `%APPDATA%\Godot\app_userdata\Corner Kingdoms\`; harmless, can be deleted.
+12. Older notes still open: "N resources still in use" exit warnings in suites; HP text overlap at 1x; fresh-worktree import can segfault on WAVs (re-run it).
+
+### Hand-test checklist: right click, Save/Load, Difficulty (Jamie)
+1. PowerShell: `& "C:\Users\jamie\Documents\Corner Kingdoms\.claude\worktrees\dungeon-crawling-system-b86781\build\CornerKingdoms.exe"`
+2. Place the Keep; build a House, a Farm, a Woodcutter and a Barracks; train a Melee party (click the Barracks, then the sword button).
+3. Walk them to Mossy Hollow (top-right) and clear it. Left click the cleared cave: nothing special happens (the selection clears). Select the party again and hover the cave: the status line says "right click to send selected". Right click the cave: they walk in and stay selected.
+4. In the dungeon press Esc (twice if soldiers are selected) and click Save game: "Saved hh:mm".
+5. Resume and play on (break the door, lose a soldier). Esc > Load game, then Load game again ("Click to confirm"): the game comes back as saved, still in the dungeon.
+6. Esc > Settings > drag the Foes slider to 150 %: "Difficulty: Harder"; enemies' HP (hover them) grows at once, e.g. 10/10 -> 15/15. Back to 100 %: 10/10.
+7. Play 2 minutes: "Autosaved" flashes; Esc > Load autosave is clickable.
+8. Exit, start the exe again: Esc > Load game brings the game back.
+9. Browser version (local, not Vercel): in PowerShell run `python -m http.server 8773 --bind 127.0.0.1 --directory "C:\Users\jamie\Documents\Corner Kingdoms\.claude\worktrees\dungeon-crawling-system-b86781\build\web"`, open http://127.0.0.1:8773 in your browser, Save, reload the page (F5), Load. Stop the server with Ctrl+C.
+
+### Next session plan (PLAN ONLY, not built): town raids + walls
+**A. Enemy waves that attack the town**
+- Where from: the map edges, not the caves (caves stay "clear them for rewards"). 3 fixed spawn points in a new `data/raids.json` (left, bottom, right edge middles), picked by a seeded generator so a run is repeatable. A horn sound, status "Raid from the west in 20 s!" and a red arrow on the minimap 20 s before.
+- When: first raid at 6:00 of play (after balance_sim's first cave clear at 4:26), then every 150 s; never before the Keep exists; paused with the game. Settings toggle "Raids: On/Off" so the peaceful game stays possible (default to be decided with Jamie; tests run with raids off).
+- How they grow: raid n has 3 + n Raiders (new unit "raider", melee, HP 10, dmg 2, speed 20); from raid 3 also raider archers (HP 7, dmg 2, range 4.5). Every cleared cave adds +1 to later raids. All numbers in `data/raids.json`.
+- What they target: the nearest building, the Keep last; they fight soldiers who attack them or come within 3 tiles. Buildings get HP for the first time (optional `hp` per building in buildings.json, e.g. House 40, Farm 30, Keep 150); a building at 0 HP is destroyed (no refund). If the Keep falls: "Your Keep fell" screen with the Load buttons.
+- Caves/dungeons: raiders never enter caves or dungeons; soldiers in a dungeon don't defend the town (dungeon status line warns "Raid in town!"). Cave enemies and raiders ignore each other.
+- Difficulty slider: raiders are side "enemy", so their HP/damage already follow it; whether it also scales raid size is a later decision.
+- Save/Load: raid timer, raid number and live raiders go in the save (version 2; `_upgrade()` from 1 starts the timer fresh).
+- Files: new `scripts/raids.gd`, `data/raids.json`; `army.gd` (building targets), `grid_model.gd`/`economy.gd` (building HP, destroy), `main.gd` (wiring, game over, status), `grid_view.gd` (building HP bars, hit flash), `minimap.gd` (raid arrow), `impacts.gd` + `tools/make_sfx.py` (horn, building hit/collapse), `tools/make_sprites.py` (raider sprites, palette check), `save_game.gd` (v2), `pause_menu.gd` + `settings_store.gd` (Raids toggle).
+- Tests: `tests/test_raids.gd` (timer + warning, seeded spawn points, size per raid, nearest building then Keep, building HP and destruction, soldiers defend, no raids before the Keep / when off, pause freezes, difficulty scaling, save/load mid-raid), `tests/raid_sim.gd` (can the balance_sim town survive raids 1-5), all old suites unchanged.
+
+**B. Walls and gates**
+- Buildings: "wall" (1x1, 2 Stone, HP 60, autotile like roads) and "gate" (1x1, 4 Stone + 2 Wood, HP 80), inside influence like other buildings, half refund on demolish.
+- Path-finding: walls are solid for everyone; gates are walkable for soldiers and villagers but solid for enemies, so the army needs a per-side nav grid (enemy grid treats gates as solid). Needs the town nav bug fix first (`rebuild_nav_full()` on removal) so broken walls really open: ask Jamie.
+- Raiders: path to their target on the enemy grid; with no path (town sealed) they attack the nearest wall/gate on the way (lowest HP first), then re-path when it breaks.
+- Repairs: a damaged wall/gate heals 1 HP every 3 s when no enemy is within 6 tiles, costing 1 Stone per 10 HP (stops at 0 Stone). No builders yet.
+- Soldiers use gates automatically; archers shoot over walls (range ignores walls, like now).
+- Files: `data/buildings.json` (wall, gate, hp), `army.gd` (per-side nav, wall targets), `grid_view.gd` (autotile, HP bars), `economy.gd` (repair cost), `walkers.gd` (villagers use gates), `tools/make_sprites.py` (wall/gate tiles + icons), `save_game.gd` (building HP), toolbar (2 more buttons: the row must still fit; test_scene/test_menu layout checks).
+- Tests: `tests/test_walls.gd` (soldiers pass gates, raiders don't, walls block paths, sealed-in raiders attack walls, a broken wall re-opens paths, repairs cost Stone and stop near enemies, save/load keeps wall HP), plus all old suites.

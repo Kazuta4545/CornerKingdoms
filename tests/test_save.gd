@@ -286,16 +286,23 @@ func test_menu_flow(main: Node, state1: Dictionary) -> void:
 		"menu: Load buttons greyed out with no save files")
 	check(menu.save_button.visible and menu.load_button.visible and menu.load_auto_button.visible,
 		"menu has Save game / Load game / Load autosave")
+	var mh: float = menu.message.size.y
+	check(mh >= 2 * menu.message.get_line_height() and mh <= 2 * menu.message.get_line_height() + 4
+		and Rect2(0, 0, 256, 256).encloses(menu.panel.get_global_rect()),
+		"message space = 2 lines (%d px), menu inside the 256 px window (%s)" % [mh, menu.panel.get_global_rect()])
 	menu.save_button.pressed.emit()
-	check(SaveGame.exists(SaveGame.MANUAL) and menu.message.visible and menu.message.text.begins_with("Saved"),
+	check(SaveGame.exists(SaveGame.MANUAL) and menu.message.is_visible_in_tree() and menu.message.text.begins_with("Saved"),
 		"Save game button saves and says so (%s)" % menu.message.text)
 	check(not menu.load_button.disabled, "...and Load game is clickable now")
 	check(paused and menu.is_open(), "the game stays paused, menu open")
 	# Change the game after saving: the load must bring back the saved one.
 	var saved_wood: float = main.economy.resources.get_amount("wood")
 	main.economy.resources.stock["wood"] = 1.0
+	var load_rect: Rect2 = menu.load_button.get_global_rect()
 	menu.load_button.pressed.emit()
 	await frames(2)
+	check(menu.load_button.get_global_rect() == load_rect,
+		"the Load button stays under the mouse for the second click (%s -> %s)" % [load_rect, menu.load_button.get_global_rect()])
 	check(current_scene == main and menu.load_button.text == "Click to confirm",
 		"first Load click only asks (%s)" % menu.load_button.text)
 	menu.load_button.pressed.emit()

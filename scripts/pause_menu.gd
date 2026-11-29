@@ -112,8 +112,10 @@ func build(p_settings: SettingsStore) -> void:
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.custom_minimum_size = Vector2(BUTTON_W, 0)
 	message.add_theme_color_override("font_color", TITLE_COLOR)
-	message.visible = false
+	# Always room for 2 lines, so the panel (centred) never changes height and
+	# the buttons never jump away from the mouse between the two Load clicks.
 	main_page.add_child(message)
+	message.custom_minimum_size.y = message.get_line_height() * 2   # after add_child: 8 px font
 
 	# --- Settings page
 	settings_page = _page("Settings")
@@ -219,11 +221,9 @@ func refresh_saves() -> void:
 		b.disabled = has_save.is_valid() and not has_save.call(pair[1])
 
 
-## Message line under the buttons ("" hides it).
+## Message under the buttons ("" = blank; its space is always kept).
 func set_message(text: String) -> void:
 	message.text = text
-	message.visible = text != ""
-	panel.reset_size()
 
 
 ## Save game button.
@@ -243,7 +243,7 @@ func press_load(slot: String) -> void:
 		refresh_saves()
 		_armed = slot
 		(load_auto_button if slot == SaveGame.AUTO else load_button).text = "Click to confirm"
-		set_message("This game is replaced. Click again to load.")
+		set_message("Click again to load (this game is lost)")
 		return
 	_armed = ""
 	refresh_saves()
