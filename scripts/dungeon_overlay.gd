@@ -6,6 +6,7 @@ extends Node2D
 
 const TILE := 16
 const DIR := "res://assets/sprites/dungeon/"
+const Tex := preload("res://scripts/tex_cache.gd")
 const TORCH_FPS := 8.0
 const TORCH_FRAMES := 3
 const WARN_FILL := Color(0.71, 0.28, 0.22, 0.35)     ## palette red2, see-through
@@ -13,14 +14,10 @@ const WARN_FILL_HI := Color(0.85, 0.44, 0.29, 0.55)  ## palette red3 (blink)
 const WARN_EDGE := Color("d9714a")                    ## palette red3
 
 var dungeon: Node2D             ## dungeon.gd
-var _cache: Dictionary = {}
 
 
 func _tex(file: String) -> Texture2D:
-	if not _cache.has(file):
-		var p := DIR + file
-		_cache[file] = load(p) if ResourceLoader.exists(p) else null
-	return _cache[file]
+	return Tex.tex(DIR + file)
 
 
 func _draw() -> void:

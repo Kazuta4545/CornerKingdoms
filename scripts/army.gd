@@ -49,6 +49,7 @@ signal windup_started(unit: Dictionary)
 ## The big swing landed on `hits` (may be empty: everyone dodged).
 signal cleaved(unit: Dictionary, hits: Array)
 
+const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
 const NONE := Vector2i(-1, -1)
 const UNIT_DIR := "res://assets/sprites/units/"
@@ -99,7 +100,6 @@ var enemy_scale := 1.0
 var _by_uid: Dictionary = {}
 var _next_uid := 1
 var _next_party := 1
-var _cache: Dictionary = {}
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH) -> void:
@@ -1008,12 +1008,6 @@ func _regen(u: Dictionary, delta: float) -> void:
 
 # --- Drawing ----------------------------------------------------------------------
 
-func _tex(path: String) -> Texture2D:
-	if not _cache.has(path):
-		_cache[path] = load(path) if ResourceLoader.exists(path) else null
-	return _cache[path]
-
-
 func is_moving(u: Dictionary) -> bool:
 	return not u.path.is_empty() or u.pos.distance_to(center_of(u.goal)) > 0.5
 
@@ -1030,7 +1024,7 @@ func text_width(s: String) -> int:
 func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
 	if ci == null:
 		ci = self
-	var font := _tex(UI_DIR + "digits.png")
+	var font := Tex.tex(UI_DIR + "digits.png")
 	ci.draw_rect(Rect2(top_left - Vector2(1, 1), Vector2(text_width(s) + 2, GLYPH_H + 2)), COL_TEXT_BG)
 	for i in s.length():
 		var idx := "0123456789/".find(s[i])
@@ -1080,7 +1074,7 @@ func _draw() -> void:
 		if u.get("static", false):
 			continue   # the dungeon draws its door itself
 		if u.selected or marked.has(u.uid):
-			var m := _tex(FX_DIR + ("select.png" if u.selected else "target.png"))
+			var m := Tex.tex(FX_DIR + ("select.png" if u.selected else "target.png"))
 			if m:
 				draw_texture(m, p + Vector2(-6, 2))
 		var sprite := str(def_of(u).get("sprite", u.kind))
@@ -1091,11 +1085,11 @@ func _draw() -> void:
 			f = 3   # big swing raised
 		var tex: Texture2D = null
 		if u.get("flash", 0) > 0:
-			tex = _tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
+			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
 		if tex == null:
-			tex = _tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
+			tex = Tex.tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
 		if tex == null:
-			tex = _tex(UNIT_DIR + "%s_0.png" % sprite)
+			tex = Tex.tex(UNIT_DIR + "%s_0.png" % sprite)
 		p += kick_offset(u)
 		if tex:
 			var w := tex.get_width()
@@ -1110,7 +1104,7 @@ func _draw() -> void:
 				Color("78a8d0") if u.side == "player" else Color("b54838"))
 	for p in projectiles:
 		var at: Vector2 = p.pos.round()
-		var a := _tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])
+		var a := Tex.tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])
 		if a:
 			draw_texture(a, at - Vector2(3, 3))
 		else:

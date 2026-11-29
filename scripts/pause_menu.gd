@@ -21,6 +21,7 @@ signal closed
 signal slider_moved(which: String)
 
 const UI_DIR := "res://assets/sprites/ui/"
+const UiKit := preload("res://scripts/ui_kit.gd")
 const FONT_SIZE := 8
 const TEXT_COLOR := Color("f4efe2")   # palette white
 const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
@@ -95,7 +96,7 @@ func build(p_settings: SettingsStore) -> void:
 	add_child(center)
 
 	panel = PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _tex_box("frame.png", 4, 6, 5))
+	panel.add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 6, 5))
 	center.add_child(panel)
 	var pages := VBoxContainer.new()
 	panel.add_child(pages)
@@ -111,7 +112,7 @@ func build(p_settings: SettingsStore) -> void:
 	exit_button = _button("Exit", func(): on_exit.call())
 	for b in [resume_button, save_button, load_button, load_auto_button, settings_button, exit_button]:
 		main_page.add_child(b)
-	message = _label("")
+	message = UiKit.label("")
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.custom_minimum_size = Vector2(BUTTON_W, 0)
@@ -150,7 +151,7 @@ func build(p_settings: SettingsStore) -> void:
 	difficulty_slider.max_value = SettingsStore.DIFFICULTY_MAX
 	difficulty_slider.step = SettingsStore.DIFFICULTY_STEP
 	difficulty_slider.value = settings.difficulty
-	difficulty_name = _label("")
+	difficulty_name = UiKit.label("")
 	difficulty_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	settings_page.add_child(difficulty_name)
 	_show_difficulty()
@@ -158,7 +159,7 @@ func build(p_settings: SettingsStore) -> void:
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
-	size_row.add_child(_label("Size", 22))
+	size_row.add_child(UiKit.label("Size", 22))
 	size_picker = _picker()
 	size_row.add_child(size_picker)
 	settings_page.add_child(size_row)
@@ -376,7 +377,7 @@ static func _size_text(n: int, fits: bool) -> String:
 func _page(title: String) -> VBoxContainer:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
-	var t := _label(title)
+	var t := UiKit.label(title)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_color_override("font_color", TITLE_COLOR)
 	v.add_child(t)
@@ -397,7 +398,7 @@ func _button(text: String, action: Callable) -> Button:
 func _toggle_row(text: String, action: Callable) -> Button:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
-	row.add_child(_label(text, 0))
+	row.add_child(UiKit.label(text, 0))
 	var b := _button("", action)
 	b.custom_minimum_size = Vector2(28, 13)
 	b.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
@@ -409,7 +410,7 @@ func _toggle_row(text: String, action: Callable) -> Button:
 func _slider_row(name: String) -> Array:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
-	row.add_child(_label(name, 22))
+	row.add_child(UiKit.label(name, 22))
 	var s := HSlider.new()
 	s.min_value = 0
 	s.max_value = 100
@@ -417,14 +418,14 @@ func _slider_row(name: String) -> Array:
 	s.focus_mode = Control.FOCUS_NONE
 	s.custom_minimum_size = Vector2(64, 9)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s.add_theme_stylebox_override("slider", _tex_box("slider_track.png", 1, 0, 2))
-	s.add_theme_stylebox_override("grabber_area", _tex_box("slider_fill.png", 1, 0, 2))
-	s.add_theme_stylebox_override("grabber_area_highlight", _tex_box("slider_fill.png", 1, 0, 2))
+	s.add_theme_stylebox_override("slider", UiKit.tex_box("slider_track.png", 1, 0, 2))
+	s.add_theme_stylebox_override("grabber_area", UiKit.tex_box("slider_fill.png", 1, 0, 2))
+	s.add_theme_stylebox_override("grabber_area_highlight", UiKit.tex_box("slider_fill.png", 1, 0, 2))
 	s.add_theme_icon_override("grabber", load(UI_DIR + "knob.png"))
 	s.add_theme_icon_override("grabber_highlight", load(UI_DIR + "knob_hover.png"))
 	s.add_theme_constant_override("center_grabber", 0)
 	row.add_child(s)
-	var value := _label("", 22)
+	var value := UiKit.label("", 22)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
 	settings_page.add_child(row)
@@ -448,8 +449,8 @@ func _picker() -> OptionButton:
 	p.add_theme_color_override("font_color", TEXT_COLOR)
 	p.add_theme_color_override("font_hover_color", TITLE_COLOR)
 	p.add_theme_color_override("font_disabled_color", DIM_TEXT)
-	p.add_theme_stylebox_override("panel", _tex_box("bar.png", 2, 3, 2))
-	p.add_theme_stylebox_override("hover", _tex_box("button_hover.png", 3, 2, 1))
+	p.add_theme_stylebox_override("panel", UiKit.tex_box("bar.png", 2, 3, 2))
+	p.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 2, 1))
 	var tick: Texture2D = load(UI_DIR + "tick.png")
 	var none := ImageTexture.create_from_image(Image.create(5, 5, false, Image.FORMAT_RGBA8))
 	for k in ["radio_checked", "checked"]:
@@ -463,15 +464,6 @@ func _picker() -> OptionButton:
 	return o
 
 
-func _label(text: String, min_w: int = 0) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.custom_minimum_size.x = min_w
-	l.add_theme_font_size_override("font_size", FONT_SIZE)
-	l.add_theme_color_override("font_color", TEXT_COLOR)
-	l.add_theme_constant_override("line_spacing", 0)
-	return l
 
 
 func _style_button(b: Button) -> void:
@@ -480,22 +472,13 @@ func _style_button(b: Button) -> void:
 			"font_focus_color"]:
 		b.add_theme_color_override(k, TEXT_COLOR)
 	b.add_theme_color_override("font_disabled_color", DIM_TEXT)
-	var normal := _tex_box("button.png", 3, 4, 2)
+	var normal := UiKit.tex_box("button.png", 3, 4, 2)
 	b.add_theme_stylebox_override("normal", normal)
-	b.add_theme_stylebox_override("hover", _tex_box("button_hover.png", 3, 4, 2))
-	b.add_theme_stylebox_override("pressed", _tex_box("button_pressed.png", 3, 4, 2))
-	b.add_theme_stylebox_override("hover_pressed", _tex_box("button_pressed.png", 3, 4, 2))
+	b.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 4, 2))
+	b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 4, 2))
+	b.add_theme_stylebox_override("hover_pressed", UiKit.tex_box("button_pressed.png", 3, 4, 2))
 	b.add_theme_stylebox_override("disabled", normal)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 
 
 ## 9-slice box from a pixel-art texture (same look as the toolbar).
-func _tex_box(file: String, edge: int, pad_x: int, pad_y: int) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = load(UI_DIR + file)
-	s.set_texture_margin_all(edge)
-	s.content_margin_left = pad_x
-	s.content_margin_right = pad_x
-	s.content_margin_top = pad_y
-	s.content_margin_bottom = pad_y
-	return s

@@ -44,10 +44,6 @@ func terrain_at(cell: Vector2i) -> String:
 	return _terrain.get(cell, "")
 
 
-func terrain_cells() -> Dictionary:
-	return _terrain
-
-
 ## All tiles a building of `size` would cover with its top-left at `origin`.
 func footprint(origin: Vector2i, size: Vector2i) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []

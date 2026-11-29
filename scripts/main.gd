@@ -11,6 +11,7 @@ extends Node2D
 ##              right click = move / attack, Q = Melee Army, E = Ranged Army
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
+##   pin button (toolbar, desktop only): window always on top on/off
 ##   caves      right click (long press) a CLEARED cave with soldiers selected:
 ##              they go down into its dungeon (dungeons.gd)
 ##   T          Town / Dungeon view (also the HUD button under the army buttons)
@@ -144,7 +145,7 @@ func _ready() -> void:
 		push_warning(layout_problem)
 	toolbar.type_selected.connect(_on_type_selected)
 	toolbar.demolish_toggled.connect(_on_demolish_toggled)
-	view.ui_blocker = toolbar
+	view.ui_blockers.append(toolbar)
 	view.action_blocked.connect(_on_action_blocked)
 	view.tool_cancel_requested.connect(func(): toolbar.deselect())
 	view.building_clicked.connect(_on_building_clicked)
@@ -390,60 +391,56 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.keycode
-	if dungeons and dungeons.viewing != "":
-		_dungeon_key(k)
-		return
+	var in_dungeon: bool = dungeons and dungeons.viewing != ""
 	if k >= KEY_1 and k <= KEY_9:
-		if not toolbar.select_index(k - KEY_1) and not territory.has_keep():
+		if in_dungeon:
+			show_message("Building is in the town: T for town view")
+		elif not toolbar.select_index(k - KEY_1) and not territory.has_keep():
 			show_message("Place your Keep first")
-	elif k == KEY_TAB:
-		toolbar.visible = not toolbar.visible
-		view.clear_hover()
-	elif k == KEY_X:
-		if territory.has_keep():
-			toolbar.toggle_demolish()
-	elif k == KEY_Q:
-		select_army("melee")
-	elif k == KEY_E:
-		select_army("ranged")
-	elif k == KEY_M:
-		hud.toggle_minimap()
-	elif k == KEY_T:
-		dungeons.toggle_view()
-	elif k == KEY_ESCAPE:
-		if toolbar.has_selection():
-			toolbar.deselect()
-		elif toolbar.train_open():
-			close_barracks()
-		elif not army.selected_units().is_empty():
-			army.clear_selection()
-		else:
-			open_menu()
-		get_viewport().set_input_as_handled()
+		return
+	match k:
+		KEY_TAB:
+			toolbar.visible = not toolbar.visible
+			if not in_dungeon:
+				view.clear_hover()
+		KEY_X:
+			if in_dungeon:
+				show_message("Building is in the town: T for town view")
+			elif territory.has_keep():
+				toolbar.toggle_demolish()
+		KEY_Q:
+			select_army("melee")
+		KEY_E:
+			select_army("ranged")
+		KEY_M:
+			hud.toggle_minimap()
+		KEY_T:
+			dungeons.toggle_view()
+		KEY_L:
+			if in_dungeon:
+				dungeons.leave_selected()
+		KEY_ESCAPE:
+			_on_escape(in_dungeon)
+			get_viewport().set_input_as_handled()
 
 
-## Keys while a dungeon is on screen: no building there.
-func _dungeon_key(k: int) -> void:
-	if (k >= KEY_1 and k <= KEY_9) or k == KEY_X:
-		show_message("Building is in the town: T for town view")
-	elif k == KEY_TAB:
-		toolbar.visible = not toolbar.visible
-	elif k == KEY_Q:
-		select_army("melee")
-	elif k == KEY_E:
-		select_army("ranged")
-	elif k == KEY_M:
-		hud.toggle_minimap()
-	elif k == KEY_T:
-		dungeons.toggle_view()
-	elif k == KEY_L:
-		dungeons.leave_selected()
-	elif k == KEY_ESCAPE:
+## Esc drops one thing at a time: the building tool, the Barracks row, the
+## soldier selection (in a dungeon only the selection); with nothing left it
+## opens the pause menu.
+func _on_escape(in_dungeon: bool) -> void:
+	if in_dungeon:
 		if not active_army().selected_units().is_empty():
 			active_army().clear_selection()
 		else:
 			open_menu()
-		get_viewport().set_input_as_handled()
+	elif toolbar.has_selection():
+		toolbar.deselect()
+	elif toolbar.train_open():
+		close_barracks()
+	elif not army.selected_units().is_empty():
+		army.clear_selection()
+	else:
+		open_menu()
 
 
 ## Opens the pause menu (Esc with nothing selected, or the menu button).

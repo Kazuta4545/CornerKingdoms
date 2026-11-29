@@ -21,6 +21,8 @@ extends Node2D
 ## (<id>_<mask>.png, N=1 E=2 S=4 W=8), "underlay": "water", "fx" overlays.
 ## `animate = false` freezes every animation (pixel-exact screenshot tests).
 
+const Tex := preload("res://scripts/tex_cache.gd")
+const UiKit := preload("res://scripts/ui_kit.gd")
 const TILE := 16
 const NO_CELL := Vector2i(-1, -1)
 const BUILDING_DIR := "res://assets/sprites/buildings/"
@@ -63,12 +65,6 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
-var ui_blocker: Control:            ## older single-blocker API (adds to the list)
-	set(c):
-		if c and not ui_blockers.has(c):
-			ui_blockers.append(c)
-	get:
-		return ui_blockers[0] if ui_blockers.size() > 0 else null
 
 var hover_cell: Vector2i = NO_CELL
 var terrain: Node2D                 ## terrain_view.gd
@@ -85,8 +81,7 @@ var anim_time := 0.0
 var _drag: Drag = Drag.NONE
 var _box_start := Vector2.ZERO      ## world px
 var _box_start_screen := Vector2.ZERO
-var _building_tex: Dictionary = {}
-var _cache: Dictionary = {}
+var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
@@ -111,12 +106,6 @@ func _process(delta: float) -> void:
 		queue_redraw()   # 8 redraws a second is enough for every animation here
 
 
-func _tex(path: String) -> Texture2D:
-	if not _cache.has(path):
-		_cache[path] = load(path) if ResourceLoader.exists(path) else null
-	return _cache[path]
-
-
 func _frame(count: int, fps: float, phase := 0.0) -> int:
 	if count <= 1 or fps <= 0.0:
 		return 0
@@ -125,7 +114,7 @@ func _frame(count: int, fps: float, phase := 0.0) -> int:
 
 func _frames_for(type_id: String) -> Array[Texture2D]:
 	var key := "frames:" + type_id
-	if not _cache.has(key):
+	if not _frame_lists.has(key):
 		var list: Array[Texture2D] = []
 		var first := _texture_for(type_id)
 		if first:
@@ -134,8 +123,8 @@ func _frames_for(type_id: String) -> Array[Texture2D]:
 			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [type_id, n]):
 				list.append(load(BUILDING_DIR + "%s_%d.png" % [type_id, n]))
 				n += 1
-		_cache[key] = list
-	return _cache[key]
+		_frame_lists[key] = list
+	return _frame_lists[key]
 
 
 ## N=1 E=2 S=4 W=8 for each side that has the same building type.
@@ -150,10 +139,7 @@ func neighbour_mask(info: Dictionary) -> int:
 
 
 func _texture_for(type_id: String) -> Texture2D:
-	if not _building_tex.has(type_id):
-		var path := BUILDING_DIR + type_id + ".png"
-		_building_tex[type_id] = load(path) if ResourceLoader.exists(path) else null
-	return _building_tex[type_id]
+	return Tex.tex(BUILDING_DIR + type_id + ".png")
 
 
 # --- Tools ------------------------------------------------------------------
@@ -321,10 +307,7 @@ func _try_remove() -> void:
 
 
 func _over_ui(screen_pos: Vector2) -> bool:
-	for c in ui_blockers:
-		if c and c.is_visible_in_tree() and c.get_global_rect().has_point(screen_pos):
-			return true
-	return false
+	return UiKit.over_any(ui_blockers, screen_pos)
 
 
 func _cell_at(local_pos: Vector2) -> Vector2i:
@@ -351,12 +334,12 @@ func _draw() -> void:
 		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
 		var working: bool = economy == null or economy.is_working(id)
 		if type.has("underlay"):
-			var u := _tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
+			var u := Tex.tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
 			if u:
 				draw_texture_rect(u, rect, true)
 		var tex: Texture2D = null
 		if type.get("autotile", false):
-			tex = _tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
+			tex = Tex.tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
 		else:
 			var frames := _frames_for(str(info.type))
 			if not frames.is_empty():
@@ -365,7 +348,7 @@ func _draw() -> void:
 		if type.has("fx") and type.fx is Dictionary:
 			var fx: Dictionary = type.fx
 			var n := int(fx.get("frames", 1))
-			var ftex := _tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
+			var ftex := Tex.tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
 			var off: Array = fx.get("offset", [0, 0])
 			if ftex:
 				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])

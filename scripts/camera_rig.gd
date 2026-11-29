@@ -75,11 +75,6 @@ func jump_to(world: Vector2) -> void:
 	set_cam(Vector2i((world - visible / 2.0).round()))
 
 
-## World pixel under game-screen pixel `screen`.
-func screen_to_world(screen: Vector2) -> Vector2:
-	return screen + Vector2(cam)
-
-
 ## Which way the edge pushes for a mouse at `p` (each axis -1, 0 or 1).
 func edge_dir(p: Vector2) -> Vector2i:
 	var d := Vector2i.ZERO

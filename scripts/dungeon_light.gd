@@ -64,9 +64,5 @@ func level_at(p: Vector2) -> int:
 	return best
 
 
-func alpha_at(p: Vector2) -> float:
-	return LEVEL_ALPHA[level_at(p)]
-
-
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, Vector2(area)), Color.WHITE)

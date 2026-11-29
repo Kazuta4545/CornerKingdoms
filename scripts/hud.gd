@@ -6,12 +6,12 @@ extends VBoxContainer
 
 const MinimapScript := preload("res://scripts/minimap.gd")
 const UI_DIR := "res://assets/sprites/ui/"
+const UiKit := preload("res://scripts/ui_kit.gd")
 const TEXT_COLOR := Color("f4efe2")
 
 var minimap: Control
 var melee_button: Button
 var ranged_button: Button
-var _row: HBoxContainer
 ## "Dungeon" / "Town" view button under the army buttons. Hidden until a
 ## dungeon has soldiers inside (scripts/dungeons.gd shows it).
 var view_button: Button
@@ -22,12 +22,12 @@ func build(top: float, on_army: Callable) -> void:
 	add_theme_constant_override("separation", 1)
 	minimap = MinimapScript.new()
 	add_child(minimap)
-	_row = HBoxContainer.new()
-	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row.add_theme_constant_override("separation", 1)
-	add_child(_row)
-	melee_button = _army_button("army_melee.png", on_army.bind("melee"))
-	ranged_button = _army_button("army_ranged.png", on_army.bind("ranged"))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 1)
+	add_child(row)
+	melee_button = _army_button("army_melee.png", on_army.bind("melee"), row)
+	ranged_button = _army_button("army_ranged.png", on_army.bind("ranged"), row)
 	position = Vector2(0, top)
 	_place.call_deferred()
 
@@ -59,16 +59,13 @@ func set_counts(melee: int, ranged: int) -> void:
 
 ## Adds the hidden Town/Dungeon view button (third row).
 func add_view_button(on_press: Callable) -> Button:
-	var holder := _row
-	_row = HBoxContainer.new()
-	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_row)
-	view_button = _army_button("view_toggle.png", on_press)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	view_button = _army_button("view_toggle.png", on_press, row)
 	view_button.text = "Dungeon"
 	view_button.custom_minimum_size.x = minimap.custom_minimum_size.x
-	_row.visible = false
-	var row := _row
-	_row = holder
+	row.visible = false
 	view_button.set_meta("row", row)
 	return view_button
 
@@ -88,7 +85,7 @@ func blockers() -> Array[Control]:
 	return [minimap, melee_button, ranged_button]
 
 
-func _army_button(icon: String, on_press: Callable) -> Button:
+func _army_button(icon: String, on_press: Callable, row: HBoxContainer) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	if ResourceLoader.exists(UI_DIR + icon):
@@ -99,20 +96,11 @@ func _army_button(icon: String, on_press: Callable) -> Button:
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, TEXT_COLOR)
 	if ResourceLoader.exists(UI_DIR + "button.png"):
-		b.add_theme_stylebox_override("normal", _tex_box("button.png"))
-		b.add_theme_stylebox_override("hover", _tex_box("button_hover.png"))
-		b.add_theme_stylebox_override("pressed", _tex_box("button_pressed.png"))
+		b.add_theme_stylebox_override("normal", UiKit.tex_box("button.png", 3, 3, 1))
+		b.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 3, 1))
+		b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 3, 1))
 	b.pressed.connect(on_press)
-	_row.add_child(b)
+	row.add_child(b)
 	return b
 
 
-func _tex_box(file: String) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = load(UI_DIR + file)
-	s.set_texture_margin_all(3)
-	s.content_margin_left = 3
-	s.content_margin_right = 3
-	s.content_margin_top = 1
-	s.content_margin_bottom = 1
-	return s

@@ -20,6 +20,7 @@ extends Node2D
 ## while `view.animate` or `army.animate` is false (tests); a frozen game never
 ## starts a shake. Screen shake can be turned off in Settings.
 
+const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
 const FX_DIR := "res://assets/sprites/fx/"
 ## name -> frames, frames per second (sprites from tools/make_sprites.py)
@@ -51,7 +52,6 @@ var muted := false
 var loading := false
 var shake_left := 0.0
 var _shake_age := 0.0
-var _cache: Dictionary = {}
 
 
 func setup(p_sfx: Node, p_army: Node2D, caves: Node2D, p_model: GridModel, barracks: Barracks,
@@ -179,10 +179,6 @@ func shake(seconds: float) -> void:
 	camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
 
 
-func shake_offset() -> Vector2i:
-	return Vector2i(camera.offset) if camera else Vector2i.ZERO
-
-
 func frame_of(e: Dictionary) -> int:
 	return floori(e.age * float(EFFECTS[e.name].fps))
 
@@ -214,15 +210,9 @@ func step(delta: float) -> void:
 			camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
 
 
-func _tex(path: String) -> Texture2D:
-	if not _cache.has(path):
-		_cache[path] = load(path) if ResourceLoader.exists(path) else null
-	return _cache[path]
-
-
 func _draw() -> void:
 	for e in effects:
-		var tex := _tex(FX_DIR + "%s_%d.png" % [e.name, mini(frame_of(e), int(EFFECTS[e.name].frames) - 1)])
+		var tex := Tex.tex(FX_DIR + "%s_%d.png" % [e.name, mini(frame_of(e), int(EFFECTS[e.name].frames) - 1)])
 		if tex:
 			draw_texture(tex, Vector2(e.at) - Vector2(floori(tex.get_width() / 2.0), floori(tex.get_height() / 2.0)))
 

@@ -78,9 +78,3 @@ static func _parse_entry(entry, index: int) -> Dictionary:
 func get_type(id: String) -> Dictionary:
 	return _by_id.get(id, {})
 
-
-func cost_text(type: Dictionary) -> String:
-	var parts: PackedStringArray = []
-	for k in type.get("cost", {}):
-		parts.append("%s %d" % [k, type.cost[k]])
-	return ", ".join(parts) if parts.size() > 0 else "free"

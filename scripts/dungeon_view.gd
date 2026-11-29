@@ -12,6 +12,8 @@ extends Node2D
 
 const TILE := 16
 const DIR := "res://assets/sprites/dungeon/"
+const Tex := preload("res://scripts/tex_cache.gd")
+const UiKit := preload("res://scripts/ui_kit.gd")
 const CLICK_SLOP := 3.0
 const NO_CELL := Vector2i(-1, -1)
 
@@ -22,7 +24,6 @@ var hover_cell := NO_CELL
 var _boxing := false
 var _box_start := Vector2.ZERO
 var _box_start_screen := Vector2.ZERO
-var _cache: Dictionary = {}
 
 
 func setup(p_dungeon: Node2D) -> void:
@@ -39,10 +40,7 @@ func set_active(on: bool) -> void:
 
 
 func _tex(file: String) -> Texture2D:
-	if not _cache.has(file):
-		var p := DIR + file
-		_cache[file] = load(p) if ResourceLoader.exists(p) else null
-	return _cache[file]
+	return Tex.tex(DIR + file)
 
 
 # --- Input --------------------------------------------------------------------
@@ -61,10 +59,7 @@ func clear_hover() -> void:
 
 
 func _over_ui(screen_pos: Vector2) -> bool:
-	for c in ui_blockers:
-		if c and c.is_visible_in_tree() and c.get_global_rect().has_point(screen_pos):
-			return true
-	return false
+	return UiKit.over_any(ui_blockers, screen_pos)
 
 
 func _notification(what: int) -> void:

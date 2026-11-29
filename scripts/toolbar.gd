@@ -17,6 +17,7 @@ signal type_selected(type: Dictionary)  ## empty Dictionary = deselected
 signal demolish_toggled(on: bool)
 
 const UI_DIR := "res://assets/sprites/ui/"
+const UiKit := preload("res://scripts/ui_kit.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const BUTTON_SIZE := Vector2i(20, 20)
 const ARROW_WIDTH := 10
@@ -58,7 +59,7 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 	custom_minimum_size.y = maxi(strip_height, 0)
 	var bg: StyleBox
 	if ResourceLoader.exists(UI_DIR + "frame.png"):
-		bg = _tex_box("frame.png", 4, 4, 2)
+		bg = UiKit.tex_box("frame.png", 4, 4, 2)
 	else:
 		bg = StyleBoxFlat.new()
 		bg.bg_color = Color(0.08, 0.08, 0.1, 0.85)
@@ -72,7 +73,7 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
 	vbox.add_child(_status_row)
-	_status = _label()
+	_status = UiKit.label()
 	_status.clip_text = true
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_row.add_child(_status)
@@ -321,7 +322,7 @@ func show_train(entries: Array) -> void:
 		b.mouse_exited.connect(_hide_info)
 		_train_row.add_child(b)
 		_train_buttons.append(b)
-	_queue_label = _label()
+	_queue_label = UiKit.label()
 	_queue_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_train_row.add_child(_queue_label)
 	_row.visible = false
@@ -356,7 +357,7 @@ func _build_info_box() -> void:
 	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_info.z_index = 10
 	if ResourceLoader.exists(UI_DIR + "bar.png"):
-		_info.add_theme_stylebox_override("panel", _tex_box("bar.png", 2, 3, 2))
+		_info.add_theme_stylebox_override("panel", UiKit.tex_box("bar.png", 2, 3, 2))
 	_info_lines = VBoxContainer.new()
 	_info_lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_info_lines.add_theme_constant_override("separation", 0)
@@ -385,7 +386,7 @@ func _show_lines(b: Control, lines: PackedStringArray) -> void:
 		_info_lines.remove_child(c)
 		c.queue_free()
 	for line in lines:
-		_info_lines.add_child(_label(line))
+		_info_lines.add_child(UiKit.label(line))
 	_info.visible = true
 	_info.reset_size()
 	_place_info.call_deferred(b)
@@ -439,12 +440,12 @@ func _style_button(b: Button, color: Color) -> void:
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, TEXT_COLOR)
 	if ResourceLoader.exists(UI_DIR + "button.png"):
-		var pressed := _tex_box("button_pressed.png", 3, 2, 2)
-		b.add_theme_stylebox_override("normal", _tex_box("button.png", 3, 2, 2))
-		b.add_theme_stylebox_override("hover", _tex_box("button_hover.png", 3, 2, 2))
+		var pressed := UiKit.tex_box("button_pressed.png", 3, 2, 2)
+		b.add_theme_stylebox_override("normal", UiKit.tex_box("button.png", 3, 2, 2))
+		b.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 2, 2))
 		b.add_theme_stylebox_override("pressed", pressed)
 		b.add_theme_stylebox_override("hover_pressed", pressed)
-		b.add_theme_stylebox_override("disabled", _tex_box("button.png", 3, 2, 2))
+		b.add_theme_stylebox_override("disabled", UiKit.tex_box("button.png", 3, 2, 2))
 	else:
 		b.add_theme_stylebox_override("normal", _box(color.darkened(0.45), Color(0, 0, 0, 0)))
 		b.add_theme_stylebox_override("hover", _box(color.darkened(0.25), Color(0, 0, 0, 0)))
@@ -464,26 +465,9 @@ func _icon_for(t: Dictionary) -> Texture2D:
 	return ImageTexture.create_from_image(img)
 
 
-func _label(text: String = "") -> Label:
-	var l := Label.new()
-	l.text = text
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_size_override("font_size", FONT_SIZE)
-	l.add_theme_color_override("font_color", TEXT_COLOR)
-	l.add_theme_constant_override("line_spacing", 0)
-	return l
 
 
 ## 9-slice box from a pixel-art texture: `edge` px corners stay unscaled.
-func _tex_box(file: String, edge: int, pad_x: int, pad_y: int) -> StyleBoxTexture:
-	var s := StyleBoxTexture.new()
-	s.texture = load(UI_DIR + file)
-	s.set_texture_margin_all(edge)
-	s.content_margin_left = pad_x
-	s.content_margin_right = pad_x
-	s.content_margin_top = pad_y
-	s.content_margin_bottom = pad_y
-	return s
 
 
 func _box(fill: Color, border: Color) -> StyleBoxFlat:

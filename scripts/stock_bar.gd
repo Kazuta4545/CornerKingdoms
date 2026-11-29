@@ -4,6 +4,7 @@ extends PanelContainer
 ## read the whole line as a string.
 
 const ICON_DIR := "res://assets/sprites/ui/"
+const UiKit := preload("res://scripts/ui_kit.gd")
 const FONT_COLOR := Color("f4efe2")   # palette "white"
 const FULL_COLOR := Color("e6bf3e")   # palette "gold2": resource at its cap
 const HUNGRY_COLOR := Color("d9714a") # palette "red3": out of Food
@@ -38,7 +39,7 @@ func build(economy: Economy) -> void:
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(icon)
-		var amount := _label()
+		var amount := UiKit.label()
 		amount.custom_minimum_size.x = 22
 		row.add_child(amount)
 		_amounts[id] = amount
@@ -47,7 +48,7 @@ func build(economy: Economy) -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(spacer)
-	_pop = _label()
+	_pop = UiKit.label()
 	row.add_child(_pop)
 
 
@@ -68,10 +69,3 @@ func refresh(economy: Economy) -> void:
 	_pop.text = "Pop %d/%d" % [economy.pop_used(), economy.population_capacity()]
 
 
-func _label() -> Label:
-	var l := Label.new()
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.add_theme_font_size_override("font_size", 8)
-	l.add_theme_color_override("font_color", FONT_COLOR)
-	l.add_theme_constant_override("line_spacing", 0)
-	return l
