@@ -130,8 +130,10 @@ func _on_building_changed(_id: int) -> void:
 	rebuild_nav()
 
 
+## A removed building's tiles must open up again, so the full rebuild (plain
+## rebuild_nav() never clears a solid point).
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
-	rebuild_nav()
+	rebuild_nav_full()
 
 
 # --- Navigation ---------------------------------------------------------------
@@ -167,7 +169,8 @@ func rebuild_nav() -> void:
 
 ## Like rebuild_nav(), but first clears every solid point, so tiles that
 ## became walkable (the dungeon door) really open up. (AStarGrid2D.update()
-## keeps old solid points when the region is unchanged.) Used by dungeons.
+## keeps old solid points when the region is unchanged.) Used when a building
+## is removed and by dungeons (broken door).
 func rebuild_nav_full() -> void:
 	astar.fill_solid_region(astar.region, false)
 	for id in leash:
