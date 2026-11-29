@@ -1,0 +1,510 @@
+"""Corner Kingdoms sound generator.
+
+Synthesises every sound effect from scratch (standard library only: math,
+random, struct, wave). Nothing is downloaded or copied; all sounds are original.
+
+Run from the project folder:
+    python tools/make_sfx.py
+Writes:
+    assets/sfx/<name>.wav      16-bit mono, 44100 Hz (Godot imports these)
+    build/sfx_preview.wav      every sound in order with 0.5 s gaps, for listening
+                               (build/ has a .gdignore, and git ignores this file)
+Safe to re-run: each sound has its own fixed random seed, so the same script
+always writes byte-identical files.
+
+To tweak a sound: edit its function below (the numbers are in seconds, Hz and
+gain), run the script again, then run Godot once (or the import command) so it
+picks up the new file.
+
+Style: soft and natural, not 8-bit. Every sound gets a short fade-in and a
+fade-out (no clicks) and is scaled so its loudest sample hits its target peak
+(combat about -3 dBFS, UI much quieter).
+"""
+from __future__ import annotations
+
+import math
+import random
+import struct
+import sys
+import wave
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "assets" / "sfx"
+PREVIEW = ROOT / "build" / "sfx_preview.wav"
+RATE = 44100
+TAU = 2.0 * math.pi
+
+
+# --------------------------------------------------------------------------
+# Building blocks
+# --------------------------------------------------------------------------
+def rng_for(name: str) -> random.Random:
+    """Same name -> same random numbers on every run and every PC."""
+    return random.Random(zlib.crc32(name.encode("utf-8")))
+
+
+def n_of(seconds: float) -> int:
+    return int(round(seconds * RATE))
+
+
+def buf(seconds: float) -> list[float]:
+    return [0.0] * n_of(seconds)
+
+
+def mix(dst: list[float], src: list[float], at: float = 0.0, gain: float = 1.0) -> list[float]:
+    """Add `src` into `dst` starting `at` seconds in (clipped to dst's length)."""
+    o = n_of(at)
+    for i, v in enumerate(src):
+        j = o + i
+        if j >= len(dst):
+            break
+        dst[j] += v * gain
+    return dst
+
+
+def noise(r: random.Random, seconds: float) -> list[float]:
+    return [r.uniform(-1.0, 1.0) for _ in range(n_of(seconds))]
+
+
+class Biquad:
+    """RBJ cookbook filter: 'lp', 'hp' or 'bp' (band-pass, 0 dB peak)."""
+
+    def __init__(self, kind: str, freq: float, q: float = 0.707):
+        self.kind = kind
+        self.x1 = self.x2 = self.y1 = self.y2 = 0.0
+        self.set(freq, q)
+
+    def set(self, freq: float, q: float = 0.707) -> None:
+        freq = min(max(freq, 10.0), RATE * 0.45)
+        w0 = TAU * freq / RATE
+        cs, sn = math.cos(w0), math.sin(w0)
+        alpha = sn / (2.0 * q)
+        if self.kind == "lp":
+            b0, b1, b2 = (1 - cs) / 2, 1 - cs, (1 - cs) / 2
+        elif self.kind == "hp":
+            b0, b1, b2 = (1 + cs) / 2, -(1 + cs), (1 + cs) / 2
+        else:
+            b0, b1, b2 = alpha, 0.0, -alpha
+        a0 = 1 + alpha
+        self.b0, self.b1, self.b2 = b0 / a0, b1 / a0, b2 / a0
+        self.a1, self.a2 = -2 * cs / a0, (1 - alpha) / a0
+
+    def tick(self, x: float) -> float:
+        y = self.b0 * x + self.b1 * self.x1 + self.b2 * self.x2 - self.a1 * self.y1 - self.a2 * self.y2
+        self.x2, self.x1 = self.x1, x
+        self.y2, self.y1 = self.y1, y
+        return y
+
+
+def filt(x: list[float], kind: str, freq: float, q: float = 0.707, passes: int = 1) -> list[float]:
+    for _ in range(passes):
+        f = Biquad(kind, freq, q)
+        x = [f.tick(v) for v in x]
+    return x
+
+
+def sweep_filt(x: list[float], kind: str, f0: float, f1: float, q: float = 1.0) -> list[float]:
+    """Filter whose frequency glides from f0 to f1 (exponentially) over the buffer."""
+    f = Biquad(kind, f0, q)
+    out = []
+    n = max(len(x) - 1, 1)
+    for i, v in enumerate(x):
+        if i % 32 == 0:
+            f.set(f0 * (f1 / f0) ** (i / n), q)
+        out.append(f.tick(v))
+    return out
+
+
+def env_exp(x: list[float], decay: float, attack: float = 0.002) -> list[float]:
+    """Raised-cosine attack, then exponential decay (time constant `decay` s)."""
+    na = max(n_of(attack), 1)
+    out = []
+    for i, v in enumerate(x):
+        t = i / RATE
+        a = 0.5 - 0.5 * math.cos(math.pi * i / na) if i < na else 1.0
+        out.append(v * a * math.exp(-max(t - attack, 0.0) / decay))
+    return out
+
+
+def tone_sweep(seconds: float, f_start: float, f_end: float, glide: float, decay: float,
+               attack: float = 0.002) -> list[float]:
+    """Sine whose pitch falls from f_start towards f_end (time constant `glide`)."""
+    out = []
+    ph = 0.0
+    for i in range(n_of(seconds)):
+        t = i / RATE
+        f = f_end + (f_start - f_end) * math.exp(-t / glide)
+        ph += TAU * f / RATE
+        out.append(math.sin(ph))
+    return env_exp(out, decay, attack)
+
+
+def modal(seconds: float, f0: float, ratios, amps, decays, r: random.Random,
+          attack: float = 0.001) -> list[float]:
+    """Struck object: a few decaying sine 'modes' (wood, metal, coins)."""
+    out = buf(seconds)
+    na = max(n_of(attack), 1)
+    for ratio, amp, dec in zip(ratios, amps, decays):
+        f = f0 * ratio
+        if f >= RATE * 0.45:
+            continue
+        ph = r.uniform(0, TAU)
+        w = TAU * f / RATE
+        k = math.exp(-1.0 / (dec * RATE))
+        a = amp
+        for i in range(len(out)):
+            s = math.sin(ph + w * i) * a
+            if i < na:
+                s *= 0.5 - 0.5 * math.cos(math.pi * i / na)
+            out[i] += s
+            a *= k
+            if a < 1e-5:
+                break
+    return out
+
+
+def pluck(seconds: float, freq: float, damp: float, r: random.Random) -> list[float]:
+    """Karplus-Strong plucked string (the bow string)."""
+    n = max(int(round(RATE / freq)), 2)
+    ring = filt([r.uniform(-1, 1) for _ in range(n)], "lp", 2500)
+    out = []
+    i = 0
+    for _ in range(n_of(seconds)):
+        a = ring[i % n]
+        b = ring[(i + 1) % n]
+        v = 0.5 * (a + b) * damp
+        ring[i % n] = v
+        out.append(a)
+        i += 1
+    return out
+
+
+def horn_note(seconds: float, freq: float, attack: float, r: random.Random,
+              vib_start: float = 0.12, harmonics: int = 10, rolloff: float = 1.3) -> list[float]:
+    """Warm brass-like note: harmonics falling off as 1/n^rolloff, gentle vibrato."""
+    out = []
+    phases = [r.uniform(0, TAU) for _ in range(harmonics)]
+    ph = 0.0
+    na = n_of(attack)
+    nrel = n_of(0.08)
+    total = n_of(seconds)
+    for i in range(total):
+        t = i / RATE
+        vib = 1.0 + 0.004 * math.sin(TAU * 5.5 * t) * min(max((t - vib_start) / 0.1, 0.0), 1.0)
+        ph += TAU * freq * vib / RATE
+        s = 0.0
+        for h in range(1, harmonics + 1):
+            if freq * h > RATE * 0.45:
+                break
+            s += math.sin(ph * h + phases[h - 1]) / h ** rolloff
+        if i < na:
+            e = 0.5 - 0.5 * math.cos(math.pi * i / na)
+        else:
+            e = 0.8 + 0.2 * math.exp(-(t - attack) / 0.08)
+        if i > total - nrel:
+            e *= (total - i) / nrel
+        out.append(s * e)
+    return out
+
+
+def fade(x: list[float], fade_in: float = 0.002, fade_out: float = 0.02) -> list[float]:
+    """Raised-cosine fades at both ends so nothing clicks."""
+    ni, no = max(n_of(fade_in), 1), max(n_of(fade_out), 1)
+    n = len(x)
+    for i in range(min(ni, n)):
+        x[i] *= 0.5 - 0.5 * math.cos(math.pi * i / ni)
+    for i in range(min(no, n)):
+        x[n - 1 - i] *= 0.5 - 0.5 * math.cos(math.pi * i / no)
+    return x
+
+
+def smooth_noise(r: random.Random, seconds: float, rate_hz: float) -> list[float]:
+    """Slowly wandering value 0..1 (for scrapes and rumbles)."""
+    pts = [r.random() for _ in range(int(seconds * rate_hz) + 3)]
+    out = []
+    for i in range(n_of(seconds)):
+        p = i / RATE * rate_hz
+        k = int(p)
+        f = p - k
+        f = f * f * (3 - 2 * f)
+        out.append(pts[k] * (1 - f) + pts[k + 1] * f)
+    return out
+
+
+# --------------------------------------------------------------------------
+# Combat
+# --------------------------------------------------------------------------
+def melee_hit():
+    """Dull thud (falling sine + low noise) with a short wooden knock and a faint metal tick."""
+    r = rng_for("melee_hit")
+    out = buf(0.30)
+    mix(out, tone_sweep(0.30, 115, 55, 0.025, 0.07))
+    mix(out, env_exp(filt(noise(r, 0.30), "lp", 700), 0.03), gain=0.8)
+    mix(out, modal(0.25, 380, [1, 2.31, 3.87], [1, 0.5, 0.25], [0.07, 0.04, 0.025], r), gain=0.35)
+    mix(out, modal(0.12, 1850, [1, 2.76, 5.40], [1, 0.4, 0.2], [0.05, 0.03, 0.02], r), 0.004, 0.08)
+    return fade(filt(out, "lp", 5000), 0.002, 0.03), -3.0
+
+
+def arrow_fire():
+    """Bow-string twang (plucked string) plus an air swish (noise band gliding up)."""
+    r = rng_for("arrow_fire")
+    out = buf(0.40)
+    mix(out, env_exp(filt(pluck(0.35, 165, 0.994, r), "lp", 3000), 0.12), gain=0.7)
+    swish = sweep_filt(noise(r, 0.25), "bp", 1100, 3300, 1.2)
+    mix(out, env_exp(swish, 0.07, attack=0.03), 0.012, 0.9)
+    return fade(filt(out, "lp", 7000), 0.002, 0.04), -3.0
+
+
+def arrow_hit():
+    """Short thunk: falling sine, small wooden knock, tiny noise burst."""
+    r = rng_for("arrow_hit")
+    out = buf(0.20)
+    mix(out, tone_sweep(0.20, 230, 120, 0.015, 0.04))
+    mix(out, modal(0.15, 700, [1, 2.4, 4.1], [1, 0.5, 0.25], [0.04, 0.025, 0.015], r), gain=0.4)
+    mix(out, env_exp(filt(noise(r, 0.06), "bp", 1000, 1.0), 0.012), gain=0.7)
+    return fade(filt(out, "lp", 6000), 0.002, 0.03), -3.0
+
+
+def soldier_death():
+    """Soft fall: two body thumps (down, then settle) with a little armour rattle."""
+    r = rng_for("soldier_death")
+    out = buf(0.60)
+    for at, g, f0, f1 in ((0.0, 1.0, 90, 50), (0.13, 0.55, 75, 45)):
+        mix(out, tone_sweep(0.35, f0, f1, 0.04, 0.09, attack=0.004), at, 0.9 * g)
+        mix(out, env_exp(filt(noise(r, 0.3), "lp", 420), 0.06, attack=0.004), at, 0.9 * g)
+    for at in (0.02, 0.07, 0.15, 0.21):
+        f0 = r.uniform(2000, 2600)
+        mix(out, modal(0.08, f0, [1, 2.76, 5.4], [1, 0.4, 0.2], [0.03, 0.02, 0.012], r), at,
+            r.uniform(0.08, 0.14))
+    return fade(filt(out, "lp", 6000), 0.003, 0.05), -3.0
+
+
+def enemy_death():
+    """Softer, squashier fall: a low 'whoomp' sliding down, muffled noise, dirt trickle."""
+    r = rng_for("enemy_death")
+    out = buf(0.55)
+    mix(out, tone_sweep(0.5, 185, 55, 0.08, 0.12, attack=0.01), gain=0.9)
+    mix(out, env_exp(filt(noise(r, 0.5), "lp", 300, passes=2), 0.15, attack=0.012), gain=1.6)
+    grains = filt(noise(r, 0.5), "hp", 2200)
+    for k in range(12):
+        at = 0.05 + 0.35 * (k / 12) ** 1.4 + r.uniform(0, 0.02)
+        s = r.randrange(0, len(grains) - n_of(0.03))
+        mix(out, env_exp(grains[s:s + n_of(0.03)], 0.008, 0.001), at, r.uniform(0.05, 0.11) * (1 - k / 14))
+    return fade(filt(out, "lp", 5500), 0.004, 0.05), -3.0
+
+
+def wave_start():
+    """Low rumble from the cave with a stony scrape and a few pebbles."""
+    r = rng_for("wave_start")
+    dur = 1.30
+    out = buf(dur)
+    shape = []
+    for i in range(n_of(dur)):
+        t = i / RATE
+        rise = min(t / 0.3, 1.0)
+        rise = 0.5 - 0.5 * math.cos(math.pi * rise)
+        fall = 1.0 if t < 0.65 else max(0.0, 1 - (t - 0.65) / 0.65) ** 1.5
+        shape.append(rise * fall)
+    rumble = filt(noise(r, dur), "lp", 120, passes=2)
+    mix(out, [v * e for v, e in zip(rumble, shape)], gain=3.0)
+    mix(out, [math.sin(TAU * 48 * i / RATE + 0.3 * math.sin(TAU * 1.7 * i / RATE)) * e
+              for i, e in enumerate(shape)], gain=0.35)
+    wob = smooth_noise(r, dur, 14)
+    scrape = filt(noise(r, dur), "bp", 620, 2.0)
+    mix(out, [v * w * e for v, w, e in zip(scrape, wob, shape)], gain=0.9)
+    for _ in range(5):
+        mix(out, modal(0.06, r.uniform(900, 1400), [1, 2.3], [1, 0.4], [0.02, 0.01], r),
+            r.uniform(0.2, 0.9), 0.07)
+    return fade(out, 0.01, 0.1), -3.0
+
+
+# --------------------------------------------------------------------------
+# Caves + rewards
+# --------------------------------------------------------------------------
+def cave_cleared():
+    """Short warm fanfare: C-E-G rolled up, then a high C on top (1.7 s)."""
+    r = rng_for("cave_cleared")
+    dur = 1.70
+    out = buf(dur)
+    notes = ((261.63, 0.00, 0.8), (329.63, 0.07, 0.7), (392.00, 0.14, 0.7), (523.25, 0.30, 0.75))
+    for freq, at, g in notes:
+        length = dur - at
+        tone = []
+        detune = (1.0, 1.0009, 0.9991)
+        phases = [[r.uniform(0, TAU) for _ in range(5)] for _ in detune]
+        amps = (1.0, 0.45, 0.22, 0.10, 0.05)
+        na = n_of(0.025)
+        nrel = n_of(0.25)
+        total = n_of(length)
+        for i in range(total):
+            t = i / RATE
+            vib = 1.0 + 0.003 * math.sin(TAU * 5.0 * t) * min(max((t - 0.2) / 0.2, 0.0), 1.0)
+            s = 0.0
+            for d, ph in zip(detune, phases):
+                base = TAU * freq * d * vib * t
+                for h, a in enumerate(amps, start=1):
+                    s += a * math.sin(base * h + ph[h - 1])
+            e = (0.5 - 0.5 * math.cos(math.pi * i / na)) if i < na else math.exp(-(t - 0.025) / 0.6)
+            if i > total - nrel:
+                e *= (total - i) / nrel
+            tone.append(s * e)
+        mix(out, tone, at, g)
+    return fade(filt(out, "lp", 3500), 0.005, 0.2), -3.0
+
+
+def coins():
+    """A few soft coin clinks (inharmonic metal modes, short decay)."""
+    r = rng_for("coins")
+    out = buf(0.60)
+    for at, g in ((0.0, 1.0), (0.085, 0.7), (0.16, 0.85), (0.26, 0.5)):
+        f0 = r.uniform(2300, 3000)
+        mix(out, modal(0.3, f0, [1, 1.47, 2.09, 2.56], [1, 0.6, 0.4, 0.25], [0.12, 0.08, 0.05, 0.04], r),
+            at, g)
+    return fade(filt(out, "lp", 7000), 0.002, 0.06), -6.0
+
+
+# --------------------------------------------------------------------------
+# Town
+# --------------------------------------------------------------------------
+def build():
+    """Wood knock, a second smaller knock as it settles, then a breath of dust."""
+    r = rng_for("build")
+    out = buf(0.50)
+    for at, g, f0 in ((0.0, 1.0, 260), (0.10, 0.55, 205)):
+        mix(out, modal(0.3, f0, [1, 2.32, 3.9, 5.3], [1, 0.55, 0.3, 0.15], [0.09, 0.05, 0.03, 0.02], r), at, g)
+        mix(out, tone_sweep(0.2, 125, 70, 0.02, 0.05), at, 0.5 * g)
+        mix(out, env_exp(filt(noise(r, 0.05), "lp", 1500), 0.01), at, 0.4 * g)
+    mix(out, env_exp(filt(noise(r, 0.35), "lp", 800), 0.15, attack=0.03), 0.12, 0.15)
+    return fade(filt(out, "lp", 6000), 0.002, 0.05), -4.0
+
+
+def demolish():
+    """Crumble: a low thud, then many little falling bits that thin out."""
+    r = rng_for("demolish")
+    dur = 0.75
+    out = buf(dur)
+    mix(out, tone_sweep(0.4, 95, 45, 0.04, 0.12, attack=0.003), gain=0.8)
+    mix(out, env_exp(filt(noise(r, 0.3), "lp", 500), 0.08, attack=0.003), gain=1.0)
+    banks = [filt(noise(r, 0.12), "bp", f, 1.5) for f in (350, 600, 900, 1300, 1700)]
+    for _ in range(40):
+        t = 0.62 * r.random() ** 1.6
+        b = r.choice(banks)
+        ln = n_of(r.uniform(0.015, 0.04))
+        s = r.randrange(0, len(b) - ln)
+        mix(out, env_exp(b[s:s + ln], ln / RATE / 3, 0.001), 0.02 + t, r.uniform(0.6, 1.4) * (1 - t / dur))
+    return fade(filt(out, "lp", 4000), 0.003, 0.06), -4.0
+
+
+def trained():
+    """Short horn call: a low note leading up a fourth (G3 -> C4)."""
+    r = rng_for("trained")
+    out = buf(0.95)
+    mix(out, horn_note(0.24, 196.0, 0.04, r), 0.0, 0.8)
+    mix(out, horn_note(0.70, 261.63, 0.045, r), 0.21, 1.0)
+    breath = env_exp(filt(noise(r, 0.12), "bp", 1200, 1.0), 0.03, attack=0.02)
+    mix(out, breath, 0.0, 0.05)
+    mix(out, breath, 0.21, 0.05)
+    return fade(filt(out, "lp", 1900, passes=2), 0.005, 0.08), -7.0
+
+
+def blocked():
+    """Soft low 'thup': not allowed."""
+    r = rng_for("blocked")
+    out = buf(0.22)
+    mix(out, tone_sweep(0.22, 145, 95, 0.03, 0.06, attack=0.004))
+    mix(out, env_exp(filt(noise(r, 0.08), "lp", 300), 0.02, attack=0.003), gain=0.4)
+    return fade(out, 0.003, 0.04), -9.0
+
+
+# --------------------------------------------------------------------------
+# UI
+# --------------------------------------------------------------------------
+def click():
+    """Small wooden tick."""
+    r = rng_for("click")
+    out = buf(0.07)
+    mix(out, modal(0.07, 1300, [1, 2.6], [1, 0.4], [0.012, 0.007], r))
+    mix(out, env_exp(filt(noise(r, 0.02), "hp", 2000), 0.003), gain=0.2)
+    return fade(out, 0.001, 0.015), -12.0
+
+
+def hover():
+    """Barely-there tick."""
+    r = rng_for("hover")
+    out = modal(0.05, 2100, [1, 2.4], [1, 0.3], [0.008, 0.005], r)
+    return fade(out, 0.001, 0.015), -24.0
+
+
+def _menu(r: random.Random, first: float, second: float, f0: float, f1: float) -> list[float]:
+    out = buf(0.26)
+    mix(out, modal(0.15, first, [1, 2.5], [1, 0.35], [0.025, 0.012], r))
+    mix(out, modal(0.15, second, [1, 2.5], [1, 0.35], [0.025, 0.012], r), 0.07, 0.9)
+    mix(out, env_exp(sweep_filt(noise(r, 0.18), "bp", f0, f1, 1.2), 0.05, attack=0.03), 0.0, 0.25)
+    return fade(out, 0.002, 0.04)
+
+
+def menu_open():
+    """Two soft wooden ticks going up with a little page swish."""
+    return _menu(rng_for("menu_open"), 650, 900, 800, 2000), -10.0
+
+
+def menu_close():
+    """The same going down."""
+    return _menu(rng_for("menu_close"), 900, 650, 2000, 800), -10.0
+
+
+def slider_tick():
+    """Tiny tick for each slider step."""
+    r = rng_for("slider_tick")
+    out = modal(0.045, 1700, [1, 2.7], [1, 0.3], [0.01, 0.006], r)
+    return fade(out, 0.001, 0.012), -14.0
+
+
+SOUNDS = [
+    melee_hit, arrow_fire, arrow_hit, soldier_death, enemy_death, wave_start,
+    cave_cleared, coins,
+    build, demolish, trained, blocked,
+    click, hover, menu_open, menu_close, slider_tick,
+]
+
+
+# --------------------------------------------------------------------------
+# Output
+# --------------------------------------------------------------------------
+def to_pcm(samples: list[float], peak_db: float) -> bytes:
+    peak = max(abs(s) for s in samples) or 1.0
+    gain = 10 ** (peak_db / 20) / peak
+    return b"".join(struct.pack("<h", int(round(max(-1.0, min(1.0, s * gain)) * 32767))) for s in samples)
+
+
+def write_wav(path: Path, pcm: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(pcm)
+
+
+def main(argv) -> int:
+    gap = b"\x00\x00" * n_of(0.5)
+    preview = []
+    total = 0.0
+    for fn in SOUNDS:
+        samples, peak_db = fn()
+        samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
+        pcm = to_pcm(samples, peak_db)
+        write_wav(OUT / f"{fn.__name__}.wav", pcm)
+        secs = len(samples) / RATE
+        total += secs + 0.5
+        preview += [pcm, gap]
+        print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
+    write_wav(PREVIEW, b"".join(preview))
+    print(f"wrote {len(SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

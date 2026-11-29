@@ -25,6 +25,12 @@ extends Node2D
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
 signal selection_changed
+## An archer let an arrow go (sound: arrow fire).
+signal shot(unit: Dictionary, target: Dictionary)
+## `target` is about to take a hit (melee swing or arrow arrival). `dir` points
+## from the attacker to the target. Emitted before the damage, so a lethal hit
+## sends struck first, then unit_died. Sound + impact effects hang off this.
+signal struck(target: Dictionary, src: Dictionary, ranged: bool, dir: Vector2)
 
 const TILE := 16
 const NONE := Vector2i(-1, -1)
@@ -259,6 +265,8 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		"cooldown": 0.0, "party": 0, "selected": false, "last_combat": -999.0,
 		"regen_t": 0.0, "walked": 0.0, "face": 1, "cave": "", "home": tile,
 		"repath": 0.0, "scan": fmod(_next_uid * 0.07, SCAN),
+		# Cosmetic only (impacts.gd): never read by the rules.
+		"flash": 0, "kick": Vector2i.ZERO, "kick_t": 0.0,
 	}
 	u.merge(extra, true)
 	_next_uid += 1
@@ -479,8 +487,24 @@ func order_move(list: Array, target: Vector2i) -> void:
 func _process(delta: float) -> void:
 	if not animate:
 		return
+	_fx_tick(delta)
 	step(delta)
 	queue_redraw()
+
+
+## Count down the cosmetic hit flash (frames) and knockback (seconds) that
+## impacts.gd sets on struck units. Never touches positions or rules.
+func _fx_tick(delta: float) -> void:
+	for u in units:
+		if u.get("flash", 0) > 0:
+			u.flash -= 1
+		if u.get("kick_t", 0.0) > 0.0:
+			u.kick_t = maxf(0.0, u.kick_t - delta)
+
+
+## Draw offset of the 1 px knockback (zero when none).
+static func kick_offset(u: Dictionary) -> Vector2:
+	return Vector2(u.get("kick", Vector2i.ZERO)) if u.get("kick_t", 0.0) > 0.0 else Vector2.ZERO
 
 
 ## Advance everything by `delta` seconds (tests call this directly).
@@ -653,7 +677,9 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 			"aim": t.pos + Vector2(0, -4), "dmg": int(d.get("damage", 1)),
 			"speed": float(d.get("projectile_speed", 100)), "from": u.uid,
 			"dir": (t.pos - u.pos).normalized(), "sprite": str(d.projectile)})
+		shot.emit(u, t)
 	else:
+		struck.emit(t, u, false, t.pos - u.pos)
 		damage(t, int(d.get("damage", 1)), u)
 
 
@@ -670,7 +696,9 @@ func _step_projectiles(delta: float) -> void:
 		if travel >= dist:
 			projectiles.erase(p)
 			if not t.is_empty():
-				damage(t, p.dmg, get_unit(p.from))
+				var src := get_unit(p.from)
+				struck.emit(t, src, true, p.dir)
+				damage(t, p.dmg, src)
 		else:
 			p.pos += to / dist * travel
 
@@ -768,9 +796,14 @@ func _draw() -> void:
 		var f := (int(u.walked / 4.0) % 2) if is_moving(u) else 0
 		if u.cooldown > float(def_of(u).get("cooldown", 1.0)) - 0.25:
 			f = 2   # attack pose for a moment after each hit
-		var tex := _tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
+		var tex: Texture2D = null
+		if u.get("flash", 0) > 0:
+			tex = _tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
+		if tex == null:
+			tex = _tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
 		if tex == null:
 			tex = _tex(UNIT_DIR + "%s_0.png" % sprite)
+		p += kick_offset(u)
 		if tex:
 			var w := tex.get_width()
 			var h := tex.get_height()
@@ -791,7 +824,7 @@ func _draw() -> void:
 			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
 	# HP bars + "cur/max" on top of everything.
 	for u in sorted:
-		var p: Vector2 = u.pos.round()
+		var p: Vector2 = u.pos.round() + kick_offset(u)
 		var bar := Rect2(p + Vector2(-BAR_W / 2.0, -12), Vector2(BAR_W, 2))
 		draw_rect(bar.grow(1), COL_BAR_BG)
 		draw_rect(bar, COL_BAR_EMPTY)

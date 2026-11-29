@@ -27,6 +27,8 @@ const CameraScript := preload("res://scripts/camera_rig.gd")
 const ArmyScript := preload("res://scripts/army.gd")
 const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const ImpactsScript := preload("res://scripts/impacts.gd")
+const SfxScript := preload("res://scripts/sfx.gd")
 const MAP_PATH := "res://data/map.json"
 const ICON_DIR := "res://assets/sprites/icons/"
 
@@ -54,6 +56,8 @@ var _message_left := 0.0
 var settings: SettingsStore
 var menu: Control                ## pause_menu.gd
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
+var sfx: Node                    ## sfx.gd: sound player (SFX bus)
+var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
 
 
 func _ready() -> void:
@@ -61,6 +65,8 @@ func _ready() -> void:
 	settings.load_file()
 	settings.apply_audio()
 	window_scale = set_window_scale(settings.scale)
+	sfx = SfxScript.new()
+	add_child(sfx)
 
 	catalog = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	print("catalog: loaded %d building types from %s: %s" % [catalog.types.size(),
@@ -90,6 +96,9 @@ func _ready() -> void:
 	view.add_child(caves)
 	add_child(view)
 	add_child(army)
+	impacts = ImpactsScript.new()
+	add_child(impacts)     # drawn above the units
+	impacts.setup(sfx, army, caves, model, barracks, view)
 
 	var view_size := Vector2i(get_viewport().get_visible_rect().size)
 	camera = CameraScript.new()
@@ -97,6 +106,9 @@ func _ready() -> void:
 	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, STRIP)
 	var start: Array = map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
 	camera.jump_to(Vector2(int(start[0]), int(start[1])) * GridViewScript.TILE)
+	sfx.camera = camera
+	impacts.camera = camera
+	impacts.settings = settings
 
 	var ui := CanvasLayer.new()
 	add_child(ui)
@@ -128,7 +140,7 @@ func _ready() -> void:
 	caves.cave_cleared.connect(_on_cave_cleared)
 	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
 	_refresh_stock()
-	toolbar.add_menu_button(open_menu)
+	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_open instead
 
 	# Minimap + army buttons, top-right under the stock bar.
 	hud = HudScript.new()
@@ -147,8 +159,14 @@ func _ready() -> void:
 	add_child(menu_layer)
 	menu = PauseMenuScript.new()
 	menu.on_scale_changed = set_window_scale
+	menu.on_exit = exit_game
 	menu_layer.add_child(menu)
 	menu.build(settings)
+	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
+	menu.opened.connect(func(): sfx.play("menu_open"))
+	menu.closed.connect(func(): sfx.play("menu_close"))
+	menu.slider_moved.connect(func(_which): sfx.play("slider_tick"))
+	sfx.watch_tree(self)
 
 	_update_keep_buttons()
 	if not territory.has_keep():
@@ -279,6 +297,8 @@ func open_barracks_row(id: int) -> void:
 
 func _train(id: int, party_id: String) -> void:
 	var why := barracks.enqueue(id, party_id)
+	if why != "":
+		sfx.play("blocked")
 	show_message(why if why != "" else barracks.status_text(id))
 
 
@@ -335,6 +355,15 @@ func open_menu() -> void:
 	if camera:
 		camera.release_all()
 	menu.open()
+
+
+## Menu Exit: save, stop every sound, give the audio thread a moment to let go
+## of them (keeps the log clean), then quit.
+func exit_game() -> void:
+	settings.save()
+	sfx.stop_all()
+	await get_tree().create_timer(0.15).timeout
+	get_tree().quit()
 
 
 ## Resize the window to 256 x scale (clamped to what fits the screen) and put

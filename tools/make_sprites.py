@@ -1229,6 +1229,172 @@ def make_digits():
     return cv.save("ui/digits.png")
 
 
+# --------------------------------------------------------------------------
+# Impact effects (SFX + impact chat): drawn by scripts/impacts.gd and army.gd
+# --------------------------------------------------------------------------
+SPARK = [
+    # 7 x 7, melee hit: a white-hot point, then gold rays flying out, then embers
+    [".......",
+     "...g...",
+     "...w...",
+     ".gwWwg.",
+     "...w...",
+     "...g...",
+     "......."],
+    [".y...y.",
+     "..g.g..",
+     ".......",
+     "g..w..g",
+     ".......",
+     "..g.g..",
+     ".y...y."],
+    ["y.....y",
+     ".......",
+     ".......",
+     "o.....o",
+     ".......",
+     ".......",
+     "o.....y"],
+]
+HIT_DUST = [
+    # 7 x 7, arrow hit: a small puff of dust and chips
+    [".......",
+     ".......",
+     "...l...",
+     "..lLl..",
+     "...l...",
+     ".......",
+     "......."],
+    [".......",
+     "..l.l..",
+     ".lL.Ll.",
+     "...b...",
+     ".lL.Ll.",
+     "..l.l..",
+     "......."],
+    [".l...l.",
+     ".......",
+     "l.....l",
+     ".......",
+     "b.....b",
+     ".......",
+     ".b...l."],
+]
+PUFF = [
+    # 11 x 11, death: a soft round puff that swells, thins and drifts apart
+    ["...........",
+     "...........",
+     "...........",
+     "....WWW....",
+     "...WWWWw...",
+     "...WWWww...",
+     "...wWwws...",
+     "....sss....",
+     "...........",
+     "...........",
+     "..........."],
+    ["...........",
+     "...........",
+     "...WWWW....",
+     "..WWWwww...",
+     "..WWwwwws..",
+     ".WWwwwwss..",
+     "..wwwwsss..",
+     "..swwsss...",
+     "...ssss....",
+     "...........",
+     "..........."],
+    ["...........",
+     "...ww.ww...",
+     "..w.....w..",
+     ".w..s.s..w.",
+     ".s.......s.",
+     "w.s.....s.w",
+     ".s.......s.",
+     ".s..s.s..s.",
+     "..s.....s..",
+     "...ss.ss...",
+     "..........."],
+    ["...s...s...",
+     "...........",
+     ".s.......s.",
+     "...........",
+     "...........",
+     "s.........s",
+     "...........",
+     "...........",
+     ".s.......s.",
+     "...........",
+     "...s...s..."],
+]
+BUILD_DUST = [
+    # 9 x 6, building placed / demolished: dust rolling out along the ground
+    [".........",
+     ".........",
+     ".........",
+     "...LLL...",
+     "..LLlLL..",
+     "...lll...."],
+    [".........",
+     ".........",
+     "..LLLLL..",
+     ".LLlLLlL.",
+     ".LlllllL.",
+     "..ll.ll.."],
+    [".........",
+     ".L.LLL.L.",
+     "L.l...l.L",
+     "L.......L",
+     ".l.....l.",
+     "........."],
+    ["L.......L",
+     ".........",
+     ".........",
+     "l.......l",
+     ".........",
+     "........."],
+]
+
+
+def make_impacts():
+    """fx/spark_0..2, hitdust_0..2 (7 x 7), puff_0..3 (11 x 11), builddust_0..3 (9 x 6)."""
+    files = []
+    sets = (
+        ("spark", SPARK, {"W": "white", "w": "gold3", "g": "gold2", "y": "gold1", "o": "brown3"}),
+        ("hitdust", HIT_DUST, {"L": "brown5", "l": "grey4", "b": "brown3"}),
+        ("puff", PUFF, {"W": "white", "w": "grey4", "s": "grey3"}),
+        ("builddust", BUILD_DUST, {"L": "brown5", "l": "brown4"}),
+    )
+    for name, frames, key in sets:
+        for f, rows in enumerate(frames):
+            cv = Canvas(len(rows[0]), len(rows))
+            rows_to(cv, [r[:cv.w] for r in rows], key)
+            files.append(cv.save(f"fx/{name}_{f}.png"))
+    return files
+
+
+def make_unit_flash():
+    """units/<kind>_<f>_w.png: hit-flash copy of every unit frame ON DISK (so a
+    hand-painted unit gets a matching flash): fill turns palette white, the dark
+    outline stays, so the silhouette still reads on grass."""
+    files = []
+    outline = C["outline"]
+    for kind in UNIT_ROWS:
+        for f in range(3):
+            src = SPR / "units" / f"{kind}_{f}.png"
+            if not src.exists():
+                continue
+            im = Image.open(src).convert("RGBA")
+            cv = Canvas(im.width, im.height)
+            for y in range(im.height):
+                for x in range(im.width):
+                    c = im.getpixel((x, y))
+                    if c[3]:
+                        cv.px(x, y, "outline" if c == outline else "white")
+            files.append(cv.save(f"units/{kind}_{f}_w.png"))
+    return files
+
+
 def make_rts():
     files = [make_keep(), make_barracks()]
     files += make_caves()
@@ -1239,6 +1405,8 @@ def make_rts():
     files += [make_demolish_icon()]
     files += make_army_icons()
     files += [make_minimap_frame(), make_digits()]
+    files += make_impacts()
+    files += make_unit_flash()
     return files
 
 

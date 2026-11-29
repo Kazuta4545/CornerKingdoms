@@ -503,3 +503,75 @@ Goal: fresh exe, zipped, and the whole source + zip pushed to `main` of the priv
 
 ### How to update GitHub later
 After changing the game: re-export, re-zip (exe + PLAY.txt into `build/CornerKingdoms_win64.zip`), then `git add -A`, `git commit -m "..."`, `git push`. Each new zip adds ~37 MB to the repo history; GitHub warns above 1 GB per repo.
+
+## SFX + impact chat (2026-11-29)
+Goal: soft synthesised sound effects (combat, caves, town, UI) from a Python generator, plus impact animations that start on the same frame as their sound. Worked in the git worktree branch `claude/corner-kingdoms-sfx-impacts-9fb497`, merged into local `main` at the end.
+
+### Decisions
+- **Generator** `tools/make_sfx.py`: standard library only (`math`, `random`, `struct`, `wave`, `zlib`). 44100 Hz, 16-bit mono. Each sound has its own seed (`zlib.crc32(name)`), so re-runs write byte-identical files. Every sound: raised-cosine fade in/out, 25 Hz DC-block, scaled to its own peak. Also writes `build/sfx_preview.wav` (all sounds, 0.5 s gaps; `build/.gdignore` stops Godot importing it, `.gitignore` drops it).
+- **Recipes** (one line each):
+  - melee_hit 0.30 s, -3 dBFS: falling sine 115->55 Hz thud + low-passed noise + wooden modal knock (380 Hz) + faint metal tick (1850 Hz).
+  - arrow_fire 0.40 s, -3: Karplus-Strong bow string (165 Hz) + band-pass noise swish gliding 1.1->3.3 kHz.
+  - arrow_hit 0.20 s, -3: falling sine 230->120 Hz + small wood knock (700 Hz) + tiny noise burst.
+  - soldier_death 0.60 s, -3: two body thumps (fall + settle) + four quiet armour clinks.
+  - enemy_death 0.55 s, -3: squashy "whoomp" 185->55 Hz + muffled noise + dirt trickle grains.
+  - wave_start 1.30 s, -3: low rumble (noise LP 120 Hz) + 48 Hz sub + wobbling stony scrape (BP 620 Hz) + pebbles.
+  - cave_cleared 1.70 s, -3: warm rolled C-E-G chord then high C, soft additive tones with chorus + vibrato, LP 3.5 kHz.
+  - coins 0.60 s, -6: four soft inharmonic metal clinks (2.3-3 kHz).
+  - build 0.50 s, -4: wood knock + smaller settling knock + breath of dust.
+  - demolish 0.75 s, -4: low thud + 40 crumbling noise grains that thin out.
+  - trained 0.95 s, -7: short horn call G3 -> C4 (additive brass-like, vibrato, LP).
+  - blocked 0.22 s, -9: soft low "thup" (145->95 Hz).
+  - click 0.07 s, -12 / hover 0.05 s, -24 / slider_tick 0.04 s, -14: small wooden ticks.
+  - menu_open / menu_close 0.26 s, -10: two ticks up (down) + a little page swish.
+- **Player** `scripts/sfx.gd` (`Sfx`, created by `main.gd`, referenced by `preload` so a stale class cache never breaks `-s` runs): 16 AudioStreamPlayers on bus `SFX` (12 world + 4 kept for UI). Voice limits per key (melee_hit 4, arrow_fire 3, arrow_hit 3, deaths 2 each, build 3, demolish 2, click 2, slider 2, everything else 1), at most 2 starts of one key per frame, min gaps for blocked 150 ms / hover 40 ms / slider 30 ms. Full pool or limit = the new sound is skipped (nothing cut off). Pitch +/-2-7 %, volume +/-1 dB from its own RNG (game randomness untouched).
+- **Pause**: world sounds are refused while paused; UI sounds (menu open/close, button clicks, slider ticks) still play because the menu only exists while paused. Sounds already playing finish.
+- **Off screen**: on screen = full volume; up to 160 px beyond the view edge = 6-14 dB quieter; further = skipped. Cave cleared and coins always play (news). Shake only for on-screen deaths; always for cave clears.
+- **Glue** `scripts/impacts.gd` (Node2D above the army): one handler per event plays the sound and starts the effect in the same call. Army got two signals: `shot(unit, target)` and `struck(target, src, ranged, dir)` (emitted just before the damage).
+- **Effects**: hit flash = unit drawn with its white silhouette `units/<kind>_<f>_w.png` for 2 frames; 1 px knockback away from the attacker for 0.1 s (`kick`/`kick_t` draw offset, `u.pos` never changes); spark (melee) / hit dust (arrow) 7x7; death puff 11x11; build dust 9x6 (2-3 puffs along the base, more on demolish); 1 px screen shake via `Camera2D.offset` (0.1 s deaths, 0.3 s cave clear), never `cam`/position, so the CanvasLayer UI never moves. Effects freeze while paused and while `view.animate` or `army.animate` is false; a frozen game never starts a shake.
+- **Sprites** (all from `make_sprites.py` `make_impacts()` + `make_unit_flash()`, palette only): `fx/spark_0..2`, `fx/hitdust_0..2`, `fx/puff_0..3`, `fx/builddust_0..3`, `units/{melee,archer,enemy}_{0,1,2}_w.png` (made from the unit PNGs on disk, so a hand-painted unit gets a matching flash).
+- **Setting**: `[display] shake = true` in settings.cfg (`SettingsStore.screen_shake`, default on). Settings page row "Screen shake  [On]" between BGM and Size.
+
+### Progress
+- Step 1 done: one-sound spike. WAV imports as `AudioStreamWAV` (0.28 s, Godot default QOA compression), plays on bus `SFX` (index 1) from a throwaway headless script, exit 0. Note: `play()` errors if the player isn't in the tree yet.
+- Step 2 done: Sfx + every event wired. First run failed: a new `class_name` isn't in Godot's class cache until an editor scan, so main.gd now uses `preload`. After the fix all suites passed with the old counts.
+- Step 3 done: all 17 sounds + preview (17.3 s). Re-run gives byte-identical files (compared).
+- Step 4 done: impact sprites (palette check PASS), flash/knockback/spark/puff/dust/shake, Screen shake setting. All 12 suites pass with the old counts, balance_sim unchanged (Mossy Hollow 4:26, 0 lost). Sounds still playing when a test quits left "resources still in use" warnings; `Sfx` now stops every voice when it leaves the tree.
+- Step 5 done: `tests/test_sfx.gd` 158/158. It checks: all 17 WAVs load (AudioStreamWAV, mono 44100 Hz, short), 16 voices all on `SFX`, the SFX slider mutes / sets -6 dB on that bus; each event asks for its key exactly once (build, demolish, blocked click, trained, train refused, arrow fire, arrow hit, melee hit, killing hit = hit + death, enemy/soldier death, each wave, cave cleared = fanfare + coins once, toolbar click + hover, menu open, Settings click, slider tick, Resume = menu_close with no extra click); flash 2 frames, knockback back to 0 within 0.1 s, spark/puff play out; shake starts at once, 1 px whole pixels, `cam`/position unchanged, toolbar + HUD fixed; `view.animate = false` freezes effects and never shakes; a 32-unit fight keeps every voice limit, the 12+4 pool and 2 starts/key/frame; pause refuses world sounds, keeps UI sounds, starts no shake, freezes effects/flash/knockback, resumes after; Screen shake default on, saved, the Settings button toggles it, off = no shake, off mid-shake stops it.
+  - Found while writing it: with every voice busy a UI click was lost, so a UI sound now replaces the oldest UI voice (world sounds are still just skipped). Also the menu's Exit now stops all sounds and waits 0.15 s before quitting so the log stays clean.
+- Step 6 done: `tests/sfx_shot.gd` (windowed). `screenshots/sfx_hit.png` (Burrowling in white flash + gold spark on the attacker's side, mid-fight at Mossy Hollow), `screenshots/sfx_puff.png` (death puff, frame 1), bonus `screenshots/sfx_build.png` (dust at a new House's corners). All crisp at 1x.
+- Step 7 done: exe re-exported (Mono console command, exit 0, 109,913,744 bytes, SHA-256 `ECE7055A...6C83EFB`). Smoke test from `%TEMP%\ck_exe_test_sfx` with `--quit-after 600`: exit 0, log has `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)` and `catalog: loaded 11 building types ...`, no errors. Zip `build/CornerKingdoms_win64.zip` rebuilt (exe + PLAY.txt, which got one line about Esc > Settings for SFX volume and Screen shake): 38,472,442 bytes (36.7 MB), SHA-256 `D98F7A82...FF7B4A1D`; the exe inside matches the export.
+- Step 8: committed locally (no push; Jamie decides).
+
+### Tests (final run, Godot 4.7.2)
+| Suite | Result |
+|---|---|
+| **test_sfx (new)** | 158/158 |
+| test_grid_model | 33/33 |
+| test_economy | 81/81 |
+| test_walkers | 14/14 |
+| test_settings | 19/19 |
+| test_scene | 37/37 |
+| test_menu | 60/60 (Settings panel with the new row still fits) |
+| test_camera | 44/44 |
+| test_influence | 48/48 |
+| test_army | 65/65 |
+| test_caves | 29/29 |
+| balance_sim | PASS, Mossy Hollow cleared at 4:26 (266 s), 0 of 6 lost |
+| test_live_production (5 s) | 15/15 |
+| palette check | PASS |
+| make_sfx re-run | 18 files byte-identical |
+resize_check skipped (needs Jamie's mouse out of the way). Note: test_army, test_camera, test_menu and balance_sim now print an exit-time "ObjectDB instances leaked / resources still in use" warning, because they quit while a sound is still mid-play (Godot's audio thread hasn't let go yet). The counts are unaffected; test_sfx and the game's Exit wait for the audio thread, so they're clean.
+
+### Not verified
+- **How anything sounds.** Headless tests can't hear; they only prove the right sound is asked for, starts on the SFX bus and respects the limits. Checked by numbers only: every file starts and ends at 0 (no clicks), no DC offset, peaks as planned, Windows reads the preview as 17 s. Jamie needs to listen (`build\sfx_preview.wav`, then the game).
+- Real hand play with a mouse (input in tests is simulated). The flash is only 1-2 frames, so it's subtle on purpose.
+
+### How to tweak a sound
+1. Edit its function in `tools/make_sfx.py` (e.g. `def coins():` - times in seconds, pitches in Hz, the last number on the `return` line is its loudness in dBFS).
+2. `python tools/make_sfx.py` (rewrites every WAV + `build\sfx_preview.wav`).
+3. `godot --headless --path . --import` (or just open the project in Godot) so Godot picks up the new file.
+4. Listen to `build\sfx_preview.wav`; play the game. Run `tests/test_sfx.gd` to be sure nothing broke.
+
+### Hand-test checklist: sounds + impacts (Jamie)
+See the final report of this chat (same list).

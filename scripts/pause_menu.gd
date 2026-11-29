@@ -1,7 +1,8 @@
 extends Control
 ## Pause menu: a centred panel over a dimmed game.
 ##   Menu page:     Resume, Settings, Exit
-##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Size dropdown
+##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
+##                  on/off, Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
@@ -11,6 +12,8 @@ extends Control
 
 signal opened
 signal closed
+## A volume slider moved ("sfx" or "bgm"): main plays the slider tick.
+signal slider_moved(which: String)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const FONT_SIZE := 8
@@ -39,6 +42,7 @@ var sfx_slider: HSlider
 var bgm_slider: HSlider
 var sfx_value: Label
 var bgm_value: Label
+var shake_button: Button
 var size_picker: OptionButton
 var panel: PanelContainer
 
@@ -95,6 +99,16 @@ func build(p_settings: SettingsStore) -> void:
 	_show_percent(bgm_value, settings.bgm)
 	sfx_slider.value_changed.connect(_on_sfx)
 	bgm_slider.value_changed.connect(_on_bgm)
+
+	var shake_row := HBoxContainer.new()
+	shake_row.add_theme_constant_override("separation", 3)
+	shake_row.add_child(_label("Screen shake", 0))
+	shake_button = _button("", func(): set_shake(not settings.screen_shake))
+	shake_button.custom_minimum_size = Vector2(28, 13)
+	shake_button.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	shake_row.add_child(shake_button)
+	settings_page.add_child(shake_row)
+	_show_shake()
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -193,6 +207,7 @@ func _on_sfx(v: float) -> void:
 	SettingsStore.set_bus_percent(SettingsStore.SFX_BUS, settings.sfx)
 	_show_percent(sfx_value, settings.sfx)
 	settings.save()
+	slider_moved.emit("sfx")
 
 
 func _on_bgm(v: float) -> void:
@@ -200,6 +215,18 @@ func _on_bgm(v: float) -> void:
 	SettingsStore.set_bus_percent(SettingsStore.BGM_BUS, settings.bgm)
 	_show_percent(bgm_value, settings.bgm)
 	settings.save()
+	slider_moved.emit("bgm")
+
+
+## Turn the 1 px screen shake on or off (saved at once).
+func set_shake(on: bool) -> void:
+	settings.screen_shake = on
+	_show_shake()
+	settings.save()
+
+
+func _show_shake() -> void:
+	shake_button.text = "On" if settings.screen_shake else "Off"
 
 
 func _on_size_picked(i: int) -> void:

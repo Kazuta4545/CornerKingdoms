@@ -3,6 +3,7 @@ extends RefCounted
 ## Player settings saved to user://settings.cfg (a plain INI-style ConfigFile):
 ##   [audio]   sfx = 0..100, bgm = 0..100   (percent; 0 mutes the bus)
 ##   [display] scale = 1..4                 (window = 256 x scale pixels)
+##             shake = true/false           (1 px screen shake on deaths / cave clears)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
 ## Tests set `SettingsStore.default_path` to a different file first, so they
@@ -12,6 +13,7 @@ const SFX_BUS := "SFX"
 const BGM_BUS := "BGM"
 const DEFAULT_VOLUME := 80
 const DEFAULT_SCALE := 1
+const DEFAULT_SHAKE := true
 
 static var default_path := "user://settings.cfg"
 
@@ -19,6 +21,7 @@ var path: String
 var sfx := DEFAULT_VOLUME
 var bgm := DEFAULT_VOLUME
 var scale := DEFAULT_SCALE
+var screen_shake := DEFAULT_SHAKE
 
 
 func _init(p_path: String = "") -> void:
@@ -34,6 +37,8 @@ func load_file() -> bool:
 	bgm = _percent(cfg.get_value("audio", "bgm", DEFAULT_VOLUME))
 	var s = cfg.get_value("display", "scale", DEFAULT_SCALE)
 	scale = clampi(int(s), 1, WindowSizer.MAX_SCALE) if (s is int or s is float) else DEFAULT_SCALE
+	var sh = cfg.get_value("display", "shake", DEFAULT_SHAKE)
+	screen_shake = sh if sh is bool else DEFAULT_SHAKE
 	return true
 
 
@@ -42,6 +47,7 @@ func save() -> Error:
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("audio", "bgm", bgm)
 	cfg.set_value("display", "scale", scale)
+	cfg.set_value("display", "shake", screen_shake)
 	return cfg.save(path)
 
 

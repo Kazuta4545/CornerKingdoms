@@ -1,0 +1,214 @@
+class_name Sfx
+extends Node
+## Plays the game's sound effects (assets/sfx/<key>.wav, made by
+## tools/make_sfx.py) through the "SFX" bus, so the SFX volume slider (and 0% =
+## muted) controls every one of them.
+##
+## play(key, at) asks for one sound. `at` is a world position (pixels) for map
+## events; leave it out for UI sounds. Rules:
+##   - World sounds are refused while the game is paused. UI sounds (menu
+##     clicks, slider ticks) still play: the menu only exists while paused.
+##     Sounds already playing are allowed to finish.
+##   - On screen = full volume. Off screen up to FAR px beyond the view edge =
+##     quieter; further away = skipped (you can't hear a fight across the map).
+##   - Voice limits: each key has its own limit of sounds playing at once, at
+##     most PER_FRAME starts of one key per frame, a global pool of WORLD_VOICES
+##     voices for map sounds plus UI_VOICES kept for the UI. When a limit is hit
+##     a world sound is skipped (nothing gets cut off); a UI sound with every
+##     voice busy replaces the oldest UI sound.
+##   - Small random pitch/volume changes so repeated hits don't sound robotic.
+## Every request is logged in `requests` (tests check them; nothing is ever
+## heard in headless runs).
+
+const DIR := "res://assets/sfx/"
+const BUS := "SFX"
+const WORLD_VOICES := 12
+const UI_VOICES := 4
+const PER_FRAME := 2
+const FAR := 160.0          ## px beyond the view edge where world sounds stop
+const OFFSCREEN_DB := -6.0  ## extra quietness just off screen (fades to -14 dB at FAR)
+
+## key -> volume (dB), voice limit, pitch variation (+/-), ui, min gap (ms)
+const SOUNDS := {
+	"melee_hit":     {"db": 0.0,  "limit": 4, "pitch": 0.07},
+	"arrow_fire":    {"db": -2.0, "limit": 3, "pitch": 0.06},
+	"arrow_hit":     {"db": -1.0, "limit": 3, "pitch": 0.07},
+	"soldier_death": {"db": 0.0,  "limit": 2, "pitch": 0.04},
+	"enemy_death":   {"db": 0.0,  "limit": 2, "pitch": 0.05},
+	"wave_start":    {"db": -1.0, "limit": 1, "pitch": 0.03},
+	"cave_cleared":  {"db": 0.0,  "limit": 1, "pitch": 0.0},
+	"coins":         {"db": -2.0, "limit": 1, "pitch": 0.02},
+	"build":         {"db": -1.0, "limit": 3, "pitch": 0.06},
+	"demolish":      {"db": -1.0, "limit": 2, "pitch": 0.05},
+	"trained":       {"db": -1.0, "limit": 1, "pitch": 0.0},
+	"blocked":       {"db": 0.0,  "limit": 1, "pitch": 0.03, "ui": true, "gap": 150},
+	"click":         {"db": 0.0,  "limit": 2, "pitch": 0.04, "ui": true},
+	"hover":         {"db": 0.0,  "limit": 1, "pitch": 0.05, "ui": true, "gap": 40},
+	"menu_open":     {"db": 0.0,  "limit": 1, "pitch": 0.0,  "ui": true},
+	"menu_close":    {"db": 0.0,  "limit": 1, "pitch": 0.0,  "ui": true},
+	"slider_tick":   {"db": 0.0,  "limit": 2, "pitch": 0.0,  "ui": true, "gap": 30},
+}
+
+var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
+var voices: Array[AudioStreamPlayer] = []
+var requests: Array[String] = []        ## every play() call, in order
+var played: Array[String] = []          ## the ones that really started
+var camera: Camera2D                    ## camera_rig.gd; optional (positions ignored without it)
+var _rng := RandomNumberGenerator.new() ## own generator: never touches the game's randomness
+var _frame_starts: Dictionary = {}      ## key -> starts this frame
+var _frame := -1
+var _last_ms: Dictionary = {}           ## key -> Time.get_ticks_msec() of the last start
+
+
+func _init() -> void:
+	name = "Sfx"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.seed = 4545
+	for key in SOUNDS:
+		var path: String = DIR + key + ".wav"
+		streams[key] = load(path) if ResourceLoader.exists(path) else null
+	for i in WORLD_VOICES + UI_VOICES:
+		var p := AudioStreamPlayer.new()
+		p.bus = BUS
+		p.process_mode = Node.PROCESS_MODE_ALWAYS   # sounds already playing may finish during pause
+		p.set_meta("key", "")
+		voices.append(p)
+		add_child(p)
+
+
+func _enter_tree() -> void:
+	if not get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.connect(_on_node_added)
+
+
+func _exit_tree() -> void:
+	if get_tree().node_added.is_connected(_on_node_added):
+		get_tree().node_added.disconnect(_on_node_added)
+	stop_all()
+
+
+## Stop every voice (game closing): no playback is left behind at exit.
+func stop_all() -> void:
+	for p in voices:
+		p.stop()
+		p.stream = null
+
+
+## Ask for sound `key`. `at` = world position (map events) or Vector2.INF (UI).
+## Returns true if it started.
+func play(key: String, at: Vector2 = Vector2.INF) -> bool:
+	requests.append(key)
+	var spec: Dictionary = SOUNDS.get(key, {})
+	if spec.is_empty() or not is_inside_tree():
+		return false
+	var ui := bool(spec.get("ui", false))
+	if not ui and get_tree().paused:
+		return false
+	var db := float(spec.db)
+	if at != Vector2.INF:
+		var d := offscreen_distance(at)
+		if d > FAR:
+			return false
+		if d > 0.0:
+			db += OFFSCREEN_DB - 8.0 * d / FAR
+	if streams.get(key) == null:
+		return false
+	var f := Engine.get_process_frames()
+	if f != _frame:
+		_frame = f
+		_frame_starts.clear()
+	if int(_frame_starts.get(key, 0)) >= PER_FRAME:
+		return false
+	if playing_count(key) >= int(spec.limit):
+		return false
+	var now := Time.get_ticks_msec()
+	if spec.has("gap") and _last_ms.has(key) and now - int(_last_ms[key]) < int(spec.gap):
+		return false
+	var p := _free_voice(ui)
+	if p == null:
+		return false
+	_frame_starts[key] = int(_frame_starts.get(key, 0)) + 1
+	_last_ms[key] = now
+	p.stream = streams[key]
+	p.volume_db = db + _rng.randf_range(-1.0, 1.0)
+	var v := float(spec.pitch)
+	p.pitch_scale = 1.0 + _rng.randf_range(-v, v)
+	p.set_meta("key", key)
+	p.play()
+	played.append(key)
+	return true
+
+
+## How many voices are playing `key` right now ("" = all of them).
+func playing_count(key := "") -> int:
+	var n := 0
+	for p in voices:
+		if p.playing and (key == "" or p.get_meta("key") == key):
+			n += 1
+	return n
+
+
+## Pixels from `at` to the visible map area (0 = on screen).
+func offscreen_distance(at: Vector2) -> float:
+	if camera == null:
+		return 0.0
+	var view := Rect2(Vector2(camera.cam), Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin))
+	var dx := maxf(view.position.x - at.x, at.x - view.end.x)
+	var dy := maxf(view.position.y - at.y, at.y - view.end.y)
+	return Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length()
+
+
+func count(key: String) -> int:
+	return requests.count(key)
+
+
+func clear_log() -> void:
+	requests.clear()
+	played.clear()
+
+
+## World voices are the first WORLD_VOICES players; UI sounds use the rest
+## (and may borrow a free world voice). If every voice is busy, a UI sound
+## takes over the UI voice that has played longest, so a menu click is never
+## lost; a world sound is skipped instead.
+func _free_voice(ui: bool) -> AudioStreamPlayer:
+	var order := range(WORLD_VOICES, voices.size()) + range(WORLD_VOICES) if ui else range(WORLD_VOICES)
+	for i in order:
+		if not voices[i].playing:
+			return voices[i]
+	if not ui:
+		return null
+	var oldest: AudioStreamPlayer = voices[WORLD_VOICES]
+	for i in range(WORLD_VOICES, voices.size()):
+		if voices[i].get_playback_position() > oldest.get_playback_position():
+			oldest = voices[i]
+	oldest.stop()
+	return oldest
+
+
+## Every button in the game clicks when pressed and ticks softly on hover.
+## A button with meta "sfx_click" = false stays quiet (it plays its own sound,
+## e.g. the menu button opens the menu with "menu_open").
+func _on_node_added(n: Node) -> void:
+	if n is BaseButton:
+		watch_button(n)
+
+
+func watch_button(b: BaseButton) -> void:
+	if b.has_meta("sfx_watched"):
+		return
+	b.set_meta("sfx_watched", true)
+	b.pressed.connect(func():
+		if b.get_meta("sfx_click", true):
+			play("click"))
+	b.mouse_entered.connect(func():
+		if not b.disabled:
+			play("hover"))
+
+
+## Hook up buttons that existed before this node joined the tree.
+func watch_tree(root: Node) -> void:
+	if root is BaseButton:
+		watch_button(root)
+	for c in root.get_children():
+		watch_tree(c)

@@ -11,6 +11,8 @@ mono_crash.*
 build/*.exe
 build/*.pck
 build/*.console.exe
+# Listening file from tools/make_sfx.py (rebuilt any time)
+build/sfx_preview.wav
 
 # Local backups and tools
 backups/
