@@ -1388,26 +1388,37 @@ def make_impacts():
     return files
 
 
-def make_unit_flash():
-    """units/<kind>_<f>_w.png: hit-flash copy of every unit frame ON DISK (so a
-    hand-painted unit gets a matching flash): fill turns palette white, the dark
-    outline stays, so the silhouette still reads on grass."""
+def flash_of(w, h, get) -> Canvas:
+    """White hit-flash copy of a w x h picture (`get(x, y)` -> RGBA): every
+    opaque pixel turns palette white except the dark outline, which stays, so
+    the silhouette still reads on any ground."""
+    cv = Canvas(w, h)
+    for y in range(h):
+        for x in range(w):
+            c = get(x, y)
+            if c[3]:
+                cv.px(x, y, "outline" if c == C["outline"] else "white")
+    return cv
+
+
+def flash_frames(kinds) -> list:
+    """units/<kind>_<f>_w.png for every (kind, frame count) in `kinds`, made
+    from the unit PNGs ON DISK (so a hand-painted unit gets a matching flash)."""
     files = []
-    outline = C["outline"]
-    for kind in UNIT_ROWS:
-        for f in range(3):
+    for kind, n in kinds:
+        for f in range(n):
             src = SPR / "units" / f"{kind}_{f}.png"
             if not src.exists():
                 continue
             im = Image.open(src).convert("RGBA")
-            cv = Canvas(im.width, im.height)
-            for y in range(im.height):
-                for x in range(im.width):
-                    c = im.getpixel((x, y))
-                    if c[3]:
-                        cv.px(x, y, "outline" if c == outline else "white")
+            cv = flash_of(im.width, im.height, lambda x, y: im.getpixel((x, y)))
             files.append(cv.save(f"units/{kind}_{f}_w.png"))
     return files
+
+
+def make_unit_flash():
+    """Hit-flash copies of the town units (3 frames each)."""
+    return flash_frames([(kind, 3) for kind in UNIT_ROWS])
 
 
 def make_rts():
@@ -1532,13 +1543,7 @@ def make_dungeon_props():
     d0 = _door(False)
     files.append(d0.save("dungeon/door_0.png"))
     files.append(_door(True).save("dungeon/door_1.png"))
-    w = Canvas(16, 16)                         # hit flash: white, outline kept
-    for y in range(16):
-        for x in range(16):
-            c = d0.get(x, y)
-            if c[3]:
-                w.px(x, y, "outline" if c == C["outline"] else "white")
-    files.append(w.save("dungeon/door_w.png"))
+    files.append(flash_of(16, 16, d0.get).save("dungeon/door_w.png"))   # hit flash
     cv = Canvas(16, 16)                        # broken door: splinters on the floor
     rows_to(cv, [
         "................",
@@ -1803,22 +1808,7 @@ def make_boss():
 
 def make_dungeon_flash():
     """White hit-flash copies of the dungeon unit frames on disk."""
-    files = []
-    outline = C["outline"]
-    for kind, n in (("skeleton", 3), ("skelmage", 3), ("boss", 4)):
-        for f in range(n):
-            src = SPR / "units" / f"{kind}_{f}.png"
-            if not src.exists():
-                continue
-            im = Image.open(src).convert("RGBA")
-            cv = Canvas(im.width, im.height)
-            for y in range(im.height):
-                for x in range(im.width):
-                    c = im.getpixel((x, y))
-                    if c[3]:
-                        cv.px(x, y, "outline" if c == outline else "white")
-            files.append(cv.save(f"units/{kind}_{f}_w.png"))
-    return files
+    return flash_frames((("skeleton", 3), ("skelmage", 3), ("boss", 4)))
 
 
 def make_bolts():
