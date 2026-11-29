@@ -493,6 +493,13 @@ Goal: fresh exe, zipped, and the whole source + zip pushed to `main` of the priv
    Zip `build/CornerKingdoms_win64.zip`: 36.5 MB (38,316,635 bytes), SHA-256 `DEA655BF475EFF6610501BD5560DD01E601F64402A98951AF96C55C171D29EF9`.
 4. Git: 383 files staged (assets 235, screenshots 58, scripts 40, tests 35, tools 3, data 4, scenes 1, build zip 1, root files). Nothing from the ignored folders; only staged file over 1 MB is the zip. Secret scan (gho_/ghp_/github_pat_/api key/password/secret/token/private key/AWS/Slack/Google key patterns, own email) found nothing.
 
-### Next
-5. Commit + `git push -u origin main`.
-6. Check on GitHub: zip listed with its size, download it back, compare SHA-256, smoke-test that exe, visibility still PRIVATE.
+5. Commit `0a1c183` "Add Corner Kingdoms source and Windows build zip", pushed with `git push -u origin main` (normal fast-forward `f44672f..0a1c183`, no force). `main` tracks `origin/main`.
+6. Checked on GitHub: `gh api .../contents/build` lists `CornerKingdoms_win64.zip  38316635`. Cloned into `%TEMP%\ck_github_check`: README.md, LICENSE, .gitignore present; zip SHA-256 identical to the local one (`DEA655BF...29EF9`). Unzipped exe (SHA-256 `DD9D9C77...20D5`, same as the export) smoke-tested from `%TEMP%\ck_github_check\run`: exit 0, both log lines present. `gh repo view --json visibility` = PRIVATE.
+7. This PROGRESS update committed and pushed as a second commit.
+
+### Not verified
+- Download through the browser (only `gh` clone was tested; same file).
+- Real hand play of the exe (smoke test only starts it and quits after 600 frames).
+
+### How to update GitHub later
+After changing the game: re-export, re-zip (exe + PLAY.txt into `build/CornerKingdoms_win64.zip`), then `git add -A`, `git commit -m "..."`, `git push`. Each new zip adds ~37 MB to the repo history; GitHub warns above 1 GB per repo.
