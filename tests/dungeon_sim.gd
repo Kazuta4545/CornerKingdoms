@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Dungeon balance run (simulated time, the real rules). Run:
 ##   godot --headless --path . -s res://tests/dungeon_sim.gd [-- --party=6 --levels=3 --cave=hollow]
 ## A fresh party (half Shieldmen, half Archers, full HP) goes into the
@@ -44,11 +44,7 @@ func _initialize() -> void:
 	for id in e.resources.ids:
 		e.resources.stock[id] = 0.0
 	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
-	var cave: Dictionary = main.caves.get_cave(cave_id)
-	while not cave.cleared:
-		for u in main.army.enemies().filter(func(x): return x.cave == cave_id):
-			main.army.kill(u)
-		main.caves.tick(10.0)
+	var cave: Dictionary = clear_cave(main, cave_id)
 	var ok := true
 	print("| Level | Enemies (HP each) | Boss HP / hit | Door HP | Party | Door broken | Boss dead | Out | Lost | Reward paid |")
 	print("|---|---|---|---|---|---|---|---|---|---|")

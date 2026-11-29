@@ -1,20 +1,9 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Headless check of GridModel and BuildingCatalog. Run:
 ##   godot --headless --path . -s res://tests/test_grid_model.gd
 
 const GridModelScript := preload("res://scripts/grid_model.gd")
 const CatalogScript := preload("res://scripts/building_catalog.gd")
-
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
 
 
 func _init() -> void:
@@ -97,5 +86,4 @@ func _init() -> void:
 	check(cat4.get_type("mill").get("size") == Vector2i(3, 2), "mill 3x2 from data only")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 
-	print("grid model tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("grid model tests")

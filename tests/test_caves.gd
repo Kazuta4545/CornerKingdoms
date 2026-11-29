@@ -1,29 +1,11 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Caves: wave sizes, spread-out spawns, next wave, reward once, cleared
 ## state, and enemies never leaving the cave area. Run:
 ##   godot --headless --path . -s res://tests/test_caves.gd
 
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
 
 func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
+	var main: Node = await super()
 	main.army.animate = false       # tests drive army.step() and caves.tick()
 	main.caves.set_process(false)
 	return main
@@ -51,8 +33,7 @@ func _initialize() -> void:
 	var again := await new_main()
 	var layout2: Array = again.army.enemies().map(func(u): return [u.cave, again.army.tile_of(u)])
 	check(layout == layout2, "the same enemies appear on the same tiles every run")
-	print("caves tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("caves tests")
 
 
 func test_wave_sizes(main: Node) -> Array:

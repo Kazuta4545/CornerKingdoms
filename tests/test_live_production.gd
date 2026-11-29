@@ -1,11 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Runs the real main scene for 60 real seconds (frame timer, not a simulation)
 ## and checks the production rates and the on-screen stockpile text. Run:
 ##   godot --headless --path . -s res://tests/test_live_production.gd
 ## Options (after --):  --seconds=10   --shot=C:/path/shot.png (needs a window)
-
-var _fails := 0
-var _passes := 0
 
 
 func check(cond: bool, label: String) -> void:
@@ -87,5 +84,4 @@ func _initialize() -> void:
 		root.get_texture().get_image().save_png(shot)
 		print("  screenshot saved: ", shot)
 
-	print("live production tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("live production tests")

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Difficulty slider through the real main scene. Run:
 ##   godot --headless --path . -s res://tests/test_difficulty.gd
 ## Covers: legal values and names, 100 % = the data's numbers exactly, moving
@@ -10,29 +10,12 @@ extends SceneTree
 ## Uses its own settings file so no other suite ever sees a changed slider.
 
 const SETTINGS := "user://test_difficulty_settings.cfg"
-var _fails := 0
-var _passes := 0
 var units_data: Dictionary
 var dungeon_data: Dictionary
 
 
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
-
 func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
+	var main: Node = await super()
 	main.set_process(false)
 	main.army.animate = false
 	main.caves.set_process(false)
@@ -60,8 +43,7 @@ func _initialize() -> void:
 	await frames(2)
 	for f in [SETTINGS, SaveGame.path_for(SaveGame.MANUAL)]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
-	print("difficulty tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("difficulty tests")
 
 
 func test_values() -> void:

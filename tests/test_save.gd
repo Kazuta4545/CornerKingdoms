@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Save / Load through the real main scene. Run:
 ##   godot --headless --path . -s res://tests/test_save.gd
 ## Covers: test runs use their own save files, a busy game (buildings, stock,
@@ -10,27 +10,10 @@ extends SceneTree
 ## reloads with the save), and autosave (only once the Keep exists).
 
 const TILE := 16
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
 
 
 func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
+	var main: Node = await super()
 	freeze(main)
 	return main
 
@@ -121,8 +104,7 @@ func _initialize() -> void:
 	await test_menu_flow(main, state1)
 	remove_saves()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
-	print("save tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("save tests")
 
 
 func test_autosave_needs_keep(main: Node) -> void:
@@ -158,10 +140,7 @@ func build_busy_game(main: Node) -> void:
 	var a: Array = main.army.spawn_party("melee", 3, hollow.tile + Vector2i(-2, 6))
 	var b: Array = main.army.spawn_party("ranged", 3, hollow.tile + Vector2i(-6, 6))
 	# Clear Mossy Hollow, hurt one enemy of Rootdeep (still has waves left).
-	while not hollow.cleared:
-		for u in main.army.enemies().filter(func(x): return x.cave == "hollow"):
-			main.army.kill(u)
-		main.caves.tick(10.0)
+	clear_cave(main, "hollow")
 	var rd: Array = main.army.enemies().filter(func(x): return x.cave == "den")
 	main.army.kill(rd[0])
 	main.army.damage(rd[1], 3)

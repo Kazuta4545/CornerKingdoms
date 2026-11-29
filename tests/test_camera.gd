@@ -1,25 +1,7 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Camera, map size, fixed UI and minimap. Run:
 ##   godot --headless --path . -s res://tests/test_camera.gd
 ## (Clicks at 1x-4x window sizes with an offset camera: tests/resize_check.gd.)
-
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func motion(p: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = p
-	e.global_position = p
-	root.push_input(e)
 
 
 func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
@@ -31,36 +13,6 @@ func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
 	if pressed and idx == MOUSE_BUTTON_LEFT:
 		e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	root.push_input(e)
-
-
-func click(idx: MouseButton, p: Vector2) -> void:
-	motion(p)
-	button(idx, p, true)
-	button(idx, p, false)
-
-
-func key_event(k: Key, pressed: bool) -> void:
-	var e := InputEventKey.new()
-	e.keycode = k
-	e.pressed = pressed
-	root.push_input(e)
-
-
-func key(k: Key) -> void:
-	key_event(k, true)
-	key_event(k, false)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
-
-func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
-	return main
 
 
 func _initialize() -> void:
@@ -78,8 +30,7 @@ func _initialize() -> void:
 	await test_ui_fixed(main, cam)
 	await test_minimap(main, cam)
 	await test_pause_freezes_camera(main, cam)
-	print("camera tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("camera tests")
 
 
 func test_pan_limits(_main: Node, cam: Camera2D) -> void:

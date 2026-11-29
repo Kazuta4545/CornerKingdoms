@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Villagers and roads, headless, with the real data file. Run:
 ##   godot --headless --path . -s res://tests/test_walkers.gd
 ## Checks: villagers prefer roads (even a longer way round), walk faster on
@@ -8,8 +8,6 @@ const CatalogScript := preload("res://scripts/building_catalog.gd")
 const GridModelScript := preload("res://scripts/grid_model.gd")
 const WalkersScript := preload("res://scripts/walkers.gd")
 
-var _fails := 0
-var _passes := 0
 var cat: BuildingCatalog
 
 
@@ -124,5 +122,4 @@ func _initialize() -> void:
 
 	for n in _made:
 		n.free()
-	print("walker tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("walker tests")

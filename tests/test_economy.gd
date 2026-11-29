@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Economy rules, headless, with the real data file. Run:
 ##   godot --headless --path . -s res://tests/test_economy.gd
 ## Expected numbers are read from data/buildings.json, so retuning the data
@@ -9,8 +9,6 @@ const GridModelScript := preload("res://scripts/grid_model.gd")
 const EconomyScript := preload("res://scripts/economy.gd")
 const ResourceManagerScript := preload("res://scripts/resource_manager.gd")
 
-var _fails := 0
-var _passes := 0
 var cat: BuildingCatalog
 
 
@@ -49,8 +47,7 @@ func _initialize() -> void:
 	test_upkeep_and_hunger()
 	test_refund()
 	test_manor_uses_gold_and_stone()
-	print("economy tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("economy tests")
 
 
 func test_resource_manager() -> void:

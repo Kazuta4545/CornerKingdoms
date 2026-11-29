@@ -1,25 +1,8 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Touch controls (phones / tablets): real InputEventScreenTouch / ScreenDrag
 ## events sent through Input, so Godot's "emulate mouse from touch" turns the
 ## first finger into the left mouse button exactly as on a phone. Run:
 ##   godot --headless --path . -s res://tests/test_touch.gd
-
-var _fails := 0
-var _passes := 0
-var cam: Camera2D
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
 
 
 func touch(i: int, p: Vector2, pressed: bool) -> void:
@@ -43,10 +26,6 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 func tap(p: Vector2) -> void:
 	await touch(0, p, true)
 	await touch(0, p, false)
-
-
-func scr(world: Vector2) -> Vector2:
-	return world - Vector2(cam.cam)
 
 
 func _initialize() -> void:
@@ -151,5 +130,4 @@ func _initialize() -> void:
 	check(cam.cam == c0, "no touch panning while the menu is open")
 	main.menu.close()
 
-	print("touch tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("touch tests")

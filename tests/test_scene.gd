@@ -1,57 +1,11 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Drives the real main scene with simulated mouse/keyboard events. Run:
 ##   godot --headless --path . -s res://tests/test_scene.gd
 ## Screenshot (needs a window, not --headless):
 ##   godot --path . -s res://tests/test_scene.gd -- --shot=C:/path/shot.png
 
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func motion(p: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = p
-	e.global_position = p
-	root.push_input(e)
-
-
-func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
-	var e := InputEventMouseButton.new()
-	e.button_index = idx
-	e.position = p
-	e.global_position = p
-	e.pressed = pressed
-	root.push_input(e)
-
-
-func click(idx: MouseButton, p: Vector2) -> void:
-	motion(p)
-	button(idx, p, true)
-	button(idx, p, false)
-
-
-func key(k: Key) -> void:
-	for pressed in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = k
-		e.pressed = pressed
-		root.push_input(e)
-
-
-var cam: Camera2D   ## main.camera (camera_rig.gd)
-
 
 ## Window position of the middle of tile (x, y) with the camera where it is.
-func tile(x: int, y: int) -> Vector2:
-	return Vector2(x * 16 + 8, y * 16 + 8) - Vector2(cam.cam)
 
 
 func over_ui(main, p: Vector2) -> bool:
@@ -316,5 +270,4 @@ func _initialize() -> void:
 		root.get_texture().get_image().save_png(shot)
 		print("screenshot saved: ", shot)
 
-	print("scene tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("scene tests")

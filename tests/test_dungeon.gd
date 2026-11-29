@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Cave dungeons through the real main scene. Run:
 ##   godot --headless --path . -s res://tests/test_dungeon.gd
 ## Covers: caves clickable only once cleared, only the selected soldiers go
@@ -11,64 +11,11 @@ extends SceneTree
 ## the on-screen pixel-block check is tests/light_check.gd, needs a window).
 
 const TILE := 16
-var _fails := 0
-var _passes := 0
-var cam: Camera2D
 var data: Dictionary
 
 
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func motion(p: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = p
-	e.global_position = p
-	root.push_input(e)
-
-
-func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
-	var e := InputEventMouseButton.new()
-	e.button_index = idx
-	e.position = p
-	e.global_position = p
-	e.pressed = pressed
-	root.push_input(e)
-
-
-func click(idx: MouseButton, p: Vector2) -> void:
-	motion(p)
-	button(idx, p, true)
-	button(idx, p, false)
-
-
-func key(k: Key) -> void:
-	for pressed in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = k
-		e.pressed = pressed
-		root.push_input(e)
-
-
-func scr(world: Vector2) -> Vector2:
-	return world - Vector2(cam.cam)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
-
 func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
-	cam = main.camera
+	var main: Node = await super()
 	main.army.animate = false
 	main.caves.set_process(false)
 	main.dungeons.set_process(false)
@@ -110,17 +57,6 @@ func town(main: Node) -> void:
 	e.try_place(cat.get_type("house"), Vector2i(19, 17))
 	e.try_place(cat.get_type("house"), Vector2i(19, 21))
 	e.try_place(cat.get_type("barracks"), Vector2i(26, 18))
-
-
-func clear_cave(main: Node, id: String) -> Dictionary:
-	var c: Dictionary = main.caves.get_cave(id)
-	var guard := 0
-	while not c.cleared and guard < 20:
-		for u in main.army.enemies().filter(func(x): return x.cave == id):
-			main.army.kill(u)
-		main.caves.tick(10.0)
-		guard += 1
-	return c
 
 
 func cave_px(c: Dictionary) -> Vector2:
@@ -193,8 +129,7 @@ func _initialize() -> void:
 	test_wipe(main)
 	main.queue_free()
 	await frames(2)
-	print("dungeon tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("dungeon tests")
 
 
 # --- Entering / leaving ------------------------------------------------------------

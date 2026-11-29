@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Pause menu + settings, driven through the real main scene with simulated
 ## mouse/keyboard events (headless). Run:
 ##   godot --headless --path . -s res://tests/test_menu.gd
@@ -6,66 +6,9 @@ extends SceneTree
 
 const PATH := "user://test_settings.cfg"
 
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func motion(p: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = p
-	e.global_position = p
-	root.push_input(e)
-
-
-func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
-	var e := InputEventMouseButton.new()
-	e.button_index = idx
-	e.position = p
-	e.global_position = p
-	e.pressed = pressed
-	root.push_input(e)
-
-
-func click(idx: MouseButton, p: Vector2) -> void:
-	motion(p)
-	button(idx, p, true)
-	button(idx, p, false)
-
-
-func click_control(c: Control) -> void:
-	click(MOUSE_BUTTON_LEFT, c.get_global_rect().get_center())
-
-
-func key(k: Key) -> void:
-	for pressed in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = k
-		e.pressed = pressed
-		root.push_input(e)
-
 
 func tile(x: int, y: int) -> Vector2:
 	return Vector2(x * 16 + 8, y * 16 + 8)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
-
-func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
-	return main
 
 
 func _initialize() -> void:
@@ -306,8 +249,7 @@ func _initialize() -> void:
 	main2.menu.close()
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
-	print("menu tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("menu tests")
 
 
 func _all_controls(n: Node) -> Array:

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Settings file + audio buses (headless). Run:
 ##   godot --headless --path . -s res://tests/test_settings.gd
 ## Restart check (two separate runs of the game process):
@@ -7,17 +7,6 @@ extends SceneTree
 ## Uses user://test_settings.cfg, never the real user://settings.cfg.
 
 const PATH := "user://test_settings.cfg"
-
-var _fails := 0
-var _passes := 0
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
 
 
 func _initialize() -> void:
@@ -42,8 +31,7 @@ func _initialize() -> void:
 	else:
 		_test_store()
 		_test_buses()
-	print("settings tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("settings tests")
 
 
 func _test_store() -> void:

@@ -1,4 +1,4 @@
-extends SceneTree
+extends "res://tests/test_base.gd"
 ## Sound effects + impact animations, through the real main scene. Run:
 ##   godot --headless --path . -s res://tests/test_sfx.gd
 ## Headless runs use a dummy audio driver: nothing is heard, so these checks
@@ -7,69 +7,6 @@ extends SceneTree
 
 const SfxScript := preload("res://scripts/sfx.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
-
-var _fails := 0
-var _passes := 0
-var cam: Camera2D
-
-
-func check(cond: bool, label: String) -> void:
-	if cond:
-		_passes += 1
-	else:
-		_fails += 1
-		print("FAIL: ", label)
-
-
-func motion(p: Vector2) -> void:
-	var e := InputEventMouseMotion.new()
-	e.position = p
-	e.global_position = p
-	root.push_input(e)
-
-
-func button(idx: MouseButton, p: Vector2, pressed: bool) -> void:
-	var e := InputEventMouseButton.new()
-	e.button_index = idx
-	e.position = p
-	e.global_position = p
-	e.pressed = pressed
-	root.push_input(e)
-
-
-func click(idx: MouseButton, p: Vector2) -> void:
-	motion(p)
-	button(idx, p, true)
-	button(idx, p, false)
-
-
-func click_control(c: Control) -> void:
-	click(MOUSE_BUTTON_LEFT, c.get_global_rect().get_center())
-
-
-func key(k: Key) -> void:
-	for pressed in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = k
-		e.pressed = pressed
-		root.push_input(e)
-
-
-func tile(x: int, y: int) -> Vector2:
-	return Vector2(x * 16 + 8, y * 16 + 8) - Vector2(cam.cam)
-
-
-func frames(n: int) -> void:
-	for _i in n:
-		await process_frame
-
-
-func new_main() -> Node:
-	var main: Node = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
-	await frames(2)
-	cam = main.camera
-	return main
 
 
 ## Requests made since index `from`.
@@ -103,8 +40,7 @@ func _initialize() -> void:
 	await test_shake_setting(main)
 	main.sfx.stop_all()
 	await create_timer(0.2).timeout   # let the audio thread drop the stopped playbacks before quitting
-	print("sfx tests: %d passed, %d failed" % [_passes, _fails])
-	quit(1 if _fails > 0 else 0)
+	finish("sfx tests")
 
 
 func test_files(main: Node) -> void:

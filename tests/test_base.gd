@@ -78,6 +78,18 @@ func frames(n: int) -> void:
 		await process_frame
 
 
+## Kill cave `id`'s enemies wave after wave until it counts as cleared.
+func clear_cave(main: Node, id: String) -> Dictionary:
+	var c: Dictionary = main.caves.get_cave(id)
+	var guard := 0
+	while not c.cleared and guard < 20:
+		for u in main.army.enemies().filter(func(x): return x.cave == id):
+			main.army.kill(u)
+		main.caves.tick(10.0)
+		guard += 1
+	return c
+
+
 func new_main() -> Node:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
