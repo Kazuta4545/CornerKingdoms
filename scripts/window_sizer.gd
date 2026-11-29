@@ -11,6 +11,14 @@ const BASE := 256
 const MAX_SCALE := 4
 const CORNER_MARGIN := 0
 
+## Test hook: behave like a web build (OS.has_feature("web") can't be faked).
+static var pretend_web := false
+
+
+## True in a web browser (there is no window to size, pin or quit).
+static func is_web() -> bool:
+	return pretend_web or OS.has_feature("web")
+
 
 ## Bottom-right of `usable` (a monitor minus its taskbar, in desktop
 ## coordinates, so monitors left of / above the main one work too).
@@ -58,7 +66,7 @@ static func current_usable() -> Rect2i:
 static func apply(win: Window, scale: int) -> int:
 	if DisplayServer.get_name() == "headless":
 		return clampi(scale, 1, MAX_SCALE)
-	if OS.has_feature("web"):
+	if is_web():
 		print("window: web build, the browser sets the size")
 		return 1
 	var screen := DisplayServer.window_get_current_screen()
@@ -70,3 +78,12 @@ static func apply(win: Window, scale: int) -> int:
 	print("window: screen=%d of %d usable=%s at %s scale=%dx size=%s pos=%s" % [screen,
 		DisplayServer.get_screen_count(), usable.size, usable.position, used, win.size, win.position])
 	return used
+
+
+## Keep the window above other windows (on) or let it go behind them (off).
+## Desktop only: does nothing headless or in a browser and returns false then.
+static func set_on_top(win: Window, on: bool) -> bool:
+	if DisplayServer.get_name() == "headless" or is_web():
+		return false
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, on, win.get_window_id())
+	return true

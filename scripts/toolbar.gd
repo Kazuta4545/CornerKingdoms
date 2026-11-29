@@ -3,7 +3,7 @@ extends PanelContainer
 ## a new entry in data/buildings.json shows up here with no code change.
 ##
 ## Layout (fits the 48 px strip at the bottom of the window):
-##   status line (selected building / messages) + menu button
+##   status line (selected building / messages) + pin (always on top) + menu button
 ##   one row: the Demolish tool, then 20x20 icon buttons per building; if
 ##   they don't all fit, < > arrows page through them (10 fit without arrows).
 ##   Buttons can be hidden (main hides the Keep once it is built, and every
@@ -30,6 +30,7 @@ var _group := ButtonGroup.new()
 var _status: Label
 var _status_row: HBoxContainer
 var menu_button: TextureButton     ## pause menu, right end of the status line
+var pin_button: TextureButton      ## always on top on/off, left of the menu button
 var _prev: Button
 var _next: Button
 var _info: PanelContainer
@@ -238,6 +239,30 @@ func add_menu_button(on_press: Callable) -> TextureButton:
 	menu_button.pressed.connect(on_press)
 	_status_row.add_child(menu_button)
 	return menu_button
+
+
+## Push-pin button just left of the menu button: keeps the window on top of
+## other windows (gold) or not (grey). Not shown in a web browser.
+func add_pin_button(on_press: Callable) -> TextureButton:
+	pin_button = TextureButton.new()
+	pin_button.stretch_mode = TextureButton.STRETCH_KEEP_CENTERED
+	pin_button.custom_minimum_size = Vector2(9, 9)
+	pin_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pin_button.focus_mode = Control.FOCUS_NONE
+	pin_button.pressed.connect(on_press)
+	pin_button.visible = not WindowSizer.is_web()
+	_status_row.add_child(pin_button)
+	show_pin(true)
+	return pin_button
+
+
+## Gold pin = always on top, grey pin = not.
+func show_pin(on: bool) -> void:
+	var state := "pin_on" if on else "pin_off"
+	pin_button.texture_normal = load(UI_DIR + state + ".png")
+	pin_button.texture_hover = load(UI_DIR + state + "_hover.png")
+	pin_button.texture_pressed = pin_button.texture_hover
+	pin_button.set_meta("pinned", on)
 
 
 func set_status(text: String) -> void:

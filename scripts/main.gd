@@ -82,6 +82,7 @@ func _ready() -> void:
 		window_scale = int(SaveGame.pending.get("scale", settings.scale))   # window stays put
 	else:
 		window_scale = set_window_scale(settings.scale)
+	WindowSizer.set_on_top(get_window(), settings.on_top)
 	sfx = SfxScript.new()
 	add_child(sfx)
 
@@ -162,6 +163,8 @@ func _ready() -> void:
 	caves.cave_cleared.connect(_on_cave_cleared)
 	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
 	_refresh_stock()
+	toolbar.add_pin_button(func(): set_on_top(not settings.on_top))
+	toolbar.show_pin(settings.on_top)
 	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_open instead
 
 	# Minimap + army buttons, top-right under the stock bar.
@@ -189,6 +192,7 @@ func _ready() -> void:
 	menu.on_load = load_game
 	menu.has_save = SaveGame.exists
 	menu.on_difficulty_changed = set_difficulty
+	menu.on_top_changed = set_on_top
 	menu_layer.add_child(menu)
 	menu.build(settings)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
@@ -568,6 +572,18 @@ func load_game(slot: String) -> String:
 static func _short_time(s: String) -> String:
 	var parts := s.split(" ")
 	return parts[-1].left(5) if parts.size() > 1 else s
+
+
+## Pin button / Settings row: keep the window above other windows or not.
+## Saved at once; the window only changes on desktop (not headless, not web).
+func set_on_top(on: bool) -> void:
+	settings.on_top = on
+	settings.save()
+	WindowSizer.set_on_top(get_window(), on)
+	toolbar.show_pin(on)
+	if menu:
+		menu.show_on_top()
+	show_message("Always on top: " + ("on" if on else "off"))
 
 
 ## Resize the window to 256 x scale (clamped to what fits the screen) and put

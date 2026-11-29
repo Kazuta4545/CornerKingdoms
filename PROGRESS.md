@@ -816,3 +816,10 @@ No new keys. Autosave every 120 s of unpaused play once the Keep exists (status 
 - Soldiers use gates automatically; archers shoot over walls (range ignores walls, like now).
 - Files: `data/buildings.json` (wall, gate, hp), `army.gd` (per-side nav, wall targets), `grid_view.gd` (autotile, HP bars), `economy.gd` (repair cost), `walkers.gd` (villagers use gates), `tools/make_sprites.py` (wall/gate tiles + icons), `save_game.gd` (building HP), toolbar (2 more buttons: the row must still fit; test_scene/test_menu layout checks).
 - Tests: `tests/test_walls.gd` (soldiers pass gates, raiders don't, walls block paths, sealed-in raiders attack walls, a broken wall re-opens paths, repairs cost Stone and stop near enemies, save/load keeps wall HP), plus all old suites.
+
+## Review + pin + release chat (2026-11-29)
+Goal: an always-on-top (pin) button, the approved town nav fix, a stranger's code review without changing how the game plays, then merge into `main`, push to GitHub and put the new version on Vercel. Worked in the worktree branch `claude/corner-kingdoms-review-ui-82a855`, fast-forwarded onto `claude/save-difficulty` (4df42c1) first.
+
+### Progress
+- Step 1 (catch up) done. Line confirmed: `main` = `origin/main` = 63b8979 -> `claude/dungeon-crawling-system-b86781` (02e7895, 8604af8) -> `claude/save-difficulty` (64b7628, 95c2f87, 4df42c1). Main folder checkout of `main` is clean apart from an untracked `screenshots/web_live.jpg`. `--import` finished first try.
+- Baseline (before any change): grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, live_production 15, balance_sim PASS, dungeon_sim PASS, palette check PASS, `make_sprites.py` + `make_sfx.py` outputs byte-identical (git clean).

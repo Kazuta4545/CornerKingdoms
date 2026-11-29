@@ -634,6 +634,21 @@ def make_ui():
     menu_icon("menu_icon_hover", "gold3", "gold1")
     menu_icon("menu_icon_pressed", "gold2", "gold0")
 
+    # Always-on-top button next to it: a 7x8 push pin, gold while the window
+    # stays on top ("pin_on"), grey while it doesn't ("pin_off"); brighter on hover.
+    def pin_icon(name, head, light, needle):
+        p = Canvas(7, 8)
+        for y, (x0, x1) in enumerate(((1, 5), (2, 4), (2, 4), (1, 5))):
+            p.hline(x0, x1, y, head)
+            p.px(x0, y, light)
+        p.vline(3, 4, 7, needle)
+        files.append(p.save(f"ui/{name}.png"))
+
+    pin_icon("pin_on", "gold2", "gold3", "grey4")
+    pin_icon("pin_on_hover", "gold3", "white", "white")
+    pin_icon("pin_off", "grey2", "grey3", "grey1")
+    pin_icon("pin_off_hover", "grey4", "white", "grey3")
+
     # Volume slider: 5x9 knob (normal / hover) and 4x4 track pieces (9-slice,
     # 1 px border): empty part dark, filled part gold.
     def knob(name, face, light, dark):

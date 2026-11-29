@@ -6,7 +6,7 @@ extends Control
 ##                  replaced). Load buttons are greyed out while there is no
 ##                  such file.
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
-##                  on/off, Difficulty slider (50-200 %, step 25, takes effect
+##                  on/off, Always on top on/off (desktop only), Difficulty slider (50-200 %, step 25, takes effect
 ##                  at once, name under it), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
@@ -44,6 +44,8 @@ var on_load: Callable
 var has_save: Callable
 ## func(pct: int): the Difficulty slider moved.
 var on_difficulty_changed: Callable
+## func(on: bool): the Always on top button was clicked (main pins the window).
+var on_top_changed: Callable
 
 var main_page: VBoxContainer
 var save_button: Button
@@ -64,6 +66,8 @@ var bgm_slider: HSlider
 var sfx_value: Label
 var bgm_value: Label
 var shake_button: Button
+var on_top_button: Button
+var on_top_row: HBoxContainer
 var size_picker: OptionButton
 var panel: PanelContainer
 
@@ -133,15 +137,11 @@ func build(p_settings: SettingsStore) -> void:
 	sfx_slider.value_changed.connect(_on_sfx)
 	bgm_slider.value_changed.connect(_on_bgm)
 
-	var shake_row := HBoxContainer.new()
-	shake_row.add_theme_constant_override("separation", 3)
-	shake_row.add_child(_label("Screen shake", 0))
-	shake_button = _button("", func(): set_shake(not settings.screen_shake))
-	shake_button.custom_minimum_size = Vector2(28, 13)
-	shake_button.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
-	shake_row.add_child(shake_button)
-	settings_page.add_child(shake_row)
+	shake_button = _toggle_row("Screen shake", func(): set_shake(not settings.screen_shake))
 	_show_shake()
+	on_top_button = _toggle_row("Always on top", press_on_top)
+	on_top_row = on_top_button.get_parent()
+	show_on_top()
 
 	var diff_row := _slider_row("Foes")
 	difficulty_slider = diff_row[0]
@@ -164,9 +164,10 @@ func build(p_settings: SettingsStore) -> void:
 	settings_page.add_child(size_row)
 
 	# In a web browser there is no window to resize and nothing to quit.
-	if OS.has_feature("web"):
+	if WindowSizer.is_web():
 		exit_button.visible = false
 		size_row.visible = false
+		on_top_row.visible = false
 
 	back_button = _button("Back", show_main)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -338,6 +339,20 @@ func _show_shake() -> void:
 	shake_button.text = "On" if settings.screen_shake else "Off"
 
 
+## Always on top button: main changes the window, the setting and both buttons.
+func press_on_top() -> void:
+	if on_top_changed.is_valid():
+		on_top_changed.call(not settings.on_top)
+	else:
+		settings.on_top = not settings.on_top
+		settings.save()
+		show_on_top()
+
+
+func show_on_top() -> void:
+	on_top_button.text = "On" if settings.on_top else "Off"
+
+
 func _on_size_picked(i: int) -> void:
 	var used := i + 1
 	if on_scale_changed.is_valid():
@@ -375,6 +390,19 @@ func _button(text: String, action: Callable) -> Button:
 	b.custom_minimum_size = Vector2(BUTTON_W, 13)
 	_style_button(b)
 	b.pressed.connect(action)
+	return b
+
+
+## "Label ...... [On]" row on the Settings page; returns the button.
+func _toggle_row(text: String, action: Callable) -> Button:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 3)
+	row.add_child(_label(text, 0))
+	var b := _button("", action)
+	b.custom_minimum_size = Vector2(28, 13)
+	b.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
+	row.add_child(b)
+	settings_page.add_child(row)
 	return b
 
 

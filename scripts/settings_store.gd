@@ -4,6 +4,7 @@ extends RefCounted
 ##   [audio]   sfx = 0..100, bgm = 0..100   (percent; 0 mutes the bus)
 ##   [display] scale = 1..4                 (window = 256 x scale pixels)
 ##             shake = true/false           (1 px screen shake on deaths / cave clears)
+##             on_top = true/false          (window stays above other windows; desktop only)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
@@ -15,6 +16,7 @@ const BGM_BUS := "BGM"
 const DEFAULT_VOLUME := 80
 const DEFAULT_SCALE := 1
 const DEFAULT_SHAKE := true
+const DEFAULT_ON_TOP := true
 const DEFAULT_DIFFICULTY := 100
 const DIFFICULTY_MIN := 50
 const DIFFICULTY_MAX := 200
@@ -27,6 +29,7 @@ var sfx := DEFAULT_VOLUME
 var bgm := DEFAULT_VOLUME
 var scale := DEFAULT_SCALE
 var screen_shake := DEFAULT_SHAKE
+var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
 
 
@@ -45,6 +48,8 @@ func load_file() -> bool:
 	scale = clampi(int(s), 1, WindowSizer.MAX_SCALE) if (s is int or s is float) else DEFAULT_SCALE
 	var sh = cfg.get_value("display", "shake", DEFAULT_SHAKE)
 	screen_shake = sh if sh is bool else DEFAULT_SHAKE
+	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
+	on_top = top if top is bool else DEFAULT_ON_TOP
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
 	return true
 
@@ -55,6 +60,7 @@ func save() -> Error:
 	cfg.set_value("audio", "bgm", bgm)
 	cfg.set_value("display", "scale", scale)
 	cfg.set_value("display", "shake", screen_shake)
+	cfg.set_value("display", "on_top", on_top)
 	cfg.set_value("game", "difficulty", difficulty)
 	return cfg.save(path)
 
