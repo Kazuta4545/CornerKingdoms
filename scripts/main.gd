@@ -11,6 +11,10 @@ extends Node2D
 ##              right click = move / attack, Q = Melee Army, E = Ranged Army
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
+##   caves      left click a CLEARED cave with soldiers selected: they go down
+##              into its dungeon (dungeons.gd)
+##   T          Town / Dungeon view (also the HUD button under the army buttons)
+##   L          in a dungeon: selected soldiers walk to the stair and leave
 ##   Tab        hide/show the toolbar
 ##   Esc        drop the tool / close the Barracks row / clear the soldier
 ##              selection, else open/close the pause menu
@@ -30,6 +34,7 @@ const HudScript := preload("res://scripts/hud.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
+const DungeonsScript := preload("res://scripts/dungeons.gd")
 const MAP_PATH := "res://data/map.json"
 const ICON_DIR := "res://assets/sprites/icons/"
 
@@ -62,6 +67,8 @@ var menu: Control                ## pause_menu.gd
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
 var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
+var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
+var _hint_shown := false         ## status line shows a cleared-cave hover hint
 
 
 func _ready() -> void:
@@ -157,6 +164,9 @@ func _ready() -> void:
 	hud.setup_minimap(model, catalog, territory, army, caves, camera)
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
+	dungeons = DungeonsScript.new()
+	add_child(dungeons)
+	dungeons.setup(self)
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -207,6 +217,14 @@ func _process(delta: float) -> void:
 	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL:
 		var why: String = view.hover_reason()
 		toolbar.set_status(economy.type_summary(_selected) if why == "" else why)
+	elif dungeons and dungeons.viewing == "" and not view.has_tool():
+		var hint: String = dungeons.hover_hint(view.hover_cell) if view.hover_cell != view.NO_CELL else ""
+		if hint != "":
+			toolbar.set_status(hint)
+			_hint_shown = true
+		elif _hint_shown:
+			_hint_shown = false
+			_show_selection_status()
 
 
 func _refresh_stock() -> void:
@@ -247,11 +265,20 @@ func _update_keep_buttons() -> void:
 		toolbar.set_hidden(catalog.types.map(func(t): return t.id).filter(func(i): return i != keep_id))
 
 
+## Soldiers in the town AND in the dungeons count for population and food.
 func _on_soldiers_changed(_count: int) -> void:
-	economy.soldiers = army.soldier_count()
-	var m: int = army.soldiers().filter(func(u): return u.kind == "melee").size()
-	hud.set_counts(m, army.soldier_count() - m)
+	var all: Array = army.soldiers()
+	if dungeons:
+		all += dungeons.all_soldiers()
+	economy.soldiers = all.size()
+	var m: int = all.filter(func(u): return u.kind == "melee").size()
+	hud.set_counts(m, all.size() - m)
 	_refresh_stock()
+
+
+## The army of the map on screen (the town, or the dungeon being viewed).
+func active_army() -> Node2D:
+	return dungeons.active_army() if dungeons else army
 
 
 func _on_cave_cleared(cave: Dictionary, paid: Dictionary) -> void:
@@ -265,6 +292,11 @@ func _on_cave_cleared(cave: Dictionary, paid: Dictionary) -> void:
 
 ## Army button / Q / E: select every soldier of that type.
 func select_army(kind: String) -> void:
+	if dungeons and dungeons.viewing != "":
+		var k: int = active_army().select_kind(kind)
+		if k == 0:
+			show_message("No %s soldiers in this dungeon" % kind)
+		return
 	toolbar.deselect()
 	close_barracks()
 	var n: int = army.select_kind(kind)
@@ -329,6 +361,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not (event is InputEventKey and event.pressed and not event.echo):
 		return
 	var k: int = event.keycode
+	if dungeons and dungeons.viewing != "":
+		_dungeon_key(k)
+		return
 	if k >= KEY_1 and k <= KEY_9:
 		if not toolbar.select_index(k - KEY_1) and not territory.has_keep():
 			show_message("Place your Keep first")
@@ -344,6 +379,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_army("ranged")
 	elif k == KEY_M:
 		hud.toggle_minimap()
+	elif k == KEY_T:
+		dungeons.toggle_view()
 	elif k == KEY_ESCAPE:
 		if toolbar.has_selection():
 			toolbar.deselect()
@@ -356,9 +393,35 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Keys while a dungeon is on screen: no building there.
+func _dungeon_key(k: int) -> void:
+	if (k >= KEY_1 and k <= KEY_9) or k == KEY_X:
+		show_message("Building is in the town: T for town view")
+	elif k == KEY_TAB:
+		toolbar.visible = not toolbar.visible
+	elif k == KEY_Q:
+		select_army("melee")
+	elif k == KEY_E:
+		select_army("ranged")
+	elif k == KEY_M:
+		hud.toggle_minimap()
+	elif k == KEY_T:
+		dungeons.toggle_view()
+	elif k == KEY_L:
+		dungeons.leave_selected()
+	elif k == KEY_ESCAPE:
+		if not active_army().selected_units().is_empty():
+			active_army().clear_selection()
+		else:
+			open_menu()
+		get_viewport().set_input_as_handled()
+
+
 ## Opens the pause menu (Esc with nothing selected, or the menu button).
 func open_menu() -> void:
 	view.cancel_drag()
+	if dungeons and dungeons.viewed_world():
+		dungeons.viewed_world().view.cancel_drag()
 	toolbar.hide_info()
 	if camera:
 		camera.release_all()
@@ -399,6 +462,9 @@ func _on_demolish_toggled(on: bool) -> void:
 
 func _show_selection_status() -> void:
 	if toolbar == null or _message_left > 0.0:
+		return
+	if dungeons and dungeons.viewing != "":
+		toolbar.set_status(dungeons.status_text())
 		return
 	if not territory.has_keep():
 		toolbar.set_status("Place your Keep (free). 2 fingers scroll." if touch_mode

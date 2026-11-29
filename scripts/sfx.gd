@@ -48,6 +48,18 @@ const SOUNDS := {
 	"menu_close":    {"db": 0.0,  "limit": 1, "pitch": 0.0,  "ui": true},
 	"slider_tick":   {"db": 0.0,  "limit": 2, "pitch": 0.0,  "ui": true, "gap": 30},
 }
+## Dungeon sounds (same fields). Kept in their own list so SOUNDS stays the
+## original 17 town sounds.
+const EXTRA_SOUNDS := {
+	"bone_rattle":   {"db": 0.0,  "limit": 2, "pitch": 0.06},
+	"bolt_cast":     {"db": -2.0, "limit": 2, "pitch": 0.05},
+	"bolt_hit":      {"db": -1.0, "limit": 3, "pitch": 0.06},
+	"cleave_windup": {"db": 0.0,  "limit": 1, "pitch": 0.02},
+	"cleave":        {"db": 0.0,  "limit": 1, "pitch": 0.03},
+	"door_hit":      {"db": -1.0, "limit": 3, "pitch": 0.06},
+	"door_break":    {"db": 0.0,  "limit": 1, "pitch": 0.02},
+	"stairs":        {"db": -3.0, "limit": 2, "pitch": 0.05},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
@@ -64,7 +76,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS:
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -98,7 +110,7 @@ func stop_all() -> void:
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, {})
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, {}))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))

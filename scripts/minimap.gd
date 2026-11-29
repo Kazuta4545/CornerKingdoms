@@ -32,6 +32,10 @@ var _img: Image
 var _tex: ImageTexture
 var _frame: StyleBoxTexture
 var _dirty := true
+## Pixels per tile: 1 for the town; a dungeon (24 x 20) uses 2 so the minimap
+## keeps its size. `color_fn` (tile -> Color) replaces tile_color() for it.
+var px_per_tile := 1
+var color_fn: Callable = Callable()
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territory,
@@ -55,6 +59,23 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territor
 	model.building_removed.connect(func(_id, _info): _dirty = true)
 	if caves.has_signal("cave_cleared"):
 		caves.cave_cleared.connect(func(_c, _p): _dirty = true)
+
+
+## Show another world (a dungeon) or, with the town's own model/army and
+## scale 1, the town again.
+func set_world(p_model: GridModel, p_army: Node2D, scale: int, p_color_fn: Callable) -> void:
+	model = p_model
+	army = p_army
+	px_per_tile = scale
+	color_fn = p_color_fn
+	_img = Image.create(model.width, model.height, false, Image.FORMAT_RGBA8)
+	_tex = ImageTexture.create_from_image(_img)
+	_dirty = true
+	queue_redraw()
+
+
+func mark_dirty() -> void:
+	_dirty = true
 
 
 func _process(_delta: float) -> void:
@@ -93,7 +114,7 @@ func tile_color(c: Vector2i) -> Color:
 func _refresh_terrain() -> void:
 	for y in model.height:
 		for x in model.width:
-			_img.set_pixel(x, y, tile_color(Vector2i(x, y)))
+			_img.set_pixel(x, y, color_fn.call(Vector2i(x, y)) if color_fn.is_valid() else tile_color(Vector2i(x, y)))
 	_tex.update(_img)
 	_dirty = false
 
@@ -101,12 +122,13 @@ func _refresh_terrain() -> void:
 ## Camera view in minimap pixels (whole pixels).
 func view_rect() -> Rect2i:
 	var tiles: Vector2 = Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin) / 16.0
-	return Rect2i(Vector2i(BORDER, BORDER) + camera.cam / 16, Vector2i(tiles.round()))
+	var k := px_per_tile
+	return Rect2i(Vector2i(BORDER, BORDER) + camera.cam * k / 16, Vector2i((tiles * k).round()))
 
 
 ## World pixel that minimap point `local` stands for.
 func local_to_world(local: Vector2) -> Vector2:
-	var t := (local - Vector2(BORDER, BORDER)).floor()
+	var t := ((local - Vector2(BORDER, BORDER)) / px_per_tile).floor()
 	t = t.clamp(Vector2.ZERO, Vector2(model.width - 1, model.height - 1))
 	return t * 16.0 + Vector2(8, 8)
 
@@ -126,13 +148,19 @@ func _draw() -> void:
 		draw_style_box(_frame, r)
 	else:
 		draw_rect(r, C_FILL)
-	draw_texture(_tex, Vector2(BORDER, BORDER))
+	var k := px_per_tile
+	if k == 1:
+		draw_texture(_tex, Vector2(BORDER, BORDER))
+	else:
+		draw_texture_rect(_tex, Rect2(Vector2(BORDER, BORDER), Vector2(model.width, model.height) * k), false)
 	for u in army.units:
+		if u.get("static", false):
+			continue
 		var t: Vector2i = army.tile_of(u)
 		var col := C_ENEMY
 		if u.side == "player":
 			col = C_SELECTED if u.selected else C_SOLDIER
-		draw_rect(Rect2(Vector2(t) + Vector2(BORDER, BORDER), Vector2.ONE), col)
+		draw_rect(Rect2(Vector2(t * k) + Vector2(BORDER, BORDER), Vector2.ONE * k), col)
 	var v := view_rect()
 	draw_rect(Rect2(v.position.x, v.position.y, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)

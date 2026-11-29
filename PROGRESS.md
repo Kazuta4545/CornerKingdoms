@@ -607,3 +607,81 @@ Goal: play the game in any browser (computer, phone, tablet) from Jamie's Vercel
 - Real phones/tablets and real two-finger gestures (the in-app browser can only emulate one-finger taps; two-finger pan and long press are covered by test_touch with real touch events).
 - Safari on iPhone/iPad (WebGL 2 is needed; recent iOS has it).
 - Sound in browsers starts only after the first tap/click (browser rule).
+
+## Cave dungeons chat (2026-11-29)
+Goal: cleared caves become entrances to a dark, torch-lit dungeon (one per cave, about 24x20 tiles) with skeletons, skeleton mages, a breakable door and a big skeleton boss. Repeatable, harder and better paid each level. Worked in the worktree branch `claude/dungeon-crawling-system-b86781`. Local only: nothing pushed or deployed.
+
+### Decisions (made before building)
+- **Worlds**: each cave gets its own dungeon world (`scripts/dungeon.gd`), made the first time soldiers go in: its own `GridModel` (24x20), its own `army.gd` instance (path-finding, combat, HP bars all reused), a view (`scripts/dungeon_view.gd`: floor, walls, stair, torches, blood, door + mouse input), a light layer (`scripts/dungeon_light.gd` + `assets/shaders/dungeon_light.gdshader`) and an overlay (torch flames, HP bars of lit units, cleave warning). All worlds sit at the same world origin; only the one being viewed is visible and gets input, but every world keeps running (town economy, training, cave AI, dungeon fights). Pause stops all of them (they are normal pausable nodes under Main). `scripts/dungeons.gd` manages entering, leaving, runs and view switching.
+- **Unit ids**: each dungeon army numbers its own units from 1,000,000 x (cave index + 1), so a soldier keeps his id when he moves between maps and never clashes with an enemy.
+- **Layouts**: hand-drawn ASCII maps in `data/dungeons.json` (one per cave, same every run). Blood decals come from a fixed seed per dungeon.
+- **Enemies** (`data/dungeons.json` "units", merged into that dungeon army's data at the start of each run, scaled for its level): skeleton (melee), skeleton mage (keeps distance, purple bolt), boss (big skeleton, 2x2 look, claims the 3x3 around it so soldiers stand clear of the body; telegraphed cleave), door (a still "unit" with HP on the doorway tile, which is also solid terrain until it breaks).
+- **army.gd** gets only optional, off-by-default fields, so the overworld behaves exactly as before: `static` (door: no thinking/moving/healing, never auto-targeted), `body` (boss size for claims and reach), `min_range` (mage backs off), `windup`/`arc`/`reach` (cleave), `bar_y`/`bar_w` (HP bar placement for big sprites), plus signals `windup_started` and `cleaved`.
+- **Entering**: left click/tap on a CLEARED cave with soldiers selected: only those soldiers walk to the cave mouth and go down one by one (the first arrival switches the view to the dungeon unless a building tool is in hand). Uncleared caves keep their old click behaviour. Nothing selected: "Select soldiers first" (if that dungeon already has soldiers inside, the click shows it instead).
+- **Leaving**: a soldier who stands still on the stair tile leaves; the **Leave** button / **L** key sends the selected soldiers to the stair and out. They come out on free tiles next to the cave. When the last soldier is out the view returns to the town.
+- **View toggle**: **T** key and a HUD button under the army buttons ("Dungeon" / "Town"). The button only shows while a dungeon has soldiers inside or is being viewed, so the normal overworld looks exactly as before. In dungeon view the toolbar row shows [Town] [Leave] + the run status; building tools are dropped. Minimap shows the viewed map (dungeon at 2 px per tile, so it stays 52x44). Camera limits follow the viewed map; the town camera position is remembered.
+- **Runs**: a run starts when the first soldier enters an empty dungeon and ends when none are left inside. Boss dead = cleared: reward paid once (storage cap respected, status line like cave rewards) and the level goes up. A run that ends without the boss dying (wipe or everyone left) resets the dungeon with no reward; a wipe says "run failed".
+- **Level scaling** (all numbers in `data/dungeons.json` "scaling"): HP and damage x (1 + per_level x (L - 1)), rounded to whole numbers; L - 1 extra enemies on the '+' spots; reward x (1 + reward_per_level x (L - 1)).
+- **Light**: a shader on one rectangle over the dungeon. For every world pixel it takes the brightest of up to 64 lights (torches, soldier glows, mage bolts); each light has 3 hard rings at 50/75/100 % of its radius, so there are only 4 darkness levels and no gradients. Light centres are whole pixels; torch flicker changes the radius by whole pixels a few times a second. The game renders at 256x256 and is scaled by whole numbers, so every rendered pixel becomes one NxN block.
+- **Sounds**: new dungeon sounds live in a separate list in `sfx.gd`/`make_sfx.py` (test_sfx checks that the original list has exactly 17 keys).
+- **New keys**: T (Town/Dungeon view), L (Leave). Neither is in the used list.
+
+### Progress
+- Step 0: fresh worktree import. `godot --headless --path . --import` crashed (segfault) part-way through the WAV files the first two times; a third run finished. Baseline then: all 14 suites pass with the old counts (test_sfx 158/158 once the WAVs were imported).
+- Step 1 done (light spike): `assets/shaders/dungeon_light.gdshader` + `scripts/dungeon_light.gd`. New windowed `tests/light_check.gd -- --spike`: dark test room, one torch, one glowing soldier: 32/32 at 1x, 2x, 3x, 4x (every NxN block one colour, screen = 256x256 frame, torch centre = full floor colour, unlit floor = darkest level, a row through the torch has exactly 4 colours in 7 hard runs). Shots `screenshots/light_spike_1x.png`-`4x.png`. Web: a throwaway export of the same room (main scene swapped for that export only, then restored; files deleted) ran in the in-app browser from a local server: WebGL 2.0, Compatibility, single-threaded, no errors, and the same pixel colours as desktop (lit `81838c`, dark `28232f`).
+- Steps 2-5 done (built together, they share the same files): `scripts/dungeon.gd`, `dungeon_view.gd`, `dungeon_overlay.gd`, `dungeons.gd`, `data/dungeons.json` (3 hand-made 24x20 layouts, checked by a script: door seals the boss room, every spawn reachable). Hooks: `main.gd` (T/L keys, soldier count over all maps, status line, cleared-cave hover hint), `grid_view.gd` (`cave_handler`, asked before a click touches the selection), `minimap.gd` (`set_world`, 2 px per tile), `hud.gd` (hidden view button), `impacts.gd` (`setup_combat`, `muted`, per-unit sound names), `sfx.gd` (`EXTRA_SOUNDS`), `army.gd` (opt-in keys listed above + `remove_unit`/`adopt`/`register_leash_rect`/`rebuild_nav_full`/`draw_bars`). Art in `make_sprites.py` `make_dungeon()` (palette check PASS). First real-game run (`tests/dungeon_shot.gd`) went cave -> dungeon -> bolt -> door -> boss -> reward -> level 2.
+- Found: `AStarGrid2D.update()` keeps old solid points when the region doesn't change, so `army.rebuild_nav()` never re-opens a tile. In the TOWN this means a demolished building's tiles stay blocked for soldiers (pre-existing bug, confirmed with a probe; NOT fixed here because it changes the overworld). The dungeon uses the new `rebuild_nav_full()` (clears solids first) so the broken door really opens.
+- `tests/test_dungeon.gd`: 129/129.
+- Step 6 done: 8 dungeon sounds in `make_sfx.py` (`DUNGEON_SOUNDS`: bone_rattle, bolt_cast, bolt_hit, cleave_windup, cleave, door_hit, door_break, stairs); the 17 original WAVs are byte-identical. Sounds only play for the map on screen. test_dungeon has 17 sound checks.
+- Light check in the real game: `tests/light_check.gd` (no --spike) 24/24 at 1x-4x (blocks one colour, screen = frame, 4 light levels, brighter level = brighter pixels).
+- Screenshots: `screenshots/dungeon_entrance.png`, `dungeon_lit.png`, `dungeon_bolt.png`, `dungeon_door.png`, `dungeon_door_break.png`, `dungeon_cleave.png`, `dungeon_reward.png`, `light_spike_1x-4x.png`, `light_game_1x-4x.png` (from `tests/dungeon_shot.gd` + `light_check.gd`, both need a window).
+- Balance tweak: `hp_per_level` 0.25 -> 0.2 after the first sim.
+
+### Numbers (`data/dungeons.json`)
+| Unit | HP | Damage | Range | Cooldown | Speed | Notes |
+|---|---|---|---|---|---|---|
+| Skeleton | 10 | 2 | 1.5 | 1.2 s | 20 | melee |
+| Bone Caller (mage) | 8 | 2 | 4.5 (keeps 2.5 away) | 1.8 s | 18 | purple bolt 80 px/s |
+| Grave Warden (boss) | 80 | 5 | 2.6 | 3.2 s | 14 | 0.8 s wind-up, hits every soldier within 3 tiles in a 120 degree arc, stays in its room |
+| Sealed Door | 30 | - | - | - | - | blocks the boss room until broken |
+Per level: HP x(1 + 0.2(L-1)), damage x(1 + 0.2(L-1)), +1 enemy, reward x(1 + 0.5(L-1)). Rewards at level 1: Hollow Crypt 30G 20S, Rootdeep Barrow 35G 30F, Ember Vault 45G 30S.
+
+### Balance run (`tests/dungeon_sim.gd`, fresh party of 3 Shieldmen + 3 Archers each level, rests when hurt, no dodging)
+| Dungeon | Level | Boss dead | Out | Lost of 6 |
+|---|---|---|---|---|
+| Hollow Crypt | 1 / 2 / 3 | 0:47 / 1:15 / 2:05 | 1:02 / 1:26 / 2:17 | 0 / 5 / 5 |
+| Rootdeep Barrow | 1 / 2 / 3 | 0:48 / 1:05 / 1:30 | 1:03 / 1:17 / 1:42 | 1 / 4 / 4 |
+| Ember Vault | 1 / 2 / 3 | 0:46 / 1:28 / 1:37 | 1:00 / 1:39 / 1:48 | 0 / 3 / 3 |
+Level 1 is safe; from level 2 the cleave kills Shieldmen who don't step out of the red tiles. Tuning knobs: boss `damage`/`cooldown`, `hp_per_level`.
+
+### Unresolved / not done this session (usage limit reached)
+- NOT DONE: Windows exe + zip re-export and smoke test; web export + browser check of the full game (only the light spike was tested in the browser); final full-suite table (the last run was started, see the commit message); hand play.
+- Town bug found (pre-existing, not fixed, changes the overworld so Jamie decides): `army.rebuild_nav()` never re-opens tiles, so a demolished building stays blocked for soldiers. One-line fix: use `rebuild_nav_full()` in `_on_building_removed`.
+- Fresh-worktree import crashes (segfault) part-way through WAVs; re-running `--import` finishes it.
+- The test window was resized to 2x/3x twice during `dungeon_shot.gd` runs (only the menu's Size picker does that); probably real mouse input on the always-on-top window, not reproduced.
+- Exit warnings "N resources still in use" in several suites (sounds still playing at quit; counts unaffected).
+- Leaving a dungeon before the boss dies resets it (design choice); several dungeons can run at once but T only toggles to the last one viewed (click its cave to view another).
+- HP text over a selected party overlaps at 1x (same rule as the town).
+
+### Next session plan (plan only, not built)
+1. Finish step 7: exe export (Mono command above) + zip, smoke test with `--quit-after 600`; web export, local server, in-app browser, console check; full suite table.
+2. Save/Load: save buildings, stock, soldiers (kind, HP, map, tile, party), cave states, dungeon levels/run state (or force runs to end on save), training queues, camera/view; JSON in `user://save_1.json` (IndexedDB on web) with `"version": 1`; manual Save/Load in the pause menu + autosave every 2 min; test: save, new main, load, compare dictionaries. Files: new `scripts/save_game.gd`, `pause_menu.gd`, `main.gd`, `economy.gd`, `army.gd`, `caves.gd`, `dungeon(s).gd`, `barracks.gd`, `tests/test_save.gd`.
+3. Live difficulty slider (Settings page, 50-200 %): scales enemy HP/damage/count and wave delay (rewards optional); live enemies keep their HP fraction (`hp = round(frac * new_max)`, whole numbers); tests for scaling, rounding, HP text. Files: `settings_store.gd`, `pause_menu.gd`, `army.gd`, `caves.gd`, `dungeon.gd`, `tests/test_difficulty.gd`.
+
+### Final suite run (2026-11-29)
+- test_grid_model exit=0 :: grid model tests: 33 passed, 0 failed
+- test_economy exit=0 :: economy tests: 81 passed, 0 failed
+- test_walkers exit=0 :: walker tests: 14 passed, 0 failed
+- test_settings exit=0 :: settings tests: 19 passed, 0 failed
+- test_scene exit=0 :: scene tests: 37 passed, 0 failed
+- test_menu exit=0 :: menu tests: 60 passed, 0 failed
+- test_camera exit=0 :: camera tests: 44 passed, 0 failed
+- test_influence exit=0 :: influence tests: 48 passed, 0 failed
+- test_army exit=0 :: army tests: 65 passed, 0 failed
+- test_caves exit=0 :: caves tests: 29 passed, 0 failed
+- test_sfx exit=0 :: sfx tests: 158 passed, 0 failed
+- test_touch exit=0 :: touch tests: 16 passed, 0 failed
+- balance_sim exit=0 :: balance: PASS
+- test_live_production exit=0 :: live production tests: 15 passed, 0 failed
+- test_dungeon exit=0 :: dungeon tests: 146 passed, 0 failed
+- dungeon_sim exit=0 :: dungeon balance: PASS

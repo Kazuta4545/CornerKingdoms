@@ -1,0 +1,193 @@
+{
+  "_notes": "Dungeons under cleared caves (scripts/dungeon.gd). Layout: # wall, T wall with a torch (floor below), . floor, S stair (enter/leave), D door (breakable, seals the boss room), B boss, s skeleton, m mage, + extra enemy spot used from level 2 (one more per level, skeleton/mage in turn). boss_room = [x, y, w, h] in tiles. Level L: hp and damage x (1 + per_level x (L-1)) rounded, reward x (1 + reward_per_level x (L-1)) rounded.",
+  "map_size": [
+    24,
+    20
+  ],
+  "torch_radius": 46,
+  "glow_radius": 24,
+  "bolt_radius": 14,
+  "blood_decals": 12,
+  "scaling": {
+    "hp_per_level": 0.2,
+    "damage_per_level": 0.2,
+    "extra_per_level": 1,
+    "reward_per_level": 0.5
+  },
+  "units": {
+    "skeleton": {
+      "name": "Skeleton",
+      "side": "enemy",
+      "hp": 10,
+      "damage": 2,
+      "range": 1.5,
+      "cooldown": 1.2,
+      "speed": 20,
+      "aggro": 4.5,
+      "sprite": "skeleton",
+      "death_sound": "bone_rattle"
+    },
+    "skeleton_mage": {
+      "name": "Bone Caller",
+      "side": "enemy",
+      "hp": 8,
+      "damage": 2,
+      "range": 4.5,
+      "min_range": 2.5,
+      "cooldown": 1.8,
+      "speed": 18,
+      "aggro": 5.5,
+      "sprite": "skelmage",
+      "projectile": "bolt",
+      "projectile_speed": 80,
+      "shot_sound": "bolt_cast",
+      "hit_sound": "bolt_hit",
+      "death_sound": "bone_rattle"
+    },
+    "boss": {
+      "name": "Grave Warden",
+      "side": "enemy",
+      "hp": 80,
+      "damage": 5,
+      "range": 2.6,
+      "reach": 3.0,
+      "arc": 120,
+      "windup": 0.8,
+      "cooldown": 3.2,
+      "speed": 14,
+      "aggro": 7,
+      "sprite": "boss",
+      "body": 1,
+      "bar_y": -31,
+      "bar_w": 20,
+      "death_sound": "bone_rattle"
+    },
+    "door": {
+      "name": "Sealed Door",
+      "side": "enemy",
+      "hp": 30,
+      "damage": 0,
+      "range": 0,
+      "cooldown": 1,
+      "speed": 0,
+      "aggro": 0,
+      "static": true,
+      "sprite": "door",
+      "bar_y": -6,
+      "hit_sound": "door_hit"
+    }
+  },
+  "dungeons": [
+    {
+      "cave": "hollow",
+      "name": "Hollow Crypt",
+      "seed": 101,
+      "boss_room": [
+        6,
+        13,
+        11,
+        6
+      ],
+      "reward": {
+        "gold": 30,
+        "stone": 20
+      },
+      "layout": [
+        "########################",
+        "#####T####T#####T####T##",
+        "##.....##........##....#",
+        "#S.........s....m.##.m.#",
+        "##.....##........##....#",
+        "##.....##..+.....##.+..#",
+        "###..#####...#######..##",
+        "###..#####...#######..##",
+        "##T..T####...##T##T#..##",
+        "#.......##...........+.#",
+        "#..s....##.s.....m.....#",
+        "#...+...........+......#",
+        "######T####T##D#T#######",
+        "######...........#######",
+        "######...........#######",
+        "######.....B.....#######",
+        "######...........#######",
+        "######...........#######",
+        "######...........#######",
+        "########################"
+      ]
+    },
+    {
+      "cave": "den",
+      "name": "Rootdeep Barrow",
+      "seed": 202,
+      "boss_room": [
+        7,
+        13,
+        11,
+        6
+      ],
+      "reward": {
+        "gold": 35,
+        "food": 30
+      },
+      "layout": [
+        "########################",
+        "##T####T#####T####T#####",
+        "#....##........##.....##",
+        "#.m.##.m....s.........S#",
+        "#....##........##.....##",
+        "#..+.##.....+..##.....##",
+        "##..#######...#####..###",
+        "##..#######...#####..###",
+        "##..#T##T##...####T..T##",
+        "#.+...........##.......#",
+        "#.....m.....s.##....s..#",
+        "#......+...........+...#",
+        "#######T#D##T####T######",
+        "#######...........######",
+        "#######...........######",
+        "#######.....B.....######",
+        "#######...........######",
+        "#######...........######",
+        "#######...........######",
+        "########################"
+      ]
+    },
+    {
+      "cave": "pit",
+      "name": "Ember Vault",
+      "seed": 303,
+      "boss_room": [
+        6,
+        1,
+        11,
+        6
+      ],
+      "reward": {
+        "gold": 45,
+        "stone": 30
+      },
+      "layout": [
+        "########T####T##########",
+        "######...........#######",
+        "######...........#######",
+        "######...........#######",
+        "######.....B.....#######",
+        "######...........#######",
+        "######...........#######",
+        "#T####T####T##D#T####T##",
+        "#...+...........+......#",
+        "#..s....##.s.....m.....#",
+        "#.......##...........+.#",
+        "###..#####...#######..##",
+        "###..#####...#######..##",
+        "###..T####...##T####..##",
+        "##.....##..+.....##.+..#",
+        "##.....#T........##....#",
+        "#S.........s....m.##.m.#",
+        "##.....##........##....#",
+        "########################",
+        "########################"
+      ]
+    }
+  ]
+}

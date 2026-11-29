@@ -43,6 +43,9 @@ var view: Node2D           ## grid_view.gd (for `animate`)
 var camera: Camera2D       ## camera_rig.gd (shake target)
 var settings: SettingsStore
 var effects: Array[Dictionary] = []   ## {name, at (Vector2i centre), age, fresh}
+## true = this world isn't on screen (the other map is being viewed): its
+## combat sounds and death shakes are skipped; effects still run (unseen).
+var muted := false
 var shake_left := 0.0
 var _shake_age := 0.0
 var _cache: Dictionary = {}
@@ -50,13 +53,8 @@ var _cache: Dictionary = {}
 
 func setup(p_sfx: Node, p_army: Node2D, caves: Node2D, p_model: GridModel, barracks: Barracks,
 		p_view: Node2D) -> void:
-	sfx = p_sfx
-	army = p_army
 	model = p_model
-	view = p_view
-	army.shot.connect(_on_shot)
-	army.struck.connect(_on_struck)
-	army.unit_died.connect(_on_unit_died)
+	setup_combat(p_sfx, p_army, p_view)
 	caves.wave_started.connect(_on_wave_started)
 	caves.cave_cleared.connect(_on_cave_cleared)
 	model.building_placed.connect(_on_building_placed)
@@ -65,14 +63,38 @@ func setup(p_sfx: Node, p_army: Node2D, caves: Node2D, p_model: GridModel, barra
 	view.action_blocked.connect(_on_blocked)
 
 
+## Only the combat events (shots, hits, deaths): used by each dungeon world.
+func setup_combat(p_sfx: Node, p_army: Node2D, p_view: Node2D) -> void:
+	sfx = p_sfx
+	army = p_army
+	view = p_view
+	army.shot.connect(_on_shot)
+	army.struck.connect(_on_struck)
+	army.unit_died.connect(_on_unit_died)
+
+
 # --- Events -------------------------------------------------------------------
 
+## Sound for a unit event: its data may name its own ("shot_sound",
+## "hit_sound", "death_sound"; dungeon units), else the town default.
+func _sound_of(u: Dictionary, field: String, fallback: String) -> String:
+	if u.is_empty() or army == null:
+		return fallback
+	return str(army.def_of(u).get(field, fallback))
+
+
 func _on_shot(u: Dictionary, _t: Dictionary) -> void:
-	sfx.play("arrow_fire", u.pos)
+	if not muted:
+		sfx.play(_sound_of(u, "shot_sound", "arrow_fire"), u.pos)
 
 
-func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> void:
-	sfx.play("arrow_hit" if ranged else "melee_hit", t.pos)
+func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> void:
+	var key := "arrow_hit" if ranged else "melee_hit"
+	if ranged:
+		key = _sound_of(src, "hit_sound", key)
+	key = _sound_of(t, "hit_sound", key)
+	if not muted:
+		sfx.play(key, t.pos)
 	var n := dir.normalized()
 	t.flash = FLASH_FRAMES
 	t.kick = Vector2i(roundi(n.x), roundi(n.y))
@@ -81,14 +103,16 @@ func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> 
 
 
 func _on_unit_died(u: Dictionary) -> void:
-	sfx.play("soldier_death" if u.side == "player" else "enemy_death", u.pos)
+	if not muted:
+		sfx.play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
 	spawn("puff", u.pos + Vector2(0, -2))
-	if sfx.offscreen_distance(u.pos) <= 0.0:
+	if not muted and sfx.offscreen_distance(u.pos) <= 0.0:
 		shake(SHAKE_DEATH)
 
 
 func _on_wave_started(c: Dictionary, _wave: int) -> void:
-	sfx.play("wave_start", cave_center(c))
+	if not muted:
+		sfx.play("wave_start", cave_center(c))
 
 
 func _on_cave_cleared(c: Dictionary, paid: Dictionary) -> void:

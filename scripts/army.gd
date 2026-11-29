@@ -21,6 +21,19 @@ extends Node2D
 ## HP display: every unit has an HP bar; the "cur/max" text shows only on
 ## selected units, the unit under the mouse, and hurt units (Jamie's choice,
 ## so a fight at 1x isn't a wall of overlapping numbers).
+##
+## Optional unit-data keys (only the dungeon uses them; town units have none,
+## so nothing changes for them):
+##   static      never thinks, moves or heals, body not drawn, never picked
+##               as an automatic target (the dungeon door: right click it)
+##   body        size in tiles around its own tile: it claims that square, and
+##               attackers reach it from that much further away (the boss)
+##   min_range   keeps at least this far (tiles) from its target (mage)
+##   windup      instead of a normal hit: stands still `windup` s (signal
+##               windup_started), then hits EVERY foe within `reach` tiles and
+##               `arc` degrees in front of it (signal cleaved)
+##   bar_y, bar_w  HP bar height above the tile centre and width (big sprites)
+## Leashes can also be rectangles (register_leash_rect): the boss room.
 
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
@@ -31,6 +44,10 @@ signal shot(unit: Dictionary, target: Dictionary)
 ## from the attacker to the target. Emitted before the damage, so a lethal hit
 ## sends struck first, then unit_died. Sound + impact effects hang off this.
 signal struck(target: Dictionary, src: Dictionary, ranged: bool, dir: Vector2)
+## A "windup" unit started its big swing (it hits when windup reaches 0).
+signal windup_started(unit: Dictionary)
+## The big swing landed on `hits` (may be empty: everyone dodged).
+signal cleaved(unit: Dictionary, hits: Array)
 
 const TILE := 16
 const NONE := Vector2i(-1, -1)
@@ -67,6 +84,9 @@ var projectiles: Array[Dictionary] = []
 var time := 0.0
 var animate := true                ## false = freeze (pixel tests)
 var show_hp_text := true
+## false = _draw skips the HP bars; another node draws them with draw_bars()
+## (the dungeon draws them above its darkness).
+var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
@@ -140,11 +160,35 @@ func rebuild_nav() -> void:
 		_build_leash(id)
 
 
+## Like rebuild_nav(), but first clears every solid point, so tiles that
+## became walkable (the dungeon door) really open up. (AStarGrid2D.update()
+## keeps old solid points when the region is unchanged.) Used by dungeons.
+func rebuild_nav_full() -> void:
+	astar.fill_solid_region(astar.region, false)
+	for id in leash:
+		leash[id].astar.fill_solid_region(leash[id].astar.region, false)
+	rebuild_nav()
+
+
 ## Enemies of cave `id` stay within `radius_tiles` of `center_tile` (a Vector2
 ## in tiles, e.g. the middle of a 2x2 cave).
 func register_leash(id: String, center_tile: Vector2, radius_tiles: float) -> void:
 	leash[id] = {"astar": AStarGrid2D.new(), "center": center_tile * TILE, "radius": radius_tiles * TILE}
 	_build_leash(id)
+
+
+## Enemies of leash `id` stay inside the tile rectangle `rect` (boss room).
+func register_leash_rect(id: String, rect: Rect2i) -> void:
+	var px := Rect2(Vector2(rect.position * TILE), Vector2(rect.size * TILE))
+	leash[id] = {"astar": AStarGrid2D.new(), "center": px.get_center(),
+		"radius": px.size.length() / 2.0, "rect": px}
+	_build_leash(id)
+
+
+## Start numbering new units at `n` (each world has its own range, so a unit
+## keeps its id when it moves between worlds).
+func set_uid_base(n: int) -> void:
+	_next_uid = maxi(_next_uid, n)
 
 
 func _build_leash(id: String) -> void:
@@ -157,8 +201,14 @@ func _build_leash(id: String) -> void:
 	for y in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
 			var cell := Vector2i(x, y)
-			if not walkable(cell) or center_of(cell).distance_to(L.center) > L.radius:
+			if not walkable(cell) or not _in_leash_area(L, center_of(cell)):
 				L.astar.set_point_solid(cell, true)
+
+
+static func _in_leash_area(L: Dictionary, p: Vector2) -> bool:
+	if L.has("rect"):
+		return L.rect.has_point(p)
+	return p.distance_to(L.center) <= L.radius
 
 
 func _grid_for(u: Dictionary) -> AStarGrid2D:
@@ -186,9 +236,18 @@ func tile_of(u: Dictionary) -> Vector2i:
 ## uid of the unit (other than `except`) that claims tile `c`, else 0.
 func claimed_by(c: Vector2i, except := 0) -> int:
 	for u in units:
-		if u.uid != except and u.goal == c:
+		if u.uid != except and claims_tile(u, c):
 			return u.uid
 	return 0
+
+
+## True if `u` claims tile `c` (its goal tile, or the square around it for a
+## unit with a "body").
+static func claims_tile(u: Dictionary, c: Vector2i) -> bool:
+	var b := int(u.get("body", 0))
+	if b == 0:
+		return u.goal == c
+	return maxi(absi(c.x - u.goal.x), absi(c.y - u.goal.y)) <= b
 
 
 ## Up to `n` free tiles near `start` (breadth-first, 8 directions, nearest
@@ -202,7 +261,10 @@ func free_tiles_near(start: Vector2i, n: int, ignore: Array = [], g: AStarGrid2D
 	var claims := {}
 	for u in units:
 		if not ignore.has(u.uid):
-			claims[u.goal] = true
+			var b := int(u.get("body", 0))
+			for dy in range(-b, b + 1):
+				for dx in range(-b, b + 1):
+					claims[u.goal + Vector2i(dx, dy)] = true
 	var out: Array[Vector2i] = []
 	var other: Array[Vector2i] = []   # off-checkerboard tiles, used only if needed
 	var parity := posmod(start.x + start.y, 2)
@@ -268,6 +330,10 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		# Cosmetic only (impacts.gd): never read by the rules.
 		"flash": 0, "kick": Vector2i.ZERO, "kick_t": 0.0,
 	}
+	if d.get("static", false):
+		u["static"] = true
+	if d.has("body"):
+		u["body"] = int(d.body)
 	u.merge(extra, true)
 	_next_uid += 1
 	units.append(u)
@@ -341,7 +407,7 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 		kill(t)
 		return
 	# Fight back if standing around.
-	if t.order == "idle" and not src.is_empty() and is_alive(src.uid):
+	if t.order == "idle" and not src.is_empty() and is_alive(src.uid) and not t.get("static", false):
 		if t.side == "enemy":
 			if inside_leash(t, src.pos):
 				t.order = "attack"
@@ -364,10 +430,49 @@ func kill(u: Dictionary) -> void:
 			selection_changed.emit()
 
 
+## Take `u` out of this army WITHOUT a death (it moves to another world).
+func remove_unit(u: Dictionary) -> void:
+	if not is_alive(u.uid):
+		return
+	units.erase(u)
+	_by_uid.erase(u.uid)
+	if hover_uid == u.uid:
+		hover_uid = 0
+	for p in projectiles.duplicate():
+		if p.target == u.uid:
+			projectiles.erase(p)
+	if u.side == "player":
+		soldiers_changed.emit(soldier_count())
+		if u.selected:
+			selection_changed.emit()
+
+
+## Bring unit `u` (from another world) in, standing idle on `tile`.
+func adopt(u: Dictionary, tile: Vector2i) -> void:
+	u.pos = center_of(tile)
+	u.goal = tile
+	u.guard = tile
+	u.home = tile
+	u.path = [] as Array[Vector2i]
+	u.order = "idle"
+	u.target = 0
+	u.auto = false
+	u.cave = ""
+	u.repath = 0.0
+	u.flash = 0
+	u.kick_t = 0.0
+	units.append(u)
+	_by_uid[u.uid] = u
+	if u.side == "player":
+		soldiers_changed.emit(soldier_count())
+		if u.selected:
+			selection_changed.emit()
+
+
 func inside_leash(u: Dictionary, p: Vector2) -> bool:
 	if u.cave == "" or not leash.has(u.cave):
 		return true
-	return p.distance_to(leash[u.cave].center) <= leash[u.cave].radius
+	return _in_leash_area(leash[u.cave], p)
 
 
 # --- Selection and orders --------------------------------------------------------
@@ -514,6 +619,14 @@ func step(delta: float) -> void:
 		if not is_alive(u.uid):
 			continue
 		u.cooldown = maxf(0.0, u.cooldown - delta)
+		if u.get("static", false):
+			continue
+		if u.get("windup", 0.0) > 0.0:
+			u.windup -= delta
+			if u.windup <= 0.0:
+				u.windup = 0.0
+				_release_swing(u)
+			continue
 		if u.side == "player":
 			_think_soldier(u, delta)
 		else:
@@ -528,7 +641,7 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 	var best := {}
 	var best_d := radius_px
 	for o in units:
-		if o.side == u.side:
+		if o.side == u.side or o.get("static", false):
 			continue
 		if filter.is_valid() and not filter.call(o):
 			continue
@@ -621,12 +734,27 @@ func _go_home(u: Dictionary) -> void:
 ## Get in range of `t` and hit it.
 func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	var d := def_of(u)
-	var rng := float(d.get("range", 1.5)) * TILE
+	var rng := attack_range(u, t)
+	var min_r := float(d.get("min_range", 0.0)) * TILE
 	var g := _grid_for(u)
-	if u.pos.distance_to(t.pos) <= rng:
+	var dist: float = u.pos.distance_to(t.pos)
+	if min_r > 0.0 and dist < min_r:
+		# Too close (mage): step back to a tile in range but far enough away;
+		# with nowhere to go, fight from here.
+		u.repath -= delta
+		if u.path.is_empty() or u.repath <= 0.0:
+			u.repath = REPATH
+			var away := _approach_tile(u, t)
+			if away != NONE and away != tile_of(u):
+				_set_goal(u, away)
+			elif u.path.is_empty() and u.cooldown <= 0.0 and dist <= rng:
+				_attack(u, t)
+		return
+	if dist <= rng:
 		if not u.path.is_empty():
 			var cur := tile_of(u)
-			if grid_ok(g, cur) and claimed_by(cur, u.uid) == 0 and center_of(cur).distance_to(t.pos) <= rng:
+			var cd := center_of(cur).distance_to(t.pos)
+			if grid_ok(g, cur) and claimed_by(cur, u.uid) == 0 and cd <= rng and cd >= min_r:
 				u.path.clear()
 				u.goal = cur
 		if u.path.is_empty() and u.cooldown <= 0.0:
@@ -643,7 +771,9 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 ## Free tile within attack range of `t`, nearest to `u` (melee: next to it).
 func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 	var g := _grid_for(u)
-	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var rng := attack_range(u, t)
+	var min_r := float(def_of(u).get("min_range", 0.0)) * TILE
+	var body := int(t.get("body", 0))
 	var tt := tile_of(t)
 	var reach := ceili(rng / TILE)
 	var best := NONE
@@ -651,9 +781,10 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 	for dy in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
 			var c := tt + Vector2i(dx, dy)
-			if c == tt or not grid_ok(g, c):
+			if maxi(absi(dx), absi(dy)) <= body or not grid_ok(g, c):
 				continue
-			if center_of(c).distance_to(t.pos) > rng - 1.0:
+			var to_t := center_of(c).distance_to(t.pos)
+			if to_t > rng - 1.0 or (min_r > 0.0 and to_t < min_r + 1.0):
 				continue
 			if claimed_by(c, u.uid) != 0:
 				continue
@@ -664,6 +795,11 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 	return best
 
 
+## How close `u` must be (px) to hit `t`: its range, plus the target's body.
+func attack_range(u: Dictionary, t: Dictionary) -> float:
+	return (float(def_of(u).get("range", 1.5)) + float(t.get("body", 0))) * TILE
+
+
 func _attack(u: Dictionary, t: Dictionary) -> void:
 	var d := def_of(u)
 	u.cooldown = float(d.get("cooldown", 1.0))
@@ -671,6 +807,13 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 	t.last_combat = time
 	if t.pos.x != u.pos.x:
 		u.face = 1 if t.pos.x > u.pos.x else -1
+	if d.has("windup"):
+		u.windup = float(d.windup)
+		u.wind_dir = (t.pos - u.pos).normalized() if t.pos != u.pos else Vector2(u.face, 0)
+		u.path.clear()
+		u.goal = tile_of(u)
+		windup_started.emit(u)
+		return
 	if d.has("projectile"):
 		var start: Vector2 = u.pos + Vector2(0, -5)
 		projectiles.append({"pos": start, "start": start, "target": t.uid,
@@ -681,6 +824,47 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 	else:
 		struck.emit(t, u, false, t.pos - u.pos)
 		damage(t, int(d.get("damage", 1)), u)
+
+
+## True if world point `p` is inside the area a winding-up unit `u` will hit:
+## within `reach` tiles of it, inside the `arc` in front of it, and inside its
+## leash area (the boss never hits through the boss-room walls).
+func in_swing(u: Dictionary, p: Vector2) -> bool:
+	var d := def_of(u)
+	var off: Vector2 = p - u.pos
+	if off.length() > float(d.get("reach", 2.0)) * TILE:
+		return false
+	if off.length() < 1.0:
+		return true
+	var half := deg_to_rad(float(d.get("arc", 120.0))) / 2.0
+	return absf(Vector2(u.get("wind_dir", Vector2.RIGHT)).angle_to(off)) <= half + 0.001 and inside_leash(u, p)
+
+
+## Tiles whose centre lies in the swing area (the red warning).
+func swing_tiles(u: Dictionary) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var r := ceili(float(def_of(u).get("reach", 2.0)))
+	var t := tile_of(u)
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			var c := t + Vector2i(dx, dy)
+			if (dx != 0 or dy != 0) and walkable(c) and in_swing(u, center_of(c)):
+				out.append(c)
+	return out
+
+
+func _release_swing(u: Dictionary) -> void:
+	var d := def_of(u)
+	u.last_combat = time
+	var hits := []
+	for o in units:
+		if o.side != u.side and not o.get("static", false) and in_swing(u, o.pos):
+			hits.append(o)
+	for o in hits:
+		if is_alive(o.uid):
+			struck.emit(o, u, false, o.pos - u.pos)
+			damage(o, int(d.get("damage", 1)), u)
+	cleaved.emit(u, hits)
 
 
 func _step_projectiles(delta: float) -> void:
@@ -721,9 +905,13 @@ func _move(u: Dictionary, delta: float) -> void:
 			budget = 0.0
 	if u.cave != "" and leash.has(u.cave):
 		var L: Dictionary = leash[u.cave]
-		var off: Vector2 = u.pos - L.center
-		if off.length() > L.radius:
-			u.pos = L.center + off.limit_length(L.radius)
+		if L.has("rect"):
+			var r: Rect2 = L.rect.grow(-TILE / 2.0)
+			u.pos = u.pos.clamp(r.position, r.end)
+		else:
+			var off: Vector2 = u.pos - L.center
+			if off.length() > L.radius:
+				u.pos = L.center + off.limit_length(L.radius)
 	var moved: float = u.pos.distance_to(start)
 	u.walked += moved
 	if absf(u.pos.x - start.x) > 0.01:
@@ -764,19 +952,45 @@ func text_width(s: String) -> int:
 	return s.length() * GLYPH_STEP - 1
 
 
-func _draw_text(s: String, top_left: Vector2) -> void:
+func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
+	if ci == null:
+		ci = self
 	var font := _tex(UI_DIR + "digits.png")
-	draw_rect(Rect2(top_left - Vector2(1, 1), Vector2(text_width(s) + 2, GLYPH_H + 2)), COL_TEXT_BG)
+	ci.draw_rect(Rect2(top_left - Vector2(1, 1), Vector2(text_width(s) + 2, GLYPH_H + 2)), COL_TEXT_BG)
 	for i in s.length():
 		var idx := "0123456789/".find(s[i])
 		if idx < 0:
 			continue
 		var at := top_left + Vector2(i * GLYPH_STEP, 0)
 		if font:
-			draw_texture_rect_region(font, Rect2(at, Vector2(GLYPH_W, GLYPH_H)),
+			ci.draw_texture_rect_region(font, Rect2(at, Vector2(GLYPH_W, GLYPH_H)),
 				Rect2(idx * GLYPH_STEP, 0, GLYPH_W, GLYPH_H))
 		else:
-			draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), Color.WHITE)
+			ci.draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), Color.WHITE)
+
+
+## HP bars + "cur/max" text, drawn on canvas item `ci` (call it from that
+## item's _draw). `show` (optional) picks which units get one.
+func draw_bars(ci: CanvasItem, show: Callable = Callable()) -> void:
+	var sorted := units.duplicate()
+	sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	for u in sorted:
+		if show.is_valid() and not show.call(u):
+			continue
+		var d := def_of(u)
+		var bw := int(d.get("bar_w", BAR_W))
+		var by := float(d.get("bar_y", -12))
+		var p: Vector2 = u.pos.round() + kick_offset(u)
+		var bar := Rect2(p + Vector2(-bw / 2.0, by), Vector2(bw, 2))
+		ci.draw_rect(bar.grow(1), COL_BAR_BG)
+		ci.draw_rect(bar, COL_BAR_EMPTY)
+		var fill := roundi(float(bw) * u.hp / maxf(u.max_hp, 1))
+		if fill > 0:
+			ci.draw_rect(Rect2(bar.position, Vector2(fill, 2)),
+				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
+		if shows_hp_text(u):
+			var s := hp_text(u)
+			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H), ci)
 
 
 func _draw() -> void:
@@ -788,6 +1002,8 @@ func _draw() -> void:
 			marked[u.target] = true
 	for u in sorted:
 		var p: Vector2 = u.pos.round()
+		if u.get("static", false):
+			continue   # the dungeon draws its door itself
 		if u.selected or marked.has(u.uid):
 			var m := _tex(FX_DIR + ("select.png" if u.selected else "target.png"))
 			if m:
@@ -796,6 +1012,8 @@ func _draw() -> void:
 		var f := (int(u.walked / 4.0) % 2) if is_moving(u) else 0
 		if u.cooldown > float(def_of(u).get("cooldown", 1.0)) - 0.25:
 			f = 2   # attack pose for a moment after each hit
+		if u.get("windup", 0.0) > 0.0:
+			f = 3   # big swing raised
 		var tex: Texture2D = null
 		if u.get("flash", 0) > 0:
 			tex = _tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
@@ -823,18 +1041,8 @@ func _draw() -> void:
 		else:
 			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
 	# HP bars + "cur/max" on top of everything.
-	for u in sorted:
-		var p: Vector2 = u.pos.round() + kick_offset(u)
-		var bar := Rect2(p + Vector2(-BAR_W / 2.0, -12), Vector2(BAR_W, 2))
-		draw_rect(bar.grow(1), COL_BAR_BG)
-		draw_rect(bar, COL_BAR_EMPTY)
-		var fill := roundi(float(BAR_W) * u.hp / maxf(u.max_hp, 1))
-		if fill > 0:
-			draw_rect(Rect2(bar.position, Vector2(fill, 2)),
-				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
-		if shows_hp_text(u):
-			var s := hp_text(u)
-			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), -12 - 2 - GLYPH_H))
+	if bars_in_draw:
+		draw_bars(self)
 	if box_rect.size != Vector2.ZERO:
 		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)

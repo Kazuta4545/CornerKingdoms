@@ -54,6 +54,10 @@ var catalog: BuildingCatalog
 var territory: Territory            ## optional: draws the influence ring
 var army: Node2D                    ## optional: army.gd (selection + orders)
 var selected_type: Dictionary = {}  ## empty = no building tool
+## Optional: func(cell) -> bool, asked on a plain left click that hit no
+## soldier, BEFORE the selection is touched. True = it handled the click (a
+## cleared cave sends the selected soldiers into its dungeon: dungeons.gd).
+var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
 var ui_blocker: Control:            ## older single-blocker API (adds to the list)
@@ -279,6 +283,9 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
 		return
 	# A click: a soldier first, then a building, else clear the selection.
+	if cave_handler.is_valid() and (army == null or army.unit_at(world, "player").is_empty()) \
+			and cave_handler.call(_cell_at(world)):
+		return
 	if army and army.click_select(world, additive):
 		return
 	var cell := _cell_at(world)

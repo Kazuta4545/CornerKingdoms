@@ -12,6 +12,9 @@ var minimap: Control
 var melee_button: Button
 var ranged_button: Button
 var _row: HBoxContainer
+## "Dungeon" / "Town" view button under the army buttons. Hidden until a
+## dungeon has soldiers inside (scripts/dungeons.gd shows it).
+var view_button: Button
 
 
 func build(top: float, on_army: Callable) -> void:
@@ -52,6 +55,32 @@ func toggle_minimap() -> void:
 func set_counts(melee: int, ranged: int) -> void:
 	melee_button.text = str(melee)
 	ranged_button.text = str(ranged)
+
+
+## Adds the hidden Town/Dungeon view button (third row).
+func add_view_button(on_press: Callable) -> Button:
+	var holder := _row
+	_row = HBoxContainer.new()
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_row)
+	view_button = _army_button("view_toggle.png", on_press)
+	view_button.text = "Dungeon"
+	view_button.custom_minimum_size.x = minimap.custom_minimum_size.x
+	_row.visible = false
+	var row := _row
+	_row = holder
+	view_button.set_meta("row", row)
+	return view_button
+
+
+func set_view_button(shown: bool, text: String) -> void:
+	if view_button == null:
+		return
+	var row: Control = view_button.get_meta("row")
+	if row.visible != shown or view_button.text != text:
+		row.visible = shown
+		view_button.text = text
+		_place()
 
 
 ## Controls that should stop clicks reaching the map.

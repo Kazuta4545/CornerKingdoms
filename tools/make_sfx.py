@@ -471,6 +471,116 @@ SOUNDS = [
 
 
 # --------------------------------------------------------------------------
+# Dungeon sounds (dungeon chat). Kept in their own list: DUNGEON_SOUNDS.
+# --------------------------------------------------------------------------
+def bone_rattle():
+    """Dry bones falling apart: a quick scatter of small hollow knocks, then a skull bounce."""
+    r = rng_for("bone_rattle")
+    out = buf(0.70)
+    t = 0.0
+    for i in range(14):
+        f0 = r.uniform(900, 1600)
+        mix(out, modal(0.06, f0, [1, 2.3, 3.9], [1, 0.5, 0.25], [0.018, 0.012, 0.008], r), t,
+            r.uniform(0.25, 0.5) * (1.0 - i / 18))
+        t += r.uniform(0.012, 0.045)
+    for at, g in ((0.36, 0.6), (0.50, 0.35), (0.58, 0.2)):     # skull: lower, rounder
+        mix(out, modal(0.10, 520, [1, 2.1, 3.3], [1, 0.4, 0.2], [0.04, 0.025, 0.015], r), at, g)
+    mix(out, env_exp(filt(noise(r, 0.2), "bp", 2500, 1.2), 0.05), 0.0, 0.15)
+    return fade(filt(out, "lp", 7000), 0.002, 0.05), -3.0
+
+
+def bolt_cast():
+    """Magic bolt leaving the staff: a rising airy whistle with a soft shimmer."""
+    r = rng_for("bolt_cast")
+    out = buf(0.45)
+    ph = 0.0
+    tone = []
+    for i in range(n_of(0.40)):
+        t = i / RATE
+        f = 380 + 900 * (t / 0.40) ** 0.7
+        ph += TAU * f / RATE
+        tone.append(math.sin(ph) + 0.3 * math.sin(2.01 * ph))
+    mix(out, env_exp(tone, 0.14, attack=0.03), 0.0, 0.45)
+    swish = sweep_filt(noise(r, 0.40), "bp", 900, 4200, 3.0)
+    mix(out, env_exp(swish, 0.12, attack=0.02), 0.0, 0.7)
+    return fade(out, 0.004, 0.06), -4.0
+
+
+def bolt_hit():
+    """Bolt bursting on a soldier: a soft fizzing pop."""
+    r = rng_for("bolt_hit")
+    out = buf(0.30)
+    mix(out, tone_sweep(0.25, 700, 220, 0.03, 0.06, attack=0.002), 0.0, 0.6)
+    mix(out, env_exp(filt(noise(r, 0.28), "hp", 2500), 0.05, attack=0.001), 0.0, 0.5)
+    return fade(out, 0.001, 0.04), -4.0
+
+
+def cleave_windup():
+    """The boss lifting its great sword: a slow metal scrape that rises (warning)."""
+    r = rng_for("cleave_windup")
+    out = buf(0.80)
+    scrape = sweep_filt(noise(r, 0.80), "bp", 500, 1800, 6.0)
+    env = [min(1.0, i / n_of(0.6)) for i in range(len(scrape))]
+    mix(out, [s * e for s, e in zip(scrape, env)], 0.0, 0.8)
+    ring = modal(0.8, 310, [1, 2.71, 4.1], [1, 0.4, 0.2], [0.5, 0.3, 0.2], r, attack=0.3)
+    mix(out, ring, 0.0, 0.25)
+    return fade(out, 0.02, 0.05), -5.0
+
+
+def cleave():
+    """The great sword coming down: a heavy whoosh and a deep thud."""
+    r = rng_for("cleave")
+    out = buf(0.75)
+    whoosh = sweep_filt(noise(r, 0.35), "bp", 2400, 300, 1.5)
+    mix(out, env_exp(whoosh, 0.15, attack=0.08), 0.0, 0.8)
+    mix(out, tone_sweep(0.45, 120, 42, 0.05, 0.15, attack=0.003), 0.22, 1.0)
+    mix(out, env_exp(filt(noise(r, 0.4), "lp", 380), 0.10, attack=0.003), 0.22, 0.8)
+    mix(out, modal(0.3, 1350, [1, 2.4, 3.8], [1, 0.4, 0.2], [0.08, 0.05, 0.03], r), 0.22, 0.12)
+    return fade(filt(out, "lp", 6000), 0.003, 0.08), -2.0
+
+
+def door_hit():
+    """A blow on a heavy wooden door: deep knock with an iron band buzz."""
+    r = rng_for("door_hit")
+    out = buf(0.35)
+    mix(out, modal(0.3, 140, [1, 2.2, 3.6, 5.1], [1, 0.6, 0.3, 0.15], [0.09, 0.06, 0.04, 0.03], r), 0.0, 1.0)
+    mix(out, env_exp(filt(noise(r, 0.2), "lp", 900), 0.03), 0.0, 0.5)
+    mix(out, modal(0.2, 820, [1, 2.9], [1, 0.4], [0.05, 0.03], r), 0.0, 0.08)
+    return fade(out, 0.001, 0.05), -3.0
+
+
+def door_break():
+    """The door giving way: a loud crack, then planks and splinters falling."""
+    r = rng_for("door_break")
+    out = buf(1.20)
+    mix(out, env_exp(filt(noise(r, 0.1), "bp", 1600, 0.8), 0.02, attack=0.001), 0.0, 1.0)
+    mix(out, modal(0.4, 120, [1, 2.3, 3.7], [1, 0.5, 0.3], [0.12, 0.08, 0.05], r), 0.0, 0.9)
+    t = 0.12
+    for i in range(16):
+        f0 = r.uniform(180, 520)
+        mix(out, modal(0.15, f0, [1, 2.2, 3.4], [1, 0.4, 0.2], [0.05, 0.035, 0.02], r), t,
+            r.uniform(0.2, 0.5) * (1.0 - i / 20))
+        t += r.uniform(0.02, 0.07)
+    mix(out, env_exp(filt(noise(r, 0.9), "lp", 1200), 0.3, attack=0.05), 0.1, 0.25)
+    return fade(out, 0.001, 0.1), -2.0
+
+
+def stairs():
+    """Footsteps on stone steps: three soft scuffs."""
+    r = rng_for("stairs")
+    out = buf(0.55)
+    for at in (0.0, 0.17, 0.34):
+        mix(out, tone_sweep(0.12, 160, 90, 0.02, 0.03, attack=0.002), at, 0.6)
+        mix(out, env_exp(filt(noise(r, 0.12), "bp", 1400, 1.0), 0.025, attack=0.002), at, 0.35)
+    return fade(out, 0.002, 0.05), -6.0
+
+
+DUNGEON_SOUNDS = [
+    bone_rattle, bolt_cast, bolt_hit, cleave_windup, cleave, door_hit, door_break, stairs,
+]
+
+
+# --------------------------------------------------------------------------
 # Output
 # --------------------------------------------------------------------------
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
@@ -492,7 +602,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -502,7 +612,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 
