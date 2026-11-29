@@ -127,11 +127,29 @@ func cave_px(c: Dictionary) -> Vector2:
 	return Vector2(c.tile * TILE) + Vector2(TILE, TILE)
 
 
-## Real mouse click on the cave (camera moved over it first).
-func click_cave(main: Node, c: Dictionary) -> void:
+## Real mouse click on the cave (camera moved over it first). Entering a
+## dungeon is a RIGHT click, so that is the default.
+func click_cave(main: Node, c: Dictionary, idx: MouseButton = MOUSE_BUTTON_RIGHT) -> void:
 	main.camera.jump_to(cave_px(c))
 	await frames(1)
-	click(MOUSE_BUTTON_LEFT, scr(cave_px(c)))
+	click(idx, scr(cave_px(c)))
+	await frames(2)
+
+
+## Real touch long press (0.6 s, finger still) on the cave: touch_input.gd
+## turns it into a right click.
+func long_press_cave(main: Node, c: Dictionary) -> void:
+	main.camera.jump_to(cave_px(c))
+	await frames(1)
+	for pressed in [true, false]:
+		var e := InputEventScreenTouch.new()
+		e.index = 0
+		e.position = scr(cave_px(c))
+		e.pressed = pressed
+		Input.parse_input_event(e)
+		await frames(1)
+		if pressed:
+			await create_timer(0.6).timeout
 	await frames(2)
 
 
@@ -187,35 +205,56 @@ func test_click_rules(main: Node) -> void:
 	var a: Array = main.army.spawn_party("melee", 3, near)
 	var b: Array = main.army.spawn_party("ranged", 3, near + Vector2i(-3, 0))
 	check(a.size() == 3 and b.size() == 3, "two parties of 3 near Mossy Hollow")
-	# Not cleared yet: the old click (clears the selection), nobody heads in.
+	# Not cleared yet, left click: the old ground click (clears the selection).
+	select(main, a)
+	await click_cave(main, c, MOUSE_BUTTON_LEFT)
+	check(not c.cleared and main.dungeons.entering.is_empty(), "uncleared cave: left click sends nobody")
+	check(main.army.selected_units().is_empty(), "uncleared cave: left click acts like ground (selection cleared, as before)")
+	check(not main.toolbar._status.text.contains("Select soldiers"), "uncleared cave: no dungeon message")
+	# Not cleared yet, right click: a normal move order towards the cave.
+	var a_start := a.map(func(u): return u.goal)
 	select(main, a)
 	await click_cave(main, c)
-	check(not c.cleared and main.dungeons.entering.is_empty(), "uncleared cave: click sends nobody")
-	check(main.army.selected_units().is_empty(), "uncleared cave: click acts like ground (selection cleared, as before)")
-	check(not main.toolbar._status.text.contains("Select soldiers"), "uncleared cave: no dungeon message")
+	check(main.dungeons.entering.is_empty(), "uncleared cave: right click sends nobody in")
+	check(a.all(func(u): return u.order == "move" and u.selected), "uncleared cave: right click = move order, selection kept")
+	check(a.map(func(u): return u.goal) != a_start, "...they really got new goals near the cave")
+	check(not main.toolbar._status.text.contains("Select soldiers"), "uncleared cave right click: no dungeon message")
 	check(main.dungeons.worlds.is_empty(), "no dungeon world exists before any is entered")
+	# Put A back where it stood (idle) before the cave enemies notice.
+	main.army.clear_selection()
+	for i in a.size():
+		main.army.remove_unit(a[i])
+		main.army.adopt(a[i], a_start[i])
 	# Cleared, nothing selected.
 	clear_cave(main, "hollow")
 	check(c.cleared, "Mossy Hollow cleared")
 	main._message_left = 0.0
 	await click_cave(main, c)
-	check(main.toolbar._status.text == "Select soldiers first", "cleared cave, nothing selected: 'Select soldiers first' (%s)" % main.toolbar._status.text)
+	check(main.toolbar._status.text == "Select soldiers first", "cleared cave, nothing selected, right click: 'Select soldiers first' (%s)" % main.toolbar._status.text)
 	check(main.dungeons.entering.is_empty(), "...and nobody heads in")
+	# Cleared, A selected, LEFT click: a plain ground click (selection cleared, nobody goes).
+	select(main, a)
+	await click_cave(main, c, MOUSE_BUTTON_LEFT)
+	check(main.dungeons.entering.is_empty() and main.army.selected_units().is_empty(),
+		"cleared cave, left click: nobody heads in, selection cleared like a ground click")
+	check(a.all(func(u): return u.order == "idle"), "...and nobody was ordered anywhere")
 	# Hover hint over a cleared cave.
 	main._message_left = 0.0
 	main.set_process(true)
 	motion(scr(cave_px(c)))
 	await frames(3)
-	check(main.toolbar._status.text.contains("click to send selected"), "hovering a cleared cave shows a hint (%s)" % main.toolbar._status.text)
+	check(main.toolbar._status.text.contains("right click to send selected"), "hovering a cleared cave shows a right-click hint (%s)" % main.toolbar._status.text)
 	motion(scr(cave_px(c) + Vector2(0, 80)))
 	await frames(2)
 	main.set_process(false)
-	# Cleared, party A selected: only A goes.
+	# Cleared, party A selected, right click: only A goes, and stays selected.
 	var b_goals := b.map(func(u): return u.goal)
 	select(main, a)
 	await click_cave(main, c)
 	check(main.dungeons.entering.size() == 3 and a.all(func(u): return main.dungeons.entering.has(u.uid)),
-		"cleared cave + party A selected: exactly A heads in")
+		"cleared cave + party A selected, right click: exactly A heads in")
+	check(main.army.selected_units().size() == 3 and a.all(func(u): return u.selected),
+		"...and the selection is not lost")
 	await sim(main, 20.0, func(): return main.dungeons.worlds.has("hollow") and main.dungeons.worlds.hollow.soldier_count() == 3)
 	var w: Node2D = main.dungeons.worlds.get("hollow")
 	check(w != null and w.soldier_count() == 3, "the 3 selected soldiers are in the dungeon")
@@ -250,6 +289,20 @@ func test_click_rules(main: Node) -> void:
 	check(w.level == 1, "...and stays level 1 (no reward)")
 	check(main.dungeons.viewing == "", "the view went back to the town when the last soldier left")
 	check(main.camera.map_size == Vector2i(48 * TILE, 40 * TILE), "town camera limits back")
+	# Touch: a long press on the cleared cave sends the selected party too.
+	main.army.clear_selection()
+	var b_tiles := b.map(func(u): return main.army.tile_of(u))
+	select(main, b)
+	await long_press_cave(main, c)
+	check(main.dungeons.entering.size() == 3 and b.all(func(u): return main.dungeons.entering.has(u.uid)),
+		"long press on a cleared cave: the selected party heads in")
+	check(b.all(func(u): return u.selected), "...and stays selected after the finger lifts")
+	# Call them back (the next tests start with everyone in the town).
+	main.dungeons.entering.clear()
+	main.army.clear_selection()
+	for i in b.size():
+		main.army.remove_unit(b[i])
+		main.army.adopt(b[i], b_tiles[i])
 
 
 func test_production_while_inside(main: Node) -> void:

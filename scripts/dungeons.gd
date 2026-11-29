@@ -3,12 +3,13 @@ extends Node
 ## the town and a dungeon. One dungeon world (dungeon.gd) per cave in
 ## data/dungeons.json, made the first time soldiers go down.
 ##
-## Entering: left click / tap a CLEARED cave with soldiers selected: only the
+## Entering: right click / long press a CLEARED cave with soldiers selected: only the
 ##   selected soldiers walk to the cave mouth and go down one by one. The
 ##   first to arrive switches the view to the dungeon (unless a building tool
 ##   is in hand). Nothing selected: "Select soldiers first" (or, if that
 ##   dungeon already has soldiers inside, the click shows it). Uncleared caves
-##   ignore this and keep their old click behaviour.
+##   ignore this: a right click there is a normal move order. A left click on
+##   a cave is a plain ground click.
 ## Leaving: a soldier standing still on the stair leaves, and so do soldiers
 ##   given the Leave order (L / Leave button). They come out next to the cave.
 ## View: T or the HUD button switches Town <-> the last dungeon viewed. The
@@ -107,8 +108,9 @@ func cleared_cave_at(cell: Vector2i) -> Dictionary:
 	return {}
 
 
-## Plain left click on town tile `cell` (grid_view.gd asks before it touches
-## the selection). True = handled.
+## Right click / long press on town tile `cell` with no tool in hand
+## (grid_view.gd asks before it turns the click into a move order).
+## True = handled.
 func on_cave_click(cell: Vector2i) -> bool:
 	var c := cleared_cave_at(cell)
 	if c.is_empty():
@@ -236,7 +238,7 @@ func toggle_view() -> void:
 				pick = id
 				break
 	if pick == "":
-		main.show_message("No soldiers in a dungeon: select some, click a cleared cave")
+		main.show_message("No soldiers in a dungeon: select some, right click a cleared cave")
 		return
 	show_view(pick)
 
@@ -338,4 +340,5 @@ func hover_hint(cell: Vector2i) -> String:
 		return ""
 	var w: Node2D = worlds.get(c.id)
 	var lvl: int = w.level if w else 1
-	return "%s Lv%d: click to send selected" % [def_for(c.id).get("name", c.name), lvl]
+	return "%s Lv%d: %s to send selected" % [def_for(c.id).get("name", c.name), lvl,
+		"hold" if main.touch_mode else "right click"]

@@ -11,8 +11,10 @@ extends Node2D
 ##   Demolish tool       left click / drag removes (refund: see Economy)
 ##   no tool             left click selects a soldier's party (or opens a
 ##                       Barracks); left drag draws a selection box
-##   right click         with a tool: drops the tool; else orders the selected
-##                       soldiers (attack the enemy under the cursor, or move)
+##   right click         with a tool: drops the tool; on a cleared cave: sends
+##                       the selected soldiers into its dungeon; else orders
+##                       the selected soldiers (attack the enemy under the
+##                       cursor, or move)
 ##
 ## Art (all optional; a building with no art falls back to its data colour +
 ## name): buildings/<id>.png (+ <id>_1.png... frames, "anim_fps"), "autotile"
@@ -54,9 +56,10 @@ var catalog: BuildingCatalog
 var territory: Territory            ## optional: draws the influence ring
 var army: Node2D                    ## optional: army.gd (selection + orders)
 var selected_type: Dictionary = {}  ## empty = no building tool
-## Optional: func(cell) -> bool, asked on a plain left click that hit no
-## soldier, BEFORE the selection is touched. True = it handled the click (a
-## cleared cave sends the selected soldiers into its dungeon: dungeons.gd).
+## Optional: func(cell) -> bool, asked on a right click / long press with no
+## tool in hand, BEFORE the click becomes a move/attack order. True = it
+## handled the click (a cleared cave sends the selected soldiers into its
+## dungeon: dungeons.gd). The selection is never touched here.
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
@@ -265,6 +268,8 @@ func secondary_click(screen: Vector2) -> void:
 func _secondary(world: Vector2) -> void:
 	if has_tool():
 		tool_cancel_requested.emit()
+	elif cave_handler.is_valid() and cave_handler.call(_cell_at(world)):
+		return   # a cleared cave took it (soldiers go down / "Select soldiers first")
 	elif army and not army.selected_units().is_empty():
 		army.order_at(world)
 
@@ -283,9 +288,6 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
 		return
 	# A click: a soldier first, then a building, else clear the selection.
-	if cave_handler.is_valid() and (army == null or army.unit_at(world, "player").is_empty()) \
-			and cave_handler.call(_cell_at(world)):
-		return
 	if army and army.click_select(world, additive):
 		return
 	var cell := _cell_at(world)

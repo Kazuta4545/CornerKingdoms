@@ -11,8 +11,8 @@ extends Node2D
 ##              right click = move / attack, Q = Melee Army, E = Ranged Army
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
-##   caves      left click a CLEARED cave with soldiers selected: they go down
-##              into its dungeon (dungeons.gd)
+##   caves      right click (long press) a CLEARED cave with soldiers selected:
+##              they go down into its dungeon (dungeons.gd)
 ##   T          Town / Dungeon view (also the HUD button under the army buttons)
 ##   L          in a dungeon: selected soldiers walk to the stair and leave
 ##   Tab        hide/show the toolbar
