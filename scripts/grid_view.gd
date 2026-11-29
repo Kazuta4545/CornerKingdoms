@@ -248,11 +248,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_box_start_screen = event.position
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
-		if has_tool():
-			tool_cancel_requested.emit()
-		elif army and not army.selected_units().is_empty():
-			army.order_at(world)
+		_secondary(world)
 		get_viewport().set_input_as_handled()
+
+
+## Right click (or a long press on a touch screen, see touch_input.gd) at
+## window pixel `screen`.
+func secondary_click(screen: Vector2) -> void:
+	_secondary(get_global_transform_with_canvas().affine_inverse() * screen)
+
+
+func _secondary(world: Vector2) -> void:
+	if has_tool():
+		tool_cancel_requested.emit()
+	elif army and not army.selected_units().is_empty():
+		army.order_at(world)
 
 
 func _update_box(world: Vector2) -> void:

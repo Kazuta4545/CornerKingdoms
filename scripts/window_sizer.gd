@@ -52,10 +52,15 @@ static func current_usable() -> Rect2i:
 
 
 ## Resize `win` to 256*scale (clamped to what fits) and put it in the
-## bottom-right corner. Returns the scale actually used. Does nothing headless.
+## bottom-right corner. Returns the scale actually used. Does nothing headless
+## or in a web browser (there the page decides the size; the game is scaled to
+## the biggest whole multiple of 256 that fits the browser window).
 static func apply(win: Window, scale: int) -> int:
 	if DisplayServer.get_name() == "headless":
 		return clampi(scale, 1, MAX_SCALE)
+	if OS.has_feature("web"):
+		print("window: web build, the browser sets the size")
+		return 1
 	var screen := DisplayServer.window_get_current_screen()
 	var usable := DisplayServer.screen_get_usable_rect(screen)
 	var used := clamp_scale(usable, scale)

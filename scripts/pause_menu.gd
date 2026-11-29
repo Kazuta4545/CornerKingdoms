@@ -117,6 +117,11 @@ func build(p_settings: SettingsStore) -> void:
 	size_row.add_child(size_picker)
 	settings_page.add_child(size_row)
 
+	# In a web browser there is no window to resize and nothing to quit.
+	if OS.has_feature("web"):
+		exit_button.visible = false
+		size_row.visible = false
+
 	back_button = _button("Back", show_main)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)

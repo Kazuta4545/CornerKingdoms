@@ -7,6 +7,8 @@ extends Camera2D
 ## Stops at the map edges: the bottom row stays just above the toolbar strip.
 ## Frozen while the game is paused (it keeps tracking held keys so a key let
 ## go during the pause doesn't stay "stuck").
+## Touch screens: no edge scrolling while a finger is down, and lifting the
+## last finger counts as the mouse leaving (touch_input.gd pans with 2 fingers).
 
 const SPEED := 160.0        ## px per second for keys and edge scrolling
 const EDGE := 4             ## edge-scroll zone, in game pixels from the window edge
@@ -28,6 +30,7 @@ var _edge_time := 0.0
 var _edge_last := Vector2i.ZERO      ## edge direction the delay is counting for
 var _dragging := false
 var _drag_last := Vector2.ZERO
+var _touches: Dictionary = {}       ## finger index -> true while it is down
 
 
 func _ready() -> void:
@@ -126,9 +129,17 @@ func _input(event: InputEvent) -> void:
 				_held[k] = true
 			else:
 				_held.erase(k)
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touches[event.index] = true
+		else:
+			_touches.erase(event.index)
+			if _touches.is_empty():
+				_mouse_inside = false   # a lifted finger is not a resting mouse
+				_edge_time = 0.0
 	elif event is InputEventMouseMotion:
 		_mouse = event.position
-		_mouse_inside = true
+		_mouse_inside = _touches.is_empty()
 		if _dragging and not get_tree().paused:
 			var delta: Vector2 = event.position - _drag_last
 			_drag_last = event.position

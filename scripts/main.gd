@@ -29,6 +29,7 @@ const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
+const TouchScript := preload("res://scripts/touch_input.gd")
 const MAP_PATH := "res://data/map.json"
 const ICON_DIR := "res://assets/sprites/icons/"
 
@@ -46,6 +47,9 @@ var army: Node2D                 ## army.gd
 var caves: Node2D                ## caves.gd
 var barracks: Barracks
 var camera: Camera2D             ## camera_rig.gd
+var touch: Node                  ## touch_input.gd (long press, two-finger pan)
+## True on phones/tablets/touch screens: the status line shows touch hints.
+var touch_mode := false
 var hud: VBoxContainer           ## hud.gd (minimap + army buttons)
 var stock_label: PanelContainer  ## stock_bar.gd; `.text` = economy.stock_text()
 var _selected: Dictionary = {}
@@ -104,6 +108,10 @@ func _ready() -> void:
 	camera = CameraScript.new()
 	add_child(camera)
 	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, STRIP)
+	touch = TouchScript.new()
+	touch.setup(view, camera)
+	add_child(touch)
+	touch_mode = DisplayServer.is_touchscreen_available()
 	var start: Array = map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
 	camera.jump_to(Vector2(int(start[0]), int(start[1])) * GridViewScript.TILE)
 	sfx.camera = camera
@@ -393,15 +401,18 @@ func _show_selection_status() -> void:
 	if toolbar == null or _message_left > 0.0:
 		return
 	if not territory.has_keep():
-		toolbar.set_status("Place your Keep (free). Arrows/WASD scroll.")
+		toolbar.set_status("Place your Keep (free). 2 fingers scroll." if touch_mode
+			else "Place your Keep (free). Arrows/WASD scroll.")
 	elif view.demolish:
 		toolbar.set_status("Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
 	elif not army.selected_units().is_empty():
-		toolbar.set_status("%d selected: right click moves/attacks" % army.selected_units().size())
+		toolbar.set_status(("%d selected: hold to move/attack" if touch_mode
+			else "%d selected: right click moves/attacks") % army.selected_units().size())
 	else:
-		toolbar.set_status("1-9 build  X demolish  Q/E army  M map")
+		toolbar.set_status("Tap: build  Hold: order  2 fingers: scroll" if touch_mode
+			else "1-9 build  X demolish  Q/E army  M map")
 
 
 ## Layout guard: the toolbar lives in the strip at the bottom of the window.

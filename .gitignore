@@ -31,3 +31,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# Web export (deployed through the corner-kingdoms-site repo)
+build/web/
