@@ -90,26 +90,25 @@ func _row(t: Dictionary) -> Control:
 	text.add_child(nm)
 	text.add_child(cost)
 	h.add_child(text)
-	var right := Control.new()
+	# Right column: exactly one of Start / progress bar / "Done" / "Locked",
+	# centred in a fixed 50 x 18 box so every row lines up.
+	var right := CenterContainer.new()
 	right.custom_minimum_size = Vector2(RIGHT_W, ROW_H)
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(right)
 	var start := _small_button("Start")
-	start.custom_minimum_size = Vector2(RIGHT_W - 4, 12)
-	start.position = Vector2(2, 3)
-	start.size = start.custom_minimum_size
+	start.custom_minimum_size = Vector2(RIGHT_W - 6, 11)
 	start.pressed.connect(func(): start_pressed.emit(id))
 	start.mouse_entered.connect(func(): _hover = id)
 	right.add_child(start)
 	var bar := Control.new()
-	bar.position = Vector2(2, 7)
-	bar.size = Vector2(RIGHT_W - 4, 4)
+	bar.custom_minimum_size = Vector2(RIGHT_W - 6, 4)
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.draw.connect(func(): _draw_bar(bar))
 	right.add_child(bar)
 	var state := UiKit.label("")
-	state.position = Vector2(2, 4)
-	state.size = Vector2(RIGHT_W - 2, 10)
+	state.custom_minimum_size = Vector2(RIGHT_W - 6, 0)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(state)
 	rows[id] = {"start": start, "bar": bar, "state": state, "cost": cost, "name": nm}
@@ -133,10 +132,12 @@ func _small_button(text: String) -> Button:
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, Color("f4efe2"))
 	b.add_theme_color_override("font_disabled_color", COL_DIM)
-	b.add_theme_stylebox_override("normal", UiKit.tex_box("button.png", 3, 2, 0))
-	b.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 2, 0))
-	b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 2, 0))
-	b.add_theme_stylebox_override("disabled", UiKit.tex_box("button.png", 3, 2, 0))
+	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
+			["disabled", "button.png"]]:
+		var sb := UiKit.tex_box(k[1], 3, 2, 0)
+		sb.content_margin_top = 0
+		sb.content_margin_bottom = 0
+		b.add_theme_stylebox_override(k[0], sb)
 	return b
 
 

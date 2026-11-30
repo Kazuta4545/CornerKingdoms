@@ -170,6 +170,9 @@ func _test_keep_fell() -> void:
 	check(m.is_open(), "close() can't close it either")
 	click_control(m.fallen_new)
 	await frames(2)
-	check(asked[0] == 1, "New game button asks for a new game")
+	check(m.new_page.visible, "New game button opens the map picker")
+	click_control(m.new_start)
+	await frames(2)
+	check(asked[0] == 1, "Start there asks for a new game")
 	check(m.fallen_exit.visible, "Exit shown on desktop")
 	paused = false

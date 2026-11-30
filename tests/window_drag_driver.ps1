@@ -1,13 +1,13 @@
 # Real-mouse driver for tests/window_move_check.gd (Windows, PowerShell 5.1).
+# (The exported exe has its own check: tests/exe_drag_check.ps1.)
 # Starts the windowed check, waits for its "MOVECHECK grip=" line, then uses the
 # real Windows mouse (SetCursorPos + mouse_event) to press on the grip and drag:
 # first about 300 px left / 200 px up, then far past the bottom-right corner.
 # After each drag it reads the real window rectangle with GetWindowRect.
 # Don't touch the mouse while it runs (about 10 s).
-#   powershell -ExecutionPolicy Bypass -File tests\window_drag_driver.ps1 [-Exe <godot or game exe>] [-Mode os|manual]
+#   powershell -ExecutionPolicy Bypass -File tests\window_drag_driver.ps1 [-Exe <godot console exe>] [-Mode os|manual]
 param([string]$Exe = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe",
-      [string]$Mode = "os", [string]$Project = (Split-Path $PSScriptRoot -Parent),
-      [switch]$GameExe)
+      [string]$Mode = "os", [string]$Project = (Split-Path $PSScriptRoot -Parent))
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public class M {
@@ -19,7 +19,7 @@ public class M {
 "@
 $log = Join-Path $env:TEMP "ck_window_check.log"
 Remove-Item $log -ErrorAction SilentlyContinue
-if ($GameExe) { $args2 = @("--", "--movecheck") } else { $args2 = @("--path", "`"$Project`"", "-s", "res://tests/window_move_check.gd") }
+$args2 = @("--path", "`"$Project`"", "-s", "res://tests/window_move_check.gd")
 $args2 += @("--", "--mode=$Mode")
 $p = Start-Process -FilePath $Exe -ArgumentList $args2 -RedirectStandardOutput $log -PassThru -WindowStyle Hidden
 function WaitLine($pat, $sec) {
