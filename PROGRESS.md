@@ -1476,3 +1476,33 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
   - the achievement toast moved down to just above the hint banner (it covered the quest panel);
   - Full Stores now needs every resource at its cap (Wood alone hits 100 in the first minute).
 - Screenshots (`tests/village_shot.gd`, xvfb, `--rendering-driver opengl3`): `screenshots/village_start.png`, `village_closed.png`, `village_shop.png`, `village_camp.png`, `village_hostile.png`, `village_toast.png`, `village_achievements.png`.
+
+### Step 10: save version 4 (done)
+- `SaveGame.VERSION` 4. New keys, all optional (a game without village mode, e.g. every old suite, writes none):
+  - top level: `quests` ({index, trained});
+  - per city (home at the top, each Settlement entry): `shop` (unlocked ids) and `camps` (id, name, origin, center, hostile, won, calm, paid).
+  - Guards are ordinary army units with `camp`, `patrol`, `wp` fields.
+- `_upgrade` 3→4 adds `quests = {}`. A missing `shop` / `camps` means "work it out": shop unlocks latch from the buildings, fresh camps are placed clear of buildings and the player's land, the quest chain catches up quietly (no rewards).
+- `check_state` type-checks the new keys when present (broken camps/quests are refused).
+- Load order:
+  1. `main.apply_save` first takes the freshly generated camps off the map (`village.before_load`): a won camp's Camp Hall stands on its old hall tiles and wouldn't fit on camp terrain;
+  2. cities founded during a load don't place camps;
+  3. `village.after_load` puts the saved camps back, then shop unlocks, then quests.
+- Old test changed (approved): `tests/test_settlements.gd:187` "reads back as version 3" → `SaveGame.VERSION` (count still 85).
+- Checks:
+  - test_neutral_camps 56/56 (+ save of a won camp with its Camp Hall; hostile camp with guard HP and patrols; v3 upgrade with fresh camps off the buildings; broken data refused);
+  - test_tutorial_quests 67/67 (+ two-city save: the Settlement's camps, guards and both shops come back).
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41, review 46 | same | **same counts, all pass** |
+| test_settlements | 85 | 85 (version check → `SaveGame.VERSION`, approved) |
+| test_shop (new) | - | 75 |
+| test_tutorial_quests (new) | - | 67 |
+| test_achievements (new) | - | 30 |
+| test_neutral_camps (new) | - | 56 |
+| balance_sim, dungeon_sim, map_sim, raid_sim, settlement_sim | PASS | PASS, **tables identical** to the baseline (diffed line by line after every step) |
+| palette check | PASS | PASS (533 files; old PNG pixels identical) |
+| make_maps.py --check | OK | OK (20 maps, files unchanged) |
+Exit warnings ("N ObjectDB instances leaked", "resources still in use") come and go between runs of the same code: map_sim at the baseline commit printed 12 leaks on one run and none on the next. Not caused by this chat (Review chat #17).

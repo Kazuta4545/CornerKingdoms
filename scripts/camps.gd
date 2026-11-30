@@ -37,7 +37,8 @@ var _tex: Texture2D
 
 ## Builds the camps of city `t` (fresh). `avoid_buildings` also keeps them
 ## off existing buildings and the player's land (older saves).
-func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false) -> void:
+## `place` = false: no camps yet (a save is loading; load_state places them).
+func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false, place := true) -> void:
 	town = t
 	cfg = p_cfg
 	name = "Camps"
@@ -50,7 +51,8 @@ func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false) -> void:
 	town.army.camp_hostile = is_hostile
 	town.army.camp_hit.connect(_on_camp_hit)
 	town.army.unit_died.connect(_on_unit_died)
-	place_all(avoid_buildings)
+	if place:
+		place_all(avoid_buildings)
 
 
 func ring() -> float:
@@ -331,12 +333,7 @@ func save_state() -> Array:
 ## `list` null = an older save without camps: fresh ones that avoid the
 ## buildings already there.
 func load_state(list) -> void:
-	for c in camps:
-		if not c.won:
-			for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
-				town.model.set_terrain(cell, "")
-		town.army.leash.erase(leash_id(c))
-	camps.clear()
+	clear_all()
 	if list == null:
 		for u in town.army.units.filter(func(u): return u.has("camp")):
 			town.army.remove_unit(u)
@@ -348,6 +345,19 @@ func load_state(list) -> void:
 			"center": s.center, "hostile": bool(s.get("hostile", false)), "won": bool(s.get("won", false)),
 			"calm": float(s.get("calm", 0.0)), "paid": Dictionary(s.get("paid", {}))}, false)
 	town.army.rebuild_nav_full()
+	_sync()
+
+
+## Take every camp off the map (terrain, leash, land); guards stay with the
+## army. Before a save's buildings are placed (a won camp's hall stands on
+## the same tiles) and in load_state.
+func clear_all() -> void:
+	for c in camps:
+		if not c.won:
+			for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+				town.model.set_terrain(cell, "")
+		town.army.leash.erase(leash_id(c))
+	camps.clear()
 	_sync()
 
 

@@ -21,6 +21,7 @@ func _initialize() -> void:
 	await _test_new_player()
 	_test_panel()
 	_test_catch_up()
+	await _test_save_two_cities()
 	main.free()
 	await _test_hints_saved()
 	Village.forced = -1
@@ -236,3 +237,23 @@ func _test_hints_saved() -> void:
 	s2.load_file()
 	check(s2.hints_done.is_empty(), "reset saved")
 	main.free()
+
+
+func _test_save_two_cities() -> void:
+	var st: Dictionary = main.collect_state()
+	var path := "user://test_tq_save.json"
+	SaveGame.write(path, st, 1.0)
+	var r: Dictionary = SaveGame.read(path)
+	check(r.ok and st.settlements[0].has("camps") and st.settlements[0].has("shop"), "a Settlement saves its camps and shop")
+	var nm: Node = await new_main()
+	nm.apply_save(r.state)
+	await frames(1)
+	check(nm.towns.size() == 2 and nm.village.quests.index == main.village.quests.index, "load: 2 cities, same quest")
+	var a: Array = main.towns[1].camps.camps.map(func(c): return c.origin)
+	var b: Array = nm.towns[1].camps.camps.map(func(c): return c.origin)
+	check(a == b and not a.is_empty(), "the Settlement's camps are back in place")
+	check(nm.towns[1].camps.camps.all(func(c): return nm.towns[1].camps.guards(c).size() == 6), "with their guards")
+	check(nm.towns[0].shop_unlocked == main.towns[0].shop_unlocked and nm.towns[1].shop_unlocked == main.towns[1].shop_unlocked,
+		"each city's shop unlocks back")
+	nm.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

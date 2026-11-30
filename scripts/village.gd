@@ -80,7 +80,7 @@ func wire_town(t: RefCounted) -> void:
 	if t.camps == null:
 		t.camps = CampsScript.new()
 		t.view.add_child(t.camps)
-		t.camps.setup(t, data.get("camps", {}))
+		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
 	shop.evaluate(t, true)
 
@@ -129,6 +129,33 @@ func setup_late() -> void:
 	achievements = AchievementsScript.new()
 	add_child(achievements)
 	achievements.setup(main, self)
+
+
+## main.apply_save, before any building goes back: the fresh camps leave the
+## map (a won camp's Camp Hall stands where its hall was).
+func before_load() -> void:
+	for t in main.towns:
+		if t.camps:
+			t.camps.clear_all()
+
+
+## main.apply_save (after every city is back): camps, shop unlocks and quest
+## progress of a saved game. Missing keys (an older save) are worked out:
+## shop unlocks from the buildings, fresh camps clear of the buildings, the
+## quest chain catching up quietly.
+func after_load(s: Dictionary) -> void:
+	var saved: Array = s.get("settlements", [])
+	for t in main.towns:
+		var st: Dictionary = s if t.index == 0 else (saved[t.index - 1] if t.index - 1 < saved.size() else {})
+		if st.has("shop"):
+			shop.load_town(t, st.shop)
+		shop.evaluate(t, true)
+		if t.camps:
+			t.camps.load_state(st.get("camps", null))
+	quests.load_state(s.get("quests", {}))
+	shop.refresh()
+	if main.territory.has_keep():
+		main.toolbar.close_shop()
 
 
 ## J key / a click on the panel.

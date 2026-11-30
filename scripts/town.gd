@@ -208,7 +208,14 @@ func save_state() -> Dictionary:
 		"camera": dungeons.town_cam() if viewed else cam,
 		"building_hp": building_hp.save_state(), "raids": raids.save_state(),
 		"objects": map_objects.save_state(),
-	}
+	}.merged(_village_state())
+
+
+## Village mode keys of this city (save version 4); {} without village mode.
+func _village_state() -> Dictionary:
+	if camps == null or main.village == null:
+		return {}
+	return {"shop": main.village.shop.save_state(self), "camps": camps.save_state()}
 
 
 ## Rebuild a saved Settlement into this freshly built city (same order as

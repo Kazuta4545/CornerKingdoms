@@ -101,6 +101,7 @@ var settlements: Node                 ## settlements.gd: unlock, found, switch
 ## village.gd (shop, quests, hints, achievements, camps); null when village
 ## mode is off (every old test suite and sim), so they run as before.
 var village: Node
+var applying_save := false            ## true while apply_save() runs
 
 
 func _ready() -> void:
@@ -748,12 +749,17 @@ func collect_state() -> Dictionary:
 		"play_time": play_time, "research": research.save_state(),
 	})
 	s.merge(settlements.save_state())
+	if village:
+		s["quests"] = village.quests.save_state()
 	return s
 
 
 ## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
 ## after a Load reloaded the scene; tests call it the same way.
 func apply_save(s: Dictionary) -> void:
+	applying_save = true
+	if village:
+		village.before_load()
 	impacts.loading = true
 	for b in s.buildings:
 		var t := catalog.get_type(str(b.type))
@@ -796,6 +802,9 @@ func apply_save(s: Dictionary) -> void:
 	_message_left = 0.0
 	_show_selection_status()
 	settlements.after_load(s)
+	if village:
+		village.after_load(s)
+	applying_save = false
 
 
 ## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.
