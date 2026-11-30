@@ -49,7 +49,11 @@ func tech(id: String) -> Dictionary:
 	return {}
 
 
+## A Research building in any city (Settlements) keeps research going.
 func has_building() -> bool:
+	for t in (main.get("towns") if main.get("towns") else []):
+		if t.model.count_by_type(building_type) > 0:
+			return true
 	return main.model.count_by_type(building_type) > 0
 
 
@@ -149,16 +153,21 @@ func apply_effects() -> void:
 		var rb: Dictionary = e.get("range_bonus", {})
 		for k in rb:
 			ranges[str(k)] = float(ranges.get(str(k), 0.0)) + float(rb[k])
-	if main.building_hp.hp_mult != hp:
-		main.building_hp.set_hp_mult(hp)
-	main.building_hp.set_regen_mult(regen)
-	main.economy.rate_mult = {} if food == 1.0 else {"food": food}
-	main.barracks.speed = train
-	main.raids.lookouts = look
-	main.army.range_bonus = ranges.duplicate()
-	if main.dungeons:
-		for w in main.dungeons.worlds.values():
-			w.army.range_bonus = ranges.duplicate()
+	var cities: Array = main.get("towns") if main.get("towns") else []
+	if cities.is_empty():
+		cities = [main]
+	for c in cities:   # every city and its dungeons (Settlements)
+		if c.building_hp.hp_mult != hp:
+			c.building_hp.set_hp_mult(hp)
+		c.building_hp.set_regen_mult(regen)
+		c.economy.rate_mult = {} if food == 1.0 else {"food": food}
+		c.barracks.speed = train
+		if c.raids:
+			c.raids.lookouts = look
+		c.army.range_bonus = ranges.duplicate()
+		if c.dungeons:
+			for w in c.dungeons.worlds.values():
+				w.army.range_bonus = ranges.duplicate()
 
 
 func save_state() -> Dictionary:

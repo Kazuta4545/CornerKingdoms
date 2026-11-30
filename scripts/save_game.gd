@@ -20,9 +20,12 @@ extends RefCounted
 ## "building_hp", "raids", "objects" and "research". A file with a higher
 ## version is refused ("newer version"); older versions are upgraded step by
 ## step in _upgrade() (1 -> 2: Meadow, full HP, no raid, no research).
+## 3 (settlements chat) adds "settlements" (one entry per Settlement, the same
+## per-city keys as the home town at the top level, without stock/research),
+## "view_town" (city on screen) and "unlocked" (2 -> 3: none).
 
 const GAME := "Corner Kingdoms"
-const VERSION := 2
+const VERSION := 3
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -133,6 +136,11 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 		state["raids"] = {}
 		state["objects"] = []
 		state["research"] = {}
+	if from_version < 3:
+		# Version 2 had one city.
+		state["settlements"] = []
+		state["view_town"] = 0
+		state["unlocked"] = 0
 	return state
 
 
@@ -140,11 +148,36 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 ## shape only (keys and types, one level into the lists apply_save() walks),
 ## so a hand-edited or cut-off file is refused before the scene reloads.
 static func check_state(state: Dictionary) -> String:
-	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT, "stock": TYPE_DICTIONARY,
+	var need := {"stock": TYPE_DICTIONARY, "research": TYPE_DICTIONARY}
+	for k in need:
+		if not state.has(k) or typeof(state[k]) != need[k]:
+			return "Save file is broken"
+	var why := _town_check(state)
+	if why != "":
+		return why
+	if not (_stock_ok(state.stock) and _research_ok(state.research)):
+		return "Save file is broken"
+	var list = state.get("settlements", [])
+	if not (list is Array and _num(state.get("view_town", 0)) and _num(state.get("unlocked", 0))):
+		return "Save file is broken"
+	for st in list:
+		if not st is Dictionary:
+			return "Save file is broken"
+		why = _town_check(st)
+		if why != "":
+			return why
+	if int(state.get("view_town", 0)) < 0 or int(state.get("view_town", 0)) > list.size():
+		return "Save file is broken"
+	return ""
+
+
+## The keys of one city (the home town at the top level, or one Settlement).
+static func _town_check(state: Dictionary) -> String:
+	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT,
 		"reserved": TYPE_INT, "queues": TYPE_DICTIONARY, "army": TYPE_DICTIONARY,
 		"caves": TYPE_ARRAY, "dungeons": TYPE_DICTIONARY, "camera": TYPE_VECTOR2I,
 		"map": TYPE_STRING, "building_hp": TYPE_DICTIONARY, "raids": TYPE_DICTIONARY,
-		"objects": TYPE_ARRAY, "research": TYPE_DICTIONARY}
+		"objects": TYPE_ARRAY}
 	for k in need:
 		if not state.has(k) or typeof(state[k]) != need[k]:
 			return "Save file is broken"
@@ -158,8 +191,8 @@ static func check_state(state: Dictionary) -> String:
 	for d in state.dungeons.get("worlds", {}).values():
 		if not (d is Dictionary and d.get("army") is Dictionary and _army_ok(d.army)):
 			return "Save file is broken"
-	if not (_stock_ok(state.stock) and _queues_ok(state.queues) and _building_hp_ok(state.building_hp)
-			and _raids_ok(state.raids) and _research_ok(state.research) and _all_numbers(state.objects)):
+	if not (_queues_ok(state.queues) and _building_hp_ok(state.building_hp)
+			and _raids_ok(state.raids) and _all_numbers(state.objects)):
 		return "Save file is broken"
 	return ""
 

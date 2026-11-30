@@ -84,6 +84,29 @@ func set_world(p_model: GridModel, p_army: Node2D, scale: int, p_color_fn: Calla
 	queue_redraw()
 
 
+## Show another city (Settlements): its model, influence, army, caves, raids.
+func set_town(p_model: GridModel, p_territory: Territory, p_army: Node2D, p_caves: Node2D,
+		p_raids: Node, colours: Dictionary) -> void:
+	territory = p_territory
+	caves = p_caves
+	raids = p_raids
+	if not p_model.building_placed.is_connected(_on_town_changed):
+		p_model.building_placed.connect(_on_town_changed)
+		p_model.building_removed.connect(_on_town_removed)
+	if caves.has_signal("cave_cleared") and not caves.cave_cleared.is_connected(_on_town_removed):
+		caves.cave_cleared.connect(_on_town_removed)
+	set_biome(colours)
+	set_world(p_model, p_army, 1, Callable())
+
+
+func _on_town_changed(_id) -> void:
+	_dirty = true
+
+
+func _on_town_removed(_a, _b) -> void:
+	_dirty = true
+
+
 ## Ground / inside / liquid / rock colours for the map's biome.
 func set_biome(colours: Dictionary) -> void:
 	c_grass = Color(str(colours.get("ground", C_GRASS.to_html(false))))

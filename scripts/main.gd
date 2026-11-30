@@ -43,6 +43,8 @@ const RaidsScript := preload("res://scripts/raids.gd")
 const MapObjectsScript := preload("res://scripts/map_objects.gd")
 const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
+const TownScript := preload("res://scripts/town.gd")
+const SettlementsScript := preload("res://scripts/settlements.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -87,6 +89,12 @@ var _autosave_left := SaveGame.AUTOSAVE_SECONDS
 var map_id := MapCatalog.DEFAULT_ID   ## data/maps/<id>.json being played
 var map_data: Dictionary = {}         ## that whole file
 var biome: Dictionary = {}            ## data/biomes.json entry of the map's biome
+## Every city (town.gd): [0] = home, then the Settlements. The fields above
+## from `model` to `raids` (and map objects, impacts, dungeons) point at the
+## city on screen, `town`; only _bind_town() changes them.
+var towns: Array = []
+var town: RefCounted                  ## town.gd on screen
+var settlements: Node                 ## settlements.gd: unlock, found, switch
 
 
 func _ready() -> void:
@@ -105,47 +113,14 @@ func _ready() -> void:
 	catalog = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	print("catalog: loaded %d building types from %s: %s" % [catalog.types.size(),
 		CatalogScript.DEFAULT_PATH, ", ".join(catalog.types.map(func(t): return t.id))])
-	model = GridModelScript.new(catalog.grid_size.x, catalog.grid_size.y)
 	map_id = str(SaveGame.pending.state.get("map", MapCatalog.DEFAULT_ID)) if loading else MapCatalog.take_pending()
-	_load_map(map_id)
-	economy = EconomyScript.new(model, catalog)
-	territory = Territory.new(model, catalog)
-	economy.territory = territory
-	building_hp = BuildingHpScript.new(model, catalog)
-
-	# Terrain first (lakes, caves), then everything that path-finds over it.
-	army = ArmyScript.new()
-	army.enemy_scale = difficulty_scale()
-	caves = CavesScript.new()
-	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []))
-	map_objects = MapObjectsScript.new()
-	map_objects.place_terrain(model, map_data.get("objects", []))
-	army.setup(model, catalog)
-	map_objects.spawn_units(army, economy)
-	caves.register_leashes()
-	territory.caves = caves.keep_rules()
-	territory.keep_clearance = caves.keep_clearance
-	economy.unit_blocker = army.blocks_cells
-	army.building_hp = building_hp
-	barracks = Barracks.new(model, catalog, economy, army)
-
-	view = GridViewScript.new()
-	view.setup(model, catalog, str(biome.get("ground", "")))
-	view.economy = economy
-	view.territory = territory
-	view.army = army
-	view.building_hp = building_hp
-	view.add_child(caves)
-	view.add_child(map_objects)
-	add_child(view)
-	add_child(army)
-	impacts = ImpactsScript.new()
-	add_child(impacts)     # drawn above the units
-	impacts.setup(sfx, army, caves, model, barracks, view)
-	building_hp.damaged.connect(impacts.on_building_hit)
-	building_hp.damaged.connect(func(_id, _hp, _m): view.queue_redraw())
-	building_hp.destroyed.connect(_on_building_destroyed)
-	building_hp.keep_fell.connect(_on_keep_fell)
+	var home: RefCounted = TownScript.new()
+	home.build(self, self, 0, map_id, catalog, difficulty_scale())
+	towns = [home]
+	_bind_town(home)
+	map_id = home.map_id
+	map_data = home.map_data
+	biome = home.biome
 
 	var view_size := Vector2i(get_viewport().get_visible_rect().size)
 	camera = CameraScript.new()
@@ -173,10 +148,6 @@ func _ready() -> void:
 	toolbar.type_selected.connect(_on_type_selected)
 	toolbar.demolish_toggled.connect(_on_demolish_toggled)
 	view.ui_blockers.append(toolbar)
-	view.action_blocked.connect(_on_action_blocked)
-	view.tool_cancel_requested.connect(func(): toolbar.deselect())
-	view.building_clicked.connect(_on_building_clicked)
-	view.ground_clicked.connect(close_barracks)
 
 	# Stockpile line across the top (icons + amounts). Ignores the mouse so the
 	# map under it works. Its `text` mirrors economy.stock_text().
@@ -184,13 +155,7 @@ func _ready() -> void:
 	ui.add_child(stock_label)
 	stock_label.build(economy)
 	economy.resources.changed.connect(_refresh_stock)
-	model.building_placed.connect(_on_building_placed)
-	model.building_removed.connect(_on_building_removed)
-	army.soldiers_changed.connect(_on_soldiers_changed)
-	army.selection_changed.connect(_show_selection_status)
-	caves.cave_cleared.connect(_on_cave_cleared)
-	map_objects.broken.connect(_on_object_broken)
-	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
+	_wire_town(home)
 	_refresh_stock()
 	window_drag = WindowDragScript.new()
 	window_drag.setup(get_window())
@@ -209,12 +174,8 @@ func _ready() -> void:
 	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
-	dungeons = DungeonsScript.new()
-	add_child(dungeons)
-	dungeons.setup(self)
-	raids = RaidsScript.new()
-	add_child(raids)
-	raids.setup(self)
+	home.setup_late()
+	_bind_town(home)
 	hud.minimap.raids = raids
 	research = ResearchScript.new()
 	add_child(research)
@@ -226,6 +187,9 @@ func _ready() -> void:
 	research_panel.build(research, economy, stock_label.get_combined_minimum_size().y + 2)
 	research_panel.start_pressed.connect(_on_research_start)
 	view.ui_blockers.append(research_panel)
+	settlements = SettlementsScript.new()
+	add_child(settlements)
+	settlements.setup(self)
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -266,22 +230,59 @@ func _ready() -> void:
 		show_message(str(p.get("label", "Game loaded")), NEWS_SECONDS)
 
 
-## Map `id` (data/maps/<id>.json): lakes ("water") and obstacles ("rock")
-## become terrain; caves are added by caves.gd. Unknown id = Meadow.
-func _load_map(id: String) -> void:
-	if not MapCatalog.exists(id):
-		push_warning("map: unknown map %s, playing %s" % [id, MapCatalog.DEFAULT_ID])
-		id = MapCatalog.DEFAULT_ID
-	map_id = id
-	map_data = MapCatalog.load_map(id)
-	biome = MapCatalog.biome(str(map_data.get("biome", "meadow")))
-	for key in [["water", "water"], ["obstacles", "rock"]]:
-		for r in map_data.get(key[0], []):
-			for y in range(int(r[1]), int(r[1]) + int(r[3])):
-				for x in range(int(r[0]), int(r[0]) + int(r[2])):
-					model.set_terrain(Vector2i(x, y), key[1])
-	print("map: %s (%s, %d caves)" % [map_data.get("name", id), biome.get("name", "?"),
-		map_data.get("caves", []).size()])
+## Point main's aliases (model, army, ...) at city `t`.
+func _bind_town(t: RefCounted) -> void:
+	town = t
+	model = t.model
+	economy = t.economy
+	territory = t.territory
+	building_hp = t.building_hp
+	army = t.army
+	caves = t.caves
+	map_objects = t.map_objects
+	barracks = t.barracks
+	view = t.view
+	impacts = t.impacts
+	dungeons = t.dungeons
+	raids = t.raids
+
+
+## Signals of city `t` that main reacts to (the home town and every Settlement).
+## They carry the city's index, not the town object: a RefCounted signal
+## source (model, barracks, building HP) holding its own town would leak it.
+func _wire_town(t: RefCounted) -> void:
+	var i: int = t.index
+	t.building_hp.destroyed.connect(_on_building_destroyed.bind(i))
+	t.building_hp.keep_fell.connect(_on_keep_fell.bind(i))
+	t.view.action_blocked.connect(_on_action_blocked)
+	t.view.tool_cancel_requested.connect(func(): toolbar.deselect())
+	t.view.building_clicked.connect(_on_building_clicked)
+	t.view.ground_clicked.connect(close_barracks)
+	t.model.building_placed.connect(_on_building_placed.bind(i))
+	t.model.building_removed.connect(_on_building_removed.bind(i))
+	t.army.soldiers_changed.connect(_on_soldiers_changed.bind(i))
+	t.army.selection_changed.connect(_on_town_selection.bind(i))
+	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
+	t.map_objects.broken.connect(_on_object_broken.bind(i))
+	t.barracks.trained.connect(_on_trained.bind(i))
+
+
+## City number `i` (-1 or out of range = the city on screen).
+func _town_at(i) -> RefCounted:
+	if i is int and i >= 0 and i < towns.size():
+		return towns[i]
+	if i is RefCounted:
+		return i
+	return town
+
+
+func _on_trained(_id: int, units: Array, i: int) -> void:
+	_town_at(i).notify("%d soldiers ready" % units.size(), MESSAGE_SECONDS)
+
+
+func _on_town_selection(i: int) -> void:
+	if _town_at(i) == town:
+		_show_selection_status()
 
 
 func _process(delta: float) -> void:
@@ -293,9 +294,8 @@ func _process(delta: float) -> void:
 			var why := save_game(SaveGame.AUTO)
 			if why != "" or _message_left <= 0.0:
 				show_message(why if why != "" else "Autosaved", 1.0 if why == "" else MESSAGE_SECONDS)
-	economy.tick(delta)
-	barracks.tick(delta)
-	building_hp.tick(delta)
+	for t in towns:
+		t.tick(delta)
 	if research_panel.is_open() and dungeons.viewing != "":
 		research_panel.close()
 	if open_barracks != GridModel.NO_BUILDING:
@@ -332,28 +332,43 @@ func _on_action_blocked(reason: String) -> void:
 	show_message(reason)
 
 
-func _on_building_placed(id: int) -> void:
+func _on_building_placed(id: int, i = -1) -> void:
 	_refresh_stock()
-	if catalog.get_type(model.get_building(id).type).get("keep", false):
+	if _town_at(i) != town:
+		return
+	var type := catalog.get_type(model.get_building(id).type)
+	if type.get("keep", false):
 		_update_keep_buttons()
 		toolbar.deselect()
-		show_message("Keep built! Build inside the ring.", NEWS_SECONDS)
+		show_message("%s built! Build inside the ring." % type.get("name", "Keep"), NEWS_SECONDS)
 
 
-func _on_building_removed(id: int, _info: Dictionary) -> void:
+func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:
 	_refresh_stock()
-	if id == open_barracks:
+	if _town_at(i) == town and id == open_barracks:
 		close_barracks()
 
 
 ## A raid knocked building `id` down (building_hp.gd): no refund.
-func _on_building_destroyed(_id: int, info: Dictionary) -> void:
-	var t := catalog.get_type(str(info.type))
-	show_message("%s destroyed!" % t.get("name", info.type), NEWS_SECONDS)
+func _on_building_destroyed(_id: int, info: Dictionary, i = -1) -> void:
+	var bt := catalog.get_type(str(info.type))
+	_town_at(i).notify("%s destroyed!" % bt.get("name", info.type), NEWS_SECONDS)
 
 
 ## The Keep fell: the game stops on the "Your Keep fell" page (Load / New game).
-func _on_keep_fell() -> void:
+## A Settlement's Outpost falling is not the end: place a new one there.
+func _on_keep_fell(i = -1) -> void:
+	var t := _town_at(i)
+	if t.index > 0:
+		if t == town:
+			toolbar.deselect()
+			close_barracks()
+			_update_keep_buttons()
+			toolbar.select_id(territory.keep_type().get("id", ""))
+		t.notify("Outpost fell! Place a new one", NEWS_SECONDS)
+		return
+	if t != town:
+		show_town(0)
 	toolbar.deselect()
 	close_barracks()
 	view.cancel_drag()
@@ -371,24 +386,109 @@ func new_game(id := "") -> void:
 	get_tree().reload_current_scene.call_deferred()
 
 
-## Before the Keep: only the Keep button. After: every button but the Keep.
+## Before the keep: only this city's keep button (Keep at home, Outpost in a
+## Settlement). After: every button but the keeps.
 func _update_keep_buttons() -> void:
 	var keep_id: String = territory.keep_type().get("id", "")
+	var ids: Array = toolbar.type_ids()
 	if territory.has_keep():
-		toolbar.set_hidden([keep_id] if keep_id != "" else [])
+		toolbar.set_hidden(ids.filter(func(i): return catalog.get_type(i).get("keep", false)))
 	else:
-		toolbar.set_hidden(catalog.types.map(func(t): return t.id).filter(func(i): return i != keep_id))
+		toolbar.set_hidden(ids.filter(func(i): return i != keep_id))
 
 
-## Soldiers in the town AND in the dungeons count for population and food.
-func _on_soldiers_changed(_count: int) -> void:
-	var all: Array = army.soldiers()
-	if dungeons:
-		all += dungeons.all_soldiers()
-	economy.soldiers = all.size()
+## Soldiers in the city AND in its dungeons count for population and food.
+func _on_soldiers_changed(_count: int, i = -1) -> void:
+	var t := _town_at(i)
+	var all: Array = t.all_soldiers()
+	t.economy.soldiers = all.size()
+	if t != town:
+		return
 	var m: int = all.filter(func(u): return u.kind == "melee").size()
 	hud.set_counts(m, all.size() - m)
 	_refresh_stock()
+
+
+## HUD Dungeon/Town button: the dungeons of the city on screen.
+func toggle_dungeon_view() -> void:
+	dungeons.toggle_view()
+
+
+# --- Settlements ------------------------------------------------------------------
+
+## Found the next Settlement (settlements.gd decides when it may): a new city
+## on the next map, sharing the stockpile, with stronger enemies. `show` =
+## switch to it. Returns the new town.gd, or null if there is no next map.
+func found_settlement(show := true) -> RefCounted:
+	var n := towns.size()
+	var id: String = settlements.map_for(n)
+	if id == "":
+		return null
+	var holder := Node2D.new()
+	holder.name = "Town%d" % n
+	add_child(holder)
+	move_child(holder, camera.get_index())   # under the camera and the UI
+	var t: RefCounted = TownScript.new()
+	var mult: float = settlements.enemy_mult(n)
+	t.build(self, holder, n, id, catalog, difficulty_scale() * mult, towns[0].economy.resources)
+	t.enemy_mult = mult
+	t.territory.keep_override = settlements.outpost_id
+	t.impacts.camera = camera
+	t.impacts.settings = settings
+	t.view.ui_blockers.assign(towns[0].view.ui_blockers)
+	towns.append(t)
+	t.setup_late()
+	_wire_town(t)
+	t.set_viewed(false)
+	for c in towns:
+		c.economy.cap_source = settlements.total_storage
+		c.economy.update_caps()
+	research.apply_effects()
+	toolbar.add_type(catalog.get_type(settlements.outpost_id))
+	_update_keep_buttons()
+	settlements.refresh_button()
+	if show:
+		show_town(n)
+		show_message("%s founded! Place your Outpost (free)" % t.map_data.get("name", id), NEWS_SECONDS)
+	return t
+
+
+## Put city `i` (0 = home) on screen. The others keep running.
+func show_town(i: int) -> void:
+	if i < 0 or i >= towns.size() or towns[i] == town:
+		return
+	if dungeons.viewing != "":
+		dungeons.show_view("")
+	toolbar.deselect()
+	close_barracks()
+	if research_panel.is_open():
+		research_panel.close()
+	view.cancel_drag()
+	army.clear_selection()
+	camera.release_all()
+	town.cam = camera.cam
+	town.cam_known = true
+	town.set_viewed(false)
+	var t: RefCounted = towns[i]
+	_bind_town(t)
+	t.set_viewed(true)
+	camera.offset = Vector2.ZERO
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, camera.view_size, STRIP)
+	if t.cam_known:
+		camera.set_cam(t.cam)
+	else:
+		var st: Array = t.map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
+		camera.jump_to(Vector2(int(st[0]), int(st[1])) * GridViewScript.TILE)
+	hud.minimap.set_town(model, territory, army, caves, raids, t.biome.get("minimap", {}))
+	touch.view = view
+	stock_label.refresh(economy)
+	_update_keep_buttons()
+	if not territory.has_keep():
+		toolbar.select_id(territory.keep_type().get("id", "keep"))
+	_on_soldiers_changed(0)
+	dungeons.tick()
+	settlements.refresh_button()
+	_show_selection_status()
 
 
 ## The army of the map on screen (the town, or the dungeon being viewed).
@@ -410,19 +510,24 @@ func _on_research_finished(t: Dictionary) -> void:
 
 
 ## A rock / crate / barrel / door was broken (map_objects.gd).
-func _on_object_broken(obj: Dictionary, paid: Dictionary) -> void:
-	var nm: String = map_objects.defs.get(obj.type, {}).get("name", obj.type)
+func _on_object_broken(obj: Dictionary, paid: Dictionary, i = -1) -> void:
+	var t := _town_at(i)
+	var nm: String = t.map_objects.defs.get(obj.type, {}).get("name", obj.type)
 	var got := economy.amounts_text(paid) if not paid.is_empty() else ""
-	show_message("%s broken!%s" % [nm, "" if got == "" or got == "free" else " +" + got])
+	t.notify("%s broken!%s" % [nm, "" if got == "" or got == "free" else " +" + got], MESSAGE_SECONDS)
 
 
-func _on_cave_cleared(cave: Dictionary, paid: Dictionary) -> void:
+func _on_cave_cleared(cave: Dictionary, paid: Dictionary, i = -1) -> void:
+	var t := _town_at(i)
 	var got := economy.amounts_text(paid)
 	var all_paid := true
 	for r in cave.reward:
 		if int(paid.get(r, 0)) < int(cave.reward[r]):
 			all_paid = false
-	show_message("%s cleared! +%s%s" % [cave.name, got, "" if all_paid else " (store full)"], NEWS_SECONDS)
+	var text := "%s cleared! +%s%s" % [cave.name, got, "" if all_paid else " (store full)"]
+	if settlements and settlements.check_unlock(t):
+		text = settlements.unlock_text()
+	t.notify(text, NEWS_SECONDS)
 
 
 ## Army button / Q / E: select every soldier of that type.
@@ -508,7 +613,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if in_dungeon:
 			show_message("Building is in the town: T for town view")
 		elif not toolbar.select_index(k - KEY_1) and not territory.has_keep():
-			show_message("Place your Keep first")
+			show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
 		return
 	match k:
 		KEY_TAB:
@@ -528,6 +633,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			hud.toggle_minimap()
 		KEY_T:
 			dungeons.toggle_view()
+		KEY_C:
+			settlements.cycle()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()
@@ -587,35 +694,22 @@ func difficulty_scale() -> float:
 ## Settings slider: store it and rescale every enemy on every map right away.
 func set_difficulty(pct: int) -> void:
 	settings.difficulty = SettingsStore.clean_difficulty(pct)
-	army.set_enemy_scale(difficulty_scale())
-	if dungeons:
-		for w in dungeons.worlds.values():
-			w.army.set_enemy_scale(difficulty_scale())
+	for t in towns:
+		t.set_enemy_scale(difficulty_scale() * t.enemy_mult)
 
 
 # --- Save / Load ----------------------------------------------------------------
 
 ## Everything needed to continue this game (see save_game.gd for the file).
 func collect_state() -> Dictionary:
-	var buildings := []
-	var all := model.get_all_buildings()
-	var ids := all.keys()
-	ids.sort()
-	for id in ids:
-		buildings.append({"id": id, "type": all[id].type, "origin": all[id].origin})
-	var queues := {}
-	for id in barracks.queues:
-		queues[id] = barracks.queues[id].duplicate(true)
-	return {
-		"buildings": buildings, "next_building": model.next_id(),
-		"stock": economy.resources.stock.duplicate(), "reserved": economy.reserved,
-		"queues": queues, "army": army.save_state(), "caves": caves.save_state(),
-		"dungeons": dungeons.save_state(), "camera": dungeons.town_cam(),
+	var s: Dictionary = towns[0].save_state()   # the home town stays at the top level
+	s.merge({
+		"stock": economy.resources.stock.duplicate(),
 		"hud_visible": hud.visible, "toolbar_visible": toolbar.visible,
-		"play_time": play_time,
-		"map": map_id, "building_hp": building_hp.save_state(), "raids": raids.save_state(),
-		"objects": map_objects.save_state(), "research": research.save_state(),
-	}
+		"play_time": play_time, "research": research.save_state(),
+	})
+	s.merge(settlements.save_state())
+	return s
 
 
 ## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
@@ -646,6 +740,7 @@ func apply_save(s: Dictionary) -> void:
 	caves.load_state(s.caves)
 	camera.set_cam(s.camera)
 	dungeons.load_state(s.dungeons)
+	settlements.load_state(s)            # Settlements (save version 3), off screen
 	set_difficulty(settings.difficulty)   # saved enemies follow today's slider
 	hud.visible = bool(s.get("hud_visible", true))
 	toolbar.visible = bool(s.get("toolbar_visible", true))
@@ -661,6 +756,7 @@ func apply_save(s: Dictionary) -> void:
 	_on_soldiers_changed(0)
 	_message_left = 0.0
 	_show_selection_status()
+	settlements.after_load(s)
 
 
 ## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.
@@ -751,8 +847,9 @@ func _show_selection_status() -> void:
 		toolbar.set_status(dungeons.status_text())
 		return
 	if not territory.has_keep():
-		toolbar.set_status("Place your Keep (free). 2 fingers scroll." if touch_mode
-			else "Place your Keep (free). Arrows/WASD scroll.")
+		var kn: String = territory.keep_type().get("name", "Keep")
+		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_mode
+			else "Place your %s (free). Arrows/WASD scroll.") % kn)
 	elif view.demolish:
 		toolbar.set_status("Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():

@@ -28,7 +28,9 @@ signal raid_started(cave: Dictionary, units: Array)
 
 const DEFAULT_PATH := "res://data/raids.json"
 
-var main: Node
+var main: Node                  ## main.gd (messages, sounds)
+## The city these raids hit (town.gd; main itself if unset).
+var town
 var data: Dictionary = {}
 var delay := 8.0
 var count := 3
@@ -50,7 +52,17 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 		delay = float(d.get("delay", delay))
 		count = int(d.get("count", count))
 		notice = float(d.get("notice", notice))
-	main.army.raid_notice = notice
+	if town == null:
+		town = main
+	town.army.raid_notice = notice
+
+
+## Status-line news, with the city's name when it is off screen.
+func _say(text: String, seconds: float) -> void:
+	if town == main:
+		main.show_message(text, seconds)
+	else:
+		town.notify(text, seconds)
 
 
 ## dungeons.gd: run of world `w` ended without the boss dying.
@@ -73,8 +85,8 @@ func on_run_failed(w: Node2D) -> void:
 		"noun": str(w.data.get("raid_noun", "raiders"))}
 	pending.append(p)
 	if lookouts:
-		main.show_message("Lookouts: %s stirs! Raid in %ds" % [w.title, ceili(delay)], main.NEWS_SECONDS)
-		raid_warned.emit(main.caves.get_cave(w.cave_id), delay)
+		_say("Lookouts: %s stirs! Raid in %ds" % [w.title, ceili(delay)], main.NEWS_SECONDS)
+		raid_warned.emit(town.caves.get_cave(w.cave_id), delay)
 
 
 func _process(delta: float) -> void:
@@ -93,30 +105,30 @@ func tick(delta: float) -> void:
 ## Unit type id for dungeon unit `unit` at `level` (registered in the town army).
 func kind_for(cave_id: String, unit: String, level: int) -> String:
 	var kid := "%s@%d" % [unit, level]
-	if not main.army.defs.has(kid):
-		var w: Node2D = main.dungeons.world(cave_id)
+	if not town.army.defs.has(kid):
+		var w: Node2D = town.dungeons.world(cave_id)
 		var def: Dictionary = w.scaled_def(unit, level) if w else {}
 		def.erase("cave")
 		def["raider"] = true
 		raider_defs[kid] = def
-		main.army.defs[kid] = def
+		town.army.defs[kid] = def
 	return kid
 
 
 ## The building raiders from `cave` go for (GridModel.NO_BUILDING = none left).
 func pick_target(cave: Dictionary) -> int:
-	var mouth := Vector2(main.dungeons.mouth_of(cave)) + Vector2(0.5, 0.5)
-	var all: Dictionary = main.model.get_all_buildings()
+	var mouth := Vector2(town.dungeons.mouth_of(cave)) + Vector2(0.5, 0.5)
+	var all: Dictionary = town.model.get_all_buildings()
 	var ids := all.keys()
 	ids.sort()
 	var best := GridModel.NO_BUILDING
 	var best_d := INF
 	var keep := GridModel.NO_BUILDING
 	for id in ids:
-		if not main.building_hp.has_hp(id):
+		if not town.building_hp.has_hp(id):
 			continue
 		var info: Dictionary = all[id]
-		if main.catalog.get_type(str(info.type)).get("keep", false):
+		if town.catalog.get_type(str(info.type)).get("keep", false):
 			keep = id
 			continue
 		var d := (Vector2(info.origin) + Vector2(info.size) / 2.0).distance_to(mouth)
@@ -127,28 +139,31 @@ func pick_target(cave: Dictionary) -> int:
 
 
 func spawn(p: Dictionary) -> Array:
-	var cave: Dictionary = main.caves.get_cave(str(p.cave))
+	var cave: Dictionary = town.caves.get_cave(str(p.cave))
 	if cave.is_empty():
 		return []
-	var mouth: Vector2i = main.dungeons.mouth_of(cave)
-	var tiles: Array[Vector2i] = main.army.free_tiles_near(mouth, p.kinds.size(), [], null, 600, true)
+	var mouth: Vector2i = town.dungeons.mouth_of(cave)
+	var tiles: Array[Vector2i] = town.army.free_tiles_near(mouth, p.kinds.size(), [], null, 600, true)
 	var target := pick_target(cave)
 	var out := []
 	for i in mini(tiles.size(), p.kinds.size()):
 		var kid := kind_for(str(p.cave), str(p.kinds[i]), int(p.level))
-		var u: Dictionary = main.army.spawn(kid, tiles[i], {"raid": target, "raid_home": mouth,
+		var u: Dictionary = town.army.spawn(kid, tiles[i], {"raid": target, "raid_home": mouth,
 			"raid_cave": str(p.cave), "order": "raid", "raid_state": "march" if target != 0 else "leave"})
 		out.append(u)
 	started += 1
-	main.sfx.play("raid_horn", Vector2(mouth * 16))
-	main.show_message("%d %s climb out of %s!" % [out.size(), p.noun, p.name], main.NEWS_SECONDS)
+	if town == main or town.viewed:
+		main.sfx.play("raid_horn", Vector2(mouth * 16))
+	else:
+		main.sfx.play("raid_horn")   # a Settlement off screen: heard everywhere
+	_say("%d %s climb out of %s!" % [out.size(), p.noun, p.name], main.NEWS_SECONDS)
 	raid_started.emit(cave, out)
 	return out
 
 
 ## Raiders alive in the town.
 func raiders() -> Array:
-	return main.army.units.filter(func(u): return u.has("raid"))
+	return town.army.units.filter(func(u): return u.has("raid"))
 
 
 func save_state() -> Dictionary:
@@ -162,4 +177,4 @@ func load_state(s: Dictionary) -> void:
 	started = int(s.get("started", 0))
 	raider_defs = Dictionary(s.get("defs", {})).duplicate(true)
 	for kid in raider_defs:
-		main.army.defs[kid] = raider_defs[kid]
+		town.army.defs[kid] = raider_defs[kid]

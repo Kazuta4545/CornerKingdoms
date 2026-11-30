@@ -1,0 +1,6 @@
+{
+  "info": "Settlements (scripts/settlements.gd): clearing every cave of your newest city unlocks the next map in data/maps/maps.json. There you place an Outpost (buildings.json \"outposts\") and build another city. Enemies in Settlement N are scaled by 1 + enemy_step x N on top of the difficulty slider. confirm_seconds: time for the second C press that founds it.",
+  "enemy_step": 0.2,
+  "outpost": "outpost",
+  "confirm_seconds": 4
+}
