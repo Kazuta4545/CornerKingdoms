@@ -1134,3 +1134,10 @@ New problems found in this review:
 Checked and fine: save v2 load order (research before building HP, raider stats before the army, objects after it, main.gd:633-645); Research effects after load incl. dungeon worlds made later; raider kinds re-registered before units load; raids paused with the game; `remove_at(..., extra)` keeps the old default; economy `unique` + `rate_mult`; barracks `speed`; colours in data/biomes.json are all in the palette.
 
 Proposed fix order (if approved): #1 + N1 (villager paths), #3 (atomic save), #14 + N2 (save checks), U3 (map_sim), #10 + N3 (paging test, needs OK to change an old check), then small ones (#7, #12, #15, N4-N6, N9) and performance (#4, #5, #6, #8).
+
+### Step 3: Jamie's answers (one batch)
+- Download Godot 4.7.2 Linux (SHA-512 checked): yes.
+- Fix: all four groups. Visible bugs (#1 + N1, #3, #14 + N2), test fixes (U3, N5, N3), small cleanups (#7, #12, #15, N4, N6, N9), speed-ups (#4, #5, #6, #8).
+- Delete: data/map.json, the caves list in data/caves.json (+ caves.gd fallback + comments), grid_model `clear()`, CHECKPOINT.md (at the end).
+- Old test checks: test_save version check -> `SaveGame.VERSION`; test_scene paging check -> first button of page 2.
+- Not in scope (design calls for later): N7 raid re-targeting, N8 (only if a test shows it can happen), N10/N11, U4-U8.
