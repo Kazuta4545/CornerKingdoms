@@ -54,7 +54,7 @@ func load_file() -> bool:
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
 	on_top = top if top is bool else DEFAULT_ON_TOP
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
-	var wp = cfg.get_value("display", "window_pos", null)
+	var wp = cfg.get_value("display", "window_pos") if cfg.has_section_key("display", "window_pos") else null
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	return true
 
