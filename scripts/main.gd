@@ -360,12 +360,12 @@ func _on_building_destroyed(_id: int, info: Dictionary, i = -1) -> void:
 func _on_keep_fell(i = -1) -> void:
 	var t := _town_at(i)
 	if t.index > 0:
-		t.notify("Outpost fell! Place a new one", NEWS_SECONDS)
 		if t == town:
 			toolbar.deselect()
 			close_barracks()
 			_update_keep_buttons()
 			toolbar.select_id(territory.keep_type().get("id", ""))
+		t.notify("Outpost fell! Place a new one", NEWS_SECONDS)
 		return
 	if t != town:
 		show_town(0)
@@ -847,8 +847,9 @@ func _show_selection_status() -> void:
 		toolbar.set_status(dungeons.status_text())
 		return
 	if not territory.has_keep():
-		toolbar.set_status("Place your Keep (free). 2 fingers scroll." if touch_mode
-			else "Place your Keep (free). Arrows/WASD scroll.")
+		var kn: String = territory.keep_type().get("name", "Keep")
+		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_mode
+			else "Place your %s (free). Arrows/WASD scroll.") % kn)
 	elif view.demolish:
 		toolbar.set_status("Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
