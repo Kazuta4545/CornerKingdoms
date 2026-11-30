@@ -36,7 +36,6 @@ const ImpactsScript := preload("res://scripts/impacts.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
-const MAP_PATH := "res://data/map.json"
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -72,6 +71,9 @@ var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon vi
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
+var map_id := MapCatalog.DEFAULT_ID   ## data/maps/<id>.json being played
+var map_data: Dictionary = {}         ## that whole file
+var biome: Dictionary = {}            ## data/biomes.json entry of the map's biome
 
 
 func _ready() -> void:
@@ -91,7 +93,8 @@ func _ready() -> void:
 	print("catalog: loaded %d building types from %s: %s" % [catalog.types.size(),
 		CatalogScript.DEFAULT_PATH, ", ".join(catalog.types.map(func(t): return t.id))])
 	model = GridModelScript.new(catalog.grid_size.x, catalog.grid_size.y)
-	var map_data := _load_map()
+	map_id = str(SaveGame.pending.state.get("map", MapCatalog.DEFAULT_ID)) if loading else MapCatalog.take_pending()
+	_load_map(map_id)
 	economy = EconomyScript.new(model, catalog)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
@@ -100,7 +103,7 @@ func _ready() -> void:
 	army = ArmyScript.new()
 	army.enemy_scale = difficulty_scale()
 	caves = CavesScript.new()
-	caves.setup(model, army, economy)
+	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []))
 	army.setup(model, catalog)
 	caves.register_leashes()
 	territory.caves = caves.keep_rules()
@@ -215,16 +218,22 @@ func _ready() -> void:
 		show_message(str(p.get("label", "Game loaded")), NEWS_SECONDS)
 
 
-## Lakes from data/map.json. Returns the whole file (start_camera_tile...).
-func _load_map() -> Dictionary:
-	var data = JSON.parse_string(FileAccess.get_file_as_string(MAP_PATH))
-	if not data is Dictionary:
-		return {}
-	for r in data.get("water", []):
-		for y in range(int(r[1]), int(r[1]) + int(r[3])):
-			for x in range(int(r[0]), int(r[0]) + int(r[2])):
-				model.set_terrain(Vector2i(x, y), "water")
-	return data
+## Map `id` (data/maps/<id>.json): lakes ("water") and obstacles ("rock")
+## become terrain; caves are added by caves.gd. Unknown id = Meadow.
+func _load_map(id: String) -> void:
+	if not MapCatalog.exists(id):
+		push_warning("map: unknown map %s, playing %s" % [id, MapCatalog.DEFAULT_ID])
+		id = MapCatalog.DEFAULT_ID
+	map_id = id
+	map_data = MapCatalog.load_map(id)
+	biome = MapCatalog.biome(str(map_data.get("biome", "meadow")))
+	for key in [["water", "water"], ["obstacles", "rock"]]:
+		for r in map_data.get(key[0], []):
+			for y in range(int(r[1]), int(r[1]) + int(r[3])):
+				for x in range(int(r[0]), int(r[0]) + int(r[2])):
+					model.set_terrain(Vector2i(x, y), key[1])
+	print("map: %s (%s, %d caves)" % [map_data.get("name", id), biome.get("name", "?"),
+		map_data.get("caves", []).size()])
 
 
 func _process(delta: float) -> void:

@@ -75,13 +75,13 @@ var _door_state := ""
 
 
 func setup(p_data: Dictionary, p_def: Dictionary, p_index: int, catalog: BuildingCatalog,
-		p_economy: Economy, p_sfx: Node) -> void:
+		p_economy: Economy, p_sfx: Node, p_cave_id := "") -> void:
 	data = p_data
 	def = p_def
 	index = p_index
 	economy = p_economy
 	sfx = p_sfx
-	cave_id = str(def.get("cave", ""))
+	cave_id = p_cave_id if p_cave_id != "" else str(def.get("cave", ""))
 	title = str(def.get("name", cave_id))
 	name = "Dungeon_" + cave_id
 	var size: Array = data.get("map_size", [24, 20])

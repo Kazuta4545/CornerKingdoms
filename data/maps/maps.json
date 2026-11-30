@@ -1,0 +1,6 @@
+{
+  "info": "Map order for the New game page. Map 1 is the default (a plain start).",
+  "maps": [
+    "meadow"
+  ]
+}

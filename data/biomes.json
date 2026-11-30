@@ -1,0 +1,7 @@
+{
+  "info": "Biome looks (scripts/terrain_view.gd, minimap.gd). ground: sprite folder under assets/sprites/terrain/ (meadow = the original grass_N.png / water_N.png / buildings/pond_N.png files). Colours are palette colours for the minimap.",
+  "biomes": {
+    "meadow": { "name": "Meadow", "ground": "", "liquid": "Lake",
+      "minimap": { "ground": "3e6f38", "inside": "5a8a3c", "liquid": "3f66a3", "rock": "595b68" } }
+  }
+}

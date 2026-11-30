@@ -47,11 +47,29 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	main.view.cave_handler = on_cave_click
 
 
+## Dungeon layout under cave `cave_id`: the cave's "dungeon" key on its map
+## names a layout ("cave" in dungeons.json); a cave name override goes along.
 func def_for(cave_id: String) -> Dictionary:
+	var cave: Dictionary = main.caves.get_cave(cave_id) if main and main.caves else {}
+	var key := str(cave.get("dungeon", cave_id))
 	for d in data.get("dungeons", []):
-		if str(d.get("cave", "")) == cave_id:
+		if str(d.get("cave", "")) == key:
+			if str(cave.get("dungeon_name", "")) != "":
+				var out: Dictionary = d.duplicate()
+				out.name = cave.dungeon_name
+				return out
 			return d
 	return {}
+
+
+## Position of cave `cave_id` on the map: dungeon unit ids start at
+## 1,000,000 x (this + 1), so two caves never share ids (Meadow: the same
+## numbers as when they followed the layout order).
+func cave_index(cave_id: String) -> int:
+	for i in main.caves.caves.size():
+		if main.caves.caves[i].id == cave_id:
+			return i
+	return 0
 
 
 ## The dungeon world under cave `cave_id` (made on first use).
@@ -62,7 +80,7 @@ func world(cave_id: String) -> Node2D:
 	if d.is_empty():
 		return null
 	var w: Node2D = DungeonScript.new()
-	w.setup(data, d, data.get("dungeons", []).find(d), main.catalog, main.economy, main.sfx)
+	w.setup(data, d, cave_index(cave_id), main.catalog, main.economy, main.sfx, cave_id)
 	w.army.enemy_scale = main.army.enemy_scale   # difficulty, before any enemy spawns
 	w.visible = false
 	w.impacts.camera = main.camera

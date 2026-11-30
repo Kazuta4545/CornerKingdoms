@@ -28,7 +28,11 @@ var keep_clearance := 2.0
 var _tex: Dictionary = {}
 
 
-func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAULT_PATH) -> void:
+## `cave_list` (optional): the map's caves (data/maps/<id>.json); without it the
+## "caves" list in `path` is used. The shared rules (enemy, wave_delay,
+## keep_clearance) always come from `path`.
+func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAULT_PATH,
+		cave_list = null) -> void:
 	model = p_model
 	army = p_army
 	economy = p_economy
@@ -40,7 +44,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 	enemy_kind = str(data.get("enemy", enemy_kind))
 	wave_delay = float(data.get("wave_delay", wave_delay))
 	keep_clearance = float(data.get("keep_clearance", keep_clearance))
-	for c in data.get("caves", []):
+	for c in (cave_list if cave_list is Array else data.get("caves", [])):
 		var tile := Vector2i(int(c.tile[0]), int(c.tile[1]))
 		var cave := {
 			"id": str(c.id), "name": str(c.get("name", c.id)), "tile": tile,
@@ -49,6 +53,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 			"spawn_radius": float(c.get("spawn_radius", 3)),
 			"leash_radius": float(c.get("leash_radius", 7)),
 			"reward": c.get("reward", {}),
+			"dungeon": str(c.get("dungeon", c.id)), "dungeon_name": str(c.get("dungeon_name", "")),
 			"wave": 0, "alive": [], "delay": 0.0, "cleared": false, "paid": {},
 		}
 		for dy in 2:
