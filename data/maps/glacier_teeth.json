@@ -12,7 +12,9 @@
     [38, 22, 2, 10],
     [18, 31, 12, 2],
     [18, 7, 12, 2],
-    [40, 10, 8, 1]
+    [32, 0, 1, 11],
+    [33, 10, 7, 1],
+    [41, 10, 7, 1]
   ],
   "caves": [
     {"id": "fang", "name": "Fang Hollow", "tile": [3, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 20}, "dungeon": "hollow", "dungeon_name": "Fang Crypt"},
@@ -21,6 +23,6 @@
   "objects": [
     {"type": "rock", "tile": [30, 14]},
     {"type": "rock", "tile": [16, 26]},
-    {"type": "door", "tile": [39, 10]}
+    {"type": "door", "tile": [40, 10]}
   ]
 }

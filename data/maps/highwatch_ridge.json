@@ -14,8 +14,8 @@
   ],
   "caves": [
     {"id": "ledge", "name": "Ledge Den", "tile": [3, 35], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 20}, "dungeon": "den", "dungeon_name": "Ledge Barrow"},
-    {"id": "summit", "name": "Summit Hollow", "tile": [10, 2], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 35}, "dungeon": "hollow", "dungeon_name": "Summit Crypt"},
-    {"id": "watch", "name": "Watch Pit", "tile": [36, 2], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 55, "stone": 50}, "dungeon": "pit", "dungeon_name": "Watch Vault"}
+    {"id": "summit", "name": "Summit Hollow", "tile": [10, 2], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 55, "stone": 50}, "dungeon": "hollow", "dungeon_name": "Summit Crypt"},
+    {"id": "watch", "name": "Watch Pit", "tile": [36, 2], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 35}, "dungeon": "pit", "dungeon_name": "Watch Vault"}
   ],
   "objects": [
     {"type": "door", "tile": [22, 10]},

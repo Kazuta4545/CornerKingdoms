@@ -13,9 +13,9 @@
     [20, 8, 8, 2]
   ],
   "caves": [
-    {"id": "gust", "name": "Gust Hole", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "pit", "dungeon_name": "Gust Vault"},
+    {"id": "gust", "name": "Gust Hole", "tile": [3, 3], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 50}, "dungeon": "pit", "dungeon_name": "Gust Vault"},
     {"id": "shard", "name": "Shard Den", "tile": [43, 3], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "den", "dungeon_name": "Shard Barrow"},
-    {"id": "ember", "name": "Ember Hollow", "tile": [43, 35], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 50}, "dungeon": "hollow", "dungeon_name": "Ember Crypt"}
+    {"id": "ember", "name": "Ember Hollow", "tile": [43, 35], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "hollow", "dungeon_name": "Ember Crypt"}
   ],
   "objects": [
     {"type": "barrel", "tile": [28, 14]},

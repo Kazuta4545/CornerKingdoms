@@ -17,8 +17,8 @@
     [24, 32, 3, 2]
   ],
   "caves": [
-    {"id": "bogmouth", "name": "Bogmouth", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "den", "dungeon_name": "Sunken Barrow"},
-    {"id": "reed", "name": "Reed Warren", "tile": [43, 35], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 45, "gold": 35}, "dungeon": "pit", "dungeon_name": "Drowned Vault"}
+    {"id": "bogmouth", "name": "Bogmouth", "tile": [3, 3], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 45, "gold": 35}, "dungeon": "den", "dungeon_name": "Sunken Barrow"},
+    {"id": "reed", "name": "Reed Warren", "tile": [43, 35], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "pit", "dungeon_name": "Drowned Vault"}
   ],
   "objects": [
     {"type": "crate", "tile": [20, 14]},

@@ -12,10 +12,10 @@
     [10, 8, 3, 2]
   ],
   "caves": [
-    {"id": "cove", "name": "Cove Hole", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "hollow", "dungeon_name": "Cove Crypt"},
-    {"id": "spray", "name": "Spray Den", "tile": [43, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 25}, "dungeon": "den", "dungeon_name": "Spray Barrow"},
-    {"id": "reef", "name": "Reef Pit", "tile": [43, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 45}, "dungeon": "pit", "dungeon_name": "Reef Vault"},
-    {"id": "kelp", "name": "Kelp Warren", "tile": [3, 34], "waves": [4, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 45, "stone": 40, "food": 20}, "dungeon": "den", "dungeon_name": "Kelp Barrow"}
+    {"id": "cove", "name": "Cove Hole", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 25}, "dungeon": "hollow", "dungeon_name": "Cove Crypt"},
+    {"id": "spray", "name": "Spray Den", "tile": [43, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "den", "dungeon_name": "Spray Barrow"},
+    {"id": "reef", "name": "Reef Pit", "tile": [43, 34], "waves": [4, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 45, "stone": 40, "food": 20}, "dungeon": "pit", "dungeon_name": "Reef Vault"},
+    {"id": "kelp", "name": "Kelp Warren", "tile": [3, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 45}, "dungeon": "den", "dungeon_name": "Kelp Barrow"}
   ],
   "objects": [
     {"type": "barrel", "tile": [30, 24]},

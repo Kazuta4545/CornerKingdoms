@@ -121,10 +121,11 @@ MAPS = [
          objects=[obj("crate", 16, 20), obj("crate", 31, 20), obj("rock", 24, 30)]),
     dict(id="glacier_teeth", name="Glacier Teeth", biome="tundra", start=[24, 20],
          water=[[12, 32, 4, 3], [36, 4, 3, 2]],
-         obstacles=[[8, 8, 2, 10], [38, 22, 2, 10], [18, 31, 12, 2], [18, 7, 12, 2], [40, 10, 8, 1]],
+         obstacles=[[8, 8, 2, 10], [38, 22, 2, 10], [18, 31, 12, 2], [18, 7, 12, 2],
+                    [32, 0, 1, 11], [33, 10, 7, 1], [41, 10, 7, 1]],
          caves=[cave("fang", "Fang Hollow", (3, 34), [3, 4], {"stone": 35, "gold": 20}, "hollow", "Fang Crypt"),
                 cave("berg", "Berg Den", (43, 3), [4, 4, 5], {"stone": 45, "gold": 40}, "den", "Glacier Barrow")],
-         objects=[obj("rock", 30, 14), obj("rock", 16, 26), obj("door", 39, 10)]),
+         objects=[obj("rock", 30, 14), obj("rock", 16, 26), obj("door", 40, 10)]),
     dict(id="glasswind_wastes", name="Glasswind Wastes", biome="desert", start=[24, 20],
          water=[[6, 30, 3, 3]],
          obstacles=[[14, 14, 2, 8], [32, 18, 2, 8], [20, 30, 8, 2], [20, 8, 8, 2]],
@@ -169,6 +170,18 @@ MAPS = [
                 cave("sink", "Sinkhole", (43, 34), [4, 5, 5], {"gold": 50, "stone": 50}, "pit", "Sink Vault")],
          objects=[obj("rock", 10, 15), obj("rock", 11, 15), obj("barrel", 30, 24), obj("barrel", 18, 12)]),
 ]
+
+
+def order_by_distance(m):
+    """Give the easiest waves (and their reward) to the cave nearest the start,
+    the next easiest to the next nearest, and so on: the first cave a new town
+    meets is always the gentle one."""
+    sx, sy = m["start"]
+    kc = (sx + 0.5, sy + 0.5)
+    caves = sorted(m["caves"], key=lambda c: math.dist(kc, (c["tile"][0] + 1, c["tile"][1] + 1)))
+    packs = sorted(((c["waves"], c["reward"]) for c in m["caves"]), key=lambda p: (sum(p[0]), len(p[0])))
+    for c, (waves, reward) in zip(caves, packs):
+        c["waves"], c["reward"] = waves, reward
 
 
 def solid_cells(m):
@@ -241,6 +254,8 @@ def check(m) -> list[str]:
         errs.append("duplicate cave ids")
     if len(m["caves"]) < 2:
         errs.append("fewer than 2 caves")
+    if dists and sum(dists[0][1]["waves"]) > 7:
+        errs.append(f"nearest cave {dists[0][1]['id']} has hard waves {dists[0][1]['waves']}")
     return errs
 
 
@@ -259,13 +274,15 @@ def write(m):
         else:
             lines.append(f'  "{k}": {json.dumps(v)}{end}')
     lines.append("}")
-    (OUT / f"{m['id']}.json").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (OUT / f"{m['id']}.json").write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
 
 
 def main():
     meadow = json.loads((OUT / "meadow.json").read_text(encoding="utf-8"))
     meadow["start"] = meadow["start_camera_tile"]
     bad = 0
+    for m in MAPS:
+        order_by_distance(m)
     for m in [meadow] + MAPS:
         errs = check(m)
         print(f"{m['id']:<18} {m['biome']:<9} caves {len(m['caves'])}  objects {len(m.get('objects', []))}  "
@@ -277,7 +294,7 @@ def main():
         write(m)
     index = {"info": "Map order for the New game page. Map 1 (meadow) is the default: a plain start plays it.",
              "maps": ["meadow"] + [m["id"] for m in MAPS]}
-    (OUT / "maps.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+    (OUT / "maps.json").write_bytes((json.dumps(index, indent=2) + "\n").encode("utf-8"))
     print(f"wrote {len(MAPS)} maps + maps.json; {bad} with problems")
     return 1 if bad else 0
 

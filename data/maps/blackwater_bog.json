@@ -14,8 +14,8 @@
     [34, 26, 2, 2]
   ],
   "caves": [
-    {"id": "murk", "name": "Murk Den", "tile": [3, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20, "food": 15}, "dungeon": "den", "dungeon_name": "Murk Barrow"},
-    {"id": "sludge", "name": "Sludge Pit", "tile": [43, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "pit", "dungeon_name": "Sludge Vault"},
+    {"id": "murk", "name": "Murk Den", "tile": [3, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "den", "dungeon_name": "Murk Barrow"},
+    {"id": "sludge", "name": "Sludge Pit", "tile": [43, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20, "food": 15}, "dungeon": "pit", "dungeon_name": "Sludge Vault"},
     {"id": "gloom", "name": "Gloom Hollow", "tile": [43, 3], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 45}, "dungeon": "hollow", "dungeon_name": "Gloom Crypt"}
   ],
   "objects": [

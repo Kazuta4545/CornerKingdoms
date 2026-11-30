@@ -14,8 +14,8 @@
     [18, 28, 2, 3]
   ],
   "caves": [
-    {"id": "acorn", "name": "Acorn Hollow", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20, "food": 10}, "dungeon": "hollow", "dungeon_name": "Leaf Crypt"},
-    {"id": "russet", "name": "Russet Den", "tile": [42, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "den", "dungeon_name": "Amber Barrow"},
+    {"id": "acorn", "name": "Acorn Hollow", "tile": [3, 3], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "hollow", "dungeon_name": "Leaf Crypt"},
+    {"id": "russet", "name": "Russet Den", "tile": [42, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20, "food": 10}, "dungeon": "den", "dungeon_name": "Amber Barrow"},
     {"id": "hollowoak", "name": "Hollow Oak", "tile": [3, 34], "waves": [4, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 45, "stone": 45}, "dungeon": "pit", "dungeon_name": "Oak Vault"}
   ],
   "objects": [

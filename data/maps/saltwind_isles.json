@@ -16,8 +16,8 @@
   ],
   "caves": [
     {"id": "tide", "name": "Tidecave", "tile": [3, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20, "food": 10}, "dungeon": "den", "dungeon_name": "Tide Barrow"},
-    {"id": "gull", "name": "Gull Grotto", "tile": [42, 4], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "hollow", "dungeon_name": "Brine Crypt"},
-    {"id": "wreck", "name": "Wreck Hole", "tile": [42, 33], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 55, "stone": 45}, "dungeon": "pit", "dungeon_name": "Coral Vault"}
+    {"id": "gull", "name": "Gull Grotto", "tile": [42, 4], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 55, "stone": 45}, "dungeon": "hollow", "dungeon_name": "Brine Crypt"},
+    {"id": "wreck", "name": "Wreck Hole", "tile": [42, 33], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "pit", "dungeon_name": "Coral Vault"}
   ],
   "objects": [
     {"type": "crate", "tile": [24, 16]},
