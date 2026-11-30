@@ -95,7 +95,7 @@ func _test_round_trip() -> void:
 	check(st.raids.pending.size() == 1 and main.raids.raiders().size() == 3, "mid-raid: 3 raiders out + one countdown")
 	check(main.save_game(SaveGame.MANUAL) == "", "saved")
 	var doc = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path_for(SaveGame.MANUAL)))
-	check(int(doc.version) == 2, "file says version 2")
+	check(int(doc.version) == SaveGame.VERSION, "file says the current save version")
 	var raider_hp: Array = main.raids.raiders().map(func(r): return [r.uid, r.hp, r.raid])
 	var left: float = main.research.left
 	main.queue_free()

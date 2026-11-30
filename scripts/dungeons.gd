@@ -21,7 +21,11 @@ const DungeonScript := preload("res://scripts/dungeon.gd")
 const TILE := 16
 const ENTER_RANGE := 3        ## tiles from the cave block a soldier must reach
 
-var main: Node                ## main.gd
+var main: Node                ## main.gd (screen: HUD, toolbar, camera, messages)
+## The city these dungeons belong to (town.gd; main itself if unset). Game
+## state goes through it, so a Settlement off screen never touches the city
+## on screen. Only the city on screen may show one of its dungeons.
+var town
 var data: Dictionary = {}
 var worlds: Dictionary = {}   ## cave id -> dungeon.gd
 var viewing := ""             ## "" = town, else the cave id of the dungeon on screen
@@ -42,15 +46,31 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 			", ".join(data.get("dungeons", []).map(func(x): return str(x.get("name", "?"))))])
 	else:
 		push_error("dungeons: could not read %s" % path)
-	main.hud.add_view_button(toggle_view)
-	main.view.ui_blockers.append(main.hud.view_button)
-	main.view.cave_handler = on_cave_click
+	if town == null:
+		town = main
+	if main.hud.view_button == null:
+		main.hud.add_view_button(main.toggle_dungeon_view)
+		town.view.ui_blockers.append(main.hud.view_button)
+	town.view.cave_handler = on_cave_click
+
+
+## True when this city is the one on screen.
+func _on_screen() -> bool:
+	return town == main or town.viewed
+
+
+## Status-line news, with the city's name when it is off screen.
+func _say(text: String, seconds: float) -> void:
+	if town == main:
+		main.show_message(text, seconds)
+	else:
+		town.notify(text, seconds)
 
 
 ## Dungeon layout under cave `cave_id`: the cave's "dungeon" key on its map
 ## names a layout ("cave" in dungeons.json); a cave name override goes along.
 func def_for(cave_id: String) -> Dictionary:
-	var cave: Dictionary = main.caves.get_cave(cave_id) if main and main.caves else {}
+	var cave: Dictionary = town.caves.get_cave(cave_id) if town and town.caves else {}
 	var key := str(cave.get("dungeon", cave_id))
 	for d in data.get("dungeons", []):
 		if str(d.get("cave", "")) == key:
@@ -66,8 +86,8 @@ func def_for(cave_id: String) -> Dictionary:
 ## 1,000,000 x (this + 1), so two caves never share ids (Meadow: the same
 ## numbers as when they followed the layout order).
 func cave_index(cave_id: String) -> int:
-	for i in main.caves.caves.size():
-		if main.caves.caves[i].id == cave_id:
+	for i in town.caves.caves.size():
+		if town.caves.caves[i].id == cave_id:
 			return i
 	return 0
 
@@ -80,23 +100,24 @@ func world(cave_id: String) -> Node2D:
 	if d.is_empty():
 		return null
 	var w: Node2D = DungeonScript.new()
-	w.setup(data, d, cave_index(cave_id), main.catalog, main.economy, main.sfx, cave_id)
-	w.army.enemy_scale = main.army.enemy_scale   # difficulty, before any enemy spawns
-	w.army.range_bonus = main.army.range_bonus.duplicate()   # Longbows tech
+	w.setup(data, d, cave_index(cave_id), main.catalog, town.economy, main.sfx, cave_id)
+	w.army.enemy_scale = town.army.enemy_scale   # difficulty, before any enemy spawns
+	w.army.range_bonus = town.army.range_bonus.duplicate()   # Longbows tech
 	w.visible = false
 	w.impacts.camera = main.camera
 	w.impacts.settings = main.settings
 	w.impacts.muted = true
-	w.view.ui_blockers.assign(main.view.ui_blockers)
-	main.add_child(w)
-	main.move_child(w, main.army.get_index() + 1)   # under the town's UI layers
+	w.view.ui_blockers.assign(town.view.ui_blockers)
+	var holder: Node = town.army.get_parent()
+	holder.add_child(w)
+	holder.move_child(w, town.army.get_index() + 1)   # under the town's UI layers
 	worlds[cave_id] = w
 	w.soldier_left.connect(_on_soldier_left)
 	w.run_cleared.connect(_on_run_cleared)
 	w.run_ended.connect(_on_run_ended)
 	w.door_broken.connect(func(_w): main.hud.minimap.mark_dirty())
-	w.army.soldiers_changed.connect(func(_n): main._on_soldiers_changed(0))
-	w.army.selection_changed.connect(main._show_selection_status)
+	w.army.soldiers_changed.connect(func(_n): main._on_soldiers_changed(0, -1 if town == main else town.index))
+	w.army.selection_changed.connect(func(): if _on_screen(): main._show_selection_status())
 	return w
 
 
@@ -113,7 +134,7 @@ func soldiers_inside() -> int:
 
 ## The army whose map is on screen.
 func active_army() -> Node2D:
-	return main.army if viewing == "" else worlds[viewing].army
+	return town.army if viewing == "" else worlds[viewing].army
 
 
 func viewed_world() -> Node2D:
@@ -122,7 +143,7 @@ func viewed_world() -> Node2D:
 
 ## Cleared cave covering town tile `cell`, else {}.
 func cleared_cave_at(cell: Vector2i) -> Dictionary:
-	for c in main.caves.caves:
+	for c in town.caves.caves:
 		if c.cleared and Rect2i(c.tile, Vector2i(2, 2)).has_point(cell) and not def_for(c.id).is_empty():
 			return c
 	return {}
@@ -135,7 +156,7 @@ func on_cave_click(cell: Vector2i) -> bool:
 	var c := cleared_cave_at(cell)
 	if c.is_empty():
 		return false
-	var sel: Array = main.army.selected_units()
+	var sel: Array = town.army.selected_units()
 	if sel.is_empty():
 		if worlds.has(c.id) and worlds[c.id].soldier_count() > 0:
 			show_view(c.id)
@@ -153,7 +174,7 @@ func mouth_of(cave: Dictionary) -> Vector2i:
 ## Selected town soldiers `list` walk to `cave` and go down when they get there.
 func send(list: Array, cave: Dictionary) -> void:
 	world(cave.id)
-	main.army.order_move(list, mouth_of(cave))
+	town.army.order_move(list, mouth_of(cave))
 	for u in list:
 		entering[u.uid] = {"cave": cave.id, "goal": u.goal}
 	_follow = cave.id
@@ -172,7 +193,7 @@ func _process(_delta: float) -> void:
 ## Soldiers arriving at caves go down; HUD/toolbar text follow (tests call it).
 func tick() -> void:
 	for uid in entering.keys():
-		var u: Dictionary = main.army.get_unit(uid)
+		var u: Dictionary = town.army.get_unit(uid)
 		var rec: Dictionary = entering[uid]
 		if u.is_empty():
 			entering.erase(uid)
@@ -182,9 +203,11 @@ func tick() -> void:
 			continue
 		if u.order == "idle":
 			entering.erase(uid)
-			var cave: Dictionary = main.caves.get_cave(rec.cave)
-			if _near_cave(main.army.tile_of(u), cave):
+			var cave: Dictionary = town.caves.get_cave(rec.cave)
+			if _near_cave(town.army.tile_of(u), cave):
 				_go_down(u, cave)
+	if not _on_screen():
+		return
 	var shown := viewing != "" or soldiers_inside() > 0
 	main.hud.set_view_button(shown, "Town" if viewing != "" else "Dungeon")
 	if viewing != "":
@@ -194,21 +217,21 @@ func tick() -> void:
 func _go_down(u: Dictionary, cave: Dictionary) -> void:
 	var w := world(cave.id)
 	var was_inside: int = w.soldier_count()
-	main.army.remove_unit(u)
+	town.army.remove_unit(u)
 	w.enter(u)
-	if was_inside == 0 and viewing == "" and _follow == cave.id and not main.view.has_tool():
+	if was_inside == 0 and viewing == "" and _follow == cave.id and _on_screen() and not town.view.has_tool():
 		_follow = ""
 		show_view(cave.id)
 		main.show_message("Entered %s (level %d). T: town view" % [w.title, w.level], main.NEWS_SECONDS)
 	elif was_inside == 0:
-		main.show_message("Soldiers entered %s. T: view it" % w.title, main.NEWS_SECONDS)
+		_say("Soldiers entered %s. T: view it" % w.title, main.NEWS_SECONDS)
 
 
 func _on_soldier_left(w: Node2D, u: Dictionary) -> void:
-	var cave: Dictionary = main.caves.get_cave(w.cave_id)
-	var tiles: Array[Vector2i] = main.army.free_tiles_near(mouth_of(cave), 1, [], null, 600, true)
+	var cave: Dictionary = town.caves.get_cave(w.cave_id)
+	var tiles: Array[Vector2i] = town.army.free_tiles_near(mouth_of(cave), 1, [], null, 600, true)
 	u.selected = false
-	main.army.adopt(u, tiles[0] if not tiles.is_empty() else mouth_of(cave))
+	town.army.adopt(u, tiles[0] if not tiles.is_empty() else mouth_of(cave))
 	if w.soldier_count() == 0 and viewing == w.cave_id:
 		show_view("")
 		main.camera.jump_to(Vector2(cave.tile * TILE) + Vector2(TILE, TILE))
@@ -219,27 +242,28 @@ func _on_run_cleared(w: Node2D, paid: Dictionary, reward: Dictionary) -> void:
 	for r in reward:
 		if int(paid.get(r, 0)) < int(reward[r]):
 			all_paid = false
-	main.sfx.play("cave_cleared")
 	var got := 0
 	for r in paid:
 		got += int(paid[r])
-	if got > 0:
-		main.sfx.play("coins")
-	main.show_message("%s cleared! +%s%s Lv%d next" % [w.title, main.economy.amounts_text(paid),
+	if _on_screen():
+		main.sfx.play("cave_cleared")
+		if got > 0:
+			main.sfx.play("coins")
+	_say("%s cleared! +%s%s Lv%d next" % [w.title, main.economy.amounts_text(paid),
 		"" if all_paid else " (store full)", w.level], main.NEWS_SECONDS)
 
 
 func _on_run_ended(w: Node2D, wiped: bool, was_cleared: bool) -> void:
 	if wiped and not was_cleared:
-		main.show_message("Party lost! %s resets (no reward)" % w.title, main.NEWS_SECONDS)
+		_say("Party lost! %s resets (no reward)" % w.title, main.NEWS_SECONDS)
 	elif wiped:
-		main.show_message("Party lost in %s" % w.title, main.NEWS_SECONDS)
+		_say("Party lost in %s" % w.title, main.NEWS_SECONDS)
 	elif not was_cleared:
-		main.show_message("Left %s: it resets" % w.title, main.NEWS_SECONDS)
-	if not was_cleared and main.get("raids"):
-		main.raids.on_run_failed(w)   # revenge raid (raids.gd)
+		_say("Left %s: it resets" % w.title, main.NEWS_SECONDS)
+	if not was_cleared and town.get("raids"):
+		town.raids.on_run_failed(w)   # revenge raid (raids.gd)
 	if viewing == w.cave_id:
-		var cave: Dictionary = main.caves.get_cave(w.cave_id)
+		var cave: Dictionary = town.caves.get_cave(w.cave_id)
 		show_view("")
 		main.camera.jump_to(Vector2(cave.tile * TILE) + Vector2(TILE, TILE))
 
@@ -313,9 +337,9 @@ func show_view(cave_id: String) -> void:
 		_town_cam = cam.cam
 		main.toolbar.deselect()
 		main.close_barracks()
-		main.view.cancel_drag()
-		main.view.set_process_input(false)
-		main.view.set_process_unhandled_input(false)
+		town.view.cancel_drag()
+		town.view.set_process_input(false)
+		town.view.set_process_unhandled_input(false)
 	else:
 		_cams[viewing] = cam.cam
 		var old: Node2D = worlds[viewing]
@@ -325,18 +349,18 @@ func show_view(cave_id: String) -> void:
 		old.impacts.muted = true
 	viewing = cave_id
 	var town := cave_id == ""
-	main.view.visible = town
-	main.army.visible = town
-	main.impacts.visible = town
-	main.impacts.muted = not town
+	self.town.view.visible = town
+	self.town.army.visible = town
+	self.town.impacts.visible = town
+	self.town.impacts.muted = not town
 	cam.offset = Vector2.ZERO
 	if town:
-		main.view.set_process_input(true)
-		main.view.set_process_unhandled_input(true)
-		cam.setup(Vector2i(main.model.width, main.model.height) * TILE, cam.view_size, main.STRIP)
+		self.town.view.set_process_input(true)
+		self.town.view.set_process_unhandled_input(true)
+		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.STRIP)
 		cam.set_cam(_town_cam)
-		main.hud.minimap.set_world(main.model, main.army, 1, Callable())
-		main.touch.view = main.view
+		main.hud.minimap.set_world(self.town.model, self.town.army, 1, Callable())
+		main.touch.view = self.town.view
 		main.toolbar.hide_train()
 	else:
 		var w: Node2D = worlds[cave_id]

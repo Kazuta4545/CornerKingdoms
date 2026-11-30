@@ -19,6 +19,8 @@ var keep_clearance := 2.0
 ## Extra radius added to every source (tests only: lets grid-input tests use
 ## the whole map, like they give themselves 99999 Wood).
 var bonus := 0.0
+## Settlements: the id of their keep type ("outpost"); "" = the home Keep.
+var keep_override := ""
 
 var _cells: Dictionary = {}   ## Vector2i -> true, cached
 var _dirty := true
@@ -40,6 +42,8 @@ func _on_removed(_id: int, _info: Dictionary) -> void:
 
 
 func keep_type() -> Dictionary:
+	if keep_override != "":
+		return catalog.get_type(keep_override)
 	for t in catalog.types:
 		if t.get("keep", false):
 			return t
@@ -91,8 +95,10 @@ func is_inside(cell: Vector2i) -> bool:
 ## "" when `type` may go at `origin` as far as Keep/influence rules go.
 func check(type: Dictionary, origin: Vector2i) -> String:
 	if type.get("keep", false):
+		if str(type.get("id", "")) != str(keep_type().get("id", "")):
+			return "Outposts go in Settlements" if type.get("outpost", false) else "Keep only at home"
 		if has_keep():
-			return "Only one Keep"
+			return "Only one %s" % type.get("name", "Keep")
 		var center := Vector2(origin) + Vector2(type.size) / 2.0
 		for cave in caves:
 			var need: float = float(type.get("influence", 0)) + float(cave.leash) + keep_clearance
@@ -100,7 +106,7 @@ func check(type: Dictionary, origin: Vector2i) -> String:
 				return "Too close to a cave"
 		return ""
 	if not has_keep():
-		return "Place your Keep first"
+		return "Place your %s first" % keep_type().get("name", "Keep")
 	for cell in model.footprint(origin, type.size):
 		if not is_inside(cell):
 			return "Outside influence"

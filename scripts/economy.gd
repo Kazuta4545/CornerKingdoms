@@ -38,9 +38,13 @@ var reserved := 0
 var territory: Territory
 var unit_blocker: Callable
 var rate_mult: Dictionary = {}     ## resource id -> production multiplier (techs)
+## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
+## this city's own storage_capacity(), as with a single town.
+var cap_source: Callable = Callable()
 
 
-func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
+## `shared`: a Settlement passes the home town's stockpile (one for the realm).
+func _init(p_model: GridModel, p_catalog: BuildingCatalog, shared: ResourceManager = null) -> void:
 	model = p_model
 	catalog = p_catalog
 	var eco: Dictionary = catalog.raw.get("economy", {}) if catalog.raw is Dictionary else {}
@@ -48,7 +52,7 @@ func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	for r in eco.get("resources", []):
 		ids.append(str(r.id))
 		short_names[str(r.id)] = str(r.get("short", str(r.id).left(1).to_upper()))
-	resources = ResourceManagerScript.new(ids, eco.get("starting_stockpile", {}))
+	resources = shared if shared else ResourceManagerScript.new(ids, eco.get("starting_stockpile", {}))
 	base_population = int(eco.get("base_population", 0))
 	base_storage = float(eco.get("base_storage", -1))
 	upkeep_per_worker = eco.get("upkeep_per_worker", {})
@@ -108,7 +112,7 @@ func storage_capacity() -> float:
 
 
 func update_caps() -> void:
-	var cap := storage_capacity()
+	var cap: float = cap_source.call() if cap_source.is_valid() else storage_capacity()
 	for id in resources.ids:
 		if is_inf(cap):
 			resources.caps.erase(id)

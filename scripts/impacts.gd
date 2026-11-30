@@ -47,6 +47,9 @@ var effects: Array[Dictionary] = []   ## {name, at (Vector2i centre), age, fresh
 ## true = this world isn't on screen (the other map is being viewed): its
 ## combat sounds and death shakes are skipped; effects still run (unseen).
 var muted := false
+## A city off screen (Settlements): no sounds and no shake at all; effects
+## still play out (hidden). Separate from `muted` (dungeon view).
+var silent := false
 ## true while a save game is being loaded: rebuilt buildings make no build
 ## sound or dust.
 var loading := false
@@ -88,7 +91,7 @@ func _sound_of(u: Dictionary, field: String, fallback: String) -> String:
 
 func _on_shot(u: Dictionary, _t: Dictionary) -> void:
 	if not muted:
-		sfx.play(_sound_of(u, "shot_sound", "arrow_fire"), u.pos)
+		_play(_sound_of(u, "shot_sound", "arrow_fire"), u.pos)
 
 
 func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> void:
@@ -97,7 +100,7 @@ func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> v
 		key = _sound_of(src, "hit_sound", key)
 	key = _sound_of(t, "hit_sound", key)
 	if not muted:
-		sfx.play(key, t.pos)
+		_play(key, t.pos)
 	var n := dir.normalized()
 	t.flash = FLASH_FRAMES
 	t.kick = Vector2i(roundi(n.x), roundi(n.y))
@@ -107,7 +110,7 @@ func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> v
 
 func _on_unit_died(u: Dictionary) -> void:
 	if not muted:
-		sfx.play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
+		_play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
 	spawn("puff", u.pos + Vector2(0, -2))
 	if not muted and sfx.offscreen_distance(u.pos) <= 0.0:
 		shake(SHAKE_DEATH)
@@ -115,16 +118,16 @@ func _on_unit_died(u: Dictionary) -> void:
 
 func _on_wave_started(c: Dictionary, _wave: int) -> void:
 	if not muted:
-		sfx.play("wave_start", cave_center(c))
+		_play("wave_start", cave_center(c))
 
 
 func _on_cave_cleared(c: Dictionary, paid: Dictionary) -> void:
-	sfx.play("cave_cleared")
+	_play("cave_cleared")
 	var got := 0
 	for r in paid:
 		got += int(paid[r])
 	if got > 0:
-		sfx.play("coins")
+		_play("coins")
 	shake(SHAKE_CLEAR)
 	spawn("builddust", cave_center(c) + Vector2(0, 10))
 
@@ -133,7 +136,7 @@ func _on_building_placed(id: int) -> void:
 	if loading:
 		return
 	var r := footprint_rect(model.get_building(id))
-	sfx.play("build", r.get_center())
+	_play("build", r.get_center())
 	for x in _dust_columns(r):
 		spawn("builddust", Vector2(x, r.end.y - 3))
 
@@ -141,10 +144,10 @@ func _on_building_placed(id: int) -> void:
 func _on_building_removed(_id: int, info: Dictionary) -> void:
 	var r := footprint_rect(info)
 	if info.get("destroyed", false):
-		sfx.play("building_collapse", r.get_center())
+		_play("building_collapse", r.get_center())
 		shake(SHAKE_CLEAR)
 	else:
-		sfx.play("demolish", r.get_center())
+		_play("demolish", r.get_center())
 	for x in _dust_columns(r):
 		spawn("builddust", Vector2(x, r.end.y - 3))
 		if r.size.y > TILE:
@@ -156,16 +159,16 @@ func on_building_hit(id: int, _hp: int, _max_hp: int) -> void:
 	var r := footprint_rect(model.get_building(id))
 	if r.size == Vector2.ZERO:
 		return
-	sfx.play("building_hit", r.get_center())
+	_play("building_hit", r.get_center())
 	spawn("builddust", r.get_center() + Vector2(0, r.size.y / 2.0 - 3))
 
 
 func _on_trained(id: int, _units: Array) -> void:
-	sfx.play("trained", footprint_rect(model.get_building(id)).get_center())
+	_play("trained", footprint_rect(model.get_building(id)).get_center())
 
 
 func _on_blocked(_reason: String) -> void:
-	sfx.play("blocked")
+	_play("blocked")
 
 
 # --- Effects --------------------------------------------------------------------
@@ -180,9 +183,14 @@ func spawn(effect: String, at: Vector2) -> void:
 	queue_redraw()
 
 
+func _play(key: String, at: Vector2 = Vector2.INF) -> void:
+	if not silent:
+		sfx.play(key, at)
+
+
 ## 1 px shake for `seconds` (no-op when turned off in Settings, paused or frozen).
 func shake(seconds: float) -> void:
-	if camera == null or not animating() or (settings and not settings.screen_shake):
+	if silent or camera == null or not animating() or (settings and not settings.screen_shake):
 		return
 	if is_inside_tree() and get_tree().paused:
 		return

@@ -47,5 +47,11 @@
     { "id": "research", "hp": 50, "name": "Research", "size": [2, 2], "color": "#4a5f8a",
       "cost": { "wood": 40, "stone": 20 }, "unique": true,
       "info": "Click it to study techs (one at a time)" }
+  ],
+  "outposts": [
+    { "id": "outpost", "hp": 100, "name": "Outpost", "size": [2, 2], "color": "#81838c",
+      "cost": {}, "keep": true, "outpost": true, "removable": false, "influence": 6, "population": 2,
+      "storage": 50,
+      "info": "Free. A Settlement's small keep: influence grows from it" }
   ]
 }
