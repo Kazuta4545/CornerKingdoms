@@ -245,6 +245,7 @@ func _ready() -> void:
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
 	menu_layer.add_child(menu)
+	menu.current_map = map_id
 	menu.build(settings)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
 	menu.opened.connect(func(): sfx.play("menu_open"))
@@ -612,6 +613,8 @@ func collect_state() -> Dictionary:
 		"dungeons": dungeons.save_state(), "camera": dungeons.town_cam(),
 		"hud_visible": hud.visible, "toolbar_visible": toolbar.visible,
 		"play_time": play_time,
+		"map": map_id, "building_hp": building_hp.save_state(), "raids": raids.save_state(),
+		"objects": map_objects.save_state(), "research": research.save_state(),
 	}
 
 
@@ -627,6 +630,8 @@ func apply_save(s: Dictionary) -> void:
 		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
 	model.set_next_id(int(s.next_building))
 	impacts.loading = false
+	research.load_state(s.get("research", {}))      # tech effects first (building max HP)
+	building_hp.load_state(s.get("building_hp", {}))
 	for id in s.stock:
 		if economy.resources.stock.has(id):
 			economy.resources.stock[id] = float(s.stock[id])
@@ -635,7 +640,9 @@ func apply_save(s: Dictionary) -> void:
 	for id in s.queues:
 		if barracks.is_barracks(int(id)):
 			barracks.queues[int(id)] = Array(s.queues[id]).duplicate(true)
+	raids.load_state(s.get("raids", {}))   # raider stats before the army loads raiders
 	army.load_state(s.army)
+	map_objects.load_state(s.get("objects", []))
 	caves.load_state(s.caves)
 	camera.set_cam(s.camera)
 	dungeons.load_state(s.dungeons)

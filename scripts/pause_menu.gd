@@ -52,6 +52,19 @@ var on_top_changed: Callable
 var on_window_reset: Callable
 ## func(map_id: String): start a new game ("" = same map).
 var on_new_game: Callable
+## New game page (map picker): map name, biome, caves, preview, < > and Start.
+var new_page: VBoxContainer
+var new_button: Button            ## "New game" on the menu page
+var new_preview: TextureRect
+var new_name: Label
+var new_info: Label
+var new_count: Label
+var new_prev: Button
+var new_next: Button
+var new_start: Button
+var new_back: Button
+var new_index := 0
+var _new_armed := false
 
 var main_page: VBoxContainer
 var save_button: Button
@@ -124,8 +137,9 @@ func build(p_settings: SettingsStore) -> void:
 	load_button = _button("Load game", func(): press_load(SaveGame.MANUAL))
 	load_auto_button = _button("Load autosave", func(): press_load(SaveGame.AUTO))
 	settings_button = _button("Settings", show_settings)
+	new_button = _button("New game", show_new_game)
 	exit_button = _button("Exit", func(): on_exit.call())
-	for b in [resume_button, save_button, load_button, load_auto_button, settings_button, exit_button]:
+	for b in [resume_button, save_button, load_button, load_auto_button, new_button, settings_button, exit_button]:
 		main_page.add_child(b)
 	message = UiKit.label("")
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -193,6 +207,43 @@ func build(p_settings: SettingsStore) -> void:
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)
 
+	# --- New game page (map picker)
+	new_page = _page("New game")
+	pages.add_child(new_page)
+	new_preview = TextureRect.new()
+	new_preview.custom_minimum_size = Vector2(96, 80)
+	new_preview.stretch_mode = TextureRect.STRETCH_SCALE
+	new_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	new_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	new_preview.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	new_page.add_child(new_preview)
+	new_name = UiKit.label("")
+	new_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	new_name.add_theme_color_override("font_color", TITLE_COLOR)
+	new_page.add_child(new_name)
+	new_info = UiKit.label("")
+	new_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	new_page.add_child(new_info)
+	var pick_row := HBoxContainer.new()
+	pick_row.add_theme_constant_override("separation", 3)
+	pick_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	new_prev = _button("<", func(): pick_map(new_index - 1))
+	new_prev.custom_minimum_size = Vector2(16, 13)
+	new_count = UiKit.label("", 34)
+	new_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	new_next = _button(">", func(): pick_map(new_index + 1))
+	new_next.custom_minimum_size = Vector2(16, 13)
+	for c in [new_prev, new_count, new_next]:
+		pick_row.add_child(c)
+	new_page.add_child(pick_row)
+	new_start = _button("Start", press_new_start)
+	new_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	new_page.add_child(new_start)
+	new_back = _button("Back", _new_back)
+	new_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	new_page.add_child(new_back)
+	new_page.visible = false
+
 	# --- "Your Keep fell" page
 	fallen_page = _page("Your Keep fell")
 	pages.add_child(fallen_page)
@@ -201,7 +252,7 @@ func build(p_settings: SettingsStore) -> void:
 	fallen_page.add_child(why)
 	fallen_load = _button("Load game", func(): _fallen_load(SaveGame.MANUAL))
 	fallen_load_auto = _button("Load autosave", func(): _fallen_load(SaveGame.AUTO))
-	fallen_new = _button("New game", func(): if on_new_game.is_valid(): on_new_game.call(""))
+	fallen_new = _button("New game", show_new_game)
 	fallen_exit = _button("Exit", func(): on_exit.call())
 	for b in [fallen_load, fallen_load_auto, fallen_new, fallen_exit]:
 		fallen_page.add_child(b)
@@ -246,6 +297,7 @@ func show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
 	fallen_page.visible = false
+	new_page.visible = false
 	_armed = ""
 	refresh_saves()
 	panel.reset_size()
@@ -295,6 +347,7 @@ func show_settings() -> void:
 	main_page.visible = false
 	settings_page.visible = true
 	fallen_page.visible = false
+	new_page.visible = false
 	refresh_sizes()
 	panel.reset_size()
 
@@ -307,6 +360,7 @@ func show_fallen() -> void:
 	get_tree().paused = true
 	main_page.visible = false
 	settings_page.visible = false
+	new_page.visible = false
 	fallen_page.visible = true
 	fallen_load.disabled = has_save.is_valid() and not has_save.call(SaveGame.MANUAL)
 	fallen_load_auto.disabled = has_save.is_valid() and not has_save.call(SaveGame.AUTO)
@@ -317,6 +371,57 @@ func show_fallen() -> void:
 func _fallen_load(slot: String) -> void:
 	if on_load.is_valid():
 		on_load.call(slot)
+
+
+## Map picker page. Starts on the map being played (`current_map`).
+var current_map := MapCatalog.DEFAULT_ID
+
+
+func show_new_game() -> void:
+	main_page.visible = false
+	settings_page.visible = false
+	fallen_page.visible = false
+	new_page.visible = true
+	new_index = maxi(0, MapCatalog.ids().find(current_map))
+	pick_map(new_index)
+	panel.reset_size()
+
+
+## Show map number `i` (wraps around) on the New game page.
+func pick_map(i: int) -> void:
+	var ids: Array = MapCatalog.ids()
+	new_index = posmod(i, ids.size())
+	var id: String = ids[new_index]
+	var m := MapCatalog.load_map(id)
+	var b := MapCatalog.biome(str(m.get("biome", "meadow")))
+	new_preview.texture = ImageTexture.create_from_image(MapCatalog.preview_image(id))
+	new_name.text = str(m.get("name", id))
+	new_info.text = "%s, %d caves" % [b.get("name", "?"), m.get("caves", []).size()]
+	new_count.text = "%d/%d" % [new_index + 1, ids.size()]
+	_new_armed = false
+	new_start.text = "Start"
+
+
+func _new_back() -> void:
+	if fallen:
+		show_fallen()
+	else:
+		show_main()
+
+
+func selected_map() -> String:
+	return MapCatalog.ids()[new_index]
+
+
+## Start: the first click asks (the game in progress is lost), the second starts.
+func press_new_start() -> void:
+	if not _new_armed and not fallen:
+		_new_armed = true
+		new_start.text = "Click to confirm"
+		return
+	_new_armed = false
+	if on_new_game.is_valid():
+		on_new_game.call(selected_map())
 
 
 func on_settings_page() -> bool:
@@ -351,7 +456,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if fallen:
 			get_viewport().set_input_as_handled()
 			return
-		if settings_page.visible:
+		if new_page.visible:
+			new_back.pressed.emit()
+		elif settings_page.visible:
 			show_main()
 		else:
 			close()

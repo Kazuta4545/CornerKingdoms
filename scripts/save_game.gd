@@ -16,12 +16,13 @@ extends RefCounted
 ## JSON.from_native (ints, floats, Vector2/Vector2i and typed arrays come back
 ## exactly) and read with JSON.to_native with objects NOT allowed, so a save
 ## file can never run code.
-## Version history: 1 = first version (this one). A file with a higher
-## version is refused ("newer version"); older versions would be upgraded
-## step by step in _upgrade().
+## Version history: 1 = first version. 2 (raids + biomes chat) adds "map",
+## "building_hp", "raids", "objects" and "research". A file with a higher
+## version is refused ("newer version"); older versions are upgraded step by
+## step in _upgrade() (1 -> 2: Meadow, full HP, no raid, no research).
 
 const GAME := "Corner Kingdoms"
-const VERSION := 1
+const VERSION := 2
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -100,8 +101,16 @@ static func read(path: String) -> Dictionary:
 		"saved_at": str(doc.get("saved_at", "")), "play_time": float(doc.get("play_time", 0.0))}
 
 
-## Old save -> current layout (nothing to do yet: version 1 is the first).
-static func _upgrade(state: Dictionary, _from_version: int) -> Dictionary:
+## Old save -> current layout, one version at a time.
+static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
+	if from_version < 2:
+		# Version 1 knew one map (Meadow), no building HP (all full), no raids,
+		# no map objects and no research.
+		state["map"] = "meadow"
+		state["building_hp"] = {}
+		state["raids"] = {}
+		state["objects"] = []
+		state["research"] = {}
 	return state
 
 
@@ -111,10 +120,14 @@ static func _upgrade(state: Dictionary, _from_version: int) -> Dictionary:
 static func check_state(state: Dictionary) -> String:
 	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT, "stock": TYPE_DICTIONARY,
 		"reserved": TYPE_INT, "queues": TYPE_DICTIONARY, "army": TYPE_DICTIONARY,
-		"caves": TYPE_ARRAY, "dungeons": TYPE_DICTIONARY, "camera": TYPE_VECTOR2I}
+		"caves": TYPE_ARRAY, "dungeons": TYPE_DICTIONARY, "camera": TYPE_VECTOR2I,
+		"map": TYPE_STRING, "building_hp": TYPE_DICTIONARY, "raids": TYPE_DICTIONARY,
+		"objects": TYPE_ARRAY, "research": TYPE_DICTIONARY}
 	for k in need:
 		if not state.has(k) or typeof(state[k]) != need[k]:
 			return "Save file is broken"
+	if not MapCatalog.exists(state.map):
+		return "Save is for an unknown map"
 	for b in state.buildings:
 		if not (b is Dictionary and b.get("type") is String and b.get("origin") is Vector2i and b.get("id") is int):
 			return "Save file is broken"
