@@ -83,7 +83,13 @@ func spot_for(type_id: String) -> Vector2i:
 
 func run_map(id: String) -> Dictionary:
 	MapCatalog.pending_new = id
-	main = await new_main()
+	# The rules may only move through tick(): Main's processing is off before
+	# it enters the tree, so its first frames can't run on real frame times
+	# and every run gives the same table (review U3).
+	main = load("res://scenes/main.tscn").instantiate()
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	root.add_child(main)
+	await frames(2)
 	main.set_process(false)
 	main.army.animate = false
 	main.caves.set_process(false)

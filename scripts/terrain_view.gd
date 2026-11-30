@@ -1,7 +1,7 @@
 extends Node2D
 ## Ground layer under the buildings: grass (same tile in the same cell every
-## run), lakes from the map (animated water + the pond shore overlays)
-## and the faint grid lines. Drawn behind its parent (grid_view.gd) and only
+## run), lakes from the map (data/maps/<id>.json; animated water + the pond
+## shore overlays) and the faint grid lines. Caves are drawn by caves.gd. Drawn behind its parent (grid_view.gd) and only
 ## redrawn when the water frame changes, so 1920 tiles cost nothing per frame.
 ## Biomes (data/biomes.json, raids + biomes chat): any biome but meadow uses
 ## terrain/<biome>/ground_1..5, liquid_0/1 + shore_<mask> for lakes, rock_1/2

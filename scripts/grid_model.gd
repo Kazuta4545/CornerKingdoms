@@ -5,6 +5,8 @@ extends RefCounted
 
 signal building_placed(building_id: int)
 signal building_removed(building_id: int, info: Dictionary)
+## A tile's terrain changed after it was set (e.g. a map object broke).
+signal terrain_changed(cell: Vector2i)
 
 const NO_BUILDING := 0
 
@@ -14,7 +16,7 @@ var height: int
 var _cells: Dictionary = {}      # Vector2i -> building id
 var _buildings: Dictionary = {}  # building id -> {"type": String, "origin": Vector2i, "size": Vector2i}
 var _next_id: int = 1
-## Fixed map features: Vector2i -> "water" or "cave". Nothing can be built on
+## Map features: Vector2i -> "water", "cave", "rock" or "object". Nothing can be built on
 ## them and nobody walks through them (see walkers.gd / army.gd).
 var _terrain: Dictionary = {}
 
@@ -32,12 +34,16 @@ func is_free(cell: Vector2i) -> bool:
 	return in_bounds(cell) and not _cells.has(cell) and not _terrain.has(cell)
 
 
-## Marks a map feature ("water", "cave"); "" clears it.
+## Marks a map feature ("water", "cave", "rock", "object"); "" clears it.
+## Emits terrain_changed when the tile really changes.
 func set_terrain(cell: Vector2i, kind: String) -> void:
+	if kind == terrain_at(cell) or (kind != "" and not in_bounds(cell)):
+		return
 	if kind == "":
 		_terrain.erase(cell)
-	elif in_bounds(cell):
+	else:
 		_terrain[cell] = kind
+	terrain_changed.emit(cell)
 
 
 func terrain_at(cell: Vector2i) -> String:
@@ -125,6 +131,13 @@ func get_all_buildings() -> Dictionary:
 	return _buildings.duplicate(true)
 
 
+## The live building table (same layout as get_all_buildings), WITHOUT a copy,
+## for code that only reads it every frame (economy, territory, drawing).
+## Never change it, and never add or remove buildings while looping over it.
+func buildings_view() -> Dictionary:
+	return _buildings
+
+
 func count_by_type(type_id: String) -> int:
 	var n := 0
 	for info in _buildings.values():
@@ -135,11 +148,3 @@ func count_by_type(type_id: String) -> int:
 
 func occupied_count() -> int:
 	return _cells.size()
-
-
-func clear() -> void:
-	for id in _buildings.keys():
-		var info: Dictionary = _buildings[id]
-		_buildings.erase(id)
-		building_removed.emit(id, info)
-	_cells.clear()

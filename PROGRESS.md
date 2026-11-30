@@ -1077,3 +1077,152 @@ map_sim (auto builder, starting resources, limit 8:00): army of 6 ready at 3:57 
 - Walls are solid for everyone; gates are walkable for soldiers and villagers but solid for enemies, so army.gd gets a per-side nav grid (the enemy grid treats gates as solid; raiders use it). Sealed-in raiders attack the nearest wall/gate on their path (lowest HP first) and re-path when it breaks (rebuild_nav_full). Repair = the existing building regen, or 1 Stone per 10 HP (decide with Jamie).
 - Files: `data/buildings.json`, `army.gd` (enemy grid, wall targets), `raids.gd` (target rule with walls), `grid_view.gd` (autotile + HP bars), `walkers.gd` (gates; fix review #1 first), `tools/make_sprites.py` (wall/gate tiles + icons), toolbar (13 buttons: compact mode, then pages with arrows, so review #10's test needs fixing first, with Jamie's OK). Building HP is already saved, so `save_game.gd` needs nothing new.
 - Tests: `tests/test_walls.gd` (soldiers pass gates, raiders don't, sealed raiders break walls, a broken wall re-opens paths, regen, save/load), and raid_sim with walls.
+
+## Review + cleanup chat (2026-11-30, cloud)
+Goal: a sceptical second look at the Raids + biomes work (read as if a stranger wrote it), fix only what Jamie approves, delete unused files he approves. Cloud session (Linux container, repo cloned from GitHub), branch `claude/raids-biomes-review-teiqw2` from `main` 3e1361f. Nothing merged; Jamie merges the PR.
+
+### Step 1: setup (cloud)
+- Tools: Python 3 + Pillow 13.0.0 present; xvfb-run present; **Godot NOT installed** (asked Jamie before downloading). No `.codemap/`, no `codemap`: used grep.
+- Palette check `python3 tools/make_sprites.py`: **PASS**, but `git status` was NOT clean afterwards: all 510 PNGs + `tools/sprite_hashes.json` were rewritten. Every one of the 510 has **identical pixels** (decoded and compared to HEAD); only the PNG compression bytes differ (Pillow 13 / zlib 1.3 here vs Jamie's PC). Restored with `git checkout`. Linux note: the "byte-identical" rule can't be checked in this cloud; pixel-identical can (see N10).
+- Suites: not run yet (no Godot). Baseline to be recorded after the download, before any code change.
+
+### Step 2: review list (written BEFORE any code change)
+Severity: high = players will hit it; medium = real bug in rarer cases; low = edge case / performance / test gap; nit = style.
+Status: confirmed / partly / wrong / new. Line numbers are for `main` 3e1361f.
+
+Known issues (pre-existing code):
+1. **confirmed, high** `scripts/walkers.gd:55-61` `_rebuild_grid()` sets the same region and calls `astar.update()`, which does nothing when the region is unchanged, and the loop never sets a tile back to walkable. So villagers keep avoiding the tiles of a demolished OR raid-destroyed building until reload. army.gd already works around the same trap (`rebuild_nav_full`, comment at army.gd:189). See also N1.
+2. **confirmed, nit (dead code)** `scripts/grid_model.gd:140-145` `clear()`: no caller anywhere (grep). If used it would emit `building_removed` while `_cells` still holds the tiles, leave terrain, and not reset `_next_id`. Delete (deletion list).
+3. **confirmed, medium** `scripts/save_game.gd:66-68` the old save is removed before the temp file is renamed in; if the rename fails (file locked by antivirus, disk full) there is no save at all, and `read()` doesn't look at the `.tmp`.
+4. **confirmed, low (performance)** `scripts/army.gd:263` `claimed_by()` loops over every unit, and is called for every candidate tile in `_approach_tile()` (army.gd:989) and the new `building_approach_tile()` (army.gd:900), every 0.4 s per attacker. Fine at today's 6-15 units.
+5. **confirmed, low (performance)** `scripts/army.gd:147,178` every building placed (each Road tile of a drag) re-runs the full 48x40 walkable scan (each tile calls `model.get_building()`, a dictionary copy) and every leash grid.
+6. **confirmed, nit** `scripts/army.gd:1190,1217` units copied + sorted twice per frame (body pass and `draw_bars`).
+7. **confirmed but harmless, nit** `scripts/army.gd:520` `kill()` doesn't clear `hover_uid` or drop arrows aimed at the dead unit (`remove_unit()` at 533 does). Arrows fly on to the last aim point and vanish without damage; uids are never reused, so a stale hover id matches nothing. Only the two paths disagree.
+8. **confirmed, low (performance)** `get_all_buildings()` deep-copies every building: `economy.gd:75,82,105,246`, `territory.gd:50,64`, `grid_view.gd:335`, `walkers.gd:131`, new `raids.gd:109`. Several times per frame; grows with town size.
+9. **partly, nit** `caves.gd`, `terrain_view.gd`, `walkers.gd:38`, `dungeons.gd` (and the new toolbar grip) call `load()` themselves. Godot's `load()` already caches resources, so there's no duplicate memory or speed cost; it's only inconsistency with `tex_cache.gd`. Not worth a change.
+10. **confirmed, low (blocks walls/gates)** `tests/test_scene.gd:150` uses `tb._buttons[tb.per_page]` (a raw index) instead of the first button of page 2. Worked out: toolbar inner width 248 px, so a paged toolbar has `per_page` = 9, and raw index 9 is the Keep (hidden after it is built). With 12 visible buttons (walls/gates) the check fails although paging works. Today it never runs at all, see N3.
+11. **wrong (only stale comments)** `scripts/minimap.gd` uses `model.width/height` everywhere; only its header comment (line 2) says 48 x 40. `scripts/camera_rig.gd:21` `map_size` default is overwritten by `setup()` from main and dungeons. No single-map bug left; the comments could say "the map".
+12. **partly, low** `scripts/army.gd:431` `load_state()` accepts a unit of any `kind`; an unknown kind keeps its saved HP but gets default damage 1 / range 1.5 / speed 20. More relevant now: raider kinds like `skeleton@2` exist only through `raids.defs` in the same save. `check_state` doesn't check kinds.
+13. **partly, low** `scripts/dungeon.gd:97` each dungeon army loads its own units.json. The new code handles the only run-time changes (difficulty and Longbows' `range_bonus` are copied to existing worlds and to worlds made later, dungeons.gd:84-85; checked). Still a trap for future techs (Veterans, Field Medics).
+14. **confirmed, medium** `scripts/save_game.gd:120` `check_state()` checks shapes shallowly. Loading reloads the scene first (main.gd:684), so a bad value that errors inside `apply_save()` (e.g. a non-array Barracks queue at main.gd:642) leaves a half-built new game, not the old one. The v2 data is even shallower: see N2.
+15. **confirmed, nit** `scripts/touch_input.gd:53` calls grid_view's private `_over_ui()`.
+16. **confirmed, low** `scripts/main.gd:343` only the Barracks row closes when its building goes. The Research panel doesn't need it (it shows "Build a Research first" / stalled), so no current bug.
+17. **confirmed (settings), rest unverified** test_scene and test_live_production don't set `SettingsStore.default_path`, so they read the real settings.cfg (in the cloud there is none: defaults). Exit warnings / HP text overlap at 1x: need Godot to check.
+
+Unresolved list from the Raids + biomes chat:
+- U1. **confirmed, can't do in the cloud**: nothing hand-played; the 5 new sounds never listened to. On Jamie's PC list.
+- U2. **confirmed** `tests/test_save.gd:177-178` expects version 1; saves are version 2. Proposal: compare with `SaveGame.VERSION` (same count, won't break again at v3). Needs Jamie's OK.
+- U3. **confirmed, low** `tests/map_sim.gd:86` uses `new_main()` (test_base.gd:96 waits 2 real frames) before turning processing off, so economy, caves, army and research run 2 frames on real frame times. Cheap fix: start main with processing disabled before it enters the tree.
+- U4. **confirmed (design)** `scripts/raids.gd:140` with only Road/Pond left the target is 0, so the raid climbs out (horn + "3 skeletons climb out") and turns straight back. Raiders never attack villagers (walkers aren't army units). Soldiers inside a dungeon can't defend. See N7.
+- U5. **confirmed** nothing reacts to a monitor being unplugged while running (Godot gives no screen-change signal here); Windows itself usually moves such windows. Also see N4.
+- U6. **checked, sensible** the Research panel is like the Barracks row: non-modal, blocks map clicks under it, closes on Esc and when the view switches to a dungeon (main.gd `_process`). Research time stops in the pause menu. No change suggested.
+- U7. **confirmed, can't do in the cloud** (no phone / Safari / Vercel here).
+- U8. **confirmed** explosive barrels not built; one object art set for all biomes. Optional; no change suggested now.
+
+New problems found in this review:
+- N1. **new, medium** `scripts/walkers.gd:41-42` villager paths only rebuild on building placed/removed, not when a map object breaks (`map_objects.gd:85-89` clears terrain and rebuilds only the army's nav). Villagers keep walking around a broken rock/door for the rest of the game (with #1, even after the next rebuild).
+- N2. **new, medium** save v2 inner data isn't checked: `building_hp` values (`building_hp.gd:147` `var v: Array = d[k]` errors on a non-array), `raids.pending` entries / `raids.defs` values, `research.done` / `current`, `objects` entries. A hand-edited or cut-off file passes `check_state` and then breaks mid-load (see #14).
+- N3. **new, low (test gap)** the Research building made 11 buttons, so the toolbar uses compact mode (no gaps, 1 page). The paging part of test_scene (lines 146-150) is skipped (`page_count() > 1` is false), so the "> arrow shows the next page" claim isn't tested any more. (Compact-mode maths itself checked: 12 x 20 px = 240 <= 248 px inner width; correct, no overflow.)
+- N4. **new, low** `scripts/window_sizer.gd:114-120` `apply()` chooses the scale from the screen the window is on at start (usually the main one), then moves it to the saved position's screen. On a smaller second monitor a 4x window can be taller than that screen and spill off (the clamp only keeps the top-left in). The clamp maths for one window/one screen is correct (checked by hand against test_window lines 55-72).
+- N5. **new, low (test honesty)** `tests/test_window.gd:106` "Size change keeps a dragged position" can't fail headless: `apply()` returns early and `can_move()` is false, so `window_pos` simply never changes.
+- N6. **new, nit** `scripts/army.gd` `_think_raider` (about line 877): a raider that reaches hitting range mid-path stops on its current tile without the `claimed_by` check `_engage` uses (army.gd ~1000), so two raiders can stand on one tile.
+- N7. **new, design, low** a raid's target is fixed when it climbs out; demolishing that building (50% refund) sends the whole raid home at once, an easy dodge. Re-targeting would change raid behaviour (raid_sim), so it's a design call for a later chat, not a fix here.
+- N8. **new, low, unverified** a leaving raider is only removed within 1 tile of its cave mouth (`army.gd:860-863`); if that spot becomes unreachable (e.g. buildings around the mouth) it retries forever and the raid never ends. Needs a test run to confirm it can happen with the building rules.
+- N9. **new, low** `scripts/map_objects.gd:66,127` an object finds its unit by the uid given at spawn; after loading, the army's units are replaced and the link only holds because objects are always spawned first in the same order. Safer: find the unit by its `object` field.
+- N10. **new, low (tooling)** PNG bytes depend on the Pillow/zlib version (see Step 1). A pixel compare (decode both, compare RGBA) in `make_sprites.py` would make the "older art unchanged" check work on any machine.
+- N11. **new, nit (old code)** `scripts/terrain_view.gd:17-18` two fallback colours (`3d5a3a`, `36523a`) are not in the 32-colour palette; only drawn if a grass PNG is missing.
+Checked and fine: save v2 load order (research before building HP, raider stats before the army, objects after it, main.gd:633-645); Research effects after load incl. dungeon worlds made later; raider kinds re-registered before units load; raids paused with the game; `remove_at(..., extra)` keeps the old default; economy `unique` + `rate_mult`; barracks `speed`; colours in data/biomes.json are all in the palette.
+
+Proposed fix order (if approved): #1 + N1 (villager paths), #3 (atomic save), #14 + N2 (save checks), U3 (map_sim), #10 + N3 (paging test, needs OK to change an old check), then small ones (#7, #12, #15, N4-N6, N9) and performance (#4, #5, #6, #8).
+
+### Step 3: Jamie's answers (one batch)
+- Download Godot 4.7.2 Linux (SHA-512 checked): yes.
+- Fix: all four groups. Visible bugs (#1 + N1, #3, #14 + N2), test fixes (U3, N5, N3), small cleanups (#7, #12, #15, N4, N6, N9), speed-ups (#4, #5, #6, #8).
+- Delete: data/map.json, the caves list in data/caves.json (+ caves.gd fallback + comments), grid_model `clear()`, CHECKPOINT.md (at the end).
+- Old test checks: test_save version check -> `SaveGame.VERSION`; test_scene paging check -> first button of page 2.
+- Not in scope (design calls for later): N7 raid re-targeting, N8 (only if a test shows it can happen), N10/N11, U4-U8.
+
+### Step 1b: Linux baseline (Godot 4.7.2-stable linux.x86_64, SHA-512 checked, before any code change)
+`--import` exit 0 first try (no WAV crash), `git status` clean afterwards. Every suite matches the Windows baseline: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 58/59 (version check, U2), difficulty 49, pin 38, nav 16, live_production (5 s) 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41. balance_sim, dungeon_sim, map_sim, raid_sim PASS. Exit warnings ("N ObjectDB instances leaked", "N resources still in use") appear in 15 logs, as on Windows (#17).
+U3 confirmed: a second unchanged map_sim run differed on 2 of 20 maps (sunscar_dunes 4:25/2 lost -> 4:27/1; redrock_mesas 4:25 -> 4:23). balance_sim and dungeon_sim were identical on both runs (kept as the reference tables).
+Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suite keeps its exact count (only test_save's one check is changed, and test_scene's check 150 keeps its count).
+
+### Step 4: fixes (each: new check in tests/test_review.gd seen failing on the old code first, then all suites re-run)
+- #1 + N1 villager paths, commit fe0202c: walkers.gd opens every tile before re-marking solids; GridModel has a new `terrain_changed` signal (set_terrain only emits on a real change) that walkers listens to. 4 new checks failed on the old code (walkable after demolish, straight path, cleared terrain, Greycrag door).
+- #3 atomic save, commit 37e608c: old save -> `.bak`, temp -> save, drop `.bak`; failed rename puts the old save back; `read()`/`exists()` accept a lone `.bak`. Test hook `SaveGame.fail_next_rename`. Proof on old code: the old logic + only the hook -> 4 checks failed (old save gone, no recovery).
+- #14 + N2 + #12 save checks, commit 140569f: `check_state` also checks queues, stock, building HP, raids, research, objects, projectiles; `army.load_state` skips units of an unknown type (warning). 14 checks failed on the old code; no real save in any suite lost a unit (only the test's fake "dragon").
+- U3 / N3 / #10 / U2 tests, commit beea502: map_sim gives one table on 3 runs (was 2 of 20 maps different between runs); test_scene paging check fixed (still 37); test_save 58/59 -> 59/59; new 12-button paging test.
+- #7, #15, N4, N5, N9, commit (this one): `kill()` clears `hover_uid` (arrows keep flying, harmless, comment says why); `over_ui()` public on grid_view + dungeon_view (touch uses it); `WindowSizer.placement()` fits the scale to the screen a saved position lands on, `apply()` uses it; test_window:106 now checks real maths (count still 52); map objects re-find their units by the `object` field after a load. #7, #15, N9 checks failed on the old code; N4's test can't load on the old code (new function).
+- **N6 held back (needs Jamie's OK)**: the fix (a raider in range mid-path only stops on a tile nobody else claims) worked (its check failed on the old code, passed after) but changed raid_sim: defended House took 8 of 40 HP instead of 4, fight over at 45.6 s instead of 37.6 s (still PASS). That's a balance change, so it was reverted; raid_sim is identical to the baseline again. The patch is 7 lines in `_think_raider` (copy the `claimed_by` test from `_engage`).
+- Speed-ups #4 #5 #6 #8, commit (this one): `army.claims_except()` built once per tile search (`_approach_tile`, `building_approach_tile`); a placed building marks only its own tiles solid (town + leash grids) instead of a full rescan; `draw_bars` reuses `_draw`'s sorted list; `GridModel.buildings_view()` (no copy, read-only by contract) for economy, territory and grid_view drawing. Equivalence checks in test_review (#5 seen failing when the new code was broken on purpose). Every sim output identical (balance, dungeon, raid_sim, map_sim table); map_sim run time 58 s -> 29 s.
+
+### Step 5: deletions (approved by Jamie)
+`git rm data/map.json`; the `"caves"` list removed from data/caves.json (kept enemy, wave_delay, keep_clearance); caves.gd takes the cave list only from the map (no fallback; `cave_list: Array = []`); header comments updated in caves.gd + terrain_view.gd; the stale mentions in data/maps/meadow.json "info" and tools/make_maps.py fixed; `GridModel.clear()` deleted. grep: no code or data mentions data/map.json or the caves.json list any more (only PROGRESS history). `python3 tools/make_maps.py --check` OK on all 20 maps, files unchanged. All suites same counts, sims identical. CHECKPOINT.md goes last (after PROGRESS is final).
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| test_grid_model | 33 | 33 |
+| test_economy | 81 | 81 |
+| test_walkers | 14 | 14 |
+| test_settings | 19 | 19 |
+| test_scene | 37 | 37 (paging check fixed, #10) |
+| test_menu | 60 | 60 |
+| test_camera | 44 | 44 |
+| test_influence | 48 | 48 |
+| test_army | 65 | 65 |
+| test_caves | 29 | 29 |
+| test_sfx | 158 | 158 |
+| test_touch | 16 | 16 |
+| test_dungeon | 155 | 155 |
+| test_save | 58/59 | **59/59** (version check now `SaveGame.VERSION`, U2, approved) |
+| test_difficulty | 49 | 49 |
+| test_pin | 38 | 38 |
+| test_nav | 16 | 16 |
+| test_live_production (5 s) | 15 | 15 |
+| test_window | 52 | 52 (check 106 now tests real maths, N5) |
+| test_building_hp | 45 | 45 |
+| test_raids | 42 | 42 |
+| test_maps | 38 | 38 |
+| test_research | 53 | 53 |
+| test_save_v2 | 41 | 41 |
+| test_review (new) | - | 46 (incl. N6) |
+| balance_sim | PASS | PASS, table identical |
+| dungeon_sim | PASS | PASS, table identical |
+| map_sim | PASS (2 of 20 rows changed between runs) | PASS, same table every run; 58 s -> 29 s |
+| raid_sim | PASS | PASS; identical until N6, which changed it on purpose (Step 6) |
+| palette check | PASS | PASS (pixels identical; PNG bytes differ only with this cloud's Pillow, not committed) |
+
+### Changes to old behaviour (each one)
+1. Villagers now walk over tiles freed by a demolished/destroyed building or a broken map object (before: avoided until reload).
+2. Saving goes through `<save>.bak`; a lone `.bak` (crash mid-save) is loaded like the save.
+3. Broken save files are refused in more cases ("Save file is broken"); a saved unit of an unknown type is left out (warning in the log).
+4. `GridModel.set_terrain` only emits/changes on a real change and has a new `terrain_changed` signal; `GridModel.clear()` is gone; `buildings_view()` added.
+5. `grid_view._over_ui` / `dungeon_view._over_ui` renamed `over_ui` (public).
+6. A dragged window on a smaller second monitor gets a size that fits that monitor.
+7. data/map.json and the caves list in data/caves.json are gone.
+
+### Unresolved / not done
+1. (done) N6 applied after Jamie's OK, see Step 6.
+2. N7 raid re-targeting / demolish dodge, U4 (raid with only Road/Pond left turns straight round; raiders ignore villagers; dungeon soldiers can't defend): design calls for a later chat.
+3. N8 a leaving raider could loop forever if its cave mouth is walled off: not shown to happen; needs a test with the building rules.
+4. N10 PNG bytes depend on the Pillow version (a pixel compare in make_sprites.py would fix it); N11 two off-palette fallback colours in terrain_view.gd (only if a PNG is missing).
+5. U5 monitor unplugged while running; U7 phone/Safari/Vercel; U8 explosive barrels, per-biome object art: unchanged.
+6. #9 (texture loads), #11 (stale "48 x 40" comments), #13 (per-world units.json copies), #16, #17 exit warnings / HP text overlap at 1x: not changed (low value or not verifiable here).
+7. Not done in the cloud: exe + zip export, exe smoke test, real-window drag checks, listening to sounds, hand play, web export (needs export templates). See the list below.
+
+### To do on Jamie's PC (after merging the PR)
+1. Get the merged main: `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git checkout main; git pull`
+2. Re-import: `& "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --import` (run it again if it crashes on WAVs).
+3. Re-export the exe (Mono console command from "Windows export"): `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
+4. Smoke test: `New-Item -ItemType Directory -Force "$env:TEMP\ck_exe_test_review" | Out-Null; Copy-Item build\CornerKingdoms.exe "$env:TEMP\ck_exe_test_review\"; & "$env:TEMP\ck_exe_test_review\CornerKingdoms.exe" --quit-after 600; $LASTEXITCODE` -> 0, and the log shows the `window:`, `catalog:` and `map:` lines.
+5. Rebuild the zip (exe + PLAY.txt at the root): `Compress-Archive -Force -Path build\CornerKingdoms.exe, build\PLAY.txt -DestinationPath build\CornerKingdoms_win64.zip` (PLAY.txt needs no new lines for this chat).
+6. Windowed checks: `tests/window_move_check.gd` with `tests/window_drag_driver.ps1`, and `tests/exe_drag_check.ps1` on the new exe.
+7. Listen to the 5 new sounds in play: building_hit, building_collapse, raid_horn, object_break, research_done.
+8. Hand test: demolish a House next to a road and watch a villager walk straight across its old tiles; on Greycrag Pass break the door and watch villagers use the pass; save twice (Esc > Save) and load.
+9. Optional cleanup: `Remove-Item "$env:APPDATA\Godot\app_userdata\Corner Kingdoms\spike_probe.json"` (never touch savegame.json, autosave.json or settings.cfg).
+
+### Step 6: N6 applied (Jamie: "apply raiders not sharing a tile") + merge
+- `army.gd` `_think_raider`: a raider that comes into hitting range mid-path only stops on its tile if no other unit claims it (the same test `_engage` uses); otherwise it walks on to the free tile it picked. test_review N6 check failed without the fix, passes with it (46/46).
+- raid_sim changed, as expected (balance change, approved): defended House lowest 36/40 -> 32/40 (4 -> 8 HP lost), fight over at 37.6 s -> 45.6 s, still 0 soldiers lost; **undefended (`--no-defence`) House destroyed at 68.4 s -> 42.4 s** (all 3 raiders now hit; before, a raider stuck on another's tile wasted swings). balance_sim, dungeon_sim and map_sim tables identical; every other suite the same count.
+- Jamie asked to merge the PR into main.

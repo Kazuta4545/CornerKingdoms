@@ -39,6 +39,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 		_frames.append(pair)
 	model.building_placed.connect(_on_building_placed)
 	model.building_removed.connect(_on_building_removed)
+	model.terrain_changed.connect(_on_terrain_changed)
 	rebuild()
 
 
@@ -47,6 +48,11 @@ func _on_building_placed(_id: int) -> void:
 
 
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	rebuild()
+
+
+## A map object broke (its "object" terrain cleared): paths may open up.
+func _on_terrain_changed(_cell: Vector2i) -> void:
 	rebuild()
 
 
@@ -59,6 +65,10 @@ func _rebuild_grid() -> void:
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
 	astar.update()
+	# update() does nothing when the region is unchanged, so old solid points
+	# would stay (a demolished building's tiles). Open every tile first; the
+	# loop below makes the solid ones solid again.
+	astar.fill_solid_region(astar.region, false)
 	# A* needs every step to cost at least the heuristic (1 per tile), or it may
 	# return a path that isn't the cheapest. So scale all costs so the cheapest
 	# tile costs 1: grass = 1 / 0.3 = 3.33, road = 1.

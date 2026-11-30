@@ -58,7 +58,7 @@ func clear_hover() -> void:
 		dungeon.army.hover_uid = 0
 
 
-func _over_ui(screen_pos: Vector2) -> bool:
+func over_ui(screen_pos: Vector2) -> bool:
 	return UiKit.over_any(ui_blockers, screen_pos)
 
 
@@ -73,7 +73,7 @@ func _input(event: InputEvent) -> void:
 		var world: Vector2 = make_input_local(event).position
 		if _boxing:
 			army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(world)
-		if _over_ui(event.position):
+		if over_ui(event.position):
 			clear_hover()
 		else:
 			army.hover_uid = int(army.unit_at(world).get("uid", 0))

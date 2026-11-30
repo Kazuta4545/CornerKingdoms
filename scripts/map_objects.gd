@@ -106,6 +106,11 @@ func save_state() -> Array:
 
 
 func load_state(list: Array) -> void:
+	# The army's units were just replaced by the saved ones: find each object's
+	# unit by its "object" field rather than trusting the uid from spawn order.
+	for u in army.units:
+		if u.has("object") and int(u.object) >= 0 and int(u.object) < objects.size():
+			objects[int(u.object)].uid = u.uid
 	var any := false
 	for i in list:
 		var idx := int(i)

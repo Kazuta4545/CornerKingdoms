@@ -175,8 +175,8 @@ func test_round_trip(main: Node, state1: Dictionary) -> void:
 	check(SaveGame.exists(SaveGame.MANUAL), "...user://test_savegame.json exists")
 	var text := FileAccess.get_file_as_string(SaveGame.path_for(SaveGame.MANUAL))
 	var doc = JSON.parse_string(text)
-	check(doc is Dictionary and doc.get("game") == "Corner Kingdoms" and int(doc.get("version", 0)) == 1,
-		"file is JSON with game name and version 1")
+	check(doc is Dictionary and doc.get("game") == "Corner Kingdoms" and int(doc.get("version", 0)) == SaveGame.VERSION,
+		"file is JSON with game name and the current version (%d)" % SaveGame.VERSION)
 	check(not FileAccess.file_exists(SaveGame.path_for(SaveGame.MANUAL) + ".tmp"), "no temp file left behind")
 	var r: Dictionary = SaveGame.read(SaveGame.path_for(SaveGame.MANUAL))
 	check(r.ok, "the save reads back (%s)" % r.get("error", ""))
