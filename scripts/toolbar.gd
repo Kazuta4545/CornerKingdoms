@@ -3,7 +3,8 @@ extends PanelContainer
 ## a new entry in data/buildings.json shows up here with no code change.
 ##
 ## Layout (fits the 48 px strip at the bottom of the window):
-##   status line (selected building / messages) + pin (always on top) + menu button
+##   status line (selected building / messages) + grip (drag = move the window)
+##   + pin (always on top) + menu button
 ##   one row: the Demolish tool, then 20x20 icon buttons per building; if
 ##   they don't all fit, < > arrows page through them (10 fit without arrows).
 ##   Buttons can be hidden (main hides the Keep once it is built, and every
@@ -32,6 +33,7 @@ var _status: Label
 var _status_row: HBoxContainer
 var menu_button: TextureButton     ## pause menu, right end of the status line
 var pin_button: TextureButton      ## always on top on/off, left of the menu button
+var grip_button: TextureButton     ## press + drag moves the window, left of the pin
 var _prev: Button
 var _next: Button
 var _info: PanelContainer
@@ -240,6 +242,28 @@ func add_menu_button(on_press: Callable) -> TextureButton:
 	menu_button.pressed.connect(on_press)
 	_status_row.add_child(menu_button)
 	return menu_button
+
+
+## Grip (six dots) left of the pin: pressing it starts moving the window
+## (`on_down`, window_drag.gd). Not shown in a web browser.
+func add_grip_button(on_down: Callable) -> TextureButton:
+	grip_button = TextureButton.new()
+	grip_button.stretch_mode = TextureButton.STRETCH_KEEP_CENTERED
+	grip_button.custom_minimum_size = Vector2(8, 9)
+	grip_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grip_button.focus_mode = Control.FOCUS_NONE
+	grip_button.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	if ResourceLoader.exists(UI_DIR + "grip.png"):
+		grip_button.texture_normal = load(UI_DIR + "grip.png")
+		grip_button.texture_hover = load(UI_DIR + "grip_hover.png")
+		grip_button.texture_pressed = grip_button.texture_hover
+	grip_button.button_down.connect(on_down)
+	grip_button.mouse_entered.connect(_show_lines.bind(grip_button,
+		PackedStringArray(["Move window", "Hold and drag this grip", "Esc > Settings: Reset"])))
+	grip_button.mouse_exited.connect(_hide_info)
+	grip_button.visible = not WindowSizer.is_web()
+	_status_row.add_child(grip_button)
+	return grip_button
 
 
 ## Push-pin button just left of the menu button: keeps the window on top of

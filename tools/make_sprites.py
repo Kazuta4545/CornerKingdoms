@@ -649,6 +649,22 @@ def make_ui():
     pin_icon("pin_off", "grey2", "grey3", "grey1")
     pin_icon("pin_off_hover", "grey4", "white", "grey3")
 
+    # Window grip (raids + biomes chat): 8x9, two columns of three raised dots;
+    # press + drag on it moves the window. Gold on hover.
+    def grip_icon(name, dot, light):
+        g = Canvas(8, 9)
+        for gx in (1, 5):
+            for gy in (0, 3, 6):
+                g.rect(gx, gy, gx + 1, gy + 1, dot)
+                g.px(gx, gy, light)
+                g.px(gx + 2, gy + 2, "outline")
+                g.px(gx + 1, gy + 2, "outline")
+                g.px(gx + 2, gy + 1, "outline")
+        files.append(g.save(f"ui/{name}.png"))
+
+    grip_icon("grip", "grey2", "grey4")
+    grip_icon("grip_hover", "gold2", "gold3")
+
     # Volume slider: 5x9 knob (normal / hover) and 4x4 track pieces (9-slice,
     # 1 px border): empty part dark, filled part gold.
     def knob(name, face, light, dark):

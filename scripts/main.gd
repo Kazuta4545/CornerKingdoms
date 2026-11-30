@@ -12,6 +12,7 @@ extends Node2D
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
 ##   pin button (toolbar, desktop only): window always on top on/off
+##   grip button (left of the pin, desktop only): press + drag moves the window
 ##   caves      right click (long press) a CLEARED cave with soldiers selected:
 ##              they go down into its dungeon (dungeons.gd)
 ##   T          Town / Dungeon view (also the HUD button under the army buttons)
@@ -36,6 +37,7 @@ const ImpactsScript := preload("res://scripts/impacts.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
+const WindowDragScript := preload("res://scripts/window_drag.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -68,6 +70,7 @@ var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
 var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
+var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -167,6 +170,11 @@ func _ready() -> void:
 	caves.cave_cleared.connect(_on_cave_cleared)
 	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
 	_refresh_stock()
+	window_drag = WindowDragScript.new()
+	window_drag.setup(get_window())
+	add_child(window_drag)
+	window_drag.moved.connect(_on_window_moved)
+	toolbar.add_grip_button(window_drag.begin)
 	toolbar.add_pin_button(func(): set_on_top(not settings.on_top))
 	toolbar.show_pin(settings.on_top)
 	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_open instead
@@ -197,6 +205,7 @@ func _ready() -> void:
 	menu.has_save = SaveGame.exists
 	menu.on_difficulty_changed = set_difficulty
 	menu.on_top_changed = set_on_top
+	menu.on_window_reset = reset_window_position
 	menu_layer.add_child(menu)
 	menu.build(settings)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
@@ -592,11 +601,29 @@ func set_on_top(on: bool) -> void:
 	show_message("Always on top: " + ("on" if on else "off"))
 
 
-## Resize the window to 256 x scale (clamped to what fits the screen) and put
-## it back in the bottom-right corner. Returns the scale really used.
+## Resize the window to 256 x scale (clamped to what fits the screen). It goes
+## to the bottom-right corner, or, once the player has dragged it somewhere,
+## keeps that top-left (moved back fully on screen). Returns the scale used.
 func set_window_scale(scale: int) -> int:
-	window_scale = WindowSizer.apply(get_window(), scale)
+	window_scale = WindowSizer.apply(get_window(), scale, settings.window_pos)
+	if WindowSizer.valid_pos(settings.window_pos) and WindowDragScript.can_move():
+		settings.window_pos = get_window().position   # clamped: remember where it really is
 	return window_scale
+
+
+## The grip drag ended at `pos` (already kept on screen): remember it.
+func _on_window_moved(pos: Vector2i) -> void:
+	settings.window_pos = pos
+	settings.save()
+
+
+## Esc > Settings > Window [Reset]: back to the bottom-right corner, forget
+## the dragged position.
+func reset_window_position() -> void:
+	settings.window_pos = WindowSizer.NO_POS
+	settings.save()
+	WindowSizer.apply(get_window(), window_scale)
+	show_message("Window back in the corner")
 
 
 func _on_type_selected(type: Dictionary) -> void:

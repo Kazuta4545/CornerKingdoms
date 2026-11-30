@@ -6,7 +6,8 @@ extends Control
 ##                  replaced). Load buttons are greyed out while there is no
 ##                  such file.
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
-##                  on/off, Always on top on/off (desktop only), Difficulty slider (50-200 %, step 25, takes effect
+##                  on/off, Always on top on/off (desktop only), Window [Reset]
+##                  (desktop only: back to the corner), Difficulty slider (50-200 %, step 25, takes effect
 ##                  at once, name under it), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
@@ -47,6 +48,8 @@ var has_save: Callable
 var on_difficulty_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
+## func(): the Window [Reset] button (main puts the window back in the corner).
+var on_window_reset: Callable
 
 var main_page: VBoxContainer
 var save_button: Button
@@ -69,6 +72,8 @@ var bgm_value: Label
 var shake_button: Button
 var on_top_button: Button
 var on_top_row: HBoxContainer
+var window_button: Button         ## "Reset": window back to the corner
+var window_row: HBoxContainer
 var size_picker: OptionButton
 var panel: PanelContainer
 
@@ -143,6 +148,9 @@ func build(p_settings: SettingsStore) -> void:
 	on_top_button = _toggle_row("Always on top", press_on_top)
 	on_top_row = on_top_button.get_parent()
 	show_on_top()
+	window_button = _toggle_row("Window", func(): if on_window_reset.is_valid(): on_window_reset.call())
+	window_button.text = "Reset"
+	window_row = window_button.get_parent()
 
 	var diff_row := _slider_row("Foes")
 	difficulty_slider = diff_row[0]
@@ -169,6 +177,7 @@ func build(p_settings: SettingsStore) -> void:
 		exit_button.visible = false
 		size_row.visible = false
 		on_top_row.visible = false
+		window_row.visible = false
 
 	back_button = _button("Back", show_main)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

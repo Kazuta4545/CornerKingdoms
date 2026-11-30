@@ -5,6 +5,8 @@ extends RefCounted
 ##   [display] scale = 1..4                 (window = 256 x scale pixels)
 ##             shake = true/false           (1 px screen shake on deaths / cave clears)
 ##             on_top = true/false          (window stays above other windows; desktop only)
+##             window_pos = Vector2i(x, y)  (where the player dragged the window; missing =
+##                                          bottom-right corner; desktop only)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
@@ -31,6 +33,7 @@ var scale := DEFAULT_SCALE
 var screen_shake := DEFAULT_SHAKE
 var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
+var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
 
 
 func _init(p_path: String = "") -> void:
@@ -51,6 +54,8 @@ func load_file() -> bool:
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
 	on_top = top if top is bool else DEFAULT_ON_TOP
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
+	var wp = cfg.get_value("display", "window_pos", null)
+	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	return true
 
 
@@ -61,6 +66,8 @@ func save() -> Error:
 	cfg.set_value("display", "scale", scale)
 	cfg.set_value("display", "shake", screen_shake)
 	cfg.set_value("display", "on_top", on_top)
+	if WindowSizer.valid_pos(window_pos):
+		cfg.set_value("display", "window_pos", window_pos)
 	cfg.set_value("game", "difficulty", difficulty)
 	return cfg.save(path)
 
