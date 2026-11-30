@@ -1235,3 +1235,102 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
   - Site PR #1 (web build) and site PR #2 (home page text: "20 maps, 12 biomes", "Defend your town", "Research" cards; tagline + description mention raids and maps) merged into the site's `main`; Vercel redeployed each in about a minute.
   - This pck-only route only works while the engine version stays 4.7.2. After a Godot upgrade, do a full `--export-release "Web"` (needs that version's web templates) as in "Web build + Vercel chat".
 - `tests/test_review.gd.uid` committed (Godot made it during the export; every other test has its .uid in git).
+
+## Settlements chat (2026-11-30, cloud)
+Goal: several maps in one game. Clearing every cave on your newest city's map unlocks a **Settlement** on the next map in `data/maps/maps.json`. There you place a small **Outpost** instead of the Keep and build a second city. Cloud session (Linux, Godot 4.7.2-stable linux.x86_64, SHA-512 checked against the official SHA512-SUMS.txt), branch `claude/brave-bohr-bhq1ux` from `main` 9dbfa3d. Jamie's question "are biomes on Vercel?": yes. Before this chat the live `/game/index.pck` was byte-identical to the site repo copy (md5 e423cca8…) and contained `biomes.json` (game merge 47a55ed).
+
+### Decisions (Jamie, before building)
+- **Unlock:** clear every cave of the newest city.
+- **Map:** the next map in the list. Home = the map the game started on, so a game started on Dustbowl Canyons never gets one.
+- **Enemies:** Settlement N's enemies are x(1 + 0.2·N), on top of the difficulty slider. Home stays x1.0.
+- **One shared stockpile.** Population, workers and influence stay per city.
+- **Every city keeps running** (economy, training, caves, raids, regen, dungeon fights). You see one at a time.
+- **Outpost falls:** not game over. "Outpost fell! Place a new one". Only the home Keep falling opens the "Your Keep fell" page.
+- **Research:** one Research building per city is allowed; research runs if any city has one; techs apply to every city and its dungeons.
+- **Save version 3.** The old check in `tests/test_save_v2.gd:98` ("version 2") now compares with `SaveGame.VERSION` (approved; count unchanged at 41).
+- **Merge and deploy to Vercel** when everything passes (approved).
+
+### What was built
+- **`scripts/town.gd`** (new, preload, no `class_name`): one city's model, economy, territory, building HP, army, caves, map objects, Barracks, grid view, impacts, dungeons and raids.
+  - `main.gd` keeps `towns` ([0] = home) and `town` (the city on screen). `_bind_town()` points the old aliases (`main.model`, `main.army`, …) at the city on screen, so the roughly 1,000 test uses of them still work.
+  - `main._process` ticks every city in the old order.
+  - Signals carry the city's index, not the town object: binding the object made RefCounted cycles and leaked whole towns; with indexes the exit warnings are back to the baseline.
+- **`scripts/settlements.gd`** (new) + **`data/settlements.json`** (`enemy_step` 0.2, `outpost`, `confirm_seconds` 4):
+  - Unlocking, the map chain, the realm storage cap, and the C key / HUD city button. On an unfounded Settlement the first press asks; a second press within 4 s founds it.
+  - The status line names the city when you switch: "Green Meadow (home)" / "Whispering Woods: Settlement 1, enemies x1.2".
+  - The city button blinks gold/red while a city off screen has raiders out or a raid counting down.
+- **dungeons.gd / raids.gd:** each has a `town` (main itself if unset). Game state goes through it. HUD, camera and auto view switching only happen for the city on screen. News from a city off screen gets a prefix ("Whispering: House destroyed!"). Its raid horn plays without position.
+- **research.gd:** `has_building()` checks every city; `apply_effects()` reaches every city's building HP, Food rate, Barracks speed, Lookouts, archer range and dungeon worlds.
+- **Economy:** optional shared ResourceManager, plus `cap_source` (realm cap = base 100 once + every city's storage). The Outpost gives +50.
+- **Outpost:** in a new `"outposts"` list in buildings.json: 2x2, free, `keep: true`, influence 6, population 2, HP 100, storage 50. `BuildingCatalog.extra_types`: `get_type()` finds it, but `catalog.types` doesn't list it, so old button counts stay the same. The toolbar gets its button (`toolbar.add_type`) when the first Settlement is founded.
+  - `Territory.keep_override` makes the Outpost a Settlement's keep. The Keep there says "Keep only at home"; the Outpost at home says "Outposts go in Settlements". Messages and the hint use the keep's name ("Place your Outpost (free)").
+- **impacts.gd:** `silent` (a city off screen makes no sounds or shake), separate from `muted` (dungeon view).
+- **minimap.gd:** `set_town()`. **hud.gd:** city button row under the Dungeon/Town row, hidden until a Settlement is unlocked.
+- **Save v3:** the home city stays at the top level (the v2 layout). New keys: `settlements` (per-city entries with the same keys as home, minus stock/research), `view_town`, `unlocked`.
+  - `_upgrade` 2→3 fills in one city.
+  - `check_state` runs the same per-city checks on home and every Settlement (`_town_check`) and refuses `view_town` out of range.
+  - After a load, the saved city goes back on screen with its dungeon view, and a v2 save whose caves are all cleared unlocks Settlement 1.
+- **Art** (`tools/make_sprites.py` `make_outpost`): `buildings/outpost.png` (stone tower with a blue banner behind a low wall) + `outpost_w.png` flash, `icons/outpost.png`, `ui/city.png` (8x8, two towers). Palette check PASS. All 510 older PNGs have identical pixels (only this cloud's Pillow compression bytes differed, so the old files were restored with git checkout). `sprite_hashes.json`: only the 4 new entries added.
+
+### Controls (new)
+- **C** or the HUD city button: next city. On an unlocked, unfounded Settlement: press twice to found it.
+- The city button reads `1/2` = city 1 of 2 on screen; `+` = one more can be founded; `Settle?` = press again.
+- **T** still switches between the city on screen and its own dungeons.
+
+### Numbers
+| What | Value |
+|---|---|
+| Enemy scale | home x1.0, Settlement 1 x1.2, 2 x1.4, … (times the difficulty slider) |
+| Outpost | 2x2, free, influence 6, population 2, HP 100, +50 storage |
+| Storage cap | 100 once for the realm + every Storehouse/Outpost in any city |
+| Confirm window | 4 s between the two C presses |
+
+settlement_sim (Meadow home, all home caves cleared → stock F40 W50 S100 G100 at founding, the map_sim builder in Whispering Woods from the shared stock):
+
+| Run | Town built | Army of 6 | First cave | Cleared | Lost of 6 |
+|---|---|---|---|---|---|
+| x1.2 (real rule) | 2:38 | 3:57 | Brook Burrow [3, 4] | 4:24 | 2 |
+| x1.0 (enemy_step 0) | 2:38 | 3:57 | Brook Burrow [3, 4] | 4:24 | 1 |
+
+Speed (run alone): every city's rules 60 µs per tick with 1 city, 388 µs with 6 cities (grows in a straight line, about 65 µs per city). A loaded machine gave 89 / 366.
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production (5 s) 15, window 52, building_hp 45, raids 42, maps 38, research 53, review 46 | same | same counts, all pass |
+| test_save_v2 | 41 | 41 (version check now `SaveGame.VERSION`, approved) |
+| test_settlements (new) | - | 85 |
+| balance_sim, dungeon_sim, map_sim, raid_sim | PASS | PASS, tables identical to the baseline (diffed line by line) |
+| settlement_sim (new) | - | PASS |
+| palette check | PASS | PASS |
+
+Runner note (cloud): suites ran 4 at a time, each with its own `XDG_DATA_HOME`. Parallel suites that share `user://` overwrite each other's test saves; that caused 4 false failures in the first baseline run.
+
+### Changes to old behaviour (each one)
+1. Saves are version 3 (version 1 and 2 files still load, as one city).
+2. Keep messages use the keep's name: "Keep built! …" is unchanged at home; a Settlement says "Outpost built!". The "Only one Keep" and "Place your Keep first" checks also name the keep.
+3. Optional new arguments/fields; their defaults give the old results: `Economy.new(model, catalog, shared)`, `economy.cap_source`, `territory.keep_override`, `impacts.silent`, `catalog.extra_types`, `toolbar.type_ids()/add_type()`, `hud.add_city_button()`, `minimap.set_town()`. main's signal handlers take an optional city index.
+4. The HUD Dungeon/Town button now calls `main.toggle_dungeon_view()` (the dungeons of the city on screen).
+5. `main._load_map()` moved to `town.gd` `load_map()`. `main.map_id/map_data/biome` are still the home map.
+
+### Unresolved / not done
+1. Not hand-played: everything was driven by tests, sims, xvfb screenshots and a Chromium smoke test.
+2. Soldiers can't move between cities; each city trains its own. Map objects and cave rewards are not scaled in Settlements (only enemies are).
+3. Hunger is shared: with no Food, every city's non-Farms stop together.
+4. A Settlement off screen still runs its full army and cave AI every frame. Six cities cost about 0.4 ms per frame on this machine; the single-threaded web build will cost more. Not measured on a phone.
+5. Windows exe + zip not rebuilt here (needs the Windows export). See the PC list below.
+
+### Hand-test checklist (Jamie)
+1. New game on Green Meadow. Place the Keep, build up, train soldiers and clear all 3 caves. The last one says "All caves cleared! Settle Whispering Woods: press C", and a small towers button with `1/1+` appears under the minimap.
+2. Press C: "Found a settlement on Whispering Woods? Press C again". Press C again: you're on a forest map with only the Outpost button. Place it (free); the toolbar fills up.
+3. Build a House there: the Wood comes from the same stock as home. Press C: back home ("Green Meadow (home)"); home kept producing.
+4. Let a Settlement raid happen while you're home (fail a dungeon run there): the news line says "Whispering: 3 skeletons climb out of …!", and the city button blinks.
+5. Save (Esc > Save), Load: both cities are back, with the city you were looking at on screen.
+
+### Screenshots
+`screenshots/settlement_unlock.png` (home, unlock message + `1/1+`), `settlement_outpost.png` (Whispering Woods with the Outpost), `settlement_home.png` (back home, `1/2`). Made with `tests/settlement_shot.gd` under xvfb.
+
+### To do on Jamie's PC (after pulling main)
+1. `git checkout main; git pull`, then `--import` (the console Godot command from the Review + cleanup chat's list).
+2. Re-export the exe and rebuild the zip (same commands as that list), and add a PLAY.txt line: "C: switch city / found a Settlement after every cave is cleared".
+3. Run the hand test above in the exe.
