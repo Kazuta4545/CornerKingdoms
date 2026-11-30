@@ -95,7 +95,9 @@ func set_next_id(n: int) -> void:
 
 
 ## Removes whichever building covers `cell`. Returns true if one was removed.
-func remove_at(cell: Vector2i) -> bool:
+## `extra` is merged into the info sent with building_removed (a building
+## destroyed by raiders sends {"destroyed": true}).
+func remove_at(cell: Vector2i, extra := {}) -> bool:
 	var id := building_at(cell)
 	if id == NO_BUILDING:
 		return false
@@ -103,7 +105,10 @@ func remove_at(cell: Vector2i) -> bool:
 	for c in footprint(info.origin, info.size):
 		_cells.erase(c)
 	_buildings.erase(id)
-	building_removed.emit(id, info.duplicate())
+	var sent: Dictionary = info.duplicate()
+	if not extra.is_empty():
+		sent.merge(extra, true)
+	building_removed.emit(id, sent)
 	return true
 
 

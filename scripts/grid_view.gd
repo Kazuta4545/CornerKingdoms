@@ -40,6 +40,9 @@ const COLOR_REMOVE := Color(1.0, 0.15, 0.15, 0.9)
 const COLOR_RING := Color("f4efe2")       ## palette white: ring while building
 const COLOR_RING_IDLE := Color("b98c26")  ## palette gold1: ring otherwise
 const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the ring
+const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
+const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
+const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
 
 enum Drag { NONE, PLACE, REMOVE, BOX }
 
@@ -57,6 +60,9 @@ var economy: Economy                ## optional: costs, population, influence
 var catalog: BuildingCatalog
 var territory: Territory            ## optional: draws the influence ring
 var army: Node2D                    ## optional: army.gd (selection + orders)
+## Optional: building_hp.gd. Hurt buildings get an HP bar along their top
+## edge; a hit shows the white flash sprite buildings/<id>_w.png for 2 frames.
+var building_hp: RefCounted
 var selected_type: Dictionary = {}  ## empty = no building tool
 ## Optional: func(cell) -> bool, asked on a right click / long press with no
 ## tool in hand, BEFORE the click becomes a move/attack order. True = it
@@ -352,6 +358,10 @@ func _draw() -> void:
 			var off: Array = fx.get("offset", [0, 0])
 			if ftex:
 				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
+		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
+			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % info.type)
+			if w:
+				tex = w
 		if tex:
 			draw_texture_rect(tex, rect, false)
 		else:
@@ -364,6 +374,8 @@ func _draw() -> void:
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 	for o in overlays:
 		draw_texture(o[0], o[1])
+	if building_hp:
+		_draw_building_bars(buildings)
 
 	_draw_ring()
 
@@ -388,6 +400,23 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(0, 0, model.width * TILE, model.height * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## HP bar (2 px, 1 px frame) along the top of every hurt building.
+func _draw_building_bars(buildings: Dictionary) -> void:
+	for id in building_hp.state:
+		var s: Dictionary = building_hp.state[id]
+		if s.hp >= s.max or not buildings.has(id):
+			continue
+		var info: Dictionary = buildings[id]
+		var w := maxi(10, info.size.x * TILE - 6)
+		var at := Vector2(info.origin * TILE) + Vector2(roundi((info.size.x * TILE - w) / 2.0), 2)
+		var bar := Rect2(at, Vector2(w, 2))
+		draw_rect(bar.grow(1), COLOR_BAR_BG)
+		draw_rect(bar, COLOR_BAR_EMPTY)
+		var fill := roundi(float(w) * s.hp / maxf(s.max, 1))
+		if fill > 0:
+			draw_rect(Rect2(at, Vector2(fill, 2)), COLOR_BAR_FILL)
 
 
 ## Influence ring: a 1 px line along every edge between an inside tile and an

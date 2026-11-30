@@ -38,6 +38,7 @@ const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
 const WindowDragScript := preload("res://scripts/window_drag.gd")
+const BuildingHpScript := preload("res://scripts/building_hp.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -71,6 +72,7 @@ var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
 var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
+var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -101,6 +103,7 @@ func _ready() -> void:
 	economy = EconomyScript.new(model, catalog)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
+	building_hp = BuildingHpScript.new(model, catalog)
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.
 	army = ArmyScript.new()
@@ -119,12 +122,17 @@ func _ready() -> void:
 	view.economy = economy
 	view.territory = territory
 	view.army = army
+	view.building_hp = building_hp
 	view.add_child(caves)
 	add_child(view)
 	add_child(army)
 	impacts = ImpactsScript.new()
 	add_child(impacts)     # drawn above the units
 	impacts.setup(sfx, army, caves, model, barracks, view)
+	building_hp.damaged.connect(impacts.on_building_hit)
+	building_hp.damaged.connect(func(_id, _hp, _m): view.queue_redraw())
+	building_hp.destroyed.connect(_on_building_destroyed)
+	building_hp.keep_fell.connect(_on_keep_fell)
 
 	var view_size := Vector2i(get_viewport().get_visible_rect().size)
 	camera = CameraScript.new()
@@ -206,6 +214,7 @@ func _ready() -> void:
 	menu.on_difficulty_changed = set_difficulty
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
+	menu.on_new_game = new_game
 	menu_layer.add_child(menu)
 	menu.build(settings)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
@@ -256,6 +265,7 @@ func _process(delta: float) -> void:
 				show_message(why if why != "" else "Autosaved", 1.0 if why == "" else MESSAGE_SECONDS)
 	economy.tick(delta)
 	barracks.tick(delta)
+	building_hp.tick(delta)
 	if open_barracks != GridModel.NO_BUILDING:
 		toolbar.set_queue_text(_queue_text(open_barracks))
 	if _message_left > 0.0:
@@ -302,6 +312,31 @@ func _on_building_removed(id: int, _info: Dictionary) -> void:
 	_refresh_stock()
 	if id == open_barracks:
 		close_barracks()
+
+
+## A raid knocked building `id` down (building_hp.gd): no refund.
+func _on_building_destroyed(_id: int, info: Dictionary) -> void:
+	var t := catalog.get_type(str(info.type))
+	show_message("%s destroyed!" % t.get("name", info.type), NEWS_SECONDS)
+
+
+## The Keep fell: the game stops on the "Your Keep fell" page (Load / New game).
+func _on_keep_fell() -> void:
+	toolbar.deselect()
+	close_barracks()
+	view.cancel_drag()
+	if camera:
+		camera.release_all()
+	menu.show_fallen()
+
+
+## New game on map `id` ("" = the map being played): the scene reloads and
+## the new Main starts on that map with a fresh town.
+func new_game(id := "") -> void:
+	MapCatalog.pending_new = id if id != "" else map_id
+	sfx.stop_all()
+	get_tree().paused = false
+	get_tree().reload_current_scene.call_deferred()
 
 
 ## Before the Keep: only the Keep button. After: every button but the Keep.

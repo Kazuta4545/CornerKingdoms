@@ -50,6 +50,8 @@ var on_difficulty_changed: Callable
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
 var on_window_reset: Callable
+## func(map_id: String): start a new game ("" = same map).
+var on_new_game: Callable
 
 var main_page: VBoxContainer
 var save_button: Button
@@ -76,6 +78,14 @@ var window_button: Button         ## "Reset": window back to the corner
 var window_row: HBoxContainer
 var size_picker: OptionButton
 var panel: PanelContainer
+## "Your Keep fell" page (raids): Load game, Load autosave, New game, Exit.
+## While it shows, Esc and Resume can't close the menu.
+var fallen_page: VBoxContainer
+var fallen_load: Button
+var fallen_load_auto: Button
+var fallen_new: Button
+var fallen_exit: Button
+var fallen := false
 
 
 func build(p_settings: SettingsStore) -> void:
@@ -182,6 +192,22 @@ func build(p_settings: SettingsStore) -> void:
 	back_button = _button("Back", show_main)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)
+
+	# --- "Your Keep fell" page
+	fallen_page = _page("Your Keep fell")
+	pages.add_child(fallen_page)
+	var why := UiKit.label("The town is lost.")
+	why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fallen_page.add_child(why)
+	fallen_load = _button("Load game", func(): _fallen_load(SaveGame.MANUAL))
+	fallen_load_auto = _button("Load autosave", func(): _fallen_load(SaveGame.AUTO))
+	fallen_new = _button("New game", func(): if on_new_game.is_valid(): on_new_game.call(""))
+	fallen_exit = _button("Exit", func(): on_exit.call())
+	for b in [fallen_load, fallen_load_auto, fallen_new, fallen_exit]:
+		fallen_page.add_child(b)
+	if WindowSizer.is_web():
+		fallen_exit.visible = false
+	fallen_page.visible = false
 	show_main()
 
 
@@ -200,7 +226,7 @@ func open() -> void:
 
 
 func close() -> void:
-	if not visible:
+	if not visible or fallen:
 		return
 	size_picker.get_popup().hide()
 	visible = false
@@ -219,6 +245,7 @@ func toggle() -> void:
 func show_main() -> void:
 	main_page.visible = true
 	settings_page.visible = false
+	fallen_page.visible = false
 	_armed = ""
 	refresh_saves()
 	panel.reset_size()
@@ -267,8 +294,29 @@ func press_load(slot: String) -> void:
 func show_settings() -> void:
 	main_page.visible = false
 	settings_page.visible = true
+	fallen_page.visible = false
 	refresh_sizes()
 	panel.reset_size()
+
+
+## The Keep fell: pause and show only the fallen page (it can't be closed;
+## the way on is Load or New game).
+func show_fallen() -> void:
+	fallen = true
+	visible = true
+	get_tree().paused = true
+	main_page.visible = false
+	settings_page.visible = false
+	fallen_page.visible = true
+	fallen_load.disabled = has_save.is_valid() and not has_save.call(SaveGame.MANUAL)
+	fallen_load_auto.disabled = has_save.is_valid() and not has_save.call(SaveGame.AUTO)
+	panel.reset_size()
+	opened.emit()
+
+
+func _fallen_load(slot: String) -> void:
+	if on_load.is_valid():
+		on_load.call(slot)
 
 
 func on_settings_page() -> bool:
@@ -300,6 +348,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if fallen:
+			get_viewport().set_input_as_handled()
+			return
 		if settings_page.visible:
 			show_main()
 		else:

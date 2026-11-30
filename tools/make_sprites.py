@@ -1960,6 +1960,25 @@ def make_toolbar_icons(building_ids):
 
 
 # --------------------------------------------------------------------------
+# Building hit flashes (raids + biomes chat): buildings/<id>_w.png, made from
+# the building PNG on disk (first frame), shown for 2 frames when hit.
+# --------------------------------------------------------------------------
+DESTRUCTIBLE = ["house", "farm", "storehouse", "woodcutter", "quarry", "market", "manor", "keep",
+                "barracks"]
+
+
+def make_building_flash(ids):
+    files = []
+    for bid in ids:
+        src = SPR / "buildings" / f"{bid}.png"
+        if not src.exists():
+            continue
+        im = Image.open(src).convert("RGBA")
+        files.append(flash_of(im.width, im.height, lambda x, y: im.getpixel((x, y))).save(f"buildings/{bid}_w.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
 # Palette files + checks
 # --------------------------------------------------------------------------
 def write_palette():
@@ -2014,6 +2033,7 @@ def main(argv):
         files += make_dungeon()
         files += make_toolbar_icons(["house", "farm", "storehouse", "woodcutter", "quarry",
                                      "market", "manor", "road", "pond", "keep", "barracks"])
+        files += make_building_flash(DESTRUCTIBLE)
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

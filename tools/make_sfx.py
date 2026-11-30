@@ -583,6 +583,75 @@ DUNGEON_SOUNDS = [
 # --------------------------------------------------------------------------
 # Output
 # --------------------------------------------------------------------------
+# --------------------------------------------------------------------------
+# Raid + biome sounds (raids + biomes chat). Kept in their own list too:
+# RAID_SOUNDS, so the 25 older WAVs stay byte-identical.
+# --------------------------------------------------------------------------
+def building_hit():
+    """An axe/club biting into timber and plaster: dull knock + short crunch."""
+    r = rng_for("building_hit")
+    out = buf(0.40)
+    mix(out, modal(0.3, 150, [1, 2.1, 3.3, 4.6], [1, 0.5, 0.3, 0.15], [0.07, 0.05, 0.03, 0.02], r), 0.0, 1.0)
+    mix(out, tone_sweep(0.2, 90, 55, 0.03, 0.06), 0.0, 0.6)
+    mix(out, env_exp(filt(noise(r, 0.12), "bp", 900, 0.9), 0.03, attack=0.001), 0.005, 0.7)
+    return fade(filt(out, "lp", 4500), 0.001, 0.05), -4.0
+
+
+def building_collapse():
+    """A building giving way: a deep crack, a long rumble and timbers falling."""
+    r = rng_for("building_collapse")
+    dur = 1.4
+    out = buf(dur)
+    mix(out, env_exp(filt(noise(r, 0.12), "bp", 1300, 0.8), 0.03, attack=0.001), 0.0, 0.9)
+    mix(out, tone_sweep(1.0, 80, 38, 0.2, 0.45, attack=0.01), 0.02, 0.9)
+    mix(out, env_exp(filt(noise(r, 1.2), "lp", 300, passes=2), 0.35, attack=0.02), 0.02, 2.2)
+    t = 0.15
+    for i in range(18):
+        f0 = r.uniform(140, 420)
+        mix(out, modal(0.18, f0, [1, 2.3, 3.6], [1, 0.4, 0.2], [0.06, 0.04, 0.02], r), t,
+            r.uniform(0.25, 0.55) * (1.0 - i / 22))
+        t += r.uniform(0.03, 0.08)
+    return fade(filt(out, "lp", 3500), 0.002, 0.15), -2.0
+
+
+def raid_horn():
+    """A low, rough war horn from the caves: two long falling notes."""
+    r = rng_for("raid_horn")
+    out = buf(1.6)
+    mix(out, horn_note(0.7, 110, 0.06, r, rolloff=1.1), 0.0, 0.8)
+    mix(out, horn_note(0.85, 98, 0.05, r, rolloff=1.1), 0.72, 0.8)
+    rasp = filt(noise(r, 1.6), "bp", 330, 1.5)
+    shape = [min(1.0, i / n_of(0.1)) * (1 - i / n_of(1.6)) for i in range(n_of(1.6))]
+    mix(out, [v * e for v, e in zip(rasp, shape)], 0.0, 0.25)
+    return fade(filt(out, "lp", 2500), 0.01, 0.15), -3.0
+
+
+def object_break():
+    """A crate, barrel or rock breaking: crack, splinters/pebbles scattering."""
+    r = rng_for("object_break")
+    out = buf(0.8)
+    mix(out, env_exp(filt(noise(r, 0.08), "bp", 1900, 0.8), 0.02, attack=0.001), 0.0, 1.0)
+    mix(out, modal(0.3, 210, [1, 2.4, 3.8], [1, 0.45, 0.25], [0.08, 0.05, 0.03], r), 0.0, 0.8)
+    t = 0.06
+    for i in range(12):
+        f0 = r.uniform(400, 1100)
+        mix(out, modal(0.1, f0, [1, 2.2], [1, 0.4], [0.03, 0.02], r), t, r.uniform(0.2, 0.45) * (1 - i / 14))
+        t += r.uniform(0.02, 0.06)
+    return fade(filt(out, "lp", 6000), 0.001, 0.08), -3.0
+
+
+def research_done():
+    """A bright little chime: three rising bell notes."""
+    r = rng_for("research_done")
+    out = buf(1.2)
+    for at, f0, g in ((0.0, 784, 0.8), (0.12, 988, 0.7), (0.24, 1175, 0.85)):
+        mix(out, modal(0.9, f0, [1, 2.76, 5.4], [1, 0.35, 0.15], [0.45, 0.2, 0.1], r), at, g)
+    return fade(filt(out, "lp", 7000), 0.002, 0.15), -6.0
+
+
+RAID_SOUNDS = [building_hit, building_collapse, raid_horn, object_break, research_done]
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -602,7 +671,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -612,7 +681,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 

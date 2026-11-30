@@ -140,11 +140,24 @@ func _on_building_placed(id: int) -> void:
 
 func _on_building_removed(_id: int, info: Dictionary) -> void:
 	var r := footprint_rect(info)
-	sfx.play("demolish", r.get_center())
+	if info.get("destroyed", false):
+		sfx.play("building_collapse", r.get_center())
+		shake(SHAKE_CLEAR)
+	else:
+		sfx.play("demolish", r.get_center())
 	for x in _dust_columns(r):
 		spawn("builddust", Vector2(x, r.end.y - 3))
 		if r.size.y > TILE:
 			spawn("builddust", Vector2(x, r.position.y + r.size.y / 2.0))
+
+
+## A raider hit building `id` (building_hp.gd damaged): thud + a puff of dust.
+func on_building_hit(id: int, _hp: int, _max_hp: int) -> void:
+	var r := footprint_rect(model.get_building(id))
+	if r.size == Vector2.ZERO:
+		return
+	sfx.play("building_hit", r.get_center())
+	spawn("builddust", r.get_center() + Vector2(0, r.size.y / 2.0 - 3))
 
 
 func _on_trained(id: int, _units: Array) -> void:

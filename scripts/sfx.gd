@@ -60,6 +60,14 @@ const EXTRA_SOUNDS := {
 	"door_break":    {"db": 0.0,  "limit": 1, "pitch": 0.02},
 	"stairs":        {"db": -3.0, "limit": 2, "pitch": 0.05},
 }
+## Raid + biome sounds (raids + biomes chat), their own list too.
+const RAID_SOUNDS := {
+	"building_hit":      {"db": -2.0, "limit": 3, "pitch": 0.07},
+	"building_collapse": {"db": 0.0,  "limit": 1, "pitch": 0.03},
+	"raid_horn":         {"db": 0.0,  "limit": 1, "pitch": 0.0},
+	"object_break":      {"db": -1.0, "limit": 2, "pitch": 0.05},
+	"research_done":     {"db": -1.0, "limit": 1, "pitch": 0.0},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
@@ -76,7 +84,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys():
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -110,7 +118,7 @@ func stop_all() -> void:
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, {}))
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, {})))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))
