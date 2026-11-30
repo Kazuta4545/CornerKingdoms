@@ -1506,3 +1506,99 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
 | palette check | PASS | PASS (533 files; old PNG pixels identical) |
 | make_maps.py --check | OK | OK (20 maps, files unchanged) |
 Exit warnings ("N ObjectDB instances leaked", "resources still in use") come and go between runs of the same code: map_sim at the baseline commit printed 12 leaks on one run and none on the next. Not caused by this chat (Review chat #17).
+
+### Write-up: what a new player sees (village mode, real game only)
+- Fresh game: the gold banner above the toolbar says "Place your Keep on open grass". The quest panel (top left) shows "Quest 1/13 · Place your Keep · +10W"; the shop is open (gold frame) on the Keep.
+- Place the Keep: "Quest done: Place your Keep! +10W" and First Stone. The shop closes to a "Shop [B]" button; the banner says "Press B to open the shop".
+- B opens the city's shop:
+  - House, Farm, Storehouse, Woodcutter, Road, Pond are open;
+  - Quarry, Barracks, Market, Manor, Research are greyed with a padlock; hover or their number key says the goal ("Locked: Build 2 Houses here");
+  - each unlocks per city ("Market unlocked in Green Meadow").
+- Every building with HP now grows the ring (1x1: 2 tiles, 2x2: 3).
+- The quest chain and hints walk through House → Farm → Storehouse + Woodcutter → Quarry → 2 Houses → Barracks (unlocks Research there) → a party → first cave (free tech) → every cave → C, C to found a Settlement → its Outpost → winning a neutral camp (Manor unlocked everywhere).
+- 1-2 neutral camps per map: a thatched hall in a tan ring, 3 spear and 3 sling guards walking round it. Walk in or hit one and the ring turns orange and they fight; leave and they calm down after 10 s. Kill all 6 and "<Name> joins you!": a Camp Hall (influence 6, pop 4) + 20F 20G.
+- Achievements pop up as a toast above the hint banner; Esc > Achievements lists all 16 (kept across games) and has Reset hints.
+- New keys: **B** shop, **J** fold the quest panel. C (city), T, Q/E, M, X, Tab are unchanged.
+
+### Hand-test checklist (Jamie / Agentern, in the exe and on the website)
+1. New game on Green Meadow. The banner says "Place your Keep on open grass"; the quest panel says Quest 1/13 Place your Keep +10W; the toolbar has a gold frame with the Keep picked.
+2. Place the Keep. The status line says "Quest done: Place your Keep! +10W"; a toast "Achievement: First Stone" shows above the banner; the toolbar shows "Shop [B]"; the banner says "Press B to open the shop".
+3. Press B: the building row appears (gold frame). Quarry/Barracks/Market/Manor/Research are grey with a padlock. Hover the Quarry: the last line says "Locked: Build a House and a Farm here". Press 5: same message, nothing picked.
+4. Build a House and a Farm: "Quarry unlocked in Green Meadow" (or the quest message), and the Quarry turns normal. The ring grows around the Farm too.
+5. Esc with nothing picked closes the shop; Esc again opens the pause menu. Esc > Achievements shows 1-2/16; Back returns.
+6. Click the quest panel: it folds to "n/13"; J unfolds it.
+7. Scroll to a camp (the tan ring on the minimap side of the map; guards are brown dots on the minimap). Watch the 6 guards walk round. Try to build a House inside the ring: "Camp land: win the camp first".
+8. Train 2 parties, select them (Q/E), right click a guard: the ring turns orange and the guards fight. Pull your soldiers out: about 10 s later it turns tan again and they patrol. Go back and kill all 6: "<Name> joins you! +20F 20G", a Camp Hall with a blue pennant stands there, and the land around it is yours.
+9. Clear every cave and press C twice: Whispering Woods opens; the banner says "Place your Outpost on open grass"; that city's shop has its own locks again.
+10. Save (Esc > Save game), quit, start the game, Load: quests, shop unlocks, camps (won, hostile, guards' HP) are all back.
+11. Start a second new game: the Keep hint doesn't come back (it's learnt). Esc > Achievements > Reset hints, then a new game: it does.
+12. Listen: the achievement toast plays the research chime. No new sound files in this chat.
+
+### AGENTERN TASKS (each self-contained; run on Jamie's PC in PowerShell)
+**A1. Windows exe + smoke test + zip**
+- Files: `build/CornerKingdoms.exe`, `build/PLAY.txt`, `build/CornerKingdoms_win64.zip`.
+- Steps:
+  1. `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git checkout main; git pull`
+  2. `& "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --import` (run again if it crashes on WAVs).
+  3. `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
+  4. `New-Item -ItemType Directory -Force "$env:TEMP\ck_exe_test_village" | Out-Null; Copy-Item build\CornerKingdoms.exe "$env:TEMP\ck_exe_test_village\"; & "$env:TEMP\ck_exe_test_village\CornerKingdoms.exe" --quit-after 600; $LASTEXITCODE`
+  5. Add these lines to `build\PLAY.txt` (under the controls): `B: open/close the shop (build menu) of this city`, `J: fold/unfold the quest panel`, `Esc > Achievements: your achievements, Reset hints`.
+  6. `Compress-Archive -Force -Path build\CornerKingdoms.exe, build\PLAY.txt -DestinationPath build\CornerKingdoms_win64.zip`
+- Expected: step 4 prints `0`; the log shows the `window:`, `catalog:` and `map:` lines and no `SCRIPT ERROR`.
+- Check: `Get-Item build\CornerKingdoms_win64.zip | Select Length` (a few MB); open the zip and see both files.
+
+**A2. Hand test**
+- Run the "Hand-test checklist" above in the exe from A1, then on https://corner-kingdoms-site.vercel.app/play.
+- Expected: every item as written. Report: item number, pass/fail, and for a fail what happened (a screenshot if possible: Win+Shift+S).
+
+**A3. More hint texts (optional)**
+- File: `data/hints.json`.
+- Steps: add entries to "hints" in the same format `{ "id": "<unique>", "text": "<10 words or fewer>", "show": "<condition>", "done": "<condition>" }`. Use only condition names listed in `scripts/tutorial.gd` `cond()` (no_keep, keep, no_outpost, outpost, shop_closed, shop_opened, no_house, house, has_house, no_farm, farm, no_woodcutter, woodcutter, shop_has_locks, no_barracks, barracks, no_soldiers, soldiers, first_cave, cave, more_caves, unlocked, can_found, founded, camp_near, camp_won) or `"done": "seen", "seconds": 6`. Order = priority. Don't change existing ids.
+- Check: `& "<console Godot from A1 step 2>" --headless --path . -s res://tests/test_tutorial_quests.gd` → `tutorial + quest tests: N passed, 0 failed` (it checks words ≤10 and width).
+
+**A4. More achievements (optional)**
+- File: `data/achievements.json`.
+- Steps: append `{ "id": "<unique>", "name": "<≤16 chars>", "info": "<≤30 chars>", "when": <goal> }`. Goal types: keep; build {building, count}; train {count}; cave {count}; all_caves; found {count}; camp {count}; research {count}; influence {tiles}; full_store; boss; shopkeeper; questor.
+- Check: `... -s res://tests/test_achievements.gd` → 0 failed.
+
+**A5. More quests (optional)**
+- File: `data/quests.json` "chain".
+- Steps: append new entries AFTER the "camp" entry only, format `{ "id", "title" (short: must fit 140 px with "  10/10"), "goal", "reward": {"res": {...}} }` with the goal types of A4 (not influence/full_store/boss/shopkeeper/questor).
+- Check: `... -s res://tests/test_tutorial_quests.gd` and `... -s res://tests/test_neutral_camps.gd` → 0 failed.
+
+**A6. More camp names (optional)**
+- File: `data/village.json` `camps.names` (original names only, ≤12 characters).
+- Check: test_neutral_camps 0 failed.
+
+### UNRESOLVED ISSUES (noticed, not fixed in this chat)
+Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New ones found while building:
+13. **medium (design), confirmed**: village-mode balance is untested. The sims run with village mode off, so influence by size, shop locks, quest rewards and camp guards (12/8 HP, 3/2 damage) were never balanced by a sim. `data/village.json`, `data/quests.json`. Fix: a `village_sim.gd` that plays the quest chain with village mode forced on and prints when each quest finishes.
+14. **low, confirmed**: `scripts/village.gd:33-37` village mode can't be turned off (no Settings toggle), and it's on in the editor (F5) too. Fix: a Settings row "Village mode on/off" (needs a settings key and a new game).
+15. **low, confirmed**: `scripts/army.gd` `_think_camp` guards stay inside their leash (ring + 1.5), so archers outside it can shoot them while they can't answer (ranged 4.5 vs leash). An easy kite. Fix: guards step out up to N tiles while hostile, or the ring grows for hostile camps.
+16. **low, confirmed**: `scripts/quests.gd` `_reward` rewards stop at the storage cap with no "(store full)" note, unlike caves (`main.gd:527`).
+17. **low, suspected**: `scripts/camps.gd` `load_state(null)` (older save) places camps only away from the player's land; on a map the player already covers, 0 camps → quest 13 can never finish. Fix: allow a smaller ring, or skip quest 13 when the realm has no camp.
+18. **low, confirmed**: `data/hints.json` hints are keyboard-only ("Press B", "Press C twice", "Q selects…"); touch players get no tap version (the old status line has touch variants). Fix: a `touch_text` per hint used when `main.touch_mode`.
+19. **nit, confirmed**: `scripts/achievements.gd` `_show_toast` reuses the "research_done" chime; no dedicated achievement sound.
+20. **nit (test gap), confirmed**: the Delver (boss) achievement has no check in test_achievements (needs a dungeon run).
+21. **low, confirmed**: `scripts/main.gd` `add_ui_blocker()` is only used by the village UI (quest panel); issue #3 (copied blocker lists) is unchanged for the old UI.
+22. **nit, confirmed**: the hint banner and the achievement toast sit over the bottom map rows (they ignore the mouse, so clicks pass through, but they hide a strip of map while shown).
+23. **low, not measured**: the cost of camps (6 extra units per camp, a 0.25 s entry check) on the single-threaded web build and phones.
+24. Still not checked in the cloud: hand play, the Windows exe (A1), phones/Safari.
+
+### NEXT SESSION plan (not built): tech advancements from the Research building
+- **Goal**: tier 2 and tier 3 techs, each needing 2 earlier techs, shown in a tech tree that fits 212 x 190 px.
+- **Ideas** (tier: needs → effect):
+  - T2 Stone Walls (Masonry + Repair Crews): Wall/Gate buildings (1x1, high HP, walk-blocking; Gate lets soldiers through);
+  - T2 Watchtowers (Lookouts + Longbows): 1x1 tower that shoots raiders in range 5;
+  - T2 Granary (Better Farms + Masonry): +50 food storage per Storehouse;
+  - T2 Veterans (Longbows + Repair Crews): new soldiers +2 HP;
+  - T2 Field Medics (Better Farms + Lookouts): soldiers regen 2x out of combat;
+  - T3 Delving (Veterans + Stone Walls): dungeon levels give +25% rewards;
+  - T3 Shop Discounts (Granary + Watchtowers): building costs -15%;
+  - T3 Wide Banners (Granary + Field Medics): influence radius +1 for all buildings;
+  - T3 Camp Diplomacy (Veterans + Wide Banners): pay 60G to win a camp without a fight.
+- **Data**: extend `data/techs.json` entries with `"tier": 1|2|3`, `"needs": [2 ids]` (already supported by `research.missing_needs`), `"pos": [col, row]` for the tree layout, and new effect keys (`unit_hp_bonus {unit: n}`, `regen_soldier_mult`, `storage_bonus {food: n}`, `cost_mult`, `influence_bonus`, `dungeon_reward_mult`, `camp_buyout`). Walls/towers as normal buildings in buildings.json with `"needs_tech"` (shop lock reason "Research Stone Walls").
+- **How techs reach every city**: keep `research.apply_effects()` as the one place. It already loops every town and dungeon world; add the new keys there (economy `cost_mult`, territory `influence_bonus`, army `unit_hp_bonus` for new spawns, camps `buyout`). Shop locks: `shop.locked_ids()` also asks `research.is_done(needs_tech)`.
+- **Tree screen**: replace the list in `research_panel.gd` with 3 columns (tiers) × up to 5 rows of 16 px icons joined by 1 px lines (palette grey2 = locked, gold2 = done); the selected tech's name/cost/effect/Start below. Fits 212 x 190 (3 × 60 px columns + margins; rows 26 px).
+- **Tests**: new `tests/test_tech_tree.gd`: needs/locks, effects in every city and in later Settlements, save/load of done techs, panel fits 212x190, the tier-3 effects. research_sim if balance matters. Old suites unchanged (test_research's 53 checks use the tier-1 techs).
+- **Agentern can do**: the techs.json entries from that format (names/costs/info texts), icon checks with `python3 tools/make_sprites.py` palette check, the exe export and hand test. Design of effects and the tree code stay with Claude.

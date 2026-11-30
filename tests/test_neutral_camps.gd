@@ -226,7 +226,7 @@ func _test_win() -> void:
 	check(main.toolbar._status.text.begins_with(c.name + " joins you!"), "status line: <name> joins you!")
 	main.village.quests.index = 12
 	main.village.quests.check()
-	check(main.village.quests.all_done(), "the camp quest (last) completes")
+	check(main.village.quests.index > 12, "the camp quest completes")
 	main.village.achievements.check()
 	check(main.village.achievements.is_unlocked("open_hand"), "Open Hand achievement")
 	check(not main.economy.check_remove(c.origin).is_empty(), "the Camp Hall can't be demolished")

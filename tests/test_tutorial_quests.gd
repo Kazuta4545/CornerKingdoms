@@ -101,10 +101,11 @@ func _test_data() -> void:
 		if rw > panel.WIDTH - 6:
 			titles_fit = false
 			print("  reward too wide: ", q.reward_text(e))
-	check(q.chain.size() == 13, "13 quests in the chain")
+	check(q.chain.size() >= 13, "at least 13 quests in the chain (extra ones go after the camp)")
 	check(titles_fit, "every quest title (with progress) and reward fits the panel")
 	var ids: Array = q.chain.map(func(e): return str(e.id))
-	check(ids.slice(0, 3) == ["keep", "house", "farm"] and ids[-3] == "found", "chain runs Keep → … → found → Outpost → camp")
+	check(ids.slice(0, 3) == ["keep", "house", "farm"] and ids.slice(10, 13) == ["found", "outpost", "camp"],
+		"chain runs Keep → … → found → Outpost → camp")
 
 
 func _test_new_player() -> void:
@@ -185,8 +186,9 @@ func _test_new_player() -> void:
 	check(main.economy.try_place(main.catalog.get_type("outpost"), KEEP_AT) == "", "Outpost placed")
 	await settle()
 	check(quest_id() == "camp", "quest 12 done: last quest is the camp")
-	check(main.village.quest_panel.header.text == "Quest 13/13" and main.village.quest_panel.reward.text == "+30G, Manor",
-		"panel: Quest 13/13, +30G, Manor")
+	var n: int = main.village.quests.chain.size()
+	check(main.village.quest_panel.header.text == "Quest 13/%d" % n and main.village.quest_panel.reward.text == "+30G, Manor",
+		"panel: Quest 13/n, +30G, Manor")
 
 
 func _test_panel() -> void:
@@ -199,7 +201,7 @@ func _test_panel() -> void:
 	check(main.towns[0].view.ui_blockers.has(p) and main.towns[1].view.ui_blockers.has(p), "panel blocks map clicks in every city")
 	click_control(p)
 	check(p.collapsed and not p._body.visible, "a click folds the panel")
-	check(p.header.text == "13/13", "folded: just 13/13")
+	check(p.header.text == "13/%d" % main.village.quests.chain.size(), "folded: just 13/n")
 	key(KEY_J)
 	check(not p.collapsed and p._body.visible, "J unfolds it")
 	main.research_panel.open()
