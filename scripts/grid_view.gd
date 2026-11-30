@@ -332,7 +332,7 @@ func _set_hover(cell: Vector2i) -> void:
 func _draw() -> void:
 	if model == null:
 		return
-	var buildings := model.get_all_buildings()
+	var buildings := model.buildings_view()
 	var overlays: Array = []   # [texture, position] drawn after every building
 	for id in buildings:
 		var info: Dictionary = buildings[id]

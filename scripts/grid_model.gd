@@ -131,6 +131,13 @@ func get_all_buildings() -> Dictionary:
 	return _buildings.duplicate(true)
 
 
+## The live building table (same layout as get_all_buildings), WITHOUT a copy,
+## for code that only reads it every frame (economy, territory, drawing).
+## Never change it, and never add or remove buildings while looping over it.
+func buildings_view() -> Dictionary:
+	return _buildings
+
+
 func count_by_type(type_id: String) -> int:
 	var n := 0
 	for info in _buildings.values():

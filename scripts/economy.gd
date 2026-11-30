@@ -72,14 +72,14 @@ func _on_building_removed(_id: int, _info: Dictionary) -> void:
 
 func population_capacity() -> int:
 	var cap := base_population
-	for info in model.get_all_buildings().values():
+	for info in model.buildings_view().values():
 		cap += int(catalog.get_type(info.type).get("population", 0))
 	return cap
 
 
 func workers_used() -> int:
 	var used := 0
-	for info in model.get_all_buildings().values():
+	for info in model.buildings_view().values():
 		used += int(catalog.get_type(info.type).get("workers", 0))
 	return used
 
@@ -102,7 +102,7 @@ func storage_capacity() -> float:
 	if base_storage < 0.0:
 		return INF
 	var cap := base_storage
-	for info in model.get_all_buildings().values():
+	for info in model.buildings_view().values():
 		cap += float(catalog.get_type(info.type).get("storage", 0))
 	return cap
 
@@ -243,7 +243,7 @@ func production_rates() -> Dictionary:
 	var rates := {}
 	for id in resources.ids:
 		rates[id] = 0.0
-	var all := model.get_all_buildings()
+	var all := model.buildings_view()
 	for id in all:
 		if not is_working(id):
 			continue

@@ -23,6 +23,7 @@ func _initialize() -> void:
 	await _test_toolbar_paging()
 	await _test_small_cleanups()
 	_test_window_placement()
+	await _test_speedups_same_results()
 	for n in _made:
 		n.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -234,3 +235,57 @@ func _test_window_placement() -> void:
 	check(p.scale == 4 and p.pos == Vector2i(896, 8), "N4 no saved position: biggest fit, bottom-right corner (%s)" % p.pos)
 	p = WindowSizer.placement(3, Vector2i(100, 100), main_scr, [main_scr, laptop])
 	check(p.scale == 3 and p.pos == Vector2i(100, 100), "N4 a spot on the main screen is kept")
+
+
+# --- #4, #5, #8: faster paths give exactly the old results -----------------------
+
+func _solid_map(g: AStarGrid2D) -> Array:
+	var out := []
+	for y in range(g.region.position.y, g.region.end.y):
+		for x in range(g.region.position.x, g.region.end.x):
+			if g.is_point_solid(Vector2i(x, y)):
+				out.append(Vector2i(x, y))
+	return out
+
+
+func _test_speedups_same_results() -> void:
+	print("#4 #5 #8 speed-ups: same results as the slow way")
+	var main: Node = await prep("meadow")
+	var army: Node2D = main.army
+	main.territory.bonus = 60.0
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.caps.erase(r)
+		main.economy.resources.add(r, 2000)
+	main.economy.base_population = 200
+	var e: Economy = main.economy
+	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	for x in range(10, 30):
+		e.try_place(main.catalog.get_type("road"), Vector2i(x, 25))
+	for at in [Vector2i(19, 17), Vector2i(26, 15), Vector2i(26, 21), Vector2i(12, 22), Vector2i(30, 8)]:
+		e.try_place(main.catalog.get_type("house"), at)
+	e.try_place(main.catalog.get_type("pond"), Vector2i(16, 27))
+	# #5: tile-by-tile marking after each placement == a full rescan.
+	var quick := [_solid_map(army.astar)]
+	for id in army.leash:
+		quick.append(_solid_map(army.leash[id].astar))
+	army.rebuild_nav_full()
+	var full := [_solid_map(army.astar)]
+	for id in army.leash:
+		full.append(_solid_map(army.leash[id].astar))
+	check(quick == full and army.leash.size() > 0, "#5 nav after %d placements = full rebuild (town + %d leash grids)" % [
+		main.model.get_all_buildings().size(), army.leash.size()])
+	# #4: the claimed-tile set agrees with claimed_by() on every tile.
+	for i in 6:
+		army.spawn("melee", Vector2i(20 + i, 23))
+	var same := true
+	var me: Dictionary = army.units[0]
+	var claims: Dictionary = army.claims_except(me.uid)
+	for y in main.model.height:
+		for x in main.model.width:
+			var c := Vector2i(x, y)
+			if claims.has(c) != (army.claimed_by(c, me.uid) != 0):
+				same = false
+	check(same and claims.size() > 6, "#4 claims_except() = claimed_by() on all tiles (%d claimed, incl. cave bodies)" % claims.size())
+	# #8: the no-copy view has the same buildings as the copy.
+	check(main.model.buildings_view() == main.model.get_all_buildings(), "#8 buildings_view() = get_all_buildings()")
+	await done_with(main)

@@ -144,8 +144,23 @@ func party_def(id: String) -> Dictionary:
 	return {}
 
 
-func _on_building_changed(_id: int) -> void:
-	rebuild_nav()
+## A building was placed: only its own tiles can turn solid, so mark just
+## those (same result as rebuild_nav(), which rescans the whole map and every
+## leash: too slow for each tile of a Road drag; review #5).
+func _on_building_changed(id: int) -> void:
+	var info := model.get_building(id)
+	if info.is_empty():
+		rebuild_nav()
+		return
+	for c in model.footprint(info.origin, info.size):
+		if walkable(c):
+			continue
+		if astar.is_in_boundsv(c):
+			astar.set_point_solid(c, true)
+		for lid in leash:
+			var g: AStarGrid2D = leash[lid].astar
+			if g.is_in_boundsv(c):
+				g.set_point_solid(c, true)
 
 
 ## A removed building's tiles must open up again, so the full rebuild (plain
@@ -257,6 +272,21 @@ static func tile_at(p: Vector2) -> Vector2i:
 
 func tile_of(u: Dictionary) -> Vector2i:
 	return tile_at(u.pos)
+
+
+## Every tile claimed by a unit other than `except` (same rule as
+## claimed_by), built once so a search over many tiles doesn't loop over
+## every unit for each tile (review #4).
+func claims_except(except := 0) -> Dictionary:
+	var out := {}
+	for u in units:
+		if u.uid == except:
+			continue
+		var b := int(u.get("body", 0))
+		for dy in range(-b, b + 1):
+			for dx in range(-b, b + 1):
+				out[u.goal + Vector2i(dx, dy)] = true
+	return out
 
 
 ## uid of the unit (other than `except`) that claims tile `c`, else 0.
@@ -912,12 +942,13 @@ func building_approach_tile(u: Dictionary, info: Dictionary) -> Vector2i:
 	var reach := ceili(rng / TILE)
 	var best := NONE
 	var best_d := INF
+	var claims := claims_except(u.uid)
 	for y in range(info.origin.y - reach, info.origin.y + info.size.y + reach):
 		for x in range(info.origin.x - reach, info.origin.x + info.size.x + reach):
 			var c := Vector2i(x, y)
 			if not grid_ok(g, c) or building_distance(center_of(c), info) > rng - 1.0:
 				continue
-			if claimed_by(c, u.uid) != 0:
+			if claims.has(c):
 				continue
 			var dist: float = center_of(c).distance_to(u.pos)
 			if dist < best_d:
@@ -1004,6 +1035,7 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 	var reach := ceili(rng / TILE)
 	var best := NONE
 	var best_d := INF
+	var claims := claims_except(u.uid)
 	for dy in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
 			var c := tt + Vector2i(dx, dy)
@@ -1012,7 +1044,7 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 			var to_t := center_of(c).distance_to(t.pos)
 			if to_t > rng - 1.0 or (min_r > 0.0 and to_t < min_r + 1.0):
 				continue
-			if claimed_by(c, u.uid) != 0:
+			if claims.has(c):
 				continue
 			var dist: float = center_of(c).distance_to(u.pos)
 			if dist < best_d:
@@ -1194,9 +1226,11 @@ func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
 
 ## HP bars + "cur/max" text, drawn on canvas item `ci` (call it from that
 ## item's _draw). `show` (optional) picks which units get one.
-func draw_bars(ci: CanvasItem, show: Callable = Callable()) -> void:
-	var sorted := units.duplicate()
-	sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+## `sorted`: the units already sorted by y (from _draw), else sorted here.
+func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) -> void:
+	if sorted.is_empty():
+		sorted = units.duplicate()
+		sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
 	for u in sorted:
 		if show.is_valid() and not show.call(u):
 			continue
@@ -1270,7 +1304,7 @@ func _draw() -> void:
 			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
 	# HP bars + "cur/max" on top of everything.
 	if bars_in_draw:
-		draw_bars(self, _bar_shown)
+		draw_bars(self, _bar_shown, sorted)
 	if box_rect.size != Vector2.ZERO:
 		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)

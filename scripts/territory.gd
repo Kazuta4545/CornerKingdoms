@@ -47,7 +47,7 @@ func keep_type() -> Dictionary:
 
 
 func keep_id() -> int:
-	var all := model.get_all_buildings()
+	var all := model.buildings_view()
 	for id in all:
 		if catalog.get_type(all[id].type).get("keep", false):
 			return id
@@ -61,7 +61,7 @@ func has_keep() -> bool:
 ## [[centre (tiles, Vector2), radius (tiles)], ...] for every influence source.
 func sources() -> Array:
 	var out: Array = []
-	var all := model.get_all_buildings()
+	var all := model.buildings_view()
 	for id in all:
 		var r := float(catalog.get_type(all[id].type).get("influence", 0))
 		if r > 0.0:
