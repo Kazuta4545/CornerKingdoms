@@ -18,6 +18,8 @@ extends Node2D
 ##   T          Town / Dungeon view (also the HUD button under the army buttons)
 ##   L          in a dungeon: selected soldiers walk to the stair and leave
 ##   Tab        hide/show the toolbar
+##   B          village mode: open/close the city's shop (build menu)
+##   J          village mode: fold/unfold the quest panel (top left)
 ##   Esc        drop the tool / close the Barracks row / clear the soldier
 ##              selection, else open/close the pause menu
 ## Quitting only happens through the menu's Exit button.
@@ -45,6 +47,7 @@ const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const SettlementsScript := preload("res://scripts/settlements.gd")
+const VillageScript := preload("res://scripts/village.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -95,6 +98,10 @@ var biome: Dictionary = {}            ## data/biomes.json entry of the map's bio
 var towns: Array = []
 var town: RefCounted                  ## town.gd on screen
 var settlements: Node                 ## settlements.gd: unlock, found, switch
+## village.gd (shop, quests, hints, achievements, camps); null when village
+## mode is off (every old test suite and sim), so they run as before.
+var village: Node
+var applying_save := false            ## true while apply_save() runs
 
 
 func _ready() -> void:
@@ -190,6 +197,10 @@ func _ready() -> void:
 	settlements = SettlementsScript.new()
 	add_child(settlements)
 	settlements.setup(self)
+	if VillageScript.on():
+		village = VillageScript.new()
+		add_child(village)
+		village.setup(self)
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -211,6 +222,8 @@ func _ready() -> void:
 	menu_layer.add_child(menu)
 	menu.current_map = map_id
 	menu.build(settings)
+	if village:
+		village.setup_late()   # pages in the pause menu
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
 	menu.opened.connect(func(): sfx.play("menu_open"))
 	menu.closed.connect(func(): sfx.play("menu_close"))
@@ -265,6 +278,8 @@ func _wire_town(t: RefCounted) -> void:
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.map_objects.broken.connect(_on_object_broken.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
+	if village:
+		village.wire_town(t)
 
 
 ## City number `i` (-1 or out of range = the city on screen).
@@ -488,7 +503,21 @@ func show_town(i: int) -> void:
 	_on_soldiers_changed(0)
 	dungeons.tick()
 	settlements.refresh_button()
+	if village:
+		village.on_town_shown()
 	_show_selection_status()
+
+
+## Village UI that must stop map clicks: every city's view and dungeon worlds
+## (their blocker lists are copies, made when the city/world was made).
+func add_ui_blocker(c: Control) -> void:
+	for t in towns:
+		if not t.view.ui_blockers.has(c):
+			t.view.ui_blockers.append(c)
+		if t.dungeons:
+			for w in t.dungeons.worlds.values():
+				if not w.view.ui_blockers.has(c):
+					w.view.ui_blockers.append(c)
 
 
 ## The army of the map on screen (the town, or the dungeon being viewed).
@@ -612,6 +641,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if k >= KEY_1 and k <= KEY_9:
 		if in_dungeon:
 			show_message("Building is in the town: T for town view")
+		elif village and toolbar.is_locked(k - KEY_1) and not toolbar.is_hidden(k - KEY_1):
+			sfx.play("blocked")
+			show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[k - KEY_1]))
 		elif not toolbar.select_index(k - KEY_1) and not territory.has_keep():
 			show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
 		return
@@ -635,6 +667,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			dungeons.toggle_view()
 		KEY_C:
 			settlements.cycle()
+		KEY_B:
+			if village:
+				village.toggle_shop()
+		KEY_J:
+			if village:
+				village.toggle_quests()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()
@@ -658,6 +696,8 @@ func _on_escape(in_dungeon: bool) -> void:
 		toolbar.deselect()
 	elif toolbar.train_open():
 		close_barracks()
+	elif village and toolbar.shop_open and territory.has_keep():
+		toolbar.close_shop()
 	elif not army.selected_units().is_empty():
 		army.clear_selection()
 	else:
@@ -709,12 +749,17 @@ func collect_state() -> Dictionary:
 		"play_time": play_time, "research": research.save_state(),
 	})
 	s.merge(settlements.save_state())
+	if village:
+		s["quests"] = village.quests.save_state()
 	return s
 
 
 ## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
 ## after a Load reloaded the scene; tests call it the same way.
 func apply_save(s: Dictionary) -> void:
+	applying_save = true
+	if village:
+		village.before_load()
 	impacts.loading = true
 	for b in s.buildings:
 		var t := catalog.get_type(str(b.type))
@@ -757,6 +802,9 @@ func apply_save(s: Dictionary) -> void:
 	_message_left = 0.0
 	_show_selection_status()
 	settlements.after_load(s)
+	if village:
+		village.after_load(s)
+	applying_save = false
 
 
 ## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.

@@ -31,6 +31,8 @@ var map_data: Dictionary = {}
 var biome: Dictionary = {}
 var short_name := "Home"         ## prefix for news from a city off screen
 var enemy_mult := 1.0            ## Settlement N: 1 + step x N (home 1.0)
+## Village mode: shop buildings this city has unlocked (shop.gd), id -> true.
+var shop_unlocked: Dictionary = {}
 var viewed := true
 var cam := Vector2i.ZERO         ## camera position remembered while off screen
 var cam_known := false
@@ -48,6 +50,7 @@ var view: Node2D                 ## grid_view.gd
 var impacts: Node2D              ## impacts.gd
 var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
+var camps: Node2D = null         ## camps.gd (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -205,7 +208,14 @@ func save_state() -> Dictionary:
 		"camera": dungeons.town_cam() if viewed else cam,
 		"building_hp": building_hp.save_state(), "raids": raids.save_state(),
 		"objects": map_objects.save_state(),
-	}
+	}.merged(_village_state())
+
+
+## Village mode keys of this city (save version 4); {} without village mode.
+func _village_state() -> Dictionary:
+	if camps == null or main.village == null:
+		return {}
+	return {"shop": main.village.shop.save_state(self), "camps": camps.save_state()}
 
 
 ## Rebuild a saved Settlement into this freshly built city (same order as

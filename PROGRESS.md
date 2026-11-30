@@ -1334,3 +1334,271 @@ Runner note (cloud): suites ran 4 at a time, each with its own `XDG_DATA_HOME`. 
 1. `git checkout main; git pull`, then `--import` (the console Godot command from the Review + cleanup chat's list).
 2. Re-export the exe and rebuild the zip (same commands as that list), and add a PLAY.txt line: "C: switch city / found a Settlement after every cave is cleared".
 3. Run the hand test above in the exe.
+
+## Villages chat (2026-11-30, cloud)
+Goal: an original god-game village feel. One-line hints (≤10 words), a quest chain with rewards (top left), achievements, influence from every building, random neutral camps (3 melee + 3 ranged guards patrolling their ring), and a per-city shop (build menu) opened with B. Cloud session (Linux, Godot 4.7.2-stable linux.x86_64, SHA-512 checked against SHA512-SUMS.txt), branch `claude/blissful-ride-ygtdzw` from `main` be92422.
+
+### Step 1: baseline (before any code change)
+`--import` exit 0. Every suite matches the Settlements chat: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41, review 46, settlements 85. balance_sim, dungeon_sim, map_sim, raid_sim, settlement_sim PASS (tables kept as the reference).
+
+### Step 2: issues list (stranger read of main be92422, written BEFORE any code change; NOT fixed in this chat)
+Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
+1. **medium, confirmed (code), impact suspected** `scripts/territory.gd:108-113` lets any non-keep building go anywhere inside influence, including a cave's spawn area. `scripts/caves.gd:117-149` `spawn_tiles()` then finds fewer or 0 free tiles; a wave with 0 units counts as beaten (`caves.gd:95-102`), so walling a cave in clears it for free and pays the reward. Chaining Houses already reaches caves; influence from every building makes it easier. Fix: refuse building within `spawn_radius + 1` of an uncleared cave, or make an empty wave wait.
+2. **low, confirmed** `scripts/main.gd:290` autosave only counts down while the city ON SCREEN has a keep: sitting on a fresh Settlement before placing its Outpost stops autosaves. Fix: `towns[0].territory.has_keep()`.
+3. **low (latent), confirmed** `scripts/main.gd:438`, `scripts/dungeons.gd:110` copy `ui_blockers` once, when a city or dungeon world is made; UI added later never blocks map clicks there. Fix: one shared array or `main.add_ui_blocker()` (this chat adds such a helper for its own UI only).
+4. **low (latent), confirmed** `scripts/town.gd:185-186` `all_caves_cleared()` is false on a map with 0 caves, so the Settlement chain would stop there for good. All 20 maps have 2-5 caves today.
+5. **low, suspected** `scripts/raids.gd:146-159` if no tile is free at the cave mouth, 0 raiders spawn but the horn plays and the line says "0 skeletons climb out of …". Fix: skip or retry when `tiles` is empty.
+6. **low (design), confirmed** `scripts/economy.gd:157-168` `check_remove()` lets you demolish the House/Manor holding up part of the ring; buildings left outside influence keep working.
+7. **nit, confirmed** `scripts/main.gd:527-530` on the cave that unlocks a Settlement, the unlock text replaces the reward text (the player never sees what that cave paid).
+8. **nit (design), confirmed** `scripts/main.gd:612-616`, `scripts/toolbar.gd:439` keys 1-9 map to the raw catalog index: Barracks (10) and Research (11) have no key; key labels skip numbers when buttons are hidden.
+9. **low (latent), confirmed** `scripts/army.gd:782-794` `_nearest_foe()` treats every other side as a foe; it only works because today's "neutral" units (map objects) are `static`. The camps need this changed (done, see "old code touched").
+10. **low (test), confirmed** `tests/test_settlements.gd:187` hard-codes `r.version == 3`, so it fails at save v4. Jamie approved changing it to `SaveGame.VERSION`.
+11. **nit (perf), confirmed** `scripts/raids.gd:121` `pick_target()` still deep-copies every building (`get_all_buildings`); `buildings_view()` would do. Once per raid, harmless.
+12. **carried over, still open**: Review + cleanup N7, N8, U4, U5, U7, U8, N10, N11, #9, #11, #13, #16, #17; Settlements unresolved #2-#4.
+
+### Jamie's answers (one batch)
+- (a) **B** opens/closes the city's shop (building row hidden until open); **C** keeps switching city; 1-9 open the shop and select.
+- (b)+(e) Per-city unlock lists from city goals, **and chain quests can also unlock** buildings / give a free tech. Achievements: in-game list + toast only.
+- (c)+(d) Every building with HP gets influence by size (1x1: 2, 2x2: 3; Keep 8, Manor 6, House 4, Outpost 6 unchanged; Road/Pond none). On in the real game, off in the old tests/sims. **A beaten camp joins you** (Camp Hall).
+- Approved: `tests/test_settlements.gd:187` → `SaveGame.VERSION` (save v4); deploy to Vercel at the end; merge both branches into main once every suite passes and the sims are identical.
+
+### Key decision: one "village mode" switch
+`scripts/village.gd` `on()`: ON in the real game (exe, web, F5 in the editor); OFF when a script is the main loop (`godot -s res://tests/...`), which is how every old suite and sim runs. New suites force it on (`Village.forced = 1`). So the old counts and sim tables stay exact without editing old tests (apart from #10). (First try used "settings path redirected", but test_scene keeps the real path (#17 of the Review chat) and failed 3 checks, so the rule changed.)
+
+### Step 3: per-city shop (done)
+- New `scripts/village.gd` (switch + event hub), `scripts/shop.gd` (per-city unlocks), `data/quests.json` "unlocks".
+- In village mode the toolbar's building row is the city's shop:
+  - closed = a "Shop [B]" button (and a small shop toggle in the status line);
+  - **B**, that button, the toggle or keys 1-9 open it; Esc (after dropping the tool) or B closes it;
+  - placing the Keep or an Outpost closes it (the next hint teaches B).
+- Locked buttons are greyed and disabled; the info box and the number key say the goal ("Locked: Build 2 Farms here").
+- Locks and goals, per city, kept once met:
+  - open from the start: House, Farm, Storehouse, Woodcutter, Road, Pond;
+  - Quarry: House + Farm;
+  - Barracks: 2 Houses;
+  - Market: 2 Farms;
+  - Manor: Market;
+  - Research: Barracks + Market.
+- `shop.unlock(t, id, everywhere)` for quest rewards (one city or the realm, also later cities).
+- Old code touched:
+  - toolbar.gd: shop mode, `set_locked`, `select_index` refuses locked buttons and opens the shop, train row via `_refresh_rows`;
+  - main.gd: B key, locked 1-9 message, Esc order (tool → train row → shop → selection → menu), `village` node, `add_ui_blocker()`, `village.on_town_shown()` in `show_town`, `village.wire_town()` in `_wire_town`;
+  - town.gd: `shop_unlocked`.
+- With shop mode off (all old suites) every path is the old one.
+
+### Step 4: influence from every building (done)
+- `data/village.json` `influence_by_size {"1": 2, "2": 3, "3": 4}` → `Territory.default_radius` (village mode only).
+- `Territory.radius_of(type)`: a type's own "influence" wins (Keep 8, House 4, Manor 6, Outpost 6); else a building with `hp` gets a radius by its largest side; Road/Pond (no hp) none.
+- Economy's info box shows the radius.
+- Also added for camps (step 8): `Territory.foreign` (camp land: "Camp land: win the camp first"; the Keep: "Too close to a camp"). Empty by default.
+- Checks: test_shop 75/75. Every old suite has the same count; all 5 sim tables identical to the baseline (diffed).
+
+### Step 5: quests + panel (done)
+- `scripts/quests.gd`, `scripts/quest_panel.gd`, `data/quests.json` "chain" (13 quests). Goals count over the whole realm, from the game itself (so an older save catches up quietly).
+- The chain, with rewards:
+  1. Place your Keep: +10W;
+  2. Build a House: +10F;
+  3. Build a Farm: +15W;
+  4. Storehouse + Woodcutter: +20W;
+  5. Build a Quarry: +10W 15F;
+  6. Grow to 2 Houses: +10S;
+  7. Build a Barracks: +20F and **Research unlocked in that city**;
+  8. Train a party: +20W;
+  9. Clear a cave: **free tech** (the cheapest that can start);
+  10. Clear every cave: +20S 20G;
+  11. Found a Settlement: +30F 30W;
+  12. Place your Outpost: +20S;
+  13. Win over a camp: +30G and **Manor unlocked in every city**.
+- Panel: top-left under the stock bar, 140 px wide, "Quest n/13", title + progress ("1/2"), reward in gold. A click or **J** folds it to "n/13". Hidden while the Research panel is open. It blocks map clicks in every city (`main.add_ui_blocker`).
+- "Quest done: Build a House! +10F" on the status line.
+
+### Step 6: mini tutorial hints (done)
+- `scripts/tutorial.gd` + `data/hints.json` (14 hints, all ≤10 words, checked by the suite).
+- One hint at a time, in a gold one-line banner just above the toolbar (ignores the mouse). Priority = file order; a hint is done when its "done" condition holds ("seen" = after N seconds on screen).
+- Done ids are saved in settings.cfg `[tutorial] done` (SettingsStore `hints_done`, written only when non-empty, so old settings files and test_settings are unchanged). Never repeated, also in a new game; Reset hints is on the Achievements page (step 7).
+- First steps of a new game:
+  1. "Place your Keep on open grass";
+  2. "Press B to open the shop";
+  3. "Build a House to grow";
+  4. "Every building grows your ring of land";
+  5. "Farms make food: build one";
+  6. "Woodcutters must touch a Storehouse";
+  7. … "Build a Barracks to train soldiers";
+  8. "Click the Barracks to train a party";
+  9. "Q selects soldiers; right click enemies to attack";
+  10. "Clear every cave to unlock a Settlement";
+  11. "Press C twice to found a Settlement";
+  12. "Place your Outpost on open grass";
+  13. "Beat a camp's six guards to win it".
+- Old code touched: main.gd (J key); settings_store.gd (`hints_done`, `[tutorial]`).
+- Checks: `tests/test_tutorial_quests.gd` 62/62 (a scripted new player from the Keep to a founded Settlement, hint + quest at every step; data word counts and widths; panel position/fold; quiet catch-up; hints saved/reset). test_shop 75/75. All old suites same counts; sims identical.
+
+### Step 7: achievements (done)
+- `scripts/achievements.gd` + `data/achievements.json`, 16 achievements:
+  - First Stone, Homestead (5 Houses), Breadbasket (4 Farms), Stonecutter, Call to Arms;
+  - Cave Breaker, Clean Sweep, New Horizons, Realm of Three, Open Hand (camp won);
+  - Wide Lands (400 tiles in one city), Full Stores, Scholar, Delver (dungeon boss), Shopkeeper (whole shop unlocked), Questor (chain done).
+- Conditions reuse the quest goal format.
+- Kept across games in `user://achievements.json` (tests: `test_achievements.json`).
+- Toast: "Achievement: <name>" with a trophy, top centre, 3 s, one at a time (queued), with the research chime.
+- Esc > **Achievements**: a list page (n/16, trophy or lock per row, scrolls) with **Reset hints** and Back. The panel is checked to fit 212 x 190.
+- Old code touched: pause_menu.gd `add_page()` / `make_button()` / `_hide_extra()` (an extra page + a button above Exit, only when village mode adds one); main.gd calls `village.setup_late()` after the menu is built.
+- Checks: `tests/test_achievements.gd` 29/29. test_menu still 60. All old suites same counts; sims identical.
+
+### Step 8: neutral camps (done)
+- `scripts/camps.gd` (one per city, a child of its view like the caves) + `data/village.json` "camps" + `buildings.json` "camps": the **Camp Hall** (2x2, HP 80, influence 6, pop 4, can't be demolished, no toolbar button).
+- Placement: 1-2 camps per map, seeded by map id + city index (the same map always gets the same camps). Rules:
+  - the ring (radius 5) fits on the map;
+  - the centre is ≥14 tiles from the start tile;
+  - it keeps ring + cave leash + 3 tiles from every cave, and 4 tiles from other camps;
+  - the hall tiles are free; at least 70% of the ring is open ground.
+  - Every one of the 20 maps gets 1 or 2 (7 maps get 2).
+- Guards: 3 "Camp Spear" (melee) + 3 "Camp Slinger" (ranged), side "neutral", leashed to the camp (`cave = "camp:<id>"`). They walk 8 waypoints round the ring. Difficulty and the Settlement enemy scale apply.
+- Hostile when a guard is hit by a player unit (army `camp_hit` signal) or a player soldier walks into the ring; idle guards then go for the nearest intruder. Calm again after 10 s with nobody inside and no fighting (back to patrolling, they heal). The ring is drawn tan (palette brown4), orange while hostile.
+- Calm guards are never auto-targeted by soldiers, cave enemies or raiders. Right click a guard to attack it on purpose.
+- Camp land: "Camp land: win the camp first"; a Keep nearby: "Too close to a camp".
+- All 6 guards dead → "<Name> joins you! +20F 20G": the hall becomes your Camp Hall (your land grows by its influence), the camp land is free to build on, and quest 13 / Open Hand trigger.
+- Old code touched:
+  - army.gd: `_think_camp` / `_patrol`, `camp_hostile` callable, `camp_hit` signal, `_nearest_foe` skips calm neutrals, camp guards in `set_enemy_scale` / `damage_of`;
+  - building_catalog.gd: also reads the "camps" list;
+  - minimap.gd: guards in brown4;
+  - town.gd: `camps`.
+- Checks: `tests/test_neutral_camps.gd` 38/38 (all 20 maps, seeding, guards, patrol stays in the ring, build rules, entry → hostile → guards attack → calm, hit → hostile, nobody else targets calm guards, difficulty scaling, winning). All old suites same counts; **map_sim and every other sim identical** (village mode is off in sims).
+
+### Step 9: art (done)
+- `tools/make_sprites.py` `make_village()` (run alone with `python3 tools/make_sprites.py village`), palette only:
+  - `buildings/camp_hall_camp.png` (neutral camp: timber longhall, thatched roof, stake fence, tan pennant), `buildings/camp_hall.png` (yours: blue pennant) + `_w` flash, `icons/camp_hall.png`;
+  - `units/camp_melee_0-2` (+`_w`) "Camp Spear" (leather cap, brown tunic, green shield; recoloured Shieldman rows) and `units/camp_ranged_0-2` (+`_w`) "Camp Slinger" (red hood);
+  - `ui/shop.png` + `shop_hover.png` (8x8 stall), `icons/shop.png` (16x16), `ui/lock.png` (6x7 padlock on locked buttons), `ui/quest.png` (scroll), `ui/trophy.png`;
+  - `ui/shop_frame.png` (the toolbar frame in gold: the toolbar wears it while the shop is open).
+- Palette check PASS on all 533 files. The full run rewrote the 510 older PNGs with different bytes but **identical pixels** (decoded and compared to HEAD), so they were restored with `git checkout`; `sprite_hashes.json` only gained the 23 new entries.
+- Tweaks after looking at the screenshots:
+  - the achievement toast moved down to just above the hint banner (it covered the quest panel);
+  - Full Stores now needs every resource at its cap (Wood alone hits 100 in the first minute).
+- Screenshots (`tests/village_shot.gd`, xvfb, `--rendering-driver opengl3`): `screenshots/village_start.png`, `village_closed.png`, `village_shop.png`, `village_camp.png`, `village_hostile.png`, `village_toast.png`, `village_achievements.png`.
+
+### Step 10: save version 4 (done)
+- `SaveGame.VERSION` 4. New keys, all optional (a game without village mode, e.g. every old suite, writes none):
+  - top level: `quests` ({index, trained});
+  - per city (home at the top, each Settlement entry): `shop` (unlocked ids) and `camps` (id, name, origin, center, hostile, won, calm, paid).
+  - Guards are ordinary army units with `camp`, `patrol`, `wp` fields.
+- `_upgrade` 3→4 adds `quests = {}`. A missing `shop` / `camps` means "work it out": shop unlocks latch from the buildings, fresh camps are placed clear of buildings and the player's land, the quest chain catches up quietly (no rewards).
+- `check_state` type-checks the new keys when present (broken camps/quests are refused).
+- Load order:
+  1. `main.apply_save` first takes the freshly generated camps off the map (`village.before_load`): a won camp's Camp Hall stands on its old hall tiles and wouldn't fit on camp terrain;
+  2. cities founded during a load don't place camps;
+  3. `village.after_load` puts the saved camps back, then shop unlocks, then quests.
+- Old test changed (approved): `tests/test_settlements.gd:187` "reads back as version 3" → `SaveGame.VERSION` (count still 85).
+- Checks:
+  - test_neutral_camps 56/56 (+ save of a won camp with its Camp Hall; hostile camp with guard HP and patrols; v3 upgrade with fresh camps off the buildings; broken data refused);
+  - test_tutorial_quests 67/67 (+ two-city save: the Settlement's camps, guards and both shops come back).
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41, review 46 | same | **same counts, all pass** |
+| test_settlements | 85 | 85 (version check → `SaveGame.VERSION`, approved) |
+| test_shop (new) | - | 75 |
+| test_tutorial_quests (new) | - | 67 |
+| test_achievements (new) | - | 30 |
+| test_neutral_camps (new) | - | 56 |
+| balance_sim, dungeon_sim, map_sim, raid_sim, settlement_sim | PASS | PASS, **tables identical** to the baseline (diffed line by line after every step) |
+| palette check | PASS | PASS (533 files; old PNG pixels identical) |
+| make_maps.py --check | OK | OK (20 maps, files unchanged) |
+Exit warnings ("N ObjectDB instances leaked", "resources still in use") come and go between runs of the same code: map_sim at the baseline commit printed 12 leaks on one run and none on the next. Not caused by this chat (Review chat #17).
+
+### Write-up: what a new player sees (village mode, real game only)
+- Fresh game: the gold banner above the toolbar says "Place your Keep on open grass". The quest panel (top left) shows "Quest 1/13 · Place your Keep · +10W"; the shop is open (gold frame) on the Keep.
+- Place the Keep: "Quest done: Place your Keep! +10W" and First Stone. The shop closes to a "Shop [B]" button; the banner says "Press B to open the shop".
+- B opens the city's shop:
+  - House, Farm, Storehouse, Woodcutter, Road, Pond are open;
+  - Quarry, Barracks, Market, Manor, Research are greyed with a padlock; hover or their number key says the goal ("Locked: Build 2 Houses here");
+  - each unlocks per city ("Market unlocked in Green Meadow").
+- Every building with HP now grows the ring (1x1: 2 tiles, 2x2: 3).
+- The quest chain and hints walk through House → Farm → Storehouse + Woodcutter → Quarry → 2 Houses → Barracks (unlocks Research there) → a party → first cave (free tech) → every cave → C, C to found a Settlement → its Outpost → winning a neutral camp (Manor unlocked everywhere).
+- 1-2 neutral camps per map: a thatched hall in a tan ring, 3 spear and 3 sling guards walking round it. Walk in or hit one and the ring turns orange and they fight; leave and they calm down after 10 s. Kill all 6 and "<Name> joins you!": a Camp Hall (influence 6, pop 4) + 20F 20G.
+- Achievements pop up as a toast above the hint banner; Esc > Achievements lists all 16 (kept across games) and has Reset hints.
+- New keys: **B** shop, **J** fold the quest panel. C (city), T, Q/E, M, X, Tab are unchanged.
+
+### Hand-test checklist (Jamie / Agentern, in the exe and on the website)
+1. New game on Green Meadow. The banner says "Place your Keep on open grass"; the quest panel says Quest 1/13 Place your Keep +10W; the toolbar has a gold frame with the Keep picked.
+2. Place the Keep. The status line says "Quest done: Place your Keep! +10W"; a toast "Achievement: First Stone" shows above the banner; the toolbar shows "Shop [B]"; the banner says "Press B to open the shop".
+3. Press B: the building row appears (gold frame). Quarry/Barracks/Market/Manor/Research are grey with a padlock. Hover the Quarry: the last line says "Locked: Build a House and a Farm here". Press 5: same message, nothing picked.
+4. Build a House and a Farm: "Quarry unlocked in Green Meadow" (or the quest message), and the Quarry turns normal. The ring grows around the Farm too.
+5. Esc with nothing picked closes the shop; Esc again opens the pause menu. Esc > Achievements shows 1-2/16; Back returns.
+6. Click the quest panel: it folds to "n/13"; J unfolds it.
+7. Scroll to a camp (the tan ring on the minimap side of the map; guards are brown dots on the minimap). Watch the 6 guards walk round. Try to build a House inside the ring: "Camp land: win the camp first".
+8. Train 2 parties, select them (Q/E), right click a guard: the ring turns orange and the guards fight. Pull your soldiers out: about 10 s later it turns tan again and they patrol. Go back and kill all 6: "<Name> joins you! +20F 20G", a Camp Hall with a blue pennant stands there, and the land around it is yours.
+9. Clear every cave and press C twice: Whispering Woods opens; the banner says "Place your Outpost on open grass"; that city's shop has its own locks again.
+10. Save (Esc > Save game), quit, start the game, Load: quests, shop unlocks, camps (won, hostile, guards' HP) are all back.
+11. Start a second new game: the Keep hint doesn't come back (it's learnt). Esc > Achievements > Reset hints, then a new game: it does.
+12. Listen: the achievement toast plays the research chime. No new sound files in this chat.
+
+### AGENTERN TASKS (each self-contained; run on Jamie's PC in PowerShell)
+**A1. Windows exe + smoke test + zip**
+- Files: `build/CornerKingdoms.exe`, `build/PLAY.txt`, `build/CornerKingdoms_win64.zip`.
+- Steps:
+  1. `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git checkout main; git pull`
+  2. `& "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --import` (run again if it crashes on WAVs).
+  3. `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
+  4. `New-Item -ItemType Directory -Force "$env:TEMP\ck_exe_test_village" | Out-Null; Copy-Item build\CornerKingdoms.exe "$env:TEMP\ck_exe_test_village\"; & "$env:TEMP\ck_exe_test_village\CornerKingdoms.exe" --quit-after 600; $LASTEXITCODE`
+  5. Add these lines to `build\PLAY.txt` (under the controls): `B: open/close the shop (build menu) of this city`, `J: fold/unfold the quest panel`, `Esc > Achievements: your achievements, Reset hints`.
+  6. `Compress-Archive -Force -Path build\CornerKingdoms.exe, build\PLAY.txt -DestinationPath build\CornerKingdoms_win64.zip`
+- Expected: step 4 prints `0`; the log shows the `window:`, `catalog:` and `map:` lines and no `SCRIPT ERROR`.
+- Check: `Get-Item build\CornerKingdoms_win64.zip | Select Length` (a few MB); open the zip and see both files.
+
+**A2. Hand test**
+- Run the "Hand-test checklist" above in the exe from A1, then on https://corner-kingdoms-site.vercel.app/play.
+- Expected: every item as written. Report: item number, pass/fail, and for a fail what happened (a screenshot if possible: Win+Shift+S).
+
+**A3. More hint texts (optional)**
+- File: `data/hints.json`.
+- Steps: add entries to "hints" in the same format `{ "id": "<unique>", "text": "<10 words or fewer>", "show": "<condition>", "done": "<condition>" }`. Use only condition names listed in `scripts/tutorial.gd` `cond()` (no_keep, keep, no_outpost, outpost, shop_closed, shop_opened, no_house, house, has_house, no_farm, farm, no_woodcutter, woodcutter, shop_has_locks, no_barracks, barracks, no_soldiers, soldiers, first_cave, cave, more_caves, unlocked, can_found, founded, camp_near, camp_won) or `"done": "seen", "seconds": 6`. Order = priority. Don't change existing ids.
+- Check: `& "<console Godot from A1 step 2>" --headless --path . -s res://tests/test_tutorial_quests.gd` → `tutorial + quest tests: N passed, 0 failed` (it checks words ≤10 and width).
+
+**A4. More achievements (optional)**
+- File: `data/achievements.json`.
+- Steps: append `{ "id": "<unique>", "name": "<≤16 chars>", "info": "<≤30 chars>", "when": <goal> }`. Goal types: keep; build {building, count}; train {count}; cave {count}; all_caves; found {count}; camp {count}; research {count}; influence {tiles}; full_store; boss; shopkeeper; questor.
+- Check: `... -s res://tests/test_achievements.gd` → 0 failed.
+
+**A5. More quests (optional)**
+- File: `data/quests.json` "chain".
+- Steps: append new entries AFTER the "camp" entry only, format `{ "id", "title" (short: must fit 140 px with "  10/10"), "goal", "reward": {"res": {...}} }` with the goal types of A4 (not influence/full_store/boss/shopkeeper/questor).
+- Check: `... -s res://tests/test_tutorial_quests.gd` and `... -s res://tests/test_neutral_camps.gd` → 0 failed.
+
+**A6. More camp names (optional)**
+- File: `data/village.json` `camps.names` (original names only, ≤12 characters).
+- Check: test_neutral_camps 0 failed.
+
+### UNRESOLVED ISSUES (noticed, not fixed in this chat)
+Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New ones found while building:
+13. **medium (design), confirmed**: village-mode balance is untested. The sims run with village mode off, so influence by size, shop locks, quest rewards and camp guards (12/8 HP, 3/2 damage) were never balanced by a sim. `data/village.json`, `data/quests.json`. Fix: a `village_sim.gd` that plays the quest chain with village mode forced on and prints when each quest finishes.
+14. **low, confirmed**: `scripts/village.gd:33-37` village mode can't be turned off (no Settings toggle), and it's on in the editor (F5) too. Fix: a Settings row "Village mode on/off" (needs a settings key and a new game).
+15. **low, confirmed**: `scripts/army.gd` `_think_camp` guards stay inside their leash (ring + 1.5), so archers outside it can shoot them while they can't answer (ranged 4.5 vs leash). An easy kite. Fix: guards step out up to N tiles while hostile, or the ring grows for hostile camps.
+16. **low, confirmed**: `scripts/quests.gd` `_reward` rewards stop at the storage cap with no "(store full)" note, unlike caves (`main.gd:527`).
+17. **low, suspected**: `scripts/camps.gd` `load_state(null)` (older save) places camps only away from the player's land; on a map the player already covers, 0 camps → quest 13 can never finish. Fix: allow a smaller ring, or skip quest 13 when the realm has no camp.
+18. **low, confirmed**: `data/hints.json` hints are keyboard-only ("Press B", "Press C twice", "Q selects…"); touch players get no tap version (the old status line has touch variants). Fix: a `touch_text` per hint used when `main.touch_mode`.
+19. **nit, confirmed**: `scripts/achievements.gd` `_show_toast` reuses the "research_done" chime; no dedicated achievement sound.
+20. **nit (test gap), confirmed**: the Delver (boss) achievement has no check in test_achievements (needs a dungeon run).
+21. **low, confirmed**: `scripts/main.gd` `add_ui_blocker()` is only used by the village UI (quest panel); issue #3 (copied blocker lists) is unchanged for the old UI.
+22. **nit, confirmed**: the hint banner and the achievement toast sit over the bottom map rows (they ignore the mouse, so clicks pass through, but they hide a strip of map while shown).
+23. **low, not measured**: the cost of camps (6 extra units per camp, a 0.25 s entry check) on the single-threaded web build and phones.
+24. Still not checked in the cloud: hand play, the Windows exe (A1), phones/Safari.
+
+### NEXT SESSION plan (not built): tech advancements from the Research building
+- **Goal**: tier 2 and tier 3 techs, each needing 2 earlier techs, shown in a tech tree that fits 212 x 190 px.
+- **Ideas** (tier: needs → effect):
+  - T2 Stone Walls (Masonry + Repair Crews): Wall/Gate buildings (1x1, high HP, walk-blocking; Gate lets soldiers through);
+  - T2 Watchtowers (Lookouts + Longbows): 1x1 tower that shoots raiders in range 5;
+  - T2 Granary (Better Farms + Masonry): +50 food storage per Storehouse;
+  - T2 Veterans (Longbows + Repair Crews): new soldiers +2 HP;
+  - T2 Field Medics (Better Farms + Lookouts): soldiers regen 2x out of combat;
+  - T3 Delving (Veterans + Stone Walls): dungeon levels give +25% rewards;
+  - T3 Shop Discounts (Granary + Watchtowers): building costs -15%;
+  - T3 Wide Banners (Granary + Field Medics): influence radius +1 for all buildings;
+  - T3 Camp Diplomacy (Veterans + Wide Banners): pay 60G to win a camp without a fight.
+- **Data**: extend `data/techs.json` entries with `"tier": 1|2|3`, `"needs": [2 ids]` (already supported by `research.missing_needs`), `"pos": [col, row]` for the tree layout, and new effect keys (`unit_hp_bonus {unit: n}`, `regen_soldier_mult`, `storage_bonus {food: n}`, `cost_mult`, `influence_bonus`, `dungeon_reward_mult`, `camp_buyout`). Walls/towers as normal buildings in buildings.json with `"needs_tech"` (shop lock reason "Research Stone Walls").
+- **How techs reach every city**: keep `research.apply_effects()` as the one place. It already loops every town and dungeon world; add the new keys there (economy `cost_mult`, territory `influence_bonus`, army `unit_hp_bonus` for new spawns, camps `buyout`). Shop locks: `shop.locked_ids()` also asks `research.is_done(needs_tech)`.
+- **Tree screen**: replace the list in `research_panel.gd` with 3 columns (tiers) × up to 5 rows of 16 px icons joined by 1 px lines (palette grey2 = locked, gold2 = done); the selected tech's name/cost/effect/Start below. Fits 212 x 190 (3 × 60 px columns + margins; rows 26 px).
+- **Tests**: new `tests/test_tech_tree.gd`: needs/locks, effects in every city and in later Settlements, save/load of done techs, panel fits 212x190, the tier-3 effects. research_sim if balance matters. Old suites unchanged (test_research's 53 checks use the tier-1 techs).
+- **Agentern can do**: the techs.json entries from that format (names/costs/info texts), icon checks with `python3 tools/make_sprites.py` palette check, the exe export and hand test. Design of effects and the tree code stay with Claude.

@@ -8,6 +8,8 @@ extends RefCounted
 ##             window_pos = Vector2i(x, y)  (where the player dragged the window; missing =
 ##                                          bottom-right corner; desktop only)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
+##   [tutorial] done = ["keep", ...]        (village mode: hints already learnt;
+##                                          only written once there is one)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
 ## Tests set `SettingsStore.default_path` to a different file first, so they
@@ -34,6 +36,7 @@ var screen_shake := DEFAULT_SHAKE
 var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
 var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
+var hints_done: Array = []             ## tutorial hint ids (village mode)
 
 
 func _init(p_path: String = "") -> void:
@@ -56,6 +59,8 @@ func load_file() -> bool:
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
 	var wp = cfg.get_value("display", "window_pos") if cfg.has_section_key("display", "window_pos") else null
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
+	var hd = cfg.get_value("tutorial", "done", [])
+	hints_done = Array(hd).filter(func(x): return x is String) if hd is Array else []
 	return true
 
 
@@ -69,6 +74,8 @@ func save() -> Error:
 	if WindowSizer.valid_pos(window_pos):
 		cfg.set_value("display", "window_pos", window_pos)
 	cfg.set_value("game", "difficulty", difficulty)
+	if not hints_done.is_empty():
+		cfg.set_value("tutorial", "done", hints_done)
 	return cfg.save(path)
 
 

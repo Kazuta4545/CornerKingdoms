@@ -1,0 +1,19 @@
+{
+  "info": "Tutorial hints (scripts/tutorial.gd). At most one shows, the first whose 'show' condition is true and that isn't done. Done when its 'done' condition is true ('seen' = after 'seconds' on screen); done hints never come back (settings.cfg [tutorial]). Text: 10 words or fewer. Condition names are coded in tutorial.gd.",
+  "hints": [
+    { "id": "keep", "text": "Place your Keep on open grass", "show": "no_keep", "done": "keep" },
+    { "id": "outpost", "text": "Place your Outpost on open grass", "show": "no_outpost", "done": "outpost" },
+    { "id": "shop", "text": "Press B to open the shop", "show": "shop_closed", "done": "shop_opened" },
+    { "id": "house", "text": "Build a House to grow", "show": "no_house", "done": "house" },
+    { "id": "ring", "text": "Every building grows your ring of land", "show": "has_house", "done": "seen", "seconds": 6 },
+    { "id": "farm", "text": "Farms make food: build one", "show": "no_farm", "done": "farm" },
+    { "id": "wood", "text": "Woodcutters must touch a Storehouse", "show": "no_woodcutter", "done": "woodcutter" },
+    { "id": "locked", "text": "Grey buildings unlock when you meet their goal", "show": "shop_has_locks", "done": "seen", "seconds": 6 },
+    { "id": "barracks", "text": "Build a Barracks to train soldiers", "show": "no_barracks", "done": "barracks" },
+    { "id": "train", "text": "Click the Barracks to train a party", "show": "no_soldiers", "done": "soldiers" },
+    { "id": "attack", "text": "Q selects soldiers; right click enemies to attack", "show": "first_cave", "done": "cave" },
+    { "id": "caves", "text": "Clear every cave to unlock a Settlement", "show": "more_caves", "done": "unlocked" },
+    { "id": "found", "text": "Press C twice to found a Settlement", "show": "can_found", "done": "founded" },
+    { "id": "camp", "text": "Beat a camp's six guards to win it", "show": "camp_near", "done": "camp_won" }
+  ]
+}

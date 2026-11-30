@@ -185,7 +185,7 @@ func _test_save(main: Node) -> void:
 	var path := "user://test_settlements_save.json"
 	check(SaveGame.write(path, st, 1.0) == "", "written")
 	var r: Dictionary = SaveGame.read(path)
-	check(r.ok and r.version == 3, "reads back as version 3")
+	check(r.ok and r.version == SaveGame.VERSION, "reads back as the current version")
 	var nm: Node = await new_main()
 	nm.apply_save(r.state)
 	await frames(1)

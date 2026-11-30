@@ -23,9 +23,16 @@ extends RefCounted
 ## 3 (settlements chat) adds "settlements" (one entry per Settlement, the same
 ## per-city keys as the home town at the top level, without stock/research),
 ## "view_town" (city on screen) and "unlocked" (2 -> 3: none).
+## 4 (villages chat, village mode) adds "quests" ({index, trained}) at the top
+## and, per city (home at the top, every Settlement entry), "shop" (unlocked
+## building ids) and "camps" (neutral camps; their guards are army units).
+## 3 -> 4: no quest progress (the chain catches up quietly from the game),
+## shop unlocks latched from the buildings, fresh camps that avoid the
+## buildings already there. All three are optional (a game without village
+## mode, e.g. in old tests, writes none of them).
 
 const GAME := "Corner Kingdoms"
-const VERSION := 3
+const VERSION := 4
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -141,6 +148,10 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 		state["settlements"] = []
 		state["view_town"] = 0
 		state["unlocked"] = 0
+	if from_version < 4:
+		# Version 3 had no village mode: empty quest progress; "shop" and
+		# "camps" stay missing, which the game reads as "work them out".
+		state["quests"] = {}
 	return state
 
 
@@ -156,6 +167,9 @@ static func check_state(state: Dictionary) -> String:
 	if why != "":
 		return why
 	if not (_stock_ok(state.stock) and _research_ok(state.research)):
+		return "Save file is broken"
+	var qs = state.get("quests", {})
+	if not (qs is Dictionary and _num(qs.get("index", 0)) and _num(qs.get("trained", 0))):
 		return "Save file is broken"
 	var list = state.get("settlements", [])
 	if not (list is Array and _num(state.get("view_town", 0)) and _num(state.get("unlocked", 0))):
@@ -194,7 +208,25 @@ static func _town_check(state: Dictionary) -> String:
 	if not (_queues_ok(state.queues) and _building_hp_ok(state.building_hp)
 			and _raids_ok(state.raids) and _all_numbers(state.objects)):
 		return "Save file is broken"
+	if not (_shop_ok(state.get("shop", [])) and _camps_ok(state.get("camps", []))):
+		return "Save file is broken"
 	return ""
+
+
+## Village mode (version 4): ["market", ...]
+static func _shop_ok(s) -> bool:
+	return s is Array and s.all(func(v): return v is String)
+
+
+## Village mode (version 4): [{id, name, origin, center, hostile, won, calm, paid}]
+static func _camps_ok(list) -> bool:
+	if not list is Array:
+		return false
+	for c in list:
+		if not (c is Dictionary and c.get("id") is String and c.get("origin") is Vector2i
+				and c.get("center") is Vector2 and c.get("won") is bool and c.get("paid", {}) is Dictionary):
+			return false
+	return true
 
 
 ## Checks one level deeper than the keys above (review #14 / N2): every value

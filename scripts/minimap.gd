@@ -6,6 +6,7 @@ extends Control
 ## Left click or drag on it moves the camera there (camera.jump_to).
 
 const BORDER := 2
+const C_NEUTRAL := Color("cc9b5a")   ## palette brown4: camp guards
 const UI_DIR := "res://assets/sprites/ui/"
 const C_GRASS := Color("3e6f38")
 const C_INSIDE := Color("5a8a3c")
@@ -207,6 +208,8 @@ func _draw() -> void:
 		var col := C_ENEMY
 		if u.side == "player":
 			col = C_SELECTED if u.selected else C_SOLDIER
+		elif u.side == "neutral":
+			col = C_NEUTRAL   # camp guards (village mode)
 		if u.has("raid") and k == 1:
 			# raiders: a blinking 2x2 mark so they stand out from cave enemies
 			draw_rect(Rect2(Vector2(t) + Vector2(BORDER - 1, BORDER - 1), Vector2(2, 2)), C_RAID if blink else C_ENEMY)
