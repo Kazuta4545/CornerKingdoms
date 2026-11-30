@@ -47,11 +47,16 @@ func place_terrain(p_model: GridModel, list: Array) -> void:
 		objects.append({"index": objects.size(), "type": type, "tile": t, "uid": 0, "broken": false})
 
 
-## Register the object unit types and spawn one still unit per object.
+## Register the unit types of the objects on this map (only those, so a map
+## without objects leaves the army's data as it was) and spawn one still unit
+## per object.
 func spawn_units(p_army: Node2D, p_economy: Economy) -> void:
 	army = p_army
 	economy = p_economy
-	for type in defs:
+	var used := {}
+	for o in objects:
+		used[o.type] = true
+	for type in used:
 		var d: Dictionary = defs[type]
 		army.defs["obj_" + type] = {"name": str(d.get("name", type)), "side": "neutral",
 			"hp": int(d.get("hp", 10)), "damage": 0, "range": 0, "cooldown": 1, "speed": 0, "aggro": 0,

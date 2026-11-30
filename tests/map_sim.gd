@@ -1,0 +1,177 @@
+extends "res://tests/test_base.gd"
+## Balance check for every map (simulated time, real rules), like
+## balance_sim.gd but with an automatic builder so it works on any layout:
+## Keep at the map's start tile, then House, Storehouse, 2 Woodcutters
+## (touching it), Farm, Quarry, House, Barracks, House at the nearest free
+## spots (one empty tile kept around each building so paths stay open), a
+## Melee + a Ranged party, then march to the nearest cave and fight.
+## PASS = on every map the first cave is cleared within LIMIT seconds with
+## the starting resources.
+##   godot --headless --path . -s res://tests/map_sim.gd [-- --map=<id>]
+
+const DT := 0.1
+const LIMIT := 480.0
+const ORDER := ["house", "storehouse", "woodcutter", "farm", "woodcutter", "quarry", "house", "barracks", "house"]
+
+var main: Node
+var t := 0.0
+
+
+func tick() -> void:
+	main.economy.tick(DT)
+	main.barracks.tick(DT)
+	main.caves.tick(DT)
+	main.army.step(DT)
+	main.raids.tick(DT)
+	main.building_hp.tick(DT)
+	t += DT
+
+
+## True when nothing but grass/roads is within 1 tile around the footprint
+## (and the footprint itself is buildable).
+func roomy(origin: Vector2i, size: Vector2i, allow_touch: int = 0) -> bool:
+	for y in range(origin.y - 1, origin.y + size.y + 1):
+		for x in range(origin.x - 1, origin.x + size.x + 1):
+			var c := Vector2i(x, y)
+			var inside := x >= origin.x and y >= origin.y and x < origin.x + size.x and y < origin.y + size.y
+			if inside:
+				if not main.model.is_free(c):
+					return false
+			elif main.model.in_bounds(c):
+				var id: int = main.model.building_at(c)
+				if id != 0 and id != allow_touch:
+					return false
+	return true
+
+
+## Best spot for `type` near the Keep ("" = none).
+func spot_for(type_id: String) -> Vector2i:
+	var type: Dictionary = main.catalog.get_type(type_id)
+	var keep_id: int = main.territory.keep_id()
+	var k: Dictionary = main.model.get_building(keep_id)
+	var kc := Vector2(k.origin) + Vector2(1.5, 1.5)
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	var store := 0
+	if type_id == "woodcutter":
+		for id in main.model.get_all_buildings():
+			if main.model.get_building(id).type == "storehouse":
+				store = id
+	for y in range(main.model.height):
+		for x in range(main.model.width):
+			var o := Vector2i(x, y)
+			if main.territory.check(type, o) != "":
+				continue
+			if store != 0:
+				var s: Dictionary = main.model.get_building(store)
+				var touch := false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if o + d == s.origin:
+						touch = true
+				if not touch or not roomy(o, type.size, store):
+					continue
+			elif not roomy(o, type.size):
+				continue
+			var d := (Vector2(o) + Vector2(type.size) / 2.0).distance_to(kc)
+			if d < 3.0:
+				continue
+			if d < best_d:
+				best_d = d
+				best = o
+	return best
+
+
+func run_map(id: String) -> Dictionary:
+	MapCatalog.pending_new = id
+	main = await new_main()
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	main.raids.set_process(false)
+	main.dungeons.set_process(false)
+	t = 0.0
+	var e: Economy = main.economy
+	var cat: BuildingCatalog = main.catalog
+	var st: Array = main.map_data.get("start_camera_tile", [24, 20])
+	var res := {"id": id, "biome": main.map_data.biome, "ok": false, "note": ""}
+	if e.try_place(cat.get_type("keep"), Vector2i(int(st[0]) - 1, int(st[1]) - 1)) != "":
+		res.note = "Keep didn't fit"
+		return res
+	var barracks := 0
+	for type_id in ORDER:
+		var placed := false
+		while not placed and t < LIMIT:
+			var at := spot_for(type_id)
+			if at.x < 0:
+				break
+			var why := e.try_place(cat.get_type(type_id), at)
+			if why == "":
+				placed = true
+				if type_id == "barracks":
+					barracks = main.model.building_at(at)
+			elif why.begins_with("Need") or why == "Units in the way":
+				for i in 10:
+					tick()
+			else:
+				res.note = "%s: %s" % [type_id, why]
+				break
+		if not placed:
+			res.note = res.note if res.note != "" else "no spot for " + type_id
+			return res
+	for p in ["melee", "ranged"]:
+		while main.barracks.enqueue(barracks, p) != "" and t < LIMIT:
+			tick()
+	while main.army.soldier_count() < 6 and t < LIMIT:
+		tick()
+	res["army"] = t
+	var kc := Vector2(st[0], st[1]) + Vector2(0.5, 0.5)
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.distance_to(kc) < best.center.distance_to(kc):
+			best = c
+	res["cave"] = best.name
+	res["waves"] = best.waves
+	var army = main.army
+	var dest := Vector2i((best.center + (kc - best.center).normalized() * 5.0).round())
+	army.order_move(army.soldiers(), dest)
+	var guard := 0.0
+	while army.soldiers().any(func(u): return army.is_moving(u)) and t < LIMIT and guard < 200.0:
+		tick()
+		guard += DT
+	var lost := [0]
+	army.unit_died.connect(func(u): if u.side == "player": lost[0] += 1)
+	while not best.cleared and army.soldier_count() > 0 and t < LIMIT:
+		var foes: Array = army.enemies().filter(func(o): return o.cave == best.id)
+		for u in army.soldiers():
+			if u.order == "idle" and not foes.is_empty():
+				army.order_attack([u], foes[0])
+		tick()
+	res["cleared"] = t
+	res["lost"] = lost[0]
+	res.ok = best.cleared and t <= LIMIT
+	if not best.cleared:
+		res.note = "not cleared (%d soldiers left)" % army.soldier_count()
+	main.queue_free()
+	await frames(2)
+	return res
+
+
+func _initialize() -> void:
+	SettingsStore.default_path = "user://test_settings.cfg"
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--map="):
+			only = a.substr(6)
+	var ids: Array = [only] if only != "" else MapCatalog.ids()
+	print("| Map | Biome | First cave (waves) | Army of 6 | Cave cleared | Lost of 6 | Result |")
+	print("|---|---|---|---|---|---|---|")
+	var all_ok := true
+	for id in ids:
+		var r: Dictionary = await run_map(id)
+		all_ok = all_ok and r.ok
+		var fmt := func(s): return "%d:%02d" % [int(s) / 60, int(s) % 60] if s != null else "-"
+		print("| %s | %s | %s %s | %s | %s | %s | %s |" % [id, r.biome, r.get("cave", "-"), str(r.get("waves", "")),
+			fmt.call(r.get("army")), fmt.call(r.get("cleared")), str(r.get("lost", "-")),
+			"PASS" if r.ok else "FAIL " + r.note])
+	print("map balance: %s" % ("PASS" if all_ok else "FAIL"))
+	quit(0 if all_ok else 1)
