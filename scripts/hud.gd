@@ -15,7 +15,8 @@ var ranged_button: Button
 ## "Dungeon" / "Town" view button under the army buttons. Hidden until a
 ## dungeon has soldiers inside (scripts/dungeons.gd shows it).
 var view_button: Button
-## City button (Settlements): which city is on screen, C / click = next one.
+## City button (Settlements): "2/3" = city 2 of 3 on screen ("+" = one more
+## can be founded), C / click = next one.
 ## Hidden until a Settlement is unlocked (scripts/settlements.gd).
 var city_button: Button
 

@@ -81,7 +81,7 @@ func _test_unlock_and_found() -> Node:
 	check(main.settlements.unlocked == 1, "the last cave unlocks Settlement 1")
 	check(status(main) == "All caves cleared! Settle Whispering Woods: press C", "unlock message: %s" % status(main))
 	var row: Control = main.hud.city_button.get_meta("row")
-	check(row.visible and main.hud.city_button.text == "Home 1/1+", "city button shows: %s" % main.hud.city_button.text)
+	check(row.visible and main.hud.city_button.text == "1/1+", "city button shows: %s" % main.hud.city_button.text)
 	key(KEY_C)
 	await frames(1)
 	check(main.towns.size() == 1 and status(main) == "Found a settlement on Whispering Woods? Press C again", "first C asks")
@@ -101,7 +101,7 @@ func _test_unlock_and_found() -> Node:
 	var shown: Array = main.toolbar.shown_indices().map(func(i): return main.toolbar.type_ids()[i])
 	check(shown == ["outpost"], "before the Outpost only its button shows: %s" % str(shown))
 	check(main.toolbar.has_selection(), "the Outpost tool is picked")
-	check(main.hud.city_button.text == "Whisper 2/2", "city button: %s" % main.hud.city_button.text)
+	check(main.hud.city_button.text == "2/2", "city button: %s" % main.hud.city_button.text)
 	return main
 
 
@@ -142,6 +142,7 @@ func _test_switch_and_background(main: Node) -> void:
 	var cam_here: Vector2i = main.camera.cam
 	key(KEY_C)
 	check(main.town == home and main.model == home.model and main.army == home.army, "C goes back home (aliases follow)")
+	check(status(main) == "Green Meadow (home)", "switch message: %s" % status(main))
 	check(home.view.visible and not t.view.visible, "home drawn, Settlement hidden")
 	check(main.view.terrain.biome == "", "Meadow ground again")
 	var left: float = t.barracks.queue_of(bid)[0].left
@@ -152,6 +153,7 @@ func _test_switch_and_background(main: Node) -> void:
 	check(t.impacts.silent and not home.impacts.silent, "a city off screen makes no sound")
 	key(KEY_C)
 	check(main.town == t and main.camera.cam == cam_here, "back in the Settlement, camera where it was")
+	check(status(main) == "Whispering Woods: Settlement 1, enemies x1.2", "switch message: %s" % status(main))
 
 
 func _test_scaling_and_research(main: Node) -> void:
@@ -240,7 +242,7 @@ func _test_chain(main: Node) -> void:
 	check(t2 != null and main.towns.size() == 3 and main.town == t and is_equal_approx(t2.army.enemy_scale, 1.4),
 		"Settlement 2 founded off screen, x1.4")
 	main.show_town(2)
-	check(main.town == t2 and main.hud.city_button.text == "Frostme 3/3", "and shown: %s" % main.hud.city_button.text)
+	check(main.town == t2 and main.hud.city_button.text == "3/3", "and shown: %s" % main.hud.city_button.text)
 	var hud_bottom: float = main.hud.get_global_rect().end.y
 	check(hud_bottom <= 256 - 48, "HUD with the city row fits above the toolbar (%d)" % hud_bottom)
 

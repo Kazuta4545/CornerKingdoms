@@ -15,7 +15,6 @@ extends Node
 
 const DEFAULT_PATH := "res://data/settlements.json"
 const BLINK := 0.5              ## seconds per blink of the city button alert
-const NAME_LEN := 7             ## city button: name cut to this many letters
 
 var main: Node                  ## main.gd
 var step := 0.2
@@ -115,6 +114,14 @@ func cycle() -> void:
 		return
 	_confirm_left = 0.0
 	main.show_town(next)
+	main.show_message(city_text(main.town), main.NEWS_SECONDS)
+
+
+## "Green Meadow (home)" / "Whispering Woods: Settlement 1, enemies x1.2".
+func city_text(t) -> String:
+	var nm := str(t.map_data.get("name", t.map_id))
+	return "%s (home)" % nm if t.index == 0 else "%s: Settlement %d, enemies x%s" % [nm, t.index,
+		String.num(enemy_mult(t.index), 1)]
 
 
 ## Realm storage cap: base_storage once + every city's own storage.
@@ -144,8 +151,8 @@ func refresh_button() -> void:
 		return
 	var count := city_count()
 	var shown := count > 1 or can_found()
-	var text := "Settle?" if _confirm_left > 0.0 else "%s %d/%d%s" % [str(main.town.short_name).left(NAME_LEN),
-		main.town.index + 1, count, "+" if can_found() else ""]
+	var text := "Settle?" if _confirm_left > 0.0 else "%d/%d%s" % [main.town.index + 1, count,
+		"+" if can_found() else ""]
 	main.hud.set_city_button(shown, text)
 
 
