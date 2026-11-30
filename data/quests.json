@@ -1,18 +1,259 @@
 {
   "info": "Village mode. unlocks: per-city shop locks (scripts/shop.gd). chain: the quest line in the top-left panel (scripts/quests.gd). Goal and reward formats are described in those scripts.",
   "unlocks": [
-    { "id": "quarry", "text": "Build a House and a Farm here",
-      "goal": { "all": [ { "type": "build", "building": "house", "count": 1 },
-                         { "type": "build", "building": "farm", "count": 1 } ] } },
-    { "id": "barracks", "text": "Build 2 Houses here",
-      "goal": { "type": "build", "building": "house", "count": 2 } },
-    { "id": "market", "text": "Build 2 Farms here",
-      "goal": { "type": "build", "building": "farm", "count": 2 } },
-    { "id": "manor", "text": "Build a Market here",
-      "goal": { "type": "build", "building": "market", "count": 1 } },
-    { "id": "research", "text": "Build a Barracks and a Market here",
-      "goal": { "all": [ { "type": "build", "building": "barracks", "count": 1 },
-                         { "type": "build", "building": "market", "count": 1 } ] } }
+    {
+      "id": "quarry",
+      "text": "Build a House and a Farm here",
+      "goal": {
+        "all": [
+          {
+            "type": "build",
+            "building": "house",
+            "count": 1
+          },
+          {
+            "type": "build",
+            "building": "farm",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "barracks",
+      "text": "Build 2 Houses here",
+      "goal": {
+        "type": "build",
+        "building": "house",
+        "count": 2
+      }
+    },
+    {
+      "id": "market",
+      "text": "Build 2 Farms here",
+      "goal": {
+        "type": "build",
+        "building": "farm",
+        "count": 2
+      }
+    },
+    {
+      "id": "manor",
+      "text": "Build a Market here",
+      "goal": {
+        "type": "build",
+        "building": "market",
+        "count": 1
+      }
+    },
+    {
+      "id": "research",
+      "text": "Build a Barracks and a Market here",
+      "goal": {
+        "all": [
+          {
+            "type": "build",
+            "building": "barracks",
+            "count": 1
+          },
+          {
+            "type": "build",
+            "building": "market",
+            "count": 1
+          }
+        ]
+      }
+    }
   ],
-  "chain": []
+  "chain": [
+    {
+      "id": "keep",
+      "title": "Place your Keep",
+      "goal": {
+        "type": "keep"
+      },
+      "reward": {
+        "res": {
+          "wood": 10
+        }
+      }
+    },
+    {
+      "id": "house",
+      "title": "Build a House",
+      "goal": {
+        "type": "build",
+        "building": "house",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "food": 10
+        }
+      }
+    },
+    {
+      "id": "farm",
+      "title": "Build a Farm",
+      "goal": {
+        "type": "build",
+        "building": "farm",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "wood": 15
+        }
+      }
+    },
+    {
+      "id": "wood",
+      "title": "Storehouse + Woodcutter",
+      "goal": {
+        "all": [
+          {
+            "type": "build",
+            "building": "storehouse",
+            "count": 1
+          },
+          {
+            "type": "build",
+            "building": "woodcutter",
+            "count": 1
+          }
+        ]
+      },
+      "reward": {
+        "res": {
+          "wood": 20
+        }
+      }
+    },
+    {
+      "id": "quarry",
+      "title": "Build a Quarry",
+      "goal": {
+        "type": "build",
+        "building": "quarry",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "food": 15,
+          "wood": 10
+        }
+      }
+    },
+    {
+      "id": "houses",
+      "title": "Grow to 2 Houses",
+      "goal": {
+        "type": "build",
+        "building": "house",
+        "count": 2
+      },
+      "reward": {
+        "res": {
+          "stone": 10
+        }
+      }
+    },
+    {
+      "id": "barracks",
+      "title": "Build a Barracks",
+      "goal": {
+        "type": "build",
+        "building": "barracks",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "food": 20
+        },
+        "unlock": [
+          "research"
+        ]
+      }
+    },
+    {
+      "id": "train",
+      "title": "Train a party",
+      "goal": {
+        "type": "train",
+        "count": 3
+      },
+      "reward": {
+        "res": {
+          "wood": 20
+        }
+      }
+    },
+    {
+      "id": "cave",
+      "title": "Clear a cave",
+      "goal": {
+        "type": "cave",
+        "count": 1
+      },
+      "reward": {
+        "tech": "cheapest"
+      }
+    },
+    {
+      "id": "caves",
+      "title": "Clear every cave",
+      "goal": {
+        "type": "all_caves"
+      },
+      "reward": {
+        "res": {
+          "gold": 20,
+          "stone": 20
+        }
+      }
+    },
+    {
+      "id": "found",
+      "title": "Found a Settlement",
+      "goal": {
+        "type": "found",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "food": 30,
+          "wood": 30
+        }
+      }
+    },
+    {
+      "id": "outpost",
+      "title": "Place your Outpost",
+      "goal": {
+        "type": "outpost"
+      },
+      "reward": {
+        "res": {
+          "stone": 20
+        }
+      }
+    },
+    {
+      "id": "camp",
+      "title": "Win over a camp",
+      "goal": {
+        "type": "camp",
+        "count": 1
+      },
+      "reward": {
+        "res": {
+          "gold": 30
+        },
+        "unlock": [
+          "manor"
+        ],
+        "realm": true
+      }
+    }
+  ]
 }

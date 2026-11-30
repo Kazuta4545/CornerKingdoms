@@ -15,6 +15,9 @@ extends Node
 signal event(name: String, data: Dictionary)
 
 const ShopScript := preload("res://scripts/shop.gd")
+const QuestsScript := preload("res://scripts/quests.gd")
+const QuestPanelScript := preload("res://scripts/quest_panel.gd")
+const TutorialScript := preload("res://scripts/tutorial.gd")
 const DATA_PATH := "res://data/village.json"
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
@@ -23,6 +26,9 @@ static var forced := -1
 var main: Node                   ## main.gd
 var shop: Node                   ## shop.gd: per-city unlocks
 var data: Dictionary = {}        ## data/village.json
+var quests: Node                 ## quests.gd: the quest chain
+var quest_panel: PanelContainer  ## quest_panel.gd: top left
+var tutorial: Node               ## tutorial.gd: one-line hints above the toolbar
 
 
 static func on() -> bool:
@@ -43,6 +49,16 @@ func setup(p_main: Node) -> void:
 	shop = ShopScript.new()
 	add_child(shop)
 	shop.setup(main, self)
+	quests = QuestsScript.new()
+	add_child(quests)
+	quests.setup(main, self)
+	quest_panel = QuestPanelScript.new()
+	main.stock_label.get_parent().add_child(quest_panel)
+	quest_panel.build(quests, main.stock_label.get_combined_minimum_size().y + 1)
+	main.add_ui_blocker(quest_panel)
+	tutorial = TutorialScript.new()
+	add_child(tutorial)
+	tutorial.setup(main, self)
 	main.toolbar.set_shop_mode(true)
 	main.toolbar.add_shop_toggle(toggle_shop)
 	for t in main.towns:
@@ -90,6 +106,16 @@ func toggle_shop() -> void:
 		main.show_message("Building is in the town: T for town view")
 		return
 	main.toolbar.toggle_shop()
+
+
+## J key / a click on the panel.
+func toggle_quests() -> void:
+	quest_panel.toggle()
+
+
+func _process(_delta: float) -> void:
+	if quest_panel:
+		quest_panel.visible = not main.research_panel.is_open()
 
 
 ## main.show_town: the shop shows the new city's own unlocks.

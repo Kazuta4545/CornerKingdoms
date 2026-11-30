@@ -19,6 +19,7 @@ extends Node2D
 ##   L          in a dungeon: selected soldiers walk to the stair and leave
 ##   Tab        hide/show the toolbar
 ##   B          village mode: open/close the city's shop (build menu)
+##   J          village mode: fold/unfold the quest panel (top left)
 ##   Esc        drop the tool / close the Barracks row / clear the soldier
 ##              selection, else open/close the pause menu
 ## Quitting only happens through the menu's Exit button.
@@ -666,6 +667,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_B:
 			if village:
 				village.toggle_shop()
+		KEY_J:
+			if village:
+				village.toggle_quests()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()

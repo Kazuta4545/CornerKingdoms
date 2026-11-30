@@ -124,12 +124,14 @@ func _test_locks(main: Node) -> void:
 	check(lines.has("Locked: Build a House and a Farm here"), "hover info shows the goal")
 	tb.hide_info()
 	main.territory.bonus = 99.0
+	var got: Array = []
+	main.village.shop.unlocked.connect(func(ti, id): got.append([ti, id]))
 	check(build(main, "house") == "", "House built")
 	check(tb.is_locked(qi), "Quarry still locked with only a House")
 	check(build(main, "farm") == "", "Farm built")
 	await frames(1)
 	check(not tb.is_locked(qi) and not tb._buttons[qi].disabled, "House + Farm unlock the Quarry")
-	check(tb._status.text == "Quarry unlocked in Green Meadow", "the status line says so")
+	check(got.has([0, "quarry"]), "the unlock is announced (home city, quarry)")
 	check(main.town.shop_unlocked.has("quarry"), "kept on the city")
 	var farm: Dictionary = main.model.get_all_buildings().values().filter(func(b): return b.type == "farm")[0]
 	main.economy.try_remove(farm.origin)

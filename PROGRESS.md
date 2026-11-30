@@ -1392,3 +1392,43 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
 - Economy's info box shows the radius.
 - Also added for camps (step 8): `Territory.foreign` (camp land: "Camp land: win the camp first"; the Keep: "Too close to a camp"). Empty by default.
 - Checks: test_shop 75/75. Every old suite has the same count; all 5 sim tables identical to the baseline (diffed).
+
+### Step 5: quests + panel (done)
+- `scripts/quests.gd`, `scripts/quest_panel.gd`, `data/quests.json` "chain" (13 quests). Goals count over the whole realm, from the game itself (so an older save catches up quietly).
+- The chain, with rewards:
+  1. Place your Keep: +10W;
+  2. Build a House: +10F;
+  3. Build a Farm: +15W;
+  4. Storehouse + Woodcutter: +20W;
+  5. Build a Quarry: +10W 15F;
+  6. Grow to 2 Houses: +10S;
+  7. Build a Barracks: +20F and **Research unlocked in that city**;
+  8. Train a party: +20W;
+  9. Clear a cave: **free tech** (the cheapest that can start);
+  10. Clear every cave: +20S 20G;
+  11. Found a Settlement: +30F 30W;
+  12. Place your Outpost: +20S;
+  13. Win over a camp: +30G and **Manor unlocked in every city**.
+- Panel: top-left under the stock bar, 140 px wide, "Quest n/13", title + progress ("1/2"), reward in gold. A click or **J** folds it to "n/13". Hidden while the Research panel is open. It blocks map clicks in every city (`main.add_ui_blocker`).
+- "Quest done: Build a House! +10F" on the status line.
+
+### Step 6: mini tutorial hints (done)
+- `scripts/tutorial.gd` + `data/hints.json` (14 hints, all ≤10 words, checked by the suite).
+- One hint at a time, in a gold one-line banner just above the toolbar (ignores the mouse). Priority = file order; a hint is done when its "done" condition holds ("seen" = after N seconds on screen).
+- Done ids are saved in settings.cfg `[tutorial] done` (SettingsStore `hints_done`, written only when non-empty, so old settings files and test_settings are unchanged). Never repeated, also in a new game; Reset hints is on the Achievements page (step 7).
+- First steps of a new game:
+  1. "Place your Keep on open grass";
+  2. "Press B to open the shop";
+  3. "Build a House to grow";
+  4. "Every building grows your ring of land";
+  5. "Farms make food: build one";
+  6. "Woodcutters must touch a Storehouse";
+  7. … "Build a Barracks to train soldiers";
+  8. "Click the Barracks to train a party";
+  9. "Q selects soldiers; right click enemies to attack";
+  10. "Clear every cave to unlock a Settlement";
+  11. "Press C twice to found a Settlement";
+  12. "Place your Outpost on open grass";
+  13. "Beat a camp's six guards to win it".
+- Old code touched: main.gd (J key); settings_store.gd (`hints_done`, `[tutorial]`).
+- Checks: `tests/test_tutorial_quests.gd` 62/62 (a scripted new player from the Keep to a founded Settlement, hint + quest at every step; data word counts and widths; panel position/fold; quiet catch-up; hints saved/reset). test_shop 75/75. All old suites same counts; sims identical.
