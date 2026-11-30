@@ -1,0 +1,75 @@
+extends "res://tests/test_base.gd"
+## Checks for the fixes from the "Review + cleanup chat" (PROGRESS.md). Each
+## part names the review item it guards. Uses its own settings and save files
+## (never Jamie's).
+##   godot --headless --path . -s res://tests/test_review.gd
+
+const CatalogScript := preload("res://scripts/building_catalog.gd")
+const GridModelScript := preload("res://scripts/grid_model.gd")
+const WalkersScript := preload("res://scripts/walkers.gd")
+const PATH := "user://test_review.cfg"
+
+var cat: BuildingCatalog
+var _made: Array[Node] = []
+
+
+func _initialize() -> void:
+	SettingsStore.default_path = PATH
+	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
+	_test_walkers_reopen()
+	await _test_object_reopens_villager_path()
+	for n in _made:
+		n.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	finish("review tests")
+
+
+## A fresh Main on map `map_id` with processing off and plenty of everything.
+func prep(map_id: String) -> Node:
+	MapCatalog.pending_new = map_id
+	var main: Node = await new_main()
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	main.raids.set_process(false)
+	main.research.set_process(false)
+	main.dungeons.set_process(false)
+	return main
+
+
+func done_with(main: Node) -> void:
+	main.queue_free()
+	await frames(2)
+
+
+# --- #1: villagers walk over a demolished / destroyed building's tiles --------
+
+func _test_walkers_reopen() -> void:
+	print("#1 walkers: removed buildings open up again")
+	var m := GridModelScript.new(cat.grid_size.x, cat.grid_size.y)
+	var w = WalkersScript.new()
+	w.setup(m, cat)
+	_made.append(w)
+	var at := Vector2i(10, 10)
+	m.place("house", at, cat.get_type("house").size)
+	check(not w.is_walkable(at), "#1 a House's tile is solid for villagers")
+	m.remove_at(at)
+	check(w.is_walkable(at), "#1 after demolishing it, the tile is walkable again")
+	var p: Array[Vector2i] = w.path_between(Vector2i(8, 10), Vector2i(13, 10))
+	check(p.size() == 6, "#1 the path goes straight across the old House (%d tiles)" % p.size())
+	m.set_terrain(Vector2i(20, 20), "object")
+	w.rebuild()
+	check(not w.is_walkable(Vector2i(20, 20)), "N1 object terrain is solid for villagers")
+	m.set_terrain(Vector2i(20, 20), "")
+	check(w.is_walkable(Vector2i(20, 20)), "N1 cleared terrain opens up without a building change")
+
+
+## N1 in the real game: breaking the Greycrag Pass door opens it for villagers.
+func _test_object_reopens_villager_path() -> void:
+	print("N1 map objects: a broken door opens the villagers' path")
+	var main: Node = await prep("greycrag_pass")
+	var door: Dictionary = main.map_objects.object_at(Vector2i(31, 19))
+	check(not door.is_empty() and not main.view.walkers.is_walkable(door.tile), "N1 the door tile is solid for villagers")
+	main.army.kill(main.army.get_unit(door.uid))
+	check(main.view.walkers.is_walkable(Vector2i(31, 19)), "N1 after breaking it, villagers can walk through")
+	await done_with(main)

@@ -5,6 +5,8 @@ extends RefCounted
 
 signal building_placed(building_id: int)
 signal building_removed(building_id: int, info: Dictionary)
+## A tile's terrain changed after it was set (e.g. a map object broke).
+signal terrain_changed(cell: Vector2i)
 
 const NO_BUILDING := 0
 
@@ -14,7 +16,7 @@ var height: int
 var _cells: Dictionary = {}      # Vector2i -> building id
 var _buildings: Dictionary = {}  # building id -> {"type": String, "origin": Vector2i, "size": Vector2i}
 var _next_id: int = 1
-## Fixed map features: Vector2i -> "water" or "cave". Nothing can be built on
+## Map features: Vector2i -> "water", "cave", "rock" or "object". Nothing can be built on
 ## them and nobody walks through them (see walkers.gd / army.gd).
 var _terrain: Dictionary = {}
 
@@ -32,12 +34,16 @@ func is_free(cell: Vector2i) -> bool:
 	return in_bounds(cell) and not _cells.has(cell) and not _terrain.has(cell)
 
 
-## Marks a map feature ("water", "cave"); "" clears it.
+## Marks a map feature ("water", "cave", "rock", "object"); "" clears it.
+## Emits terrain_changed when the tile really changes.
 func set_terrain(cell: Vector2i, kind: String) -> void:
+	if kind == terrain_at(cell) or (kind != "" and not in_bounds(cell)):
+		return
 	if kind == "":
 		_terrain.erase(cell)
-	elif in_bounds(cell):
+	else:
 		_terrain[cell] = kind
+	terrain_changed.emit(cell)
 
 
 func terrain_at(cell: Vector2i) -> String:
