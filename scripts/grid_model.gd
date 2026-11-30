@@ -148,11 +148,3 @@ func count_by_type(type_id: String) -> int:
 
 func occupied_count() -> int:
 	return _cells.size()
-
-
-func clear() -> void:
-	for id in _buildings.keys():
-		var info: Dictionary = _buildings[id]
-		_buildings.erase(id)
-		building_removed.emit(id, info)
-	_cells.clear()

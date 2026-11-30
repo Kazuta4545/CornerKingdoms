@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "data" / "maps"
 W, H = 48, 40
-KEEP_NEED = 8 + 7 + 2   # keep influence + leash + clearance (data: buildings/caves.json)
+KEEP_NEED = 8 + 7 + 2   # keep influence + leash + clearance (data: buildings.json influence, cave leash_radius, caves.json keep_clearance)
 
 
 def cave(cid, name, tile, waves, reward, dungeon, dname, leash=7, spawn=3):

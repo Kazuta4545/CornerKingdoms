@@ -2,7 +2,7 @@
   "id": "meadow",
   "name": "Green Meadow",
   "biome": "meadow",
-  "info": "Map 1: the original map (lakes from the old data/map.json, caves from data/caves.json).",
+  "info": "Map 1: the original map (the same lakes and caves the game had before there were several maps).",
   "start_camera_tile": [24, 20],
   "water": [
     [12, 17, 4, 5],

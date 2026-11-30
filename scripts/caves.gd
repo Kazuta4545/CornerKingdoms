@@ -1,6 +1,8 @@
 extends Node2D
-## Enemy caves from data/caves.json. Each cave is a 2x2 block of "cave"
-## terrain (nothing can be built on it, nobody walks through it).
+## Enemy caves. The caves themselves come from the map being played
+## (data/maps/<id>.json "caves"); data/caves.json holds the rules every cave
+## shares (enemy type, wave delay, keep clearance). Each cave is a 2x2 block
+## of "cave" terrain (nothing can be built on it, nobody walks through it).
 ##
 ## Waves: the first wave appears at the start. When every enemy of a wave is
 ## dead, the next wave appears after wave_delay seconds. Each wave puts its
@@ -28,11 +30,10 @@ var keep_clearance := 2.0
 var _tex: Dictionary = {}
 
 
-## `cave_list` (optional): the map's caves (data/maps/<id>.json); without it the
-## "caves" list in `path` is used. The shared rules (enemy, wave_delay,
-## keep_clearance) always come from `path`.
+## `cave_list`: the map's caves (data/maps/<id>.json "caves"). The shared
+## rules (enemy, wave_delay, keep_clearance) come from `path`.
 func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAULT_PATH,
-		cave_list = null) -> void:
+		cave_list: Array = []) -> void:
 	model = p_model
 	army = p_army
 	economy = p_economy
@@ -44,7 +45,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 	enemy_kind = str(data.get("enemy", enemy_kind))
 	wave_delay = float(data.get("wave_delay", wave_delay))
 	keep_clearance = float(data.get("keep_clearance", keep_clearance))
-	for c in (cave_list if cave_list is Array else data.get("caves", [])):
+	for c in cave_list:
 		var tile := Vector2i(int(c.tile[0]), int(c.tile[1]))
 		var cave := {
 			"id": str(c.id), "name": str(c.get("name", c.id)), "tile": tile,
