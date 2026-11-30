@@ -14,7 +14,7 @@ Corner Kingdoms gets building HP + regen, revenge raids from failed dungeon runs
 - Step 11 picker + save v2: save_game.gd, pause_menu.gd, map_catalog.gd; tests/test_save_v2.gd
 
 ## Next
-1. Step 12: full suite run (scratchpad run_suites.sh; add new suites test_window, test_building_hp, test_raids, test_maps, test_research, test_save_v2 + map_sim + raid_sim), palette check, Mono exe export + zip (PLAY.txt new lines: grip, raids, Research, New game), exe smoke (`--quit-after 600`, log lines incl. `map: Green Meadow`), exe window drag (driver needs a -GameExe mode: back up and restore Jamie's real settings.cfg byte-for-byte), web export (create build/web first) + local server + in-app browser console check.
+1. Step 12 + 13 done (see PROGRESS). Only Jamie's answers (questions below) are left.
 2. Screenshots in screenshots/: 6+ biomes, Research panel, map picker, raid, building HP bar; regenerate screenshots/maps_overview.png (scratchpad script made it).
 3. Step 13: PROGRESS final write-up (test table baseline vs now, per-map sim table, Unresolved list, hand-test checklist, NEXT SESSION plan: 6+ more techs with tiers, tech tree screen in 256 px, walls + gates) and the report; ask Jamie once about push/deploy with commit list.
 

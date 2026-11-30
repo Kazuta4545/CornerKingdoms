@@ -947,3 +947,133 @@ Blocking this work: none needs a fix first. #10 forced a toolbar decision (below
 - Step 9 (20 maps) done, commits 2727a64 + d4e19da. `tools/make_maps.py` writes maps 2-20 and checks them (Keep fits + 17 tiles from every cave, objects on free tiles, every cave reachable with objects broken, nearest cave reachable without, nearest cave has the easy waves). It hands the easiest waves + reward to the cave nearest the start (the first map_sim run failed 10 maps where a [4,5,5] cave was nearest). Glacier Teeth's door first stood beside its wall; now the north-east cave is fenced in and only reachable through the door (checked by flood fill). New `tests/test_maps.gd` 38/38; `tests/map_sim.gd` (auto builder) PASS on all 20 (table in the final write-up).
 - Step 10 (Research) done, commit ae50b69. `scripts/research.gd`, `scripts/research_panel.gd`, `data/techs.json`, Research in buildings.json (`unique`); economy `unique` check + `rate_mult` (empty = old maths); barracks `speed` (1.0 = old maths); toolbar `compact` (gaps 2 -> 0 only while more than 10 buttons show: after the Keep, so the normal game row now has no gaps between buttons). Esc closes the panel first. New `tests/test_research.gd` 53/53. raid_sim with `--techs=masonry,repair_crews`: defended House took 4 of 50 HP (8%, vs 4 of 40 = 10% without) and was back to full at 33.7 s (vs 37.6 s); undefended it fell at 77.4 s (vs 68.4 s). All 20 old suites same counts, Meadow balance_sim and dungeon_sim identical.
 - Step 11 (map picker + save v2) done. Pause menu: "New game" button (between Load autosave and Settings) -> map picker page; the Keep fell page's New game opens it too (Start needs one click there, two from the menu). `MapCatalog.preview_image`. `SaveGame.VERSION = 2`, `_upgrade` 1 -> 2, `check_state` also refuses an unknown map. New `tests/test_save_v2.gd` 41/41. **Old check changed by design, NOT edited (needs Jamie's OK): `tests/test_save.gd:178-179` "file is JSON with game name and version 1" now fails (the file says 2), so test_save shows 58/59.** test_menu 60/60 with the extra button.
+- Step 12 (full run, exports, smoke tests, screenshots) done.
+  - Exe: Mono console export of this worktree, exit 0, `build/CornerKingdoms.exe` 110,497,528 bytes (SHA-256 starts `F4CF73DA6F1BA954`). From `%TEMP%\ck_exe_test_raids` with `--quit-after 600`: exit code 0, stderr empty. (The first export logged one engine error, "Couldn't find ... window_pos": a missing key was read with a null default. Fixed with `has_section_key`, then re-exported.) Log: `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`, `catalog: loaded 12 building types ... barracks, research`, `map: Green Meadow (Meadow, 3 caves)`, `dungeons: loaded 3 dungeons ...`.
+  - Exe window drag (`tests/exe_drag_check.ps1`, real Windows mouse on the grip of the exported exe): window 1664,776 -> 1364,576 (GetWindowRect, moved -300,-200); the game saved `window_pos=Vector2i(1364, 576)`; Jamie's settings.cfg was backed up first and restored afterwards (hash identical).
+  - Zip `build/CornerKingdoms_win64.zip`: exe + PLAY.txt (5 new lines: grip, New game, building HP + raids, map objects, Research). 38,629,903 bytes, SHA-256 starts `612F9011D1537D74`; the exe inside matches.
+  - Web: `--export-release "Web"` exit 0 (pck 983,724 bytes). Local server 127.0.0.1:8781, in-app browser: Godot 4.7.2, WebGL 2.0 Compatibility, single-threaded, window/catalog/map/dungeons lines. The first load printed the known 4 "Attachment has zero size" warnings (pane opening); the reload printed none and no errors. Clicked: Keep placed; no grip, no pin in the toolbar; Esc > New game > 6/20 Ashfall Caldera > Start twice -> `map: Ashfall Caldera (Ash fields, 4 caves)`, volcanic ground; Settings shows no Always on top, no Window row, no Size. NOT copied to the Vercel site repo.
+  - Screenshots (1x, `tests/biome_shot.gd`): `screenshots/biome_forest/tundra/desert/swamp/volcanic/mountain/coast/badlands/autumn/heath/saltflat.png`, `objects_door.png`, `research_panel.png`, `raid.png`, `map_picker.png`, `keep_fell.png`, `maps_overview.png` (all 20 maps, 3 px per tile). The first Research panel shot showed the right-hand column floating between rows; fixed (CenterContainer per row) and re-shot.
+
+### Numbers
+| Building | HP | | Building | HP |
+|---|---|---|---|---|
+| House | 40 | | Market | 50 |
+| Farm | 30 | | Manor | 70 |
+| Storehouse | 30 | | Keep | 150 |
+| Woodcutter | 20 | | Barracks | 60 |
+| Quarry | 50 | | Research | 50 |
+
+Road, Pond: no HP (never targeted, can't be destroyed). Regen: +1 HP every 2 s after 8 s without an enemy hit. Raids: 8 s after a failed run, 3 raiders (the dungeon's skeleton / bone caller at its current level, times difficulty), notice range 2 tiles, they give up a chase 3 tiles past their aggro range.
+
+| # | Map | Biome | Caves | Objects |
+|---|---|---|---|---|
+| 1 | Green Meadow | meadow | 3 | - |
+| 2 | Whispering Woods | forest | 3 | 2 crates, barrel |
+| 3 | Frostmere | tundra | 2 | 3 rocks |
+| 4 | Sunscar Dunes | desert | 3 | 3 barrels |
+| 5 | Mirefen | swamp | 2 | 2 crates, barrel |
+| 6 | Ashfall Caldera | volcanic | 4 | 3 rocks, barrel |
+| 7 | Greycrag Pass | mountain | 3 | door (gates the east), rock (second pass), crate |
+| 8 | Saltwind Isles | coast | 3 | 2 crates, barrel |
+| 9 | Redrock Mesas | badlands | 3 | 2 rocks, barrel |
+| 10 | Amberleaf Vale | autumn | 3 | 2 crates |
+| 11 | Heatherdown | heath | 3 | - |
+| 12 | Whitepan Flats | saltflat | 5 | 3 barrels |
+| 13 | Deepbark Hollow | forest | 4 | 2 crates, rock |
+| 14 | Glacier Teeth | tundra | 2 | 2 rocks, door (fences the NE cave) |
+| 15 | Glasswind Wastes | desert | 3 | 2 barrels, crate |
+| 16 | Blackwater Bog | swamp | 3 | rock, crate |
+| 17 | Cinder Steps | volcanic | 3 | 2 rocks, barrel |
+| 18 | Highwatch Ridge | mountain | 3 | door + rock (the two passes north) |
+| 19 | Gullrock Bay | coast | 4 | 2 barrels, crate |
+| 20 | Dustbowl Canyons | badlands | 3 | 2 rocks (half-block a gap), 2 barrels |
+
+| Tech | Needs | Cost | Time | Effect |
+|---|---|---|---|---|
+| Masonry | - | 30W 30S | 45 s | building max HP x1.25 (existing ones gain the difference) |
+| Repair Crews | Masonry | 20W 20S 10G | 40 s | regen every 1 s instead of 2 |
+| Lookouts | - | 25W 10G | 30 s | warning as soon as a run fails + the cave blinks on the minimap during the 8 s |
+| Better Farms | - | 20F 20W 10S | 40 s | Food production x1.2 |
+| Drill Yard | - | 30W 20S | 45 s | training x1.25 speed (a 10 s party in 8 s) |
+| Longbows | Drill Yard | 20W 20G | 50 s | Archers +1 range (4.5 -> 5.5), town and every dungeon |
+
+### Tests (final run, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| test_grid_model | 33 | 33 |
+| test_economy | 81 | 81 |
+| test_walkers | 14 | 14 |
+| test_settings | 19 | 19 |
+| test_scene | 37 | 37 |
+| test_menu | 60 | 60 |
+| test_camera | 44 | 44 |
+| test_influence | 48 | 48 |
+| test_army | 65 | 65 |
+| test_caves | 29 | 29 |
+| test_sfx | 158 | 158 |
+| test_touch | 16 | 16 |
+| test_dungeon | 155 | 155 |
+| test_save | 59 | **58/59**: lines 178-179 expect "version 1", the file now says 2 (by design; not edited, waiting for Jamie) |
+| test_difficulty | 49 | 49 |
+| test_pin | 38 | 38 |
+| test_nav | 16 | 16 |
+| test_live_production (5 s) | 15 | 15 |
+| balance_sim | PASS | PASS, table identical |
+| dungeon_sim | PASS | PASS, table identical |
+| test_window (new) | - | 52 |
+| test_building_hp (new) | - | 45 |
+| test_raids (new) | - | 42 |
+| test_maps (new) | - | 38 |
+| test_research (new) | - | 53 |
+| test_save_v2 (new) | - | 41 |
+| map_sim (new) | - | PASS on all 20 maps |
+| raid_sim (new) | - | PASS |
+| window_move_check (windowed, new) | - | 10/10 in "os" and "manual" mode, real mouse |
+| palette check | PASS | PASS (older PNGs byte-identical; the 25 older WAVs byte-identical) |
+
+map_sim (auto builder, starting resources, limit 8:00): army of 6 ready at 3:57 on every map. First cave cleared at: meadow 4:26, whispering_woods 4:23, frostmere 4:29, sunscar_dunes 4:30, mirefen 4:24, ashfall_caldera 4:22, greycrag_pass 4:24, saltwind_isles 4:21, redrock_mesas 4:25, amberleaf_vale 4:20, heatherdown 4:25, whitepan_flats 4:20, deepbark_hollow 4:21, glacier_teeth 4:25, glasswind_wastes 4:23, blackwater_bog 4:20, cinder_steps 4:24, highwatch_ridge 4:25, gullrock_bay 4:26, dustbowl_canyons 4:28. Soldiers lost: 0-3 of 6.
+
+### Changes to old behaviour (each one listed)
+1. Toolbar: after the Keep there are 11 building buttons, so the 2 px gaps between buttons drop to 0. Before the Keep, and with 10 or fewer buttons, it looks as before.
+2. Toolbar status row: a grip button left of the pin (desktop only); the status text is 10 px narrower (223 -> 213 px; the widest hint is 167 px).
+3. Pause menu: "New game" button between Load autosave and Settings. Settings page: "Window [Reset]" row (desktop only).
+4. Esc order: an open Research panel closes first.
+5. A failed dungeon run (wipe, or leaving before the boss) now sends a revenge raid 8 s later.
+6. Saves are version 2 (version 1 files still load, as Meadow).
+7. `GridModel.remove_at(cell, extra := {})`, `army.order_at` falls back to neutral units, town HP bars hide still units at full HP, `army.attack_range` adds `range_bonus` (empty = same maths), `economy.rate_mult` / `barracks.speed` (1.0 = same maths), `caves.setup(..., cave_list)`, `dungeon.setup(..., cave_id)`, `WindowSizer.apply(..., saved)`. All are optional; the defaults give the old results (sims identical).
+
+### Unresolved / not done (Raids + biomes chat)
+1. Not hand-played by a person: everything was driven by tests, sims, a real-mouse script and clicks in the in-app browser. Raids, research and map objects have not been played through by hand in the exe; the new sounds haven't been listened to.
+2. test_save stays at 58/59 until Jamie OKs changing its "version 1" check to 2.
+3. `data/map.json` and the cave list in `data/caves.json` are now unused (Meadow lives in `data/maps/meadow.json`). They stay until Jamie says they can go.
+4. Review items 1-17 (Step 2 above) are NOT fixed. #1 (villagers keep avoiding a destroyed building's tiles until reload) shows more now that buildings get destroyed.
+5. map_sim times vary by a few seconds / 1-2 soldiers between runs (the first 2 frames of each new game run with real frame times before the sim takes over). Every run so far passed with a wide margin (latest 4:20-4:30 vs the 8:00 limit).
+6. Raiders only target buildings; they don't attack villagers, and soldiers inside dungeons can't defend the town. If only Road/Pond are left, a raid climbs out and goes straight back down.
+7. Explosive barrels: not built (optional). Map objects use one art set on every biome.
+8. Window: the clamp keeps the window inside a usable screen area. A monitor unplugged WHILE the game runs is only handled at the next drag, Size change or start. Second monitors were tested with fake screen lists only (one real monitor here).
+9. The Research panel doesn't pause the game; research time does pause with the pause menu.
+10. Web: in-app browser (Chromium) only; no phone, no Safari. The web build is NOT on Vercel.
+11. Older notes still open: "N resources still in use" exit warnings in some suites; HP text overlap at 1x; a fresh-worktree `--import` can segfault on WAVs; test_scene and test_live_production read Jamie's real settings.cfg.
+
+### Hand-test checklist (Jamie)
+1. PowerShell: `& "C:\Users\jamie\Documents\Corner Kingdoms\.claude\worktrees\corner-kingdoms-features-f6e38e\build\CornerKingdoms.exe"`
+2. **Move the window**: at the bottom right, left of the gold pin, there are six dots. Hold the left mouse button on them and drag: the window follows. Let go. Drag it half off the screen and let go: it jumps back fully on screen. Exit (Esc > Exit) and start it again: it opens where you left it. Esc > Settings > Window: Reset puts it back in the corner.
+3. **New game**: Esc > New game. Click > a few times: each map shows a small picture, its name, biome and cave count. Pick "Frostmere" and click Start twice: a snowy map.
+4. **Research**: place the Keep, then build a House, a Storehouse + Woodcutter, a Farm and a Quarry. When you have 40 Wood and 20 Stone, click the last toolbar button (blue dome) and build the Research. Click the Research building: the panel opens. Click Start on Masonry (30W 30S): the bar fills in 45 s and the status line says "Masonry researched!". Esc closes the panel.
+5. **Raid**: build a Barracks, train a Melee party and clear the nearest cave (right click the enemies). Right click the cleared cave to send the party down, then let them die (or press L to leave before the boss). About 8 s later: "3 skeletons climb out of ...!", a horn, and blinking marks on the minimap. They walk to your nearest building; it flashes and gets an HP bar. Train soldiers and right click the skeletons to defend. After the fight the building slowly heals.
+6. **Map objects**: Esc > New game > Greycrag Pass. A wooden door sits in the cliff line east of the town. Select soldiers and right click the door: they break it ("Old Door broken!") and the pass opens.
+7. **Keep fell** (optional): let a raid destroy everything. When the Keep falls, the "Your Keep fell" page offers Load / New game.
+8. **Browser version** (local, not Vercel): `python -m http.server 8790 --bind 127.0.0.1 --directory "C:\Users\jamie\Documents\Corner Kingdoms\.claude\worktrees\corner-kingdoms-features-f6e38e\build\web"`, then open http://127.0.0.1:8790 and try New game; there is no grip or pin there. Ctrl+C stops the server.
+
+### Next session plan (PLAN ONLY, not built)
+**A. Tech tree to 12 techs (tier 2 needs 2 tier-1 techs)**
+- Tier 1 (built): Masonry, Repair Crews, Lookouts, Better Farms, Drill Yard, Longbows.
+- Tier 2 (each needs 2 tier-1 techs): Stone Walls (Masonry + Repair Crews: unlocks the Wall + Gate buildings), Watchtowers (Lookouts + Longbows: a 1x1 tower that shoots raiders, range 5), Granary (Better Farms + Masonry: Food upkeep -20%), Veterans (Drill Yard + Longbows: soldiers +2 max HP), Field Medics (Repair Crews + Drill Yard: soldiers heal twice as fast out of combat), Delving (Lookouts + Drill Yard: dungeon rewards +25%).
+- Data: `needs` lists already work; add a `tier` per tech. Files: `data/techs.json`, `scripts/research.gd` (new effect keys: unlock_building, soldier_hp_bonus, heal_mult, dungeon_reward_mult, food_upkeep_mult), `economy.gd`, `army.gd`, `dungeon.gd`, `tools/make_sprites.py` (6 icons + tower art), `tests/test_research.gd` (+ tier tests).
+- Tech tree screen (256 px): either two tabs "Tier 1" / "Tier 2" (6 rows each, same row layout as now), or a grid of 24x24 icon tiles (3 rows x 4) with 1 px lines from each tier-2 tile to its two needs. The hovered tile's name / cost / time / effect shows in a 3-line box under the grid, with the Start button bottom right. It must fit 212 x 190 px above the toolbar. Tests like test_research: fits, every tile clickable, locked tiles say what they need.
+
+**B. Walls + gates** (the "Save + difficulty chat" plan, now that building HP exists)
+- Wall 1x1 (2 Stone, HP 60, autotile like roads), Gate 1x1 (4 Stone + 2 Wood, HP 80), unlocked by Stone Walls.
+- Walls are solid for everyone; gates are walkable for soldiers and villagers but solid for enemies, so army.gd gets a per-side nav grid (the enemy grid treats gates as solid; raiders use it). Sealed-in raiders attack the nearest wall/gate on their path (lowest HP first) and re-path when it breaks (rebuild_nav_full). Repair = the existing building regen, or 1 Stone per 10 HP (decide with Jamie).
+- Files: `data/buildings.json`, `army.gd` (enemy grid, wall targets), `raids.gd` (target rule with walls), `grid_view.gd` (autotile + HP bars), `walkers.gd` (gates; fix review #1 first), `tools/make_sprites.py` (wall/gate tiles + icons), toolbar (13 buttons: compact mode, then pages with arrows, so review #10's test needs fixing first, with Jamie's OK). Building HP is already saved, so `save_game.gd` needs nothing new.
+- Tests: `tests/test_walls.gd` (soldiers pass gates, raiders don't, sealed raiders break walls, a broken wall re-opens paths, regen, save/load), and raid_sim with walls.
