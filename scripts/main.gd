@@ -221,6 +221,8 @@ func _ready() -> void:
 	menu_layer.add_child(menu)
 	menu.current_map = map_id
 	menu.build(settings)
+	if village:
+		village.setup_late()   # pages in the pause menu
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
 	menu.opened.connect(func(): sfx.play("menu_open"))
 	menu.closed.connect(func(): sfx.play("menu_close"))

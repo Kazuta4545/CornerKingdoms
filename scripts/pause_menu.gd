@@ -99,6 +99,9 @@ var fallen_load_auto: Button
 var fallen_new: Button
 var fallen_exit: Button
 var fallen := false
+var _pages: VBoxContainer
+## Pages added by add_page() (village mode: Achievements). None in old games.
+var extra_pages: Array[Control] = []
 
 
 func build(p_settings: SettingsStore) -> void:
@@ -128,6 +131,7 @@ func build(p_settings: SettingsStore) -> void:
 	center.add_child(panel)
 	var pages := VBoxContainer.new()
 	panel.add_child(pages)
+	_pages = pages
 
 	# --- Menu page
 	main_page = _page("Paused")
@@ -294,6 +298,7 @@ func toggle() -> void:
 
 
 func show_main() -> void:
+	_hide_extra()
 	main_page.visible = true
 	settings_page.visible = false
 	fallen_page.visible = false
@@ -344,6 +349,7 @@ func press_load(slot: String) -> void:
 
 
 func show_settings() -> void:
+	_hide_extra()
 	main_page.visible = false
 	settings_page.visible = true
 	fallen_page.visible = false
@@ -358,6 +364,7 @@ func show_fallen() -> void:
 	fallen = true
 	visible = true
 	get_tree().paused = true
+	_hide_extra()
 	main_page.visible = false
 	settings_page.visible = false
 	new_page.visible = false
@@ -378,6 +385,7 @@ var current_map := MapCatalog.DEFAULT_ID
 
 
 func show_new_game() -> void:
+	_hide_extra()
 	main_page.visible = false
 	settings_page.visible = false
 	fallen_page.visible = false
@@ -540,6 +548,45 @@ static func _size_text(n: int, fits: bool) -> String:
 
 
 # --- Building blocks --------------------------------------------------------
+
+## Extra page (village mode: Achievements): a button above Exit on the menu
+## page opens it; `on_show` runs each time. The caller fills the page (its
+## first child is the title label) and adds its own Back button.
+func add_page(button_text: String, title: String, on_show: Callable) -> VBoxContainer:
+	var page := _page(title)
+	page.visible = false
+	_pages.add_child(page)
+	extra_pages.append(page)
+	var b := _button(button_text, func(): _show_extra(page, on_show))
+	main_page.add_child(b)
+	main_page.move_child(b, exit_button.get_index())
+	return page
+
+
+## A menu-styled button (for add_page callers).
+func make_button(text: String, action: Callable) -> Button:
+	if action.is_valid():
+		return _button(text, action)
+	var b := _button(text, func(): pass)
+	return b
+
+
+func _show_extra(page: Control, on_show: Callable) -> void:
+	main_page.visible = false
+	settings_page.visible = false
+	fallen_page.visible = false
+	new_page.visible = false
+	_hide_extra()
+	page.visible = true
+	if on_show.is_valid():
+		on_show.call()
+	panel.reset_size()
+
+
+func _hide_extra() -> void:
+	for p in extra_pages:
+		p.visible = false
+
 
 func _page(title: String) -> VBoxContainer:
 	var v := VBoxContainer.new()

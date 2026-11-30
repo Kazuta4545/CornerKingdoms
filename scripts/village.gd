@@ -18,6 +18,7 @@ const ShopScript := preload("res://scripts/shop.gd")
 const QuestsScript := preload("res://scripts/quests.gd")
 const QuestPanelScript := preload("res://scripts/quest_panel.gd")
 const TutorialScript := preload("res://scripts/tutorial.gd")
+const AchievementsScript := preload("res://scripts/achievements.gd")
 const DATA_PATH := "res://data/village.json"
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
@@ -29,6 +30,7 @@ var data: Dictionary = {}        ## data/village.json
 var quests: Node                 ## quests.gd: the quest chain
 var quest_panel: PanelContainer  ## quest_panel.gd: top left
 var tutorial: Node               ## tutorial.gd: one-line hints above the toolbar
+var achievements: Node           ## achievements.gd: toast + pause menu page
 
 
 static func on() -> bool:
@@ -106,6 +108,13 @@ func toggle_shop() -> void:
 		main.show_message("Building is in the town: T for town view")
 		return
 	main.toolbar.toggle_shop()
+
+
+## After main has built the pause menu: achievements (toast + menu page).
+func setup_late() -> void:
+	achievements = AchievementsScript.new()
+	add_child(achievements)
+	achievements.setup(main, self)
 
 
 ## J key / a click on the panel.

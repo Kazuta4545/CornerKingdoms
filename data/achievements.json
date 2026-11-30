@@ -1,0 +1,21 @@
+{
+  "info": "Achievements (scripts/achievements.gd), kept across games in user://achievements.json. 'when' uses the quest goal format (scripts/quests.gd) plus: influence {tiles}, full_store, boss, shopkeeper, questor. Name: 16 characters or fewer; info: 30 or fewer.",
+  "achievements": [
+    { "id": "first_stone", "name": "First Stone", "info": "Place your Keep", "when": { "type": "keep" } },
+    { "id": "homestead", "name": "Homestead", "info": "Have 5 Houses standing", "when": { "type": "build", "building": "house", "count": 5 } },
+    { "id": "breadbasket", "name": "Breadbasket", "info": "Have 4 Farms standing", "when": { "type": "build", "building": "farm", "count": 4 } },
+    { "id": "stonecutter", "name": "Stonecutter", "info": "Build a Quarry", "when": { "type": "build", "building": "quarry", "count": 1 } },
+    { "id": "call_to_arms", "name": "Call to Arms", "info": "Train your first party", "when": { "type": "train", "count": 3 } },
+    { "id": "cave_breaker", "name": "Cave Breaker", "info": "Clear a cave", "when": { "type": "cave", "count": 1 } },
+    { "id": "clean_sweep", "name": "Clean Sweep", "info": "Clear every cave of a map", "when": { "type": "all_caves" } },
+    { "id": "new_horizons", "name": "New Horizons", "info": "Found a Settlement", "when": { "type": "found", "count": 1 } },
+    { "id": "realm_of_three", "name": "Realm of Three", "info": "Rule three cities", "when": { "type": "found", "count": 2 } },
+    { "id": "open_hand", "name": "Open Hand", "info": "Win over a neutral camp", "when": { "type": "camp", "count": 1 } },
+    { "id": "wide_lands", "name": "Wide Lands", "info": "Own 400 tiles in one city", "when": { "type": "influence", "tiles": 400 } },
+    { "id": "full_stores", "name": "Full Stores", "info": "Fill a store to its cap", "when": { "type": "full_store" } },
+    { "id": "scholar", "name": "Scholar", "info": "Finish a tech", "when": { "type": "research", "count": 1 } },
+    { "id": "delver", "name": "Delver", "info": "Slay a dungeon boss", "when": { "type": "boss" } },
+    { "id": "shopkeeper", "name": "Shopkeeper", "info": "Unlock a whole shop", "when": { "type": "shopkeeper" } },
+    { "id": "questor", "name": "Questor", "info": "Finish every quest", "when": { "type": "questor" } }
+  ]
+}

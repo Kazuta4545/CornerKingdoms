@@ -1432,3 +1432,15 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
   13. "Beat a camp's six guards to win it".
 - Old code touched: main.gd (J key); settings_store.gd (`hints_done`, `[tutorial]`).
 - Checks: `tests/test_tutorial_quests.gd` 62/62 (a scripted new player from the Keep to a founded Settlement, hint + quest at every step; data word counts and widths; panel position/fold; quiet catch-up; hints saved/reset). test_shop 75/75. All old suites same counts; sims identical.
+
+### Step 7: achievements (done)
+- `scripts/achievements.gd` + `data/achievements.json`, 16 achievements:
+  - First Stone, Homestead (5 Houses), Breadbasket (4 Farms), Stonecutter, Call to Arms;
+  - Cave Breaker, Clean Sweep, New Horizons, Realm of Three, Open Hand (camp won);
+  - Wide Lands (400 tiles in one city), Full Stores, Scholar, Delver (dungeon boss), Shopkeeper (whole shop unlocked), Questor (chain done).
+- Conditions reuse the quest goal format.
+- Kept across games in `user://achievements.json` (tests: `test_achievements.json`).
+- Toast: "Achievement: <name>" with a trophy, top centre, 3 s, one at a time (queued), with the research chime.
+- Esc > **Achievements**: a list page (n/16, trophy or lock per row, scrolls) with **Reset hints** and Back. The panel is checked to fit 212 x 190.
+- Old code touched: pause_menu.gd `add_page()` / `make_button()` / `_hide_extra()` (an extra page + a button above Exit, only when village mode adds one); main.gd calls `village.setup_late()` after the menu is built.
+- Checks: `tests/test_achievements.gd` 29/29. test_menu still 60. All old suites same counts; sims identical.
