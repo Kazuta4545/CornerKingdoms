@@ -896,3 +896,30 @@ No old test's checks were changed; suites only moved their copied helpers into `
 
 ### Next session plan
 Raids + walls, exactly as written at the end of the "Save + difficulty chat" section above (the nav fix it needed is now in). Jamie has also queued a new brief (failed-dungeon raiders that attack a building, building HP + regen, 20 biome maps, destructibles) that overlaps that plan: merge the two when planning.
+
+## Raids + biomes chat (2026-11-30)
+Goal: building HP + regen, revenge raids from failed dungeon runs, 20 biome maps with map objects, a movable window, a Research building with 6 starter techs, a map picker and save version 2. Worked in the worktree branch `claude/corner-kingdoms-features-f6e38e` (made from `main` 83c4d80). Nothing pushed or deployed.
+
+### Step 1: baseline (before any change)
+`--import` finished first try. All suites pass with the recorded counts: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production (5 s) 15, balance_sim PASS (Mossy Hollow cleared 4:26, survivors 6/12 4/12 12/12 8/8 2/8 8/8), dungeon_sim PASS (Hollow Crypt boss 0:47 / 1:15 / 2:05, lost 0 / 5 / 5).
+
+### Step 2: code review (written before any change; NOT fixed this session)
+Read as a stranger: every script in `scripts/`, the data files, `tools/make_sprites.py` header + layout, and the tests that touch maps/toolbar.
+1. `scripts/walkers.gd:55-61` `_rebuild_grid()` re-uses one AStarGrid2D with the same region, so `update()` keeps every old solid point: villagers keep walking around a demolished building until the game is reloaded (the same AStarGrid2D trap that was fixed for soldiers last chat). Cosmetic today; this session adds destroyed buildings and broken rocks, which will show it more.
+2. `scripts/grid_model.gd:135-140` `clear()` has no caller anywhere, and is wrong if used: it emits `building_removed` while `_cells` still holds every tile (listeners rebuilding nav see the old tiles) and leaves terrain. Dead + buggy.
+3. `scripts/save_game.gd:65-69` the old save is deleted BEFORE the temp file is renamed over it; if the rename fails (file locked by a virus scanner, disk full) the player has no save at all. Not atomic on Windows.
+4. `scripts/army.gd:245-249` `claimed_by()` walks every unit and is called for every candidate tile in `_approach_tile()` (`army.gd:856-865`) and in caves' spawn search, every 0.4 s per attacker: units x tiles x attackers. Fine at 6-12 units; a performance risk once raiders and more soldiers share the town.
+5. `scripts/army.gd:160-168` every building placed (each Road tile of a drag) rebuilds the whole 48x40 nav grid plus every cave leash grid. Performance risk with drag-building.
+6. `scripts/army.gd:1044-1045` and `1066-1067`: the unit list is copied and sorted twice per frame (body pass + bar pass). Minor.
+7. `scripts/army.gd:496-505` `kill()` doesn't reset `hover_uid` or drop arrows aimed at the dead unit, while `remove_unit()` (`509-522`) does both. Harmless today (lookups fail safely) but the two paths disagree.
+8. `scripts/economy.gd:69-103`, `scripts/territory.gd:49-58`, `scripts/grid_view.gd:329`: `model.get_all_buildings()` makes a deep copy of every building on each call, and it's called several times per frame (production, population, `has_keep()` from `main._process`, every redraw). Minor performance cost that grows with town size.
+9. Texture loading is still copied in places the last review didn't reach: `scripts/caves.gd:58-60` (own `_tex` dict), `scripts/terrain_view.gd:29-38`, `scripts/walkers.gd:34-39`, `scripts/dungeons.gd:342-344` load PNGs themselves instead of `scripts/tex_cache.gd`.
+10. `tests/test_scene.gd:150` the paging check clicks ">" and then looks at `tb._buttons[tb.per_page]`, an index into ALL building types; the hidden Keep sits at that index, so the check fails the moment the toolbar ever needs two pages, even though paging works. Test bug; it blocks adding an 11th visible building with paging (see decisions below for how this session avoids it).
+11. Single-map assumptions (risks for this work, not bugs): `scripts/main.gd:39,218-227` one hard-coded `data/map.json`; `scripts/caves.gd:31-57` reads the cave list straight from `data/caves.json`; `scripts/dungeons.gd:50-55` finds a dungeon by cave id and `scripts/dungeons.gd:65` + `scripts/dungeon.gd:98` number dungeon units by the layout's position in the file (two caves using one layout would clash); `scripts/minimap.gd:2,49` and `scripts/camera_rig.gd:21` assume 48x40.
+12. `scripts/army.gd:418-424` `load_state()` takes any saved unit; a unit whose `kind` isn't in `defs` silently gets default stats (speed 20, damage 1). Risk for saved raiders (their stats come from dungeon data, not units.json).
+13. `scripts/dungeon.gd:97` every dungeon army loads its own copy of `units.json`; anything that changes soldier stats at run time must update the town army AND every dungeon world. Risk for the Longbows tech.
+14. `scripts/save_game.gd:111-126` `check_state()` checks top-level keys only; a hand-edited file with e.g. a non-array Barracks queue passes the check and then errors inside `main.apply_save()` (`main.gd:524`) after the running game is already gone.
+15. `scripts/touch_input.gd:53` calls `view._over_ui()`, a private helper of another script (coupling; renaming it in grid_view breaks touch silently).
+16. `scripts/main.gd:283-286` only the Barracks row reacts to its building being removed; any future panel tied to a building must remember to do the same (relevant to the Research panel).
+17. Still open from older chats: test_scene and test_live_production read Jamie's real settings.cfg; "N resources still in use" exit warnings; HP text overlap at 1x; fresh-worktree `--import` can segfault on WAVs.
+Blocking this work: none needs a fix first. #10 forced a toolbar decision (below), #11-#13 are handled by the new code without changing old behaviour.
