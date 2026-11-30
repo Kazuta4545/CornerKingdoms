@@ -15,8 +15,6 @@ Corner Kingdoms gets building HP + regen, revenge raids from failed dungeon runs
 
 ## Next
 1. Step 12 + 13 done (see PROGRESS). Only Jamie's answers (questions below) are left.
-2. Screenshots in screenshots/: 6+ biomes, Research panel, map picker, raid, building HP bar; regenerate screenshots/maps_overview.png (scratchpad script made it).
-3. Step 13: PROGRESS final write-up (test table baseline vs now, per-map sim table, Unresolved list, hand-test checklist, NEXT SESSION plan: 6+ more techs with tiers, tech tree screen in 256 px, walls + gates) and the report; ask Jamie once about push/deploy with commit list.
 
 ## Decisions & why
 In PROGRESS.md "Decisions". Key: Meadow = map 1 exact; all maps 48x40; window drag default = window_start_drag ("os"), manual is the fallback; Research is buildable from the start, toolbar gaps 0 only when 11 buttons show; research pauses (progress kept) without a building; raid target = nearest building with HP to the cave mouth, Keep last.
