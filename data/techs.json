@@ -1,0 +1,18 @@
+{
+  "info": "Research (scripts/research.gd). One at a time; cost paid at the start; seconds of game time; only counts while a Research building stands (destroyed = paused, progress kept). needs = techs that must be done first. effect keys: building_hp_mult, regen_mult, lookouts, food_mult, train_speed, range_bonus {unit: tiles}.",
+  "building": "research",
+  "techs": [
+    { "id": "masonry", "name": "Masonry", "icon": "tech_masonry", "cost": { "wood": 30, "stone": 30 }, "seconds": 45,
+      "needs": [], "effect": { "building_hp_mult": 1.25 }, "info": "Buildings +25% HP" },
+    { "id": "repair_crews", "name": "Repair Crews", "icon": "tech_repair", "cost": { "wood": 20, "stone": 20, "gold": 10 }, "seconds": 40,
+      "needs": ["masonry"], "effect": { "regen_mult": 2.0 }, "info": "Buildings heal twice as fast" },
+    { "id": "lookouts", "name": "Lookouts", "icon": "tech_lookouts", "cost": { "wood": 25, "gold": 10 }, "seconds": 30,
+      "needs": [], "effect": { "lookouts": true }, "info": "Raid warning when a run fails" },
+    { "id": "better_farms", "name": "Better Farms", "icon": "tech_farms", "cost": { "wood": 20, "food": 20, "stone": 10 }, "seconds": 40,
+      "needs": [], "effect": { "food_mult": 1.2 }, "info": "Farms make +20% Food" },
+    { "id": "drill_yard", "name": "Drill Yard", "icon": "tech_drill", "cost": { "wood": 30, "stone": 20 }, "seconds": 45,
+      "needs": [], "effect": { "train_speed": 1.25 }, "info": "Soldiers train 25% faster" },
+    { "id": "longbows", "name": "Longbows", "icon": "tech_longbows", "cost": { "wood": 20, "gold": 20 }, "seconds": 50,
+      "needs": ["drill_yard"], "effect": { "range_bonus": { "ranged": 1.0 } }, "info": "Archers +1 range" }
+  ]
+}

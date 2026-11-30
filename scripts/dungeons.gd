@@ -82,6 +82,7 @@ func world(cave_id: String) -> Node2D:
 	var w: Node2D = DungeonScript.new()
 	w.setup(data, d, cave_index(cave_id), main.catalog, main.economy, main.sfx, cave_id)
 	w.army.enemy_scale = main.army.enemy_scale   # difficulty, before any enemy spawns
+	w.army.range_bonus = main.army.range_bonus.duplicate()   # Longbows tech
 	w.visible = false
 	w.impacts.camera = main.camera
 	w.impacts.settings = main.settings

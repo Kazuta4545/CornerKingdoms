@@ -18,6 +18,7 @@ var catalog: BuildingCatalog
 var economy: Economy
 var army: Node2D                 ## army.gd
 var queues: Dictionary = {}      ## building id -> [{"party": id, "left": seconds}]
+var speed := 1.0                 ## training speed (Drill Yard tech); 1.0 = as before
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog, p_economy: Economy, p_army: Node2D) -> void:
@@ -86,7 +87,7 @@ func tick(delta: float) -> void:
 		var q: Array = queues[id]
 		if q.is_empty():
 			continue
-		q[0].left -= delta
+		q[0].left -= delta if speed == 1.0 else delta * speed
 		if q[0].left <= 0.0:
 			q[0].left = 0.0
 			var p: Dictionary = army.party_def(q[0].party)

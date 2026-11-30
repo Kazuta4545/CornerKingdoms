@@ -41,6 +41,8 @@ const WindowDragScript := preload("res://scripts/window_drag.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
 const RaidsScript := preload("res://scripts/raids.gd")
 const MapObjectsScript := preload("res://scripts/map_objects.gd")
+const ResearchScript := preload("res://scripts/research.gd")
+const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -77,6 +79,8 @@ var window_drag: Node            ## window_drag.gd: the toolbar grip moves the w
 var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
 var raids: Node                  ## raids.gd: failed dungeon runs send raiders
 var map_objects: Node2D          ## map_objects.gd: rocks, crates, barrels, doors
+var research: Node               ## research.gd: techs, one at a time
+var research_panel: PanelContainer  ## research_panel.gd: opens on the Research building
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -212,6 +216,16 @@ func _ready() -> void:
 	add_child(raids)
 	raids.setup(self)
 	hud.minimap.raids = raids
+	research = ResearchScript.new()
+	add_child(research)
+	research.setup(self)
+	research.started.connect(func(t): show_message("Studying %s (%ds)" % [t.name, int(t.get("seconds", 30))]))
+	research.finished.connect(_on_research_finished)
+	research_panel = ResearchPanelScript.new()
+	ui.add_child(research_panel)
+	research_panel.build(research, economy, stock_label.get_combined_minimum_size().y + 2)
+	research_panel.start_pressed.connect(_on_research_start)
+	view.ui_blockers.append(research_panel)
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -281,6 +295,8 @@ func _process(delta: float) -> void:
 	economy.tick(delta)
 	barracks.tick(delta)
 	building_hp.tick(delta)
+	if research_panel.is_open() and dungeons.viewing != "":
+		research_panel.close()
 	if open_barracks != GridModel.NO_BUILDING:
 		toolbar.set_queue_text(_queue_text(open_barracks))
 	if _message_left > 0.0:
@@ -379,6 +395,19 @@ func active_army() -> Node2D:
 	return dungeons.active_army() if dungeons else army
 
 
+## Research panel Start button.
+func _on_research_start(id: String) -> void:
+	var why: String = research.start(id)
+	if why != "":
+		sfx.play("blocked")
+		show_message(why)
+
+
+func _on_research_finished(t: Dictionary) -> void:
+	sfx.play("research_done")
+	show_message("%s researched! %s" % [t.name, t.get("info", "")], NEWS_SECONDS)
+
+
 ## A rock / crate / barrel / door was broken (map_objects.gd).
 func _on_object_broken(obj: Dictionary, paid: Dictionary) -> void:
 	var nm: String = map_objects.defs.get(obj.type, {}).get("name", obj.type)
@@ -411,6 +440,13 @@ func select_army(kind: String) -> void:
 
 func _on_building_clicked(id: int) -> void:
 	army.clear_selection()
+	if model.get_building(id).type == research.building_type:
+		close_barracks()
+		if research_panel.is_open():
+			research_panel.close()
+		else:
+			research_panel.open()
+		return
 	if barracks.is_barracks(id):
 		open_barracks_row(id)
 	else:
@@ -499,11 +535,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Esc drops one thing at a time: the building tool, the Barracks row, the
-## soldier selection (in a dungeon only the selection); with nothing left it
-## opens the pause menu.
+## Esc drops one thing at a time: the Research panel, the building tool, the
+## Barracks row, the soldier selection (in a dungeon only the selection); with
+## nothing left it opens the pause menu.
 func _on_escape(in_dungeon: bool) -> void:
-	if in_dungeon:
+	if research_panel and research_panel.is_open():
+		research_panel.close()
+	elif in_dungeon:
 		if not active_army().selected_units().is_empty():
 			active_army().clear_selection()
 		else:

@@ -43,6 +43,9 @@
       "info": "Free. Place it first: your influence grows from it" },
     { "id": "barracks", "hp": 60, "name": "Barracks", "size": [2, 2], "color": "#8a4a3a",
       "cost": { "wood": 30, "stone": 10 }, "trains": ["melee", "ranged"],
-      "info": "Click it to train parties of 3 soldiers" }
+      "info": "Click it to train parties of 3 soldiers" },
+    { "id": "research", "hp": 50, "name": "Research", "size": [2, 2], "color": "#4a5f8a",
+      "cost": { "wood": 40, "stone": 20 }, "unique": true,
+      "info": "Click it to study techs (one at a time)" }
   ]
 }

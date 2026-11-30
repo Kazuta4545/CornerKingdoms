@@ -2539,7 +2539,7 @@ def make_tech_icons():
 # the building PNG on disk (first frame), shown for 2 frames when hit.
 # --------------------------------------------------------------------------
 DESTRUCTIBLE = ["house", "farm", "storehouse", "woodcutter", "quarry", "market", "manor", "keep",
-                "barracks"]
+                "barracks"]   # (research makes its own flash in make_research)
 
 
 def make_building_flash(ids):

@@ -6,7 +6,9 @@ extends PanelContainer
 ##   status line (selected building / messages) + grip (drag = move the window)
 ##   + pin (always on top) + menu button
 ##   one row: the Demolish tool, then 20x20 icon buttons per building; if
-##   they don't all fit, < > arrows page through them (10 fit without arrows).
+##   they don't all fit, < > arrows page through them (10 fit without arrows;
+##   11 fit when the 2 px gaps between buttons drop to 0, which only happens
+##   while more than 10 buttons show: the Research building made it 11).
 ##   Buttons can be hidden (main hides the Keep once it is built, and every
 ##   other building until it is). While a Barracks is selected the row shows
 ##   its train buttons and queue instead (show_train / hide_train).
@@ -40,6 +42,7 @@ var _info: PanelContainer
 var _info_lines: VBoxContainer
 var _details: Callable  ## func(type) -> PackedStringArray, from main (economy)
 var per_page := 1
+var compact := false               ## true = no gaps, so 11 buttons fit one row
 var page := 0
 var hovered_index := -1
 var demolish_button: Button
@@ -134,9 +137,16 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 
 
 func _compute_per_page() -> void:
+	compact = false
 	per_page = maxi(1, (_inner + GAP) / (BUTTON_SIZE.x + GAP))
-	if shown_indices().size() > per_page:
+	var n := shown_indices().size()
+	if n > per_page and (n + 1) * BUTTON_SIZE.x <= _inner + BUTTON_SIZE.x + GAP:
+		compact = true   # Demolish + every button, side by side with no gaps
+		per_page = n
+	elif n > per_page:
 		per_page = maxi(1, (_inner - 2 * (ARROW_WIDTH + GAP) + GAP) / (BUTTON_SIZE.x + GAP))
+	if _row:
+		_row.add_theme_constant_override("separation", 0 if compact else GAP)
 
 
 ## Indices (into the catalog's types) of the buttons that are not hidden.

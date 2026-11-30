@@ -14,6 +14,9 @@ extends RefCounted
 ##                              doesn't produce it pauses ("hungry").
 ##   economy.refund_fraction    share of the cost given back on removal (0.5)
 ##   per building "removable": false   can never be removed (the Keep)
+##   per building "unique": true       only one per town (Research)
+##   rate_mult {resource: x}           tech bonus on production (Better Farms);
+##                                     empty = untouched numbers
 ## Army hooks (set by main.gd / barracks.gd; 0 in plain economy tests):
 ##   soldiers   living soldiers: count as population and eat like workers
 ##   reserved   population held for parties waiting in a Barracks queue
@@ -34,6 +37,7 @@ var soldiers := 0
 var reserved := 0
 var territory: Territory
 var unit_blocker: Callable
+var rate_mult: Dictionary = {}     ## resource id -> production multiplier (techs)
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
@@ -118,6 +122,8 @@ func update_caps() -> void:
 func check_place(type: Dictionary, origin: Vector2i) -> String:
 	if not model.can_place(origin, type.size):
 		return "Tiles blocked"
+	if type.get("unique", false) and model.count_by_type(type.id) > 0:
+		return "Only one %s" % type.name
 	if territory:
 		var why := territory.check(type, origin)
 		if why != "":
@@ -245,6 +251,9 @@ func production_rates() -> Dictionary:
 		for r in produces:
 			if rates.has(r):
 				rates[r] += float(produces[r])
+	for r in rate_mult:
+		if rates.has(r):
+			rates[r] *= float(rate_mult[r])
 	return rates
 
 
