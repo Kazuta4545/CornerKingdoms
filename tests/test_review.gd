@@ -20,6 +20,7 @@ func _initialize() -> void:
 	await _test_object_reopens_villager_path()
 	_test_save_keeps_old_file()
 	await _test_deep_save_checks()
+	await _test_toolbar_paging()
 	for n in _made:
 		n.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -163,4 +164,28 @@ func _test_deep_save_checks() -> void:
 	main.army.load_state(st)
 	check(not main.army.is_alive(999999), "#12 a unit of an unknown type is not loaded")
 	check(main.army.units.size() == st.units.size() - 1, "#12 every known unit still loads")
+	await done_with(main)
+
+
+# --- N3 / #10: the toolbar pages when 12 buttons show --------------------------
+
+func _test_toolbar_paging() -> void:
+	print("N3 toolbar: 12 buttons page with the arrows")
+	var main: Node = await prep("meadow")
+	var tb = main.toolbar
+	tb.set_hidden([])   # all 12 building buttons (the Keep too), like walls/gates will
+	await process_frame
+	check(tb.shown_indices().size() == 12 and not tb.compact, "N3 12 buttons: no compact mode")
+	check(tb.page_count() == 2 and tb._next.visible and tb._prev.visible, "N3 two pages with < > arrows (per page %d)" % tb.per_page)
+	var first2: Button = tb._buttons[tb.shown_indices()[tb.per_page]]
+	var first1: Button = tb._buttons[tb.shown_indices()[0]]
+	check(first1.is_visible_in_tree() and not first2.is_visible_in_tree(), "N3 page 1 shows its buttons only")
+	click(MOUSE_BUTTON_LEFT, tb._next.get_global_rect().get_center())
+	await process_frame
+	check(tb.page == 1 and first2.is_visible_in_tree() and not first1.is_visible_in_tree(), "N3 > shows page 2")
+	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
+	check(win.encloses(first2.get_global_rect()) and win.encloses(tb._prev.get_global_rect()), "N3 page 2 fits the window")
+	click(MOUSE_BUTTON_LEFT, tb._prev.get_global_rect().get_center())
+	await process_frame
+	check(tb.page == 0 and first1.is_visible_in_tree(), "N3 < goes back to page 1")
 	await done_with(main)

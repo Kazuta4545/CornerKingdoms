@@ -147,7 +147,9 @@ func _initialize() -> void:
 		tb.show_page(0)
 		await process_frame
 		click(MOUSE_BUTTON_LEFT, tb._next.get_global_rect().get_center())
-		check(tb.page == 1 and tb._buttons[tb.per_page].is_visible_in_tree(), "> arrow shows the next page")
+		# First button of page 2 = the per_page-th SHOWN button (a raw index
+		# would land on the hidden Keep: review #10).
+		check(tb.page == 1 and tb._buttons[tb.shown_indices()[tb.per_page]].is_visible_in_tree(), "> arrow shows the next page")
 	tb.show_page(0)
 	motion(tile(3, 3))
 	await process_frame
