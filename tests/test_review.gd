@@ -18,6 +18,7 @@ func _initialize() -> void:
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	_test_walkers_reopen()
 	await _test_object_reopens_villager_path()
+	_test_save_keeps_old_file()
 	for n in _made:
 		n.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -73,3 +74,37 @@ func _test_object_reopens_villager_path() -> void:
 	main.army.kill(main.army.get_unit(door.uid))
 	check(main.view.walkers.is_walkable(Vector2i(31, 19)), "N1 after breaking it, villagers can walk through")
 	await done_with(main)
+
+
+# --- #3: a failed save never loses the old one ---------------------------------
+
+func _saved_n(path: String) -> int:
+	var doc = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not doc is Dictionary:
+		return -1
+	return int(JSON.to_native(doc.get("state", {})).get("n", -1))
+
+
+func _test_save_keeps_old_file() -> void:
+	print("#3 saving: the old save survives a failed swap")
+	var path := "user://test_review_save.json"
+	for f in [path, path + ".tmp", path + ".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+	check(SaveGame.write(path, {"n": 1}) == "" and _saved_n(path) == 1, "#3 first save written")
+	SaveGame.fail_next_rename = true
+	var why := SaveGame.write(path, {"n": 2})
+	check(why != "", "#3 a failed rename is reported (%s)" % why)
+	check(_saved_n(path) == 1, "#3 ...and the old save is still there, unchanged")
+	check(not FileAccess.file_exists(path + ".tmp") and not FileAccess.file_exists(path + ".bak"),
+		"#3 ...with no .tmp or .bak left behind")
+	check(SaveGame.write(path, {"n": 3}) == "" and _saved_n(path) == 3, "#3 the next save works")
+	check(not FileAccess.file_exists(path + ".bak"), "#3 no .bak left after a good save")
+	# A crash between the two renames leaves only <save>.bak: it still counts.
+	var slot_path := SaveGame.path_for(SaveGame.MANUAL)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(slot_path))
+	SaveGame.write(slot_path, {"n": 4})
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(slot_path), ProjectSettings.globalize_path(slot_path + ".bak"))
+	check(SaveGame.exists(SaveGame.MANUAL), "#3 a save left as .bak (crash mid-swap) still counts as a save")
+	check(SaveGame.read(slot_path).get("error", "") != "No save yet", "#3 ...and read() finds it")
+	for f in [path, slot_path, slot_path + ".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))

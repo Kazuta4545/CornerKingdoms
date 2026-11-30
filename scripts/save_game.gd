@@ -30,6 +30,8 @@ const AUTO := "auto"
 ## Set just before the scene reloads for a Load: {"state", "label", "scale"}.
 ## The new Main applies it at the end of _ready().
 static var pending: Dictionary = {}
+## Test hook: the next swap-in rename fails (as if the file were locked).
+static var fail_next_rename := false
 
 
 ## File for slot MANUAL or AUTO.
@@ -39,8 +41,9 @@ static func path_for(slot: String) -> String:
 	return "user://%s%s.json" % ["test_" if test else "", base]
 
 
+## True if slot has a save (or only its ".bak", left by a crash mid-swap).
 static func exists(slot: String) -> bool:
-	return FileAccess.file_exists(path_for(slot))
+	return FileAccess.file_exists(path_for(slot)) or FileAccess.file_exists(path_for(slot) + ".bak")
 
 
 ## Writes `state` to `path`. Returns "" on success, else a short reason.
@@ -63,17 +66,36 @@ static func write(path: String, state: Dictionary, play_time := 0.0) -> String:
 	var dir := DirAccess.open(path.get_base_dir())
 	if dir == null:
 		return "Save failed (no folder)"
-	if dir.file_exists(path.get_file()):
-		dir.remove(path.get_file())
-	var err := dir.rename(tmp.get_file(), path.get_file())
+	# Swap: old save -> <save>.bak, temp -> <save>, then drop the .bak. If the
+	# temp can't be renamed in, the old save is put back, so a failed save
+	# never leaves the player with no save at all.
+	var name := path.get_file()
+	var bak := name + ".bak"
+	var had_old := dir.file_exists(name)
+	if had_old:
+		if dir.file_exists(bak):
+			dir.remove(bak)
+		var e := dir.rename(name, bak)
+		if e != OK:
+			dir.remove(tmp.get_file())
+			return "Save failed (%s)" % error_string(e)
+	var err := ERR_FILE_CANT_WRITE if fail_next_rename else dir.rename(tmp.get_file(), name)
+	fail_next_rename = false
 	if err != OK:
+		if had_old:
+			dir.rename(bak, name)
+		dir.remove(tmp.get_file())
 		return "Save failed (%s)" % error_string(err)
+	if had_old:
+		dir.remove(bak)
 	return ""
 
 
 ## Reads and checks a save. Returns {"ok": true, "state", "saved_at",
 ## "play_time", "version"} or {"ok": false, "error": "short reason"}.
 static func read(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(path + ".bak"):
+		path += ".bak"   # a crash between the two renames of write()
 	if not FileAccess.file_exists(path):
 		return {"ok": false, "error": "No save yet"}
 	var text := FileAccess.get_file_as_string(path)
