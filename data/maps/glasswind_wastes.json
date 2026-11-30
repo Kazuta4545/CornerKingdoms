@@ -1,0 +1,25 @@
+{
+  "id": "glasswind_wastes",
+  "name": "Glasswind Wastes",
+  "biome": "desert",
+  "start_camera_tile": [24, 20],
+  "water": [
+    [6, 30, 3, 3]
+  ],
+  "obstacles": [
+    [14, 14, 2, 8],
+    [32, 18, 2, 8],
+    [20, 30, 8, 2],
+    [20, 8, 8, 2]
+  ],
+  "caves": [
+    {"id": "gust", "name": "Gust Hole", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "pit", "dungeon_name": "Gust Vault"},
+    {"id": "shard", "name": "Shard Den", "tile": [43, 3], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "den", "dungeon_name": "Shard Barrow"},
+    {"id": "ember", "name": "Ember Hollow", "tile": [43, 35], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 50}, "dungeon": "hollow", "dungeon_name": "Ember Crypt"}
+  ],
+  "objects": [
+    {"type": "barrel", "tile": [28, 14]},
+    {"type": "crate", "tile": [18, 26]},
+    {"type": "barrel", "tile": [36, 30]}
+  ]
+}

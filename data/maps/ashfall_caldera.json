@@ -1,0 +1,28 @@
+{
+  "id": "ashfall_caldera",
+  "name": "Ashfall Caldera",
+  "biome": "volcanic",
+  "start_camera_tile": [24, 20],
+  "water": [
+    [20, 4, 8, 3],
+    [38, 20, 4, 6],
+    [6, 16, 4, 5]
+  ],
+  "obstacles": [
+    [14, 31, 10, 2],
+    [30, 11, 2, 5],
+    [16, 9, 2, 3]
+  ],
+  "caves": [
+    {"id": "cinder", "name": "Cinder Mouth", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 25}, "dungeon": "pit", "dungeon_name": "Ember Vault"},
+    {"id": "smoke", "name": "Smoke Vent", "tile": [42, 4], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "hollow", "dungeon_name": "Ash Crypt"},
+    {"id": "slag", "name": "Slag Pit", "tile": [3, 34], "waves": [4, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 40, "stone": 40, "food": 20}, "dungeon": "den", "dungeon_name": "Slag Barrow"},
+    {"id": "magma", "name": "Magma Hollow", "tile": [42, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 60, "stone": 50}, "dungeon": "pit", "dungeon_name": "Molten Vault"}
+  ],
+  "objects": [
+    {"type": "rock", "tile": [26, 13]},
+    {"type": "rock", "tile": [12, 24]},
+    {"type": "barrel", "tile": [34, 28]},
+    {"type": "rock", "tile": [30, 24]}
+  ]
+}

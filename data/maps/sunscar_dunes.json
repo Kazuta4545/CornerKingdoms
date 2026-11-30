@@ -1,0 +1,25 @@
+{
+  "id": "sunscar_dunes",
+  "name": "Sunscar Dunes",
+  "biome": "desert",
+  "start_camera_tile": [22, 18],
+  "water": [
+    [22, 6, 3, 2]
+  ],
+  "obstacles": [
+    [10, 8, 6, 2],
+    [30, 30, 8, 2],
+    [36, 12, 2, 6],
+    [12, 26, 2, 5]
+  ],
+  "caves": [
+    {"id": "scorch", "name": "Scorch Pit", "tile": [42, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 25}, "dungeon": "pit", "dungeon_name": "Sunken Vault"},
+    {"id": "sandmaw", "name": "Sandmaw", "tile": [3, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30, "food": 20}, "dungeon": "den", "dungeon_name": "Dune Barrow"},
+    {"id": "glare", "name": "Glare Hole", "tile": [42, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 50}, "dungeon": "hollow", "dungeon_name": "Glass Crypt"}
+  ],
+  "objects": [
+    {"type": "barrel", "tile": [28, 12]},
+    {"type": "barrel", "tile": [16, 22]},
+    {"type": "barrel", "tile": [30, 22]}
+  ]
+}

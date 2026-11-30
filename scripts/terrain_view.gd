@@ -1,8 +1,12 @@
 extends Node2D
 ## Ground layer under the buildings: grass (same tile in the same cell every
-## run), lakes from data/map.json (animated water + the pond shore overlays)
+## run), lakes from the map (animated water + the pond shore overlays)
 ## and the faint grid lines. Drawn behind its parent (grid_view.gd) and only
 ## redrawn when the water frame changes, so 1920 tiles cost nothing per frame.
+## Biomes (data/biomes.json, raids + biomes chat): any biome but meadow uses
+## terrain/<biome>/ground_1..5, liquid_0/1 + shore_<mask> for lakes, rock_1/2
+## for "rock" obstacle terrain (with a 1 px dark edge where the block ends) and
+## decor_1..3 on about 1 ground tile in 9. Meadow draws exactly as before.
 
 const TILE := 16
 const TERRAIN_DIR := "res://assets/sprites/terrain/"
@@ -21,21 +25,40 @@ var _grass: Array[Texture2D] = []
 var _water: Array[Texture2D] = []
 var _shore: Array = []   ## mask -> Texture2D or null
 var _frame := 0
+var biome := ""                ## "" = meadow (the original tiles)
+var _rock: Array[Texture2D] = []
+var _decor: Array[Texture2D] = []
+const DECOR_EVERY := 9
+const COLOR_ROCK := Color("595b68")
+const COLOR_ROCK_EDGE := Color("1a1420")
 
 
-func setup(p_model: GridModel) -> void:
+func setup(p_model: GridModel, p_biome := "") -> void:
 	model = p_model
+	biome = p_biome
 	show_behind_parent = true
+	var dir := TERRAIN_DIR if biome == "" else TERRAIN_DIR + biome + "/"
+	var ground := "grass_%d.png" if biome == "" else "ground_%d.png"
+	var liquid := TERRAIN_DIR + "water_%d.png" if biome == "" else dir + "liquid_%d.png"
+	var shore := BUILDING_DIR + "pond_%d.png" if biome == "" else dir + "shore_%d.png"
 	var i := 1
-	while ResourceLoader.exists(TERRAIN_DIR + "grass_%d.png" % i):
-		_grass.append(load(TERRAIN_DIR + "grass_%d.png" % i))
+	while ResourceLoader.exists(dir + ground % i):
+		_grass.append(load(dir + ground % i))
 		i += 1
 	for f in 2:
-		var p := TERRAIN_DIR + "water_%d.png" % f
+		var p := liquid % f
 		_water.append(load(p) if ResourceLoader.exists(p) else null)
 	for mask in 16:
-		var p := BUILDING_DIR + "pond_%d.png" % mask
+		var p := shore % mask
 		_shore.append(load(p) if ResourceLoader.exists(p) else null)
+	var rock_dir := dir if biome != "" else TERRAIN_DIR + "mountain/"
+	for v in [1, 2]:
+		if ResourceLoader.exists(rock_dir + "rock_%d.png" % v):
+			_rock.append(load(rock_dir + "rock_%d.png" % v))
+	if biome != "":
+		for v in [1, 2, 3]:
+			if ResourceLoader.exists(dir + "decor_%d.png" % v):
+				_decor.append(load(dir + "decor_%d.png" % v))
 	queue_redraw()
 
 
@@ -57,6 +80,22 @@ func grass_for(x: int, y: int) -> Texture2D:
 	return _grass[(h / RARE_EVERY) % common]
 
 
+## Obstacle tile: biome rock texture, dark 1 px edge on sides that end the block.
+func _draw_rock(c: Vector2i, at: Vector2) -> void:
+	if _rock.is_empty():
+		draw_rect(Rect2(at, Vector2(TILE, TILE)), COLOR_ROCK)
+	else:
+		draw_texture(_rock[absi(hash(c)) % _rock.size()], at)
+	if model.terrain_at(c + Vector2i.DOWN) != "rock":
+		draw_rect(Rect2(at + Vector2(0, TILE - 1), Vector2(TILE, 1)), COLOR_ROCK_EDGE)
+	if model.terrain_at(c + Vector2i.RIGHT) != "rock":
+		draw_rect(Rect2(at + Vector2(TILE - 1, 0), Vector2(1, TILE)), COLOR_ROCK_EDGE)
+	if model.terrain_at(c + Vector2i.UP) != "rock":
+		draw_rect(Rect2(at, Vector2(TILE, 1)), COLOR_ROCK_EDGE)
+	if model.terrain_at(c + Vector2i.LEFT) != "rock":
+		draw_rect(Rect2(at, Vector2(1, TILE)), COLOR_ROCK_EDGE)
+
+
 ## N=1 E=2 S=4 W=8 for each side that is also water.
 func water_mask(c: Vector2i) -> int:
 	var mask := 0
@@ -74,15 +113,22 @@ func _draw() -> void:
 		for x in model.width:
 			var c := Vector2i(x, y)
 			var at := Vector2(x * TILE, y * TILE)
-			if model.terrain_at(c) == "water" and _water[_frame]:
+			var kind := model.terrain_at(c)
+			if kind == "water" and _water[_frame]:
 				draw_texture(_water[_frame], at)
 				var s: Texture2D = _shore[water_mask(c)]
 				if s:
 					draw_texture(s, at)
+			elif kind == "rock":
+				_draw_rock(c, at)
 			elif _grass.is_empty():
 				draw_rect(Rect2(at, Vector2(TILE, TILE)), COLOR_TILE_A if (x + y) % 2 == 0 else COLOR_TILE_B)
 			else:
 				draw_texture(grass_for(x, y), at)
+				if not _decor.is_empty() and kind == "":
+					var h := absi(hash(Vector2i(x * 7 + 3, y * 13 + 5)))
+					if h % DECOR_EVERY == 0:
+						draw_texture(_decor[(h / DECOR_EVERY) % _decor.size()], at)
 	for i in range(1, model.width):
 		draw_rect(Rect2(i * TILE, 0, 1, model.height * TILE), COLOR_GRID_LINE)
 	for i in range(1, model.height):

@@ -650,6 +650,8 @@ func order_at(p: Vector2) -> String:
 	if sel.is_empty():
 		return ""
 	var e := unit_at(p, "enemy")
+	if e.is_empty():
+		e = unit_at(p, "neutral")   # map objects (rocks, crates...): break them
 	if not e.is_empty():
 		order_attack(sel, e)
 		return "attack"
@@ -1205,6 +1207,11 @@ func draw_bars(ci: CanvasItem, show: Callable = Callable()) -> void:
 			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H), ci)
 
 
+## Town HP bars: every unit, but still things (map objects) only while hurt.
+static func _bar_shown(u: Dictionary) -> bool:
+	return not u.get("static", false) or u.hp < u.max_hp
+
+
 func _draw() -> void:
 	var sorted := units.duplicate()
 	sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
@@ -1254,7 +1261,7 @@ func _draw() -> void:
 			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
 	# HP bars + "cur/max" on top of everything.
 	if bars_in_draw:
-		draw_bars(self)
+		draw_bars(self, _bar_shown)
 	if box_rect.size != Vector2.ZERO:
 		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
 		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)

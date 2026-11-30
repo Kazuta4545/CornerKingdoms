@@ -1,0 +1,26 @@
+{
+  "id": "greycrag_pass",
+  "name": "Greycrag Pass",
+  "biome": "mountain",
+  "start_camera_tile": [14, 20],
+  "water": [
+    [20, 30, 4, 3]
+  ],
+  "obstacles": [
+    [31, 0, 1, 19],
+    [31, 20, 1, 15],
+    [31, 36, 1, 4],
+    [8, 8, 4, 2],
+    [18, 12, 3, 3]
+  ],
+  "caves": [
+    {"id": "scree", "name": "Scree Hollow", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 20}, "dungeon": "hollow", "dungeon_name": "Scree Crypt"},
+    {"id": "crag", "name": "Crag Den", "tile": [42, 3], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 35}, "dungeon": "den", "dungeon_name": "High Barrow"},
+    {"id": "eyrie", "name": "Eyrie Pit", "tile": [42, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 55, "stone": 50}, "dungeon": "pit", "dungeon_name": "Peak Vault"}
+  ],
+  "objects": [
+    {"type": "door", "tile": [31, 19]},
+    {"type": "rock", "tile": [31, 35]},
+    {"type": "crate", "tile": [24, 10]}
+  ]
+}

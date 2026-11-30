@@ -1,0 +1,28 @@
+{
+  "id": "mirefen",
+  "name": "Mirefen",
+  "biome": "swamp",
+  "start_camera_tile": [24, 20],
+  "water": [
+    [10, 10, 3, 3],
+    [16, 27, 4, 2],
+    [31, 13, 3, 4],
+    [36, 25, 4, 3],
+    [6, 30, 3, 2],
+    [28, 4, 4, 2]
+  ],
+  "obstacles": [
+    [18, 8, 2, 2],
+    [40, 12, 2, 3],
+    [24, 32, 3, 2]
+  ],
+  "caves": [
+    {"id": "bogmouth", "name": "Bogmouth", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "den", "dungeon_name": "Sunken Barrow"},
+    {"id": "reed", "name": "Reed Warren", "tile": [43, 35], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 45, "gold": 35}, "dungeon": "pit", "dungeon_name": "Drowned Vault"}
+  ],
+  "objects": [
+    {"type": "crate", "tile": [20, 14]},
+    {"type": "crate", "tile": [28, 26]},
+    {"type": "barrel", "tile": [14, 20]}
+  ]
+}

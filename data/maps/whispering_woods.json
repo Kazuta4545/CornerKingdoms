@@ -1,0 +1,28 @@
+{
+  "id": "whispering_woods",
+  "name": "Whispering Woods",
+  "biome": "forest",
+  "start_camera_tile": [24, 20],
+  "water": [
+    [30, 10, 3, 2],
+    [8, 33, 3, 2]
+  ],
+  "obstacles": [
+    [8, 10, 4, 3],
+    [34, 26, 5, 3],
+    [14, 28, 3, 4],
+    [36, 8, 3, 3],
+    [18, 3, 2, 5],
+    [28, 33, 4, 2]
+  ],
+  "caves": [
+    {"id": "thicket", "name": "Thorn Thicket", "tile": [3, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"wood": 20, "stone": 25, "gold": 15}, "dungeon": "den", "dungeon_name": "Root Tomb"},
+    {"id": "stump", "name": "Old Stump Den", "tile": [42, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30}, "dungeon": "hollow", "dungeon_name": "Stump Crypt"},
+    {"id": "brook", "name": "Brook Burrow", "tile": [43, 18], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 40}, "dungeon": "pit", "dungeon_name": "Mossy Vault"}
+  ],
+  "objects": [
+    {"type": "crate", "tile": [20, 12]},
+    {"type": "crate", "tile": [31, 24]},
+    {"type": "barrel", "tile": [12, 22]}
+  ]
+}

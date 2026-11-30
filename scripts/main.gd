@@ -40,6 +40,7 @@ const DungeonsScript := preload("res://scripts/dungeons.gd")
 const WindowDragScript := preload("res://scripts/window_drag.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
 const RaidsScript := preload("res://scripts/raids.gd")
+const MapObjectsScript := preload("res://scripts/map_objects.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -75,6 +76,7 @@ var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon vi
 var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
 var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
 var raids: Node                  ## raids.gd: failed dungeon runs send raiders
+var map_objects: Node2D          ## map_objects.gd: rocks, crates, barrels, doors
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -112,7 +114,10 @@ func _ready() -> void:
 	army.enemy_scale = difficulty_scale()
 	caves = CavesScript.new()
 	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []))
+	map_objects = MapObjectsScript.new()
+	map_objects.place_terrain(model, map_data.get("objects", []))
 	army.setup(model, catalog)
+	map_objects.spawn_units(army, economy)
 	caves.register_leashes()
 	territory.caves = caves.keep_rules()
 	territory.keep_clearance = caves.keep_clearance
@@ -121,12 +126,13 @@ func _ready() -> void:
 	barracks = Barracks.new(model, catalog, economy, army)
 
 	view = GridViewScript.new()
-	view.setup(model, catalog)
+	view.setup(model, catalog, str(biome.get("ground", "")))
 	view.economy = economy
 	view.territory = territory
 	view.army = army
 	view.building_hp = building_hp
 	view.add_child(caves)
+	view.add_child(map_objects)
 	add_child(view)
 	add_child(army)
 	impacts = ImpactsScript.new()
@@ -179,6 +185,7 @@ func _ready() -> void:
 	army.soldiers_changed.connect(_on_soldiers_changed)
 	army.selection_changed.connect(_show_selection_status)
 	caves.cave_cleared.connect(_on_cave_cleared)
+	map_objects.broken.connect(_on_object_broken)
 	barracks.trained.connect(func(_id, units): show_message("%d soldiers ready" % units.size(), MESSAGE_SECONDS))
 	_refresh_stock()
 	window_drag = WindowDragScript.new()
@@ -195,6 +202,7 @@ func _ready() -> void:
 	ui.add_child(hud)
 	hud.build(stock_label.get_combined_minimum_size().y, select_army)
 	hud.setup_minimap(model, catalog, territory, army, caves, camera)
+	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
 	dungeons = DungeonsScript.new()
@@ -369,6 +377,13 @@ func _on_soldiers_changed(_count: int) -> void:
 ## The army of the map on screen (the town, or the dungeon being viewed).
 func active_army() -> Node2D:
 	return dungeons.active_army() if dungeons else army
+
+
+## A rock / crate / barrel / door was broken (map_objects.gd).
+func _on_object_broken(obj: Dictionary, paid: Dictionary) -> void:
+	var nm: String = map_objects.defs.get(obj.type, {}).get("name", obj.type)
+	var got := economy.amounts_text(paid) if not paid.is_empty() else ""
+	show_message("%s broken!%s" % [nm, "" if got == "" or got == "free" else " +" + got])
 
 
 func _on_cave_cleared(cave: Dictionary, paid: Dictionary) -> void:

@@ -1,0 +1,26 @@
+{
+  "id": "glacier_teeth",
+  "name": "Glacier Teeth",
+  "biome": "tundra",
+  "start_camera_tile": [24, 20],
+  "water": [
+    [12, 32, 4, 3],
+    [36, 4, 3, 2]
+  ],
+  "obstacles": [
+    [8, 8, 2, 10],
+    [38, 22, 2, 10],
+    [18, 31, 12, 2],
+    [18, 7, 12, 2],
+    [40, 10, 8, 1]
+  ],
+  "caves": [
+    {"id": "fang", "name": "Fang Hollow", "tile": [3, 34], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 35, "gold": 20}, "dungeon": "hollow", "dungeon_name": "Fang Crypt"},
+    {"id": "berg", "name": "Berg Den", "tile": [43, 3], "waves": [4, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 45, "gold": 40}, "dungeon": "den", "dungeon_name": "Glacier Barrow"}
+  ],
+  "objects": [
+    {"type": "rock", "tile": [30, 14]},
+    {"type": "rock", "tile": [16, 26]},
+    {"type": "door", "tile": [39, 10]}
+  ]
+}

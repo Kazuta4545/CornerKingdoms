@@ -35,6 +35,12 @@ var _dirty := true
 ## Pixels per tile: 1 for the town; a dungeon (24 x 20) uses 2 so the minimap
 ## keeps its size. `color_fn` (tile -> Color) replaces tile_color() for it.
 var px_per_tile := 1
+## Biome colours (data/biomes.json "minimap"); meadow = the constants above.
+var c_grass := C_GRASS
+var c_inside := C_INSIDE
+var c_water := C_WATER
+var c_rock := Color("595b68")
+const C_OBJECT := Color("a5703c")
 var color_fn: Callable = Callable()
 ## raids.gd (town only): raiders blink gold/red; with the Lookouts tech a cave
 ## whose raid is counting down blinks too.
@@ -78,6 +84,15 @@ func set_world(p_model: GridModel, p_army: Node2D, scale: int, p_color_fn: Calla
 	queue_redraw()
 
 
+## Ground / inside / liquid / rock colours for the map's biome.
+func set_biome(colours: Dictionary) -> void:
+	c_grass = Color(str(colours.get("ground", C_GRASS.to_html(false))))
+	c_inside = Color(str(colours.get("inside", C_INSIDE.to_html(false))))
+	c_water = Color(str(colours.get("liquid", C_WATER.to_html(false))))
+	c_rock = Color(str(colours.get("rock", c_rock.to_html(false))))
+	_dirty = true
+
+
 func mark_dirty() -> void:
 	_dirty = true
 
@@ -94,7 +109,11 @@ func _process(_delta: float) -> void:
 func tile_color(c: Vector2i) -> Color:
 	var kind := model.terrain_at(c)
 	if kind == "water":
-		return C_WATER
+		return c_water
+	if kind == "rock":
+		return c_rock
+	if kind == "object":
+		return C_OBJECT
 	if kind == "cave":
 		for cave in caves.caves:
 			if Rect2i(cave.tile, Vector2i(2, 2)).has_point(c):
@@ -112,7 +131,7 @@ func tile_color(c: Vector2i) -> Color:
 		if t.get("underlay", "") == "water":
 			return C_WATER
 		return C_BUILDING
-	return C_INSIDE if territory and territory.is_inside(c) else C_GRASS
+	return c_inside if territory and territory.is_inside(c) else c_grass
 
 
 func _refresh_terrain() -> void:

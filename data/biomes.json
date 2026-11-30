@@ -1,7 +1,17 @@
 {
-  "info": "Biome looks (scripts/terrain_view.gd, minimap.gd). ground: sprite folder under assets/sprites/terrain/ (meadow = the original grass_N.png / water_N.png / buildings/pond_N.png files). Colours are palette colours for the minimap.",
+  "info": "Biome looks (scripts/terrain_view.gd, minimap.gd). ground = sprite folder under assets/sprites/terrain/ (\"\" = meadow: the original grass_N.png / water_N.png / buildings/pond_N.png). minimap = palette colours.",
   "biomes": {
-    "meadow": { "name": "Meadow", "ground": "", "liquid": "Lake",
-      "minimap": { "ground": "3e6f38", "inside": "5a8a3c", "liquid": "3f66a3", "rock": "595b68" } }
+    "meadow": {"name": "Meadow", "ground": "", "liquid": "Lake", "obstacle": "Rocks", "minimap": {"ground": "3e6f38", "inside": "5a8a3c", "liquid": "3f66a3", "rock": "595b68"}},
+    "forest": {"name": "Forest", "ground": "forest", "liquid": "Pond", "obstacle": "Thicket", "minimap": {"ground": "2c5534", "inside": "3e6f38", "liquid": "3f66a3", "rock": "1e3b2c"}},
+    "tundra": {"name": "Tundra", "ground": "tundra", "liquid": "Ice", "obstacle": "Ice ridge", "minimap": {"ground": "d8d6cc", "inside": "f4efe2", "liquid": "78a8d0", "rock": "aeaeb0"}},
+    "desert": {"name": "Desert", "ground": "desert", "liquid": "Oasis", "obstacle": "Dunes", "minimap": {"ground": "cc9b5a", "inside": "e8c48a", "liquid": "3f66a3", "rock": "a5703c"}},
+    "swamp": {"name": "Swamp", "ground": "swamp", "liquid": "Bog", "obstacle": "Dead wood", "minimap": {"ground": "1e3b2c", "inside": "2c5534", "liquid": "3a2318", "rock": "5b3822"}},
+    "volcanic": {"name": "Ash fields", "ground": "volcanic", "liquid": "Lava", "obstacle": "Basalt", "minimap": {"ground": "393a48", "inside": "595b68", "liquid": "b54838", "rock": "1a1420"}},
+    "mountain": {"name": "Mountain pass", "ground": "mountain", "liquid": "Tarn", "obstacle": "Cliffs", "minimap": {"ground": "595b68", "inside": "81838c", "liquid": "263a66", "rock": "aeaeb0"}},
+    "coast": {"name": "Coast", "ground": "coast", "liquid": "Sea", "obstacle": "Sea rocks", "minimap": {"ground": "cc9b5a", "inside": "e8c48a", "liquid": "3f66a3", "rock": "81838c"}},
+    "badlands": {"name": "Badlands", "ground": "badlands", "liquid": "Mud", "obstacle": "Mesas", "minimap": {"ground": "b54838", "inside": "d9714a", "liquid": "7e522d", "rock": "5c1f2a"}},
+    "autumn": {"name": "Autumn", "ground": "autumn", "liquid": "Lake", "obstacle": "Red woods", "minimap": {"ground": "5a8a3c", "inside": "7fa645", "liquid": "3f66a3", "rock": "b54838"}},
+    "heath": {"name": "Heath", "ground": "heath", "liquid": "Bog pool", "obstacle": "Standing stones", "minimap": {"ground": "2c5534", "inside": "3e6f38", "liquid": "263a66", "rock": "81838c"}},
+    "saltflat": {"name": "Salt flats", "ground": "saltflat", "liquid": "Brine", "obstacle": "Salt banks", "minimap": {"ground": "aeaeb0", "inside": "d8d6cc", "liquid": "78a8d0", "rock": "f4efe2"}}
   }
 }

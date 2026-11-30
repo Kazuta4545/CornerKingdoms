@@ -1,6 +1,25 @@
 {
-  "info": "Map order for the New game page. Map 1 is the default (a plain start).",
+  "info": "Map order for the New game page. Map 1 (meadow) is the default: a plain start plays it.",
   "maps": [
-    "meadow"
+    "meadow",
+    "whispering_woods",
+    "frostmere",
+    "sunscar_dunes",
+    "mirefen",
+    "ashfall_caldera",
+    "greycrag_pass",
+    "saltwind_isles",
+    "redrock_mesas",
+    "amberleaf_vale",
+    "heatherdown",
+    "whitepan_flats",
+    "deepbark_hollow",
+    "glacier_teeth",
+    "glasswind_wastes",
+    "blackwater_bog",
+    "cinder_steps",
+    "highwatch_ridge",
+    "gullrock_bay",
+    "dustbowl_canyons"
   ]
 }

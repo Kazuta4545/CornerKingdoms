@@ -1,0 +1,9 @@
+{
+  "info": "Map objects (scripts/map_objects.gd): solid until broken; soldiers break them with a right click. reward is paid once (storage cap respected). hit_sound plays when struck.",
+  "objects": {
+    "rock":   { "name": "Rock",     "hp": 20, "reward": { "stone": 5 }, "hit_sound": "melee_hit" },
+    "crate":  { "name": "Crate",    "hp": 10, "reward": { "wood": 8 },  "hit_sound": "door_hit" },
+    "barrel": { "name": "Barrel",   "hp": 6,  "reward": { "gold": 5 },  "hit_sound": "door_hit" },
+    "door":   { "name": "Old Door", "hp": 40, "reward": {},             "hit_sound": "door_hit" }
+  }
+}

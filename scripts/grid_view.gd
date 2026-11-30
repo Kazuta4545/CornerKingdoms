@@ -90,14 +90,14 @@ var _box_start_screen := Vector2.ZERO
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
-func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
+func setup(p_model: GridModel, p_catalog: BuildingCatalog, biome := "") -> void:
 	model = p_model
 	catalog = p_catalog
 	model.building_placed.connect(func(_id): queue_redraw())
 	model.building_removed.connect(func(_id, _info): queue_redraw())
 	terrain = TerrainScript.new()
 	add_child(terrain)
-	terrain.setup(model)
+	terrain.setup(model, biome)
 	walkers = WalkersScript.new()
 	walkers.setup(model, catalog)
 	add_child(walkers)
