@@ -1,0 +1,18 @@
+{
+  "info": "Village mode. unlocks: per-city shop locks (scripts/shop.gd). chain: the quest line in the top-left panel (scripts/quests.gd). Goal and reward formats are described in those scripts.",
+  "unlocks": [
+    { "id": "quarry", "text": "Build a House and a Farm here",
+      "goal": { "all": [ { "type": "build", "building": "house", "count": 1 },
+                         { "type": "build", "building": "farm", "count": 1 } ] } },
+    { "id": "barracks", "text": "Build 2 Houses here",
+      "goal": { "type": "build", "building": "house", "count": 2 } },
+    { "id": "market", "text": "Build 2 Farms here",
+      "goal": { "type": "build", "building": "farm", "count": 2 } },
+    { "id": "manor", "text": "Build a Market here",
+      "goal": { "type": "build", "building": "market", "count": 1 } },
+    { "id": "research", "text": "Build a Barracks and a Market here",
+      "goal": { "all": [ { "type": "build", "building": "barracks", "count": 1 },
+                         { "type": "build", "building": "market", "count": 1 } ] } }
+  ],
+  "chain": []
+}

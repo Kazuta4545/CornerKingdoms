@@ -1,0 +1,97 @@
+extends Node
+## Village mode (Villages chat): the god-game layer on top of the RTS town.
+## The per-city shop (B), influence from every building, quests, tutorial
+## hints, achievements and neutral camps all hang off this node, and only
+## exist while `on()` is true.
+##
+## The switch: ON in the real game (exe, web build, F5 in the editor); OFF
+## when a script runs as the main loop (`godot -s res://tests/...`), which is
+## how every old test suite and sim runs. That keeps their counts and the sim
+## tables exact. New suites set `forced = 1` before making a Main.
+##
+## Events: game signals of every city are turned into `event(name, data)`
+## (data always has "town": city index) for quests, hints and achievements.
+
+signal event(name: String, data: Dictionary)
+
+const ShopScript := preload("res://scripts/shop.gd")
+const DATA_PATH := "res://data/village.json"
+
+## -1 = automatic (see above), 0 = off, 1 = on.
+static var forced := -1
+
+var main: Node                   ## main.gd
+var shop: Node                   ## shop.gd: per-city unlocks
+var data: Dictionary = {}        ## data/village.json
+
+
+static func on() -> bool:
+	if forced >= 0:
+		return forced == 1
+	var loop := Engine.get_main_loop()
+	return loop == null or loop.get_script() == null
+
+
+func setup(p_main: Node) -> void:
+	main = p_main
+	name = "Village"
+	var d = JSON.parse_string(FileAccess.get_file_as_string(DATA_PATH))
+	if d is Dictionary:
+		data = d
+	else:
+		push_error("village: could not read %s" % DATA_PATH)
+	shop = ShopScript.new()
+	add_child(shop)
+	shop.setup(main, self)
+	main.toolbar.set_shop_mode(true)
+	main.toolbar.add_shop_toggle(toggle_shop)
+	for t in main.towns:
+		wire_town(t)
+	shop.refresh()
+
+
+## Signals of city `t` (main._wire_town calls this for every Settlement).
+func wire_town(t: RefCounted) -> void:
+	var i: int = t.index
+	t.territory.default_radius = Dictionary(data.get("influence_by_size", {})).duplicate()
+	t.territory._dirty = true
+	t.model.building_placed.connect(_on_building_placed.bind(i))
+	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
+	t.barracks.trained.connect(_on_trained.bind(i))
+	shop.evaluate(t, true)
+
+
+func emit_event(n: String, data: Dictionary = {}) -> void:
+	event.emit(n, data)
+
+
+func _on_building_placed(id: int, i: int) -> void:
+	var t: RefCounted = main.towns[i]
+	var info: Dictionary = t.model.get_building(id)
+	var type: Dictionary = main.catalog.get_type(str(info.get("type", "")))
+	if type.get("keep", false) and t == main.town:
+		main.toolbar.close_shop()   # the first hint teaches B
+	shop.evaluate(t)
+	emit_event("build", {"town": i, "type": str(info.get("type", "")), "id": id})
+
+
+func _on_cave_cleared(cave: Dictionary, _paid: Dictionary, i: int) -> void:
+	shop.evaluate(main.towns[i])
+	emit_event("cave", {"town": i, "cave": str(cave.id)})
+
+
+func _on_trained(_id: int, units: Array, i: int) -> void:
+	emit_event("train", {"town": i, "count": units.size()})
+
+
+## B key / shop buttons.
+func toggle_shop() -> void:
+	if main.dungeons and main.dungeons.viewing != "":
+		main.show_message("Building is in the town: T for town view")
+		return
+	main.toolbar.toggle_shop()
+
+
+## main.show_town: the shop shows the new city's own unlocks.
+func on_town_shown() -> void:
+	shop.refresh()

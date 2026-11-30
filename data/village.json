@@ -1,0 +1,4 @@
+{
+  "info": "Village mode tuning (scripts/village.gd). influence_by_size: radius in tiles for buildings with hp and no influence key, by their largest side.",
+  "influence_by_size": { "1": 2, "2": 3, "3": 4 }
+}

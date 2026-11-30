@@ -12,12 +12,19 @@ extends PanelContainer
 ##   Buttons can be hidden (main hides the Keep once it is built, and every
 ##   other building until it is). While a Barracks is selected the row shows
 ##   its train buttons and queue instead (show_train / hide_train).
+## Shop mode (village mode only, set_shop_mode): the building row is the
+## city's shop. It is closed (a single "Shop [B]" button instead of the row)
+## until B, that button or the small shop toggle in the status line opens it;
+## picking a building (keys 1-9, select_id) opens it too. Locked buildings
+## (set_locked: per-city unlocks, shop.gd) stay greyed and say why on hover.
+## Without shop mode nothing of this exists and the toolbar works as before.
 ## Hovering a button shows an info box (all details, one per line) just above
 ## the toolbar, kept inside the window. Native tooltips are not used because
 ## their popup can be cut off by the 256 x 256 window.
 
 signal type_selected(type: Dictionary)  ## empty Dictionary = deselected
 signal demolish_toggled(on: bool)
+signal shop_toggled(open: bool)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
@@ -53,6 +60,13 @@ var _train_buttons: Array[Button] = []
 var _queue_label: Label
 var _inner := 0
 var _hover_button: Control
+var _vbox: VBoxContainer
+var shop_mode := false            ## village mode: the row is a shop that opens/closes
+var shop_open := true             ## always true without shop mode
+var shop_button: Button           ## "Shop [B]" shown while the shop is closed
+var shop_toggle: TextureButton    ## small shop icon in the status line
+var _closed_row: HBoxContainer
+var _locked: Dictionary = {}      ## type id -> why it is locked ("Build 2 Farms here")
 
 
 ## `strip_height` = free pixels below the grid; the toolbar fills that strip.
@@ -74,6 +88,7 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 2)
 	add_child(vbox)
+	_vbox = vbox
 
 	_status_row = HBoxContainer.new()
 	_status_row.add_theme_constant_override("separation", 2)
@@ -229,9 +244,10 @@ func show_page(p: int) -> void:
 ## Select by index (keys 1-9). Pressing the selected one again deselects.
 ## Returns false if that button doesn't exist or is hidden.
 func select_index(i: int) -> bool:
-	if is_hidden(i):
+	if is_hidden(i) or is_locked(i):
 		return false
 	hide_train()
+	open_shop()
 	if page_of(i) != page:
 		show_page(page_of(i))
 	var b := _buttons[i]
@@ -390,12 +406,14 @@ func show_train(entries: Array) -> void:
 	_train_row.add_child(_queue_label)
 	_row.visible = false
 	_train_row.visible = true
+	_refresh_rows()
 
 
 func hide_train() -> void:
 	if _train_row and _train_row.visible:
 		_train_row.visible = false
 		_row.visible = true
+		_refresh_rows()
 		_hide_info()
 
 
@@ -438,6 +456,8 @@ func _on_hover(i: int) -> void:
 		lines = ["%s  %dx%d" % [t.name, t.size.x, t.size.y]]
 	if i < 9:
 		lines[0] = "[%d] %s" % [i + 1, lines[0]]
+	if _locked.has(str(t.id)):
+		lines.append("Locked: " + str(_locked[str(t.id)]))
 	_show_lines(_buttons[i], lines)
 	hovered_index = i
 
@@ -484,6 +504,130 @@ func _hide_info() -> void:
 	_hover_button = null
 	if _info:
 		_info.visible = false
+
+
+# --- Shop mode (village mode) ------------------------------------------------
+
+## Turns shop mode on (closed) or off (the row always shows, as before).
+func set_shop_mode(on: bool) -> void:
+	shop_mode = on
+	if on and _closed_row == null:
+		_closed_row = HBoxContainer.new()
+		_closed_row.add_theme_constant_override("separation", GAP)
+		_vbox.add_child(_closed_row)
+		_vbox.move_child(_closed_row, _row.get_index() + 1)
+		shop_button = Button.new()
+		shop_button.focus_mode = Control.FOCUS_NONE
+		shop_button.custom_minimum_size = Vector2(64, BUTTON_SIZE.y)
+		shop_button.icon = _icon_for({"id": "shop", "color": Color("e0b020")})
+		shop_button.text = "Shop [B]"
+		shop_button.add_theme_font_size_override("font_size", FONT_SIZE)
+		_style_button(shop_button, Color("e0b020"))
+		shop_button.pressed.connect(open_shop)
+		shop_button.mouse_entered.connect(_show_lines.bind(shop_button,
+			PackedStringArray(["[B] Shop", "This city's buildings", "Locked ones show their goal"])))
+		shop_button.mouse_exited.connect(_hide_info)
+		_closed_row.add_child(shop_button)
+	shop_open = not on
+	_refresh_rows()
+
+
+## Small shop icon at the left of the status line's buttons: opens/closes.
+func add_shop_toggle(on_press: Callable) -> TextureButton:
+	shop_toggle = TextureButton.new()
+	shop_toggle.stretch_mode = TextureButton.STRETCH_KEEP_CENTERED
+	shop_toggle.custom_minimum_size = Vector2(9, 9)
+	shop_toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	shop_toggle.focus_mode = Control.FOCUS_NONE
+	var path := UI_DIR + "shop.png"
+	if ResourceLoader.exists(path):
+		shop_toggle.texture_normal = load(path)
+		var hov := UI_DIR + "shop_hover.png"
+		shop_toggle.texture_hover = load(hov) if ResourceLoader.exists(hov) else shop_toggle.texture_normal
+	else:
+		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
+		img.fill(Color("e0b020"))
+		shop_toggle.texture_normal = ImageTexture.create_from_image(img)
+	shop_toggle.pressed.connect(on_press)
+	shop_toggle.mouse_entered.connect(_show_lines.bind(shop_toggle,
+		PackedStringArray(["[B] Shop", "Open or close the build menu"])))
+	shop_toggle.mouse_exited.connect(_hide_info)
+	_status_row.add_child(shop_toggle)
+	_status_row.move_child(shop_toggle, 1)   # right after the status text
+	return shop_toggle
+
+
+func open_shop() -> void:
+	if not shop_mode or shop_open:
+		return
+	shop_open = true
+	_refresh_rows()
+	shop_toggled.emit(true)
+
+
+## Closing drops the building tool or Demolish too.
+func close_shop() -> void:
+	if not shop_mode or not shop_open:
+		return
+	if has_selection():
+		deselect()
+	shop_open = false
+	_refresh_rows()
+	_hide_info()
+	shop_toggled.emit(false)
+
+
+func toggle_shop() -> void:
+	if shop_open:
+		close_shop()
+	else:
+		open_shop()
+
+
+## Building row, train row and closed-shop row: which one shows.
+func _refresh_rows() -> void:
+	if _row == null:
+		return
+	var training := _train_row != null and _train_row.visible
+	if shop_mode:
+		_row.visible = shop_open and not training
+	if _closed_row:
+		_closed_row.visible = shop_mode and not shop_open and not training
+
+
+## {type id: reason}: those buttons are greyed and can't be picked.
+func set_locked(locks: Dictionary) -> void:
+	_locked = locks.duplicate()
+	for i in _buttons.size():
+		var lk := _locked.has(str(_types[i].id))
+		_buttons[i].disabled = lk
+		_buttons[i].modulate = Color(0.5, 0.5, 0.55) if lk else Color.WHITE
+		_set_lock_mark(_buttons[i], lk)
+	var b := _group.get_pressed_button()
+	if b and b != demolish_button and _locked.has(str(_types[_buttons.find(b)].id)):
+		b.button_pressed = false
+		_emit_current()
+
+
+func is_locked(i: int) -> bool:
+	return i >= 0 and i < _types.size() and _locked.has(str(_types[i].id))
+
+
+func lock_reason(id: String) -> String:
+	return str(_locked.get(id, ""))
+
+
+func _set_lock_mark(b: Button, on: bool) -> void:
+	var mark: TextureRect = b.get_node_or_null("Lock")
+	if on and mark == null and ResourceLoader.exists(UI_DIR + "lock.png"):
+		mark = TextureRect.new()
+		mark.name = "Lock"
+		mark.texture = load(UI_DIR + "lock.png")
+		mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		mark.position = Vector2(BUTTON_SIZE.x - 7, BUTTON_SIZE.y - 8)
+		b.add_child(mark)
+	if mark:
+		mark.visible = on
 
 
 # --- Looks ------------------------------------------------------------------

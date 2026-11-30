@@ -1363,4 +1363,32 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
 - Approved: `tests/test_settlements.gd:187` → `SaveGame.VERSION` (save v4); deploy to Vercel at the end; merge both branches into main once every suite passes and the sims are identical.
 
 ### Key decision: one "village mode" switch
-`scripts/village.gd` `on()`: ON when the game uses the real `user://settings.cfg` (exe and web), OFF when the settings path is redirected, which every old suite and sim does (the same convention `SaveGame.path_for()` uses). New suites force it on (`Village.forced = 1`). So the old counts and sim tables stay exact without editing old tests (apart from #10).
+`scripts/village.gd` `on()`: ON in the real game (exe, web, F5 in the editor); OFF when a script is the main loop (`godot -s res://tests/...`), which is how every old suite and sim runs. New suites force it on (`Village.forced = 1`). So the old counts and sim tables stay exact without editing old tests (apart from #10). (First try used "settings path redirected", but test_scene keeps the real path (#17 of the Review chat) and failed 3 checks, so the rule changed.)
+
+### Step 3: per-city shop (done)
+- New `scripts/village.gd` (switch + event hub), `scripts/shop.gd` (per-city unlocks), `data/quests.json` "unlocks".
+- In village mode the toolbar's building row is the city's shop:
+  - closed = a "Shop [B]" button (and a small shop toggle in the status line);
+  - **B**, that button, the toggle or keys 1-9 open it; Esc (after dropping the tool) or B closes it;
+  - placing the Keep or an Outpost closes it (the next hint teaches B).
+- Locked buttons are greyed and disabled; the info box and the number key say the goal ("Locked: Build 2 Farms here").
+- Locks and goals, per city, kept once met:
+  - open from the start: House, Farm, Storehouse, Woodcutter, Road, Pond;
+  - Quarry: House + Farm;
+  - Barracks: 2 Houses;
+  - Market: 2 Farms;
+  - Manor: Market;
+  - Research: Barracks + Market.
+- `shop.unlock(t, id, everywhere)` for quest rewards (one city or the realm, also later cities).
+- Old code touched:
+  - toolbar.gd: shop mode, `set_locked`, `select_index` refuses locked buttons and opens the shop, train row via `_refresh_rows`;
+  - main.gd: B key, locked 1-9 message, Esc order (tool → train row → shop → selection → menu), `village` node, `add_ui_blocker()`, `village.on_town_shown()` in `show_town`, `village.wire_town()` in `_wire_town`;
+  - town.gd: `shop_unlocked`.
+- With shop mode off (all old suites) every path is the old one.
+
+### Step 4: influence from every building (done)
+- `data/village.json` `influence_by_size {"1": 2, "2": 3, "3": 4}` → `Territory.default_radius` (village mode only).
+- `Territory.radius_of(type)`: a type's own "influence" wins (Keep 8, House 4, Manor 6, Outpost 6); else a building with `hp` gets a radius by its largest side; Road/Pond (no hp) none.
+- Economy's info box shows the radius.
+- Also added for camps (step 8): `Territory.foreign` (camp land: "Camp land: win the camp first"; the Keep: "Too close to a camp"). Empty by default.
+- Checks: test_shop 75/75. Every old suite has the same count; all 5 sim tables identical to the baseline (diffed).

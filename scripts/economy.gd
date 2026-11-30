@@ -338,8 +338,9 @@ func type_details(type: Dictionary) -> PackedStringArray:
 		lines.append("Storage +%d each" % int(type.storage))
 	if type.has("info"):
 		lines.append(str(type.info))
-	if int(type.get("influence", 0)) > 0:
-		lines.append("Influence: %d tiles" % int(type.influence))
+	var infl := territory.radius_of(type) if territory else float(type.get("influence", 0))
+	if infl > 0.0:
+		lines.append("Influence: %d tiles" % int(infl))
 	if not type.get("removable", true):
 		lines.append("Can't be demolished")
 	elif refund_fraction > 0.0:

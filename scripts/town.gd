@@ -31,6 +31,8 @@ var map_data: Dictionary = {}
 var biome: Dictionary = {}
 var short_name := "Home"         ## prefix for news from a city off screen
 var enemy_mult := 1.0            ## Settlement N: 1 + step x N (home 1.0)
+## Village mode: shop buildings this city has unlocked (shop.gd), id -> true.
+var shop_unlocked: Dictionary = {}
 var viewed := true
 var cam := Vector2i.ZERO         ## camera position remembered while off screen
 var cam_known := false

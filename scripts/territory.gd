@@ -8,6 +8,11 @@ extends RefCounted
 ## Influence = union of discs, one per building with an "influence" radius
 ## (tiles) in the data: a tile is inside when the distance from its centre to
 ## the building's centre is <= that radius. Keep 8, House 4, Manor 6 now.
+## Village mode (Villages chat) fills `default_radius` from data/village.json:
+## every building with HP and no "influence" key then gets a radius by its
+## size (1x1: 2, 2x2: 3). Empty (every old test and sim) = the old rule.
+## `foreign` = land of neutral camps (camps.gd): nothing may be built on it
+## and the Keep's ring must stay clear of it. Empty = the old rule.
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -21,6 +26,11 @@ var keep_clearance := 2.0
 var bonus := 0.0
 ## Settlements: the id of their keep type ("outpost"); "" = the home Keep.
 var keep_override := ""
+## Village mode: building size (largest side, as a string "1", "2"...) ->
+## influence radius for buildings with HP and no "influence" key.
+var default_radius: Dictionary = {}
+## Village mode: [{"center": Vector2 (tiles), "radius": float}] camp land.
+var foreign: Array = []
 
 var _cells: Dictionary = {}   ## Vector2i -> true, cached
 var _dirty := true
@@ -67,10 +77,26 @@ func sources() -> Array:
 	var out: Array = []
 	var all := model.buildings_view()
 	for id in all:
-		var r := float(catalog.get_type(all[id].type).get("influence", 0))
+		var r := radius_of(catalog.get_type(all[id].type))
 		if r > 0.0:
 			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus])
 	return out
+
+
+## Influence radius (tiles) of building type `type`.
+func radius_of(type: Dictionary) -> float:
+	if type.has("influence") or default_radius.is_empty() or not type.has("hp"):
+		return float(type.get("influence", 0))
+	var side: Vector2i = type.get("size", Vector2i.ONE)
+	return float(default_radius.get(str(maxi(side.x, side.y)), 0))
+
+
+## True when tile `cell` is camp land.
+func is_foreign(cell: Vector2i) -> bool:
+	for f in foreign:
+		if (Vector2(cell) + Vector2(0.5, 0.5)).distance_to(f.center) <= float(f.radius):
+			return true
+	return false
 
 
 ## Every tile inside the influence area (cached until a building changes).
@@ -104,10 +130,17 @@ func check(type: Dictionary, origin: Vector2i) -> String:
 			var need: float = float(type.get("influence", 0)) + float(cave.leash) + keep_clearance
 			if center.distance_to(cave.center) < need:
 				return "Too close to a cave"
+		for f in foreign:
+			if center.distance_to(f.center) < float(type.get("influence", 0)) + float(f.radius) + 1.0:
+				return "Too close to a camp"
 		return ""
 	if not has_keep():
 		return "Place your %s first" % keep_type().get("name", "Keep")
 	for cell in model.footprint(origin, type.size):
 		if not is_inside(cell):
 			return "Outside influence"
+	if not foreign.is_empty():
+		for cell in model.footprint(origin, type.size):
+			if is_foreign(cell):
+				return "Camp land: win the camp first"
 	return ""
