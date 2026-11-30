@@ -1602,3 +1602,8 @@ Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New
 - **Tree screen**: replace the list in `research_panel.gd` with 3 columns (tiers) × up to 5 rows of 16 px icons joined by 1 px lines (palette grey2 = locked, gold2 = done); the selected tech's name/cost/effect/Start below. Fits 212 x 190 (3 × 60 px columns + margins; rows 26 px).
 - **Tests**: new `tests/test_tech_tree.gd`: needs/locks, effects in every city and in later Settlements, save/load of done techs, panel fits 212x190, the tier-3 effects. research_sim if balance matters. Old suites unchanged (test_research's 53 checks use the tier-1 techs).
 - **Agentern can do**: the techs.json entries from that format (names/costs/info texts), icon checks with `python3 tools/make_sprites.py` palette check, the exe export and hand test. Design of effects and the tree code stay with Claude.
+
+### Step 11: merged + deployed (2026-11-30)
+- Game: `claude/blissful-ride-ygtdzw` merged into `main` at Jamie's request (merge commit bf53538).
+- Web: `--export-pack "Web"` from main bf53538 → `index.pck` 1,080,700 bytes (md5 f317263f409ce6c5706b773606ef258d), copied to the site's `public/game/`, the `"index.pck"` size in `public/game/index.html` updated (1006724 → 1080700), plus a "Village life" card on the home page. Site branch merged into the site's `main` (9bafd6b); Vercel redeploys from main. Engine files untouched (still Godot 4.7.2, so the pck-only route is valid).
+- Where to resume: everything above is done. Left for Jamie's PC: AGENTERN TASKS A1 (exe + zip) and A2 (hand test). Then the NEXT SESSION plan (tech tree).
