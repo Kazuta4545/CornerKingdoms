@@ -1158,3 +1158,66 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 
 ### Step 5: deletions (approved by Jamie)
 `git rm data/map.json`; the `"caves"` list removed from data/caves.json (kept enemy, wave_delay, keep_clearance); caves.gd takes the cave list only from the map (no fallback; `cave_list: Array = []`); header comments updated in caves.gd + terrain_view.gd; the stale mentions in data/maps/meadow.json "info" and tools/make_maps.py fixed; `GridModel.clear()` deleted. grep: no code or data mentions data/map.json or the caves.json list any more (only PROGRESS history). `python3 tools/make_maps.py --check` OK on all 20 maps, files unchanged. All suites same counts, sims identical. CHECKPOINT.md goes last (after PROGRESS is final).
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-11-30)
+| Suite | Baseline | Now |
+|---|---|---|
+| test_grid_model | 33 | 33 |
+| test_economy | 81 | 81 |
+| test_walkers | 14 | 14 |
+| test_settings | 19 | 19 |
+| test_scene | 37 | 37 (paging check fixed, #10) |
+| test_menu | 60 | 60 |
+| test_camera | 44 | 44 |
+| test_influence | 48 | 48 |
+| test_army | 65 | 65 |
+| test_caves | 29 | 29 |
+| test_sfx | 158 | 158 |
+| test_touch | 16 | 16 |
+| test_dungeon | 155 | 155 |
+| test_save | 58/59 | **59/59** (version check now `SaveGame.VERSION`, U2, approved) |
+| test_difficulty | 49 | 49 |
+| test_pin | 38 | 38 |
+| test_nav | 16 | 16 |
+| test_live_production (5 s) | 15 | 15 |
+| test_window | 52 | 52 (check 106 now tests real maths, N5) |
+| test_building_hp | 45 | 45 |
+| test_raids | 42 | 42 |
+| test_maps | 38 | 38 |
+| test_research | 53 | 53 |
+| test_save_v2 | 41 | 41 |
+| test_review (new) | - | 45 |
+| balance_sim | PASS | PASS, table identical |
+| dungeon_sim | PASS | PASS, table identical |
+| map_sim | PASS (2 of 20 rows changed between runs) | PASS, same table every run; 58 s -> 29 s |
+| raid_sim | PASS | PASS, output identical |
+| palette check | PASS | PASS (pixels identical; PNG bytes differ only with this cloud's Pillow, not committed) |
+
+### Changes to old behaviour (each one)
+1. Villagers now walk over tiles freed by a demolished/destroyed building or a broken map object (before: avoided until reload).
+2. Saving goes through `<save>.bak`; a lone `.bak` (crash mid-save) is loaded like the save.
+3. Broken save files are refused in more cases ("Save file is broken"); a saved unit of an unknown type is left out (warning in the log).
+4. `GridModel.set_terrain` only emits/changes on a real change and has a new `terrain_changed` signal; `GridModel.clear()` is gone; `buildings_view()` added.
+5. `grid_view._over_ui` / `dungeon_view._over_ui` renamed `over_ui` (public).
+6. A dragged window on a smaller second monitor gets a size that fits that monitor.
+7. data/map.json and the caves list in data/caves.json are gone.
+
+### Unresolved / not done
+1. N6 (raiders sharing a tile): built, then held back because raid_sim changed (defended House 4 -> 8 HP lost). Needs Jamie's OK to apply.
+2. N7 raid re-targeting / demolish dodge, U4 (raid with only Road/Pond left turns straight round; raiders ignore villagers; dungeon soldiers can't defend): design calls for a later chat.
+3. N8 a leaving raider could loop forever if its cave mouth is walled off: not shown to happen; needs a test with the building rules.
+4. N10 PNG bytes depend on the Pillow version (a pixel compare in make_sprites.py would fix it); N11 two off-palette fallback colours in terrain_view.gd (only if a PNG is missing).
+5. U5 monitor unplugged while running; U7 phone/Safari/Vercel; U8 explosive barrels, per-biome object art: unchanged.
+6. #9 (texture loads), #11 (stale "48 x 40" comments), #13 (per-world units.json copies), #16, #17 exit warnings / HP text overlap at 1x: not changed (low value or not verifiable here).
+7. Not done in the cloud: exe + zip export, exe smoke test, real-window drag checks, listening to sounds, hand play, web export (needs export templates). See the list below.
+
+### To do on Jamie's PC (after merging the PR)
+1. Get the merged main: `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git checkout main; git pull`
+2. Re-import: `& $godot --headless --path . --import` (run it again if it crashes on WAVs).
+3. Re-export the exe (Mono console command from "Windows export"): `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
+4. Smoke test: copy the exe to `%TEMP%\ck_exe_test_review`, run it with `--quit-after 600`, check exit code 0 and the `window:` / `catalog:` / `map:` lines.
+5. Rebuild the zip (exe + PLAY.txt at the root): `Compress-Archive -Force -Path build\CornerKingdoms.exe, build\PLAY.txt -DestinationPath build\CornerKingdoms_win64.zip` (PLAY.txt needs no new lines for this chat).
+6. Windowed checks: `tests/window_move_check.gd` with `tests/window_drag_driver.ps1`, and `tests/exe_drag_check.ps1` on the new exe.
+7. Listen to the 5 new sounds in play: building_hit, building_collapse, raid_horn, object_break, research_done.
+8. Hand test: demolish a House next to a road and watch a villager walk straight across its old tiles; on Greycrag Pass break the door and watch villagers use the pass; save twice (Esc > Save) and load.
+9. Optional cleanup: `Remove-Item "$env:APPDATA\Godot\app_userdata\Corner Kingdoms\spike_probe.json"` (never touch savegame.json, autosave.json or settings.cfg).
