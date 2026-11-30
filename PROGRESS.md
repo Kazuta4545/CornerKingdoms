@@ -1213,9 +1213,9 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 
 ### To do on Jamie's PC (after merging the PR)
 1. Get the merged main: `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git checkout main; git pull`
-2. Re-import: `& $godot --headless --path . --import` (run it again if it crashes on WAVs).
+2. Re-import: `& "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe" --headless --path . --import` (run it again if it crashes on WAVs).
 3. Re-export the exe (Mono console command from "Windows export"): `& (Get-ChildItem "$env:LOCALAPPDATA\Microsoft\WinGet\Packages\GodotEngine.GodotEngine.Mono_*\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe").FullName --headless --path "C:\Users\jamie\Documents\Corner Kingdoms" --export-release "Windows Desktop" build/CornerKingdoms.exe`
-4. Smoke test: copy the exe to `%TEMP%\ck_exe_test_review`, run it with `--quit-after 600`, check exit code 0 and the `window:` / `catalog:` / `map:` lines.
+4. Smoke test: `New-Item -ItemType Directory -Force "$env:TEMP\ck_exe_test_review" | Out-Null; Copy-Item build\CornerKingdoms.exe "$env:TEMP\ck_exe_test_review\"; & "$env:TEMP\ck_exe_test_review\CornerKingdoms.exe" --quit-after 600; $LASTEXITCODE` -> 0, and the log shows the `window:`, `catalog:` and `map:` lines.
 5. Rebuild the zip (exe + PLAY.txt at the root): `Compress-Archive -Force -Path build\CornerKingdoms.exe, build\PLAY.txt -DestinationPath build\CornerKingdoms_win64.zip` (PLAY.txt needs no new lines for this chat).
 6. Windowed checks: `tests/window_move_check.gd` with `tests/window_drag_driver.ps1`, and `tests/exe_drag_check.ps1` on the new exe.
 7. Listen to the 5 new sounds in play: building_hit, building_collapse, raid_horn, object_break, research_done.
