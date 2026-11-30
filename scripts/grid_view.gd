@@ -212,8 +212,8 @@ func _input(event: InputEvent) -> void:
 		if _drag == Drag.BOX:
 			_update_box(world)
 		if army:
-			army.hover_uid = 0 if _over_ui(event.position) else int(army.unit_at(world).get("uid", 0))
-		if _over_ui(event.position):
+			army.hover_uid = 0 if over_ui(event.position) else int(army.unit_at(world).get("uid", 0))
+		if over_ui(event.position):
 			clear_hover()
 		else:
 			_set_hover(_cell_at(world))
@@ -312,7 +312,7 @@ func _try_remove() -> void:
 		model.remove_at(hover_cell)
 
 
-func _over_ui(screen_pos: Vector2) -> bool:
+func over_ui(screen_pos: Vector2) -> bool:
 	return UiKit.over_any(ui_blockers, screen_pos)
 
 

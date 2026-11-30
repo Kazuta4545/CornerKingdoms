@@ -21,6 +21,8 @@ func _initialize() -> void:
 	_test_save_keeps_old_file()
 	await _test_deep_save_checks()
 	await _test_toolbar_paging()
+	await _test_small_cleanups()
+	_test_window_placement()
 	for n in _made:
 		n.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -189,3 +191,46 @@ func _test_toolbar_paging() -> void:
 	await process_frame
 	check(tb.page == 0 and first1.is_visible_in_tree(), "N3 < goes back to page 1")
 	await done_with(main)
+
+
+# --- #7, #15, N9: small cleanups --------------------------------------------
+
+func _test_small_cleanups() -> void:
+	print("#7 #15 N9 small cleanups")
+	var main: Node = await prep("greycrag_pass")
+	var army: Node2D = main.army
+	# #7: a killed unit no longer stays the hovered one.
+	var s: Dictionary = army.spawn("melee", Vector2i(5, 30))
+	army.hover_uid = s.uid
+	army.kill(s)
+	check(army.hover_uid == 0, "#7 kill() clears the hover like remove_unit()")
+	# #15: the "is the mouse over the UI" check is public on both views.
+	var tb_mid: Vector2 = main.toolbar.get_global_rect().get_center()
+	check(main.view.has_method("over_ui") and main.view.over_ui(tb_mid) and not main.view.over_ui(Vector2(128, 100)),
+		"#15 grid_view.over_ui() is public and works")
+	# N9: map objects find their units by the unit's "object" field after a load.
+	var st: Dictionary = army.save_state()
+	for u in st.units:
+		if u.has("object"):
+			u.uid += 5000
+	army.load_state(st)
+	main.map_objects.load_state([])
+	var door: Dictionary = main.map_objects.objects[0]
+	check(not army.get_unit(door.uid).is_empty() and int(army.get_unit(door.uid).object) == 0,
+		"N9 after a load with new uids, the door still finds its unit")
+	await done_with(main)
+
+
+# --- N4: a dragged window gets a size that fits the screen it lands on ----------
+
+func _test_window_placement() -> void:
+	print("N4 window placement on a smaller second monitor")
+	var main_scr := Rect2i(0, 0, 1920, 1032)
+	var laptop := Rect2i(1920, 0, 1366, 728)
+	var p: Dictionary = WindowSizer.placement(4, Vector2i(2000, 100), main_scr, [main_scr, laptop])
+	var r := Rect2i(p.pos, WindowSizer.size_for(p.scale))
+	check(p.scale == 2 and laptop.encloses(r), "N4 4x wanted, saved on a 728 px laptop screen: 2x, wholly on it (%s)" % r)
+	p = WindowSizer.placement(4, WindowSizer.NO_POS, main_scr, [main_scr, laptop])
+	check(p.scale == 4 and p.pos == Vector2i(896, 8), "N4 no saved position: biggest fit, bottom-right corner (%s)" % p.pos)
+	p = WindowSizer.placement(3, Vector2i(100, 100), main_scr, [main_scr, laptop])
+	check(p.scale == 3 and p.pos == Vector2i(100, 100), "N4 a spot on the main screen is kept")

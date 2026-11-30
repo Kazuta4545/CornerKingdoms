@@ -70,6 +70,12 @@ static func valid_pos(v) -> bool:
 static func clamp_position(pos: Vector2i, size: Vector2i, usables: Array) -> Vector2i:
 	if usables.is_empty():
 		return pos
+	return clamp_in(pos, size, screen_for(pos, size, usables))
+
+
+## The usable area holding the centre of a window of `size` at `pos`, else
+## the nearest one. `usables` must not be empty.
+static func screen_for(pos: Vector2i, size: Vector2i, usables: Array) -> Rect2i:
 	var centre := Vector2(pos) + Vector2(size) / 2.0
 	var best: Rect2i = usables[0]
 	var best_d := INF
@@ -80,9 +86,32 @@ static func clamp_position(pos: Vector2i, size: Vector2i, usables: Array) -> Vec
 		if d < best_d:
 			best_d = d
 			best = rect
-	var max_x := maxi(best.end.x - size.x, best.position.x)
-	var max_y := maxi(best.end.y - size.y, best.position.y)
-	return Vector2i(clampi(pos.x, best.position.x, max_x), clampi(pos.y, best.position.y, max_y))
+	return best
+
+
+## `pos` moved so a window of `size` sits inside `rect` (a window bigger than
+## it keeps its top-left in it).
+static func clamp_in(pos: Vector2i, size: Vector2i, rect: Rect2i) -> Vector2i:
+	var max_x := maxi(rect.end.x - size.x, rect.position.x)
+	var max_y := maxi(rect.end.y - size.y, rect.position.y)
+	return Vector2i(clampi(pos.x, rect.position.x, max_x), clampi(pos.y, rect.position.y, max_y))
+
+
+## Scale and top-left for a window that wants scale `wanted`. Without a valid
+## `saved` position: the biggest scale that fits `current` (the screen the
+## window is on), in its bottom-right corner. With one (the player dragged the
+## window there): the scale is fitted to the screen that position lands on,
+## which may be a smaller second monitor, and the window kept wholly on it
+## (review N4). Pure, so tests can pretend to be any set of screens.
+static func placement(wanted: int, saved, current: Rect2i, usables: Array) -> Dictionary:
+	if valid_pos(saved):
+		if usables.is_empty():
+			return {"scale": clamp_scale(current, wanted), "pos": saved}
+		var target := screen_for(saved, size_for(clamp_scale(current, wanted)), usables)
+		var used := clamp_scale(target, wanted)
+		return {"scale": used, "pos": clamp_in(saved, size_for(used), target)}
+	var s := clamp_scale(current, wanted)
+	return {"scale": s, "pos": corner_position(current, size_for(s))}
 
 
 ## Usable area of every screen (empty headless or in a browser).
@@ -113,13 +142,10 @@ static func apply(win: Window, scale: int, saved := NO_POS) -> int:
 		return 1
 	var screen := DisplayServer.window_get_current_screen()
 	var usable := DisplayServer.screen_get_usable_rect(screen)
-	var used := clamp_scale(usable, scale)
-	var size := size_for(used)
-	win.size = size
-	if valid_pos(saved):
-		win.position = clamp_position(saved, size, usable_rects())
-	else:
-		win.position = corner_position(usable, size)
+	var p := placement(scale, saved, usable, usable_rects())
+	var used: int = p.scale
+	win.size = size_for(used)
+	win.position = p.pos
 	print("window: screen=%d of %d usable=%s at %s scale=%dx size=%s pos=%s" % [screen,
 		DisplayServer.get_screen_count(), usable.size, usable.position, used, win.size, win.position])
 	return used

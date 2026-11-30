@@ -50,7 +50,7 @@ func _input(event: InputEvent) -> void:
 			_touches[event.index] = event.position
 			if _touches.size() == 1:
 				# Long press only counts on the map, not on the toolbar / minimap.
-				_press_time = -1.0 if view._over_ui(event.position) else 0.0
+				_press_time = -1.0 if view.over_ui(event.position) else 0.0
 				_press_pos = event.position
 				_panning = false
 			else:

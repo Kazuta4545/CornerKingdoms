@@ -527,6 +527,10 @@ func kill(u: Dictionary) -> void:
 		return
 	units.erase(u)
 	_by_uid.erase(u.uid)
+	if hover_uid == u.uid:
+		hover_uid = 0
+	# Arrows already flying at it keep going to where it stood and vanish
+	# there without damage (get_unit fails), so they are left alone.
 	unit_died.emit(u)
 	if u.side == "player":
 		soldiers_changed.emit(soldier_count())

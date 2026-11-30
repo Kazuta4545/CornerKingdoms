@@ -102,9 +102,13 @@ func _test_game() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(PATH)
 	check(cfg.get_value("display", "window_pos", null) == Vector2i(1664, 0), "drag end saved to settings.cfg at once")
-	# A Size change keeps a dragged window's spot (headless: the window isn't touched).
-	check(main.set_window_scale(2) == 2 and main.settings.window_pos == Vector2i(1664, 0),
-		"Size change keeps the saved position")
+	# A Size change keeps a dragged window's top-left, moved back on screen.
+	# (Headless the real window isn't touched, so the maths is checked through
+	# WindowSizer.placement(), which apply() uses: review N5.)
+	var one_scr := [Rect2i(0, 0, 1920, 1032)]
+	var pl := WindowSizer.placement(2, Vector2i(1664, 0), one_scr[0], one_scr)
+	check(main.set_window_scale(2) == 2 and pl.scale == 2 and pl.pos == Vector2i(1408, 0),
+		"Size change keeps a dragged window's spot, kept on screen (%s)" % str(pl.pos))
 	main.set_window_scale(1)
 	# Settings row.
 	main.open_menu()
