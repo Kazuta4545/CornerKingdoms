@@ -137,8 +137,8 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 
 
 ## "" if `state` has everything apply_save needs, else why not. Checks the
-## shape only (keys and types), so a hand-edited or cut-off file is refused
-## before the running game is thrown away.
+## shape only (keys and types, one level into the lists apply_save() walks),
+## so a hand-edited or cut-off file is refused before the scene reloads.
 static func check_state(state: Dictionary) -> String:
 	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT, "stock": TYPE_DICTIONARY,
 		"reserved": TYPE_INT, "queues": TYPE_DICTIONARY, "army": TYPE_DICTIONARY,
@@ -158,11 +158,67 @@ static func check_state(state: Dictionary) -> String:
 	for d in state.dungeons.get("worlds", {}).values():
 		if not (d is Dictionary and d.get("army") is Dictionary and _army_ok(d.army)):
 			return "Save file is broken"
+	if not (_stock_ok(state.stock) and _queues_ok(state.queues) and _building_hp_ok(state.building_hp)
+			and _raids_ok(state.raids) and _research_ok(state.research) and _all_numbers(state.objects)):
+		return "Save file is broken"
 	return ""
+
+
+## Checks one level deeper than the keys above (review #14 / N2): every value
+## apply_save() reads with a fixed type. Keys may be missing where the game
+## has a default (a version 1 file upgrades to empty raids / research).
+static func _num(v) -> bool:
+	return v is int or v is float
+
+
+static func _all_numbers(list: Array) -> bool:
+	return list.all(func(v): return _num(v))
+
+
+static func _stock_ok(stock: Dictionary) -> bool:
+	return stock.values().all(func(v): return _num(v))
+
+
+## {barracks id: [{"party": String, "left": seconds}]}
+static func _queues_ok(q: Dictionary) -> bool:
+	for id in q:
+		if not (_num(id) or str(id).is_valid_int()) or not q[id] is Array:
+			return false
+		for e in q[id]:
+			if not (e is Dictionary and e.get("party") is String and _num(e.get("left"))):
+				return false
+	return true
+
+
+## {building id: [hp, seconds since hit, regen timer (optional)]}
+static func _building_hp_ok(d: Dictionary) -> bool:
+	for id in d:
+		var v = d[id]
+		if not (_num(id) or str(id).is_valid_int()) or not v is Array or v.size() < 2 or not _all_numbers(v):
+			return false
+	return true
+
+
+## {"pending": [{cave, left, level, kinds, name, noun}], "defs": {kind: def}, "started"}
+static func _raids_ok(r: Dictionary) -> bool:
+	if not (r.get("pending", []) is Array and r.get("defs", {}) is Dictionary and _num(r.get("started", 0))):
+		return false
+	for p in r.get("pending", []):
+		if not (p is Dictionary and p.get("cave") is String and _num(p.get("left")) and _num(p.get("level"))
+				and p.get("kinds") is Array and str(p.get("name", "")) != ""):
+			return false
+	return r.get("defs", {}).values().all(func(v): return v is Dictionary)
+
+
+## {"done": [tech ids], "current": tech id or "", "left": seconds}
+static func _research_ok(r: Dictionary) -> bool:
+	return r.get("done", []) is Array and r.get("current", "") is String and _num(r.get("left", 0.0))
 
 
 static func _army_ok(a: Dictionary) -> bool:
 	if not (a.get("units") is Array and a.get("projectiles") is Array):
+		return false
+	if not a.projectiles.all(func(p): return p is Dictionary):
 		return false
 	for u in a.units:
 		if not (u is Dictionary and u.get("uid") is int and u.get("hp") is int and u.get("max_hp") is int

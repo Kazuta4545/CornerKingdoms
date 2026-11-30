@@ -435,6 +435,11 @@ func load_state(s: Dictionary) -> void:
 	hover_uid = 0
 	for u in s.get("units", []):
 		var d: Dictionary = u
+		if not defs.has(str(d.kind)):
+			# Unknown type (edited file, removed unit type): leave it out rather
+			# than run it with made-up default stats (review #12).
+			push_warning("army: skipped saved unit %s of unknown type '%s'" % [d.uid, d.kind])
+			continue
 		var path: Array[Vector2i] = []
 		path.assign(d.get("path", []))
 		d.path = path

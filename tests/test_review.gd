@@ -19,6 +19,7 @@ func _initialize() -> void:
 	_test_walkers_reopen()
 	await _test_object_reopens_villager_path()
 	_test_save_keeps_old_file()
+	await _test_deep_save_checks()
 	for n in _made:
 		n.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -108,3 +109,58 @@ func _test_save_keeps_old_file() -> void:
 	check(SaveGame.read(slot_path).get("error", "") != "No save yet", "#3 ...and read() finds it")
 	for f in [path, slot_path, slot_path + ".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+
+
+# --- #14 + N2 + #12: broken save data is refused before loading -----------------
+
+func _test_deep_save_checks() -> void:
+	print("#14/N2/#12 save checks: bad inner data is refused")
+	var main: Node = await prep("greycrag_pass")
+	main.territory.bonus = 60.0
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.caps.erase(r)
+		main.economy.resources.add(r, 2000)
+	main.economy.base_population = 200
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(13, 19))
+	main.economy.try_place(main.catalog.get_type("house"), Vector2i(18, 22))
+	main.economy.try_place(main.catalog.get_type("barracks"), Vector2i(10, 23))
+	var house: int = main.model.building_at(Vector2i(18, 22))
+	var bar: int = main.model.building_at(Vector2i(10, 23))
+	main.building_hp.damage(house, 5)
+	main.barracks.enqueue(bar, "melee")
+	main.research.complete("masonry")
+	var door: Dictionary = main.map_objects.object_at(Vector2i(31, 19))
+	main.army.kill(main.army.get_unit(door.uid))
+	main.raids.pending.append({"cave": "scree", "left": 5.0, "level": 1, "kinds": ["skeleton"],
+		"name": "Scree", "noun": "skeletons"})
+	# Through the file format, as a real Load would see it.
+	var good: Dictionary = JSON.to_native(JSON.from_native(main.collect_state()), false)
+	check(SaveGame.check_state(good) == "", "a good state passes (%s)" % SaveGame.check_state(good))
+	var bad := {
+		"#14 Barracks queue that is not a list": func(s): s.queues[s.queues.keys()[0]] = "melee",
+		"#14 queue entry without a party": func(s): s.queues[s.queues.keys()[0]] = [{"left": 3.0}],
+		"#14 stock amount that is not a number": func(s): s.stock["wood"] = [1],
+		"N2 building HP that is not a list": func(s): s.building_hp[s.building_hp.keys()[0]] = 7,
+		"N2 building HP list too short": func(s): s.building_hp[s.building_hp.keys()[0]] = [7],
+		"N2 raid countdown that is not a dictionary": func(s): s.raids["pending"] = ["soon"],
+		"N2 raid countdown without kinds": func(s): s.raids.pending[0].erase("kinds"),
+		"N2 raider stats that are not a dictionary": func(s): s.raids["defs"] = {"skeleton@1": 3},
+		"N2 research done that is not a list": func(s): s.research["done"] = "masonry",
+		"N2 research left that is not a number": func(s): s.research["left"] = "soon",
+		"N2 broken object index that is not a number": func(s): s.objects = ["door"],
+		"#14 projectile that is not a dictionary": func(s): s.army.projectiles = [5],
+	}
+	for label in bad:
+		var s: Dictionary = good.duplicate(true)
+		bad[label].call(s)
+		check(SaveGame.check_state(s) != "", label)
+	# #12: a unit whose type the army doesn't know is left out, not loaded with default stats.
+	var st: Dictionary = main.army.save_state()
+	var odd: Dictionary = st.units[0].duplicate(true)
+	odd.uid = 999999
+	odd.kind = "dragon"
+	st.units.append(odd)
+	main.army.load_state(st)
+	check(not main.army.is_alive(999999), "#12 a unit of an unknown type is not loaded")
+	check(main.army.units.size() == st.units.size() - 1, "#12 every known unit still loads")
+	await done_with(main)
