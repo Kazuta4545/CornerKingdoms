@@ -1141,3 +1141,8 @@ Proposed fix order (if approved): #1 + N1 (villager paths), #3 (atomic save), #1
 - Delete: data/map.json, the caves list in data/caves.json (+ caves.gd fallback + comments), grid_model `clear()`, CHECKPOINT.md (at the end).
 - Old test checks: test_save version check -> `SaveGame.VERSION`; test_scene paging check -> first button of page 2.
 - Not in scope (design calls for later): N7 raid re-targeting, N8 (only if a test shows it can happen), N10/N11, U4-U8.
+
+### Step 1b: Linux baseline (Godot 4.7.2-stable linux.x86_64, SHA-512 checked, before any code change)
+`--import` exit 0 first try (no WAV crash), `git status` clean afterwards. Every suite matches the Windows baseline: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 58/59 (version check, U2), difficulty 49, pin 38, nav 16, live_production (5 s) 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41. balance_sim, dungeon_sim, map_sim, raid_sim PASS. Exit warnings ("N ObjectDB instances leaked", "N resources still in use") appear in 15 logs, as on Windows (#17).
+U3 confirmed: a second unchanged map_sim run differed on 2 of 20 maps (sunscar_dunes 4:25/2 lost -> 4:27/1; redrock_mesas 4:25 -> 4:23). balance_sim and dungeon_sim were identical on both runs (kept as the reference tables).
+Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suite keeps its exact count (only test_save's one check is changed, and test_scene's check 150 keeps its count).
