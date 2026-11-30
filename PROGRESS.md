@@ -1226,3 +1226,12 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 - `army.gd` `_think_raider`: a raider that comes into hitting range mid-path only stops on its tile if no other unit claims it (the same test `_engage` uses); otherwise it walks on to the free tile it picked. test_review N6 check failed without the fix, passes with it (46/46).
 - raid_sim changed, as expected (balance change, approved): defended House lowest 36/40 -> 32/40 (4 -> 8 HP lost), fight over at 37.6 s -> 45.6 s, still 0 soldiers lost; **undefended (`--no-defence`) House destroyed at 68.4 s -> 42.4 s** (all 3 raiders now hit; before, a raider stuck on another's tile wasted swings). balance_sim, dungeon_sim and map_sim tables identical; every other suite the same count.
 - Jamie asked to merge the PR into main.
+
+### Step 7: merged + deployed (2026-11-30)
+- Game PR #1 (review + cleanup, with N6) merged into `main` at Jamie's request: merge commit 47a55ed.
+- **Web build deployed to Vercel** (Jamie: "deploy it to vercel"): https://corner-kingdoms-site.vercel.app/play now runs `main` 47a55ed.
+  - How, without the 1.2 GB export templates: a web build = engine (`index.js`, `index.wasm`, worklets; the same Godot 4.7.2 single-threaded template output as last time) + game data `index.pck`. Only the pck was rebuilt: `godot --headless --path . --export-pack "Web" <folder>/index.pck` (986,260 bytes; works without templates), copied into the site's `public/game/`, and the `"index.pck"` size in `GODOT_CONFIG` inside `public/game/index.html` updated to match (it's only used for the loading bar). The engine files were left as they were.
+  - Checked locally and on the live site in headless Chromium (WebGL 2): loads with no errors, log shows `catalog: loaded 12 building types ... research`, `map: Green Meadow`, `dungeons: loaded 3 dungeons`; a click placed the Keep; Esc menu has New game; no grip/pin. Not checked: real phones, Safari, sound.
+  - Site PR #1 (web build) and site PR #2 (home page text: "20 maps, 12 biomes", "Defend your town", "Research" cards; tagline + description mention raids and maps) merged into the site's `main`; Vercel redeployed each in about a minute.
+  - This pck-only route only works while the engine version stays 4.7.2. After a Godot upgrade, do a full `--export-release "Web"` (needs that version's web templates) as in "Web build + Vercel chat".
+- `tests/test_review.gd.uid` committed (Godot made it during the export; every other test has its .uid in git).
