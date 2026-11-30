@@ -1,4 +1,65 @@
 {
-  "info": "Village mode tuning (scripts/village.gd). influence_by_size: radius in tiles for buildings with hp and no influence key, by their largest side.",
-  "influence_by_size": { "1": 2, "2": 3, "3": 4 }
+  "info": "Village mode tuning (scripts/village.gd). influence_by_size: radius in tiles for buildings with hp and no influence key, by their largest side. camps: neutral camps (scripts/camps.gd).",
+  "influence_by_size": {
+    "1": 2,
+    "2": 3,
+    "3": 4
+  },
+  "camps": {
+    "count": [
+      1,
+      2
+    ],
+    "min_from_start": 14,
+    "ring": 5,
+    "cave_gap": 3,
+    "camp_gap": 4,
+    "open_share": 0.7,
+    "melee": 3,
+    "ranged": 3,
+    "calm_after": 10,
+    "hall": "camp_hall",
+    "reward": {
+      "food": 20,
+      "gold": 20
+    },
+    "names": [
+      "Thornwick",
+      "Low Barrow",
+      "Ferncross",
+      "Ashby Fold",
+      "Millbrook",
+      "Stonyhythe",
+      "Kettle End",
+      "Hollin Cross",
+      "Wrenfield",
+      "Duskmoor"
+    ],
+    "units": {
+      "camp_melee": {
+        "name": "Camp Spear",
+        "side": "neutral",
+        "hp": 12,
+        "damage": 3,
+        "range": 1.5,
+        "cooldown": 1.1,
+        "speed": 16,
+        "aggro": 4.0,
+        "sprite": "camp_melee"
+      },
+      "camp_ranged": {
+        "name": "Camp Slinger",
+        "side": "neutral",
+        "hp": 8,
+        "damage": 2,
+        "range": 4.5,
+        "cooldown": 1.5,
+        "speed": 16,
+        "aggro": 5.5,
+        "sprite": "camp_ranged",
+        "projectile": "arrow",
+        "projectile_speed": 100
+      }
+    }
+  }
 }

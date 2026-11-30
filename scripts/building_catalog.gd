@@ -19,7 +19,8 @@ var grid_size: Vector2i = DEFAULT_GRID  ## from "grid" in the file, if present
 var raw: Dictionary = {}                ## whole file (object form), e.g. raw.economy
 var _by_id: Dictionary = {}
 ## Types that exist but get no toolbar button of their own at the start (the
-## Settlement "outposts" list): get_type() finds them, `types` doesn't list them.
+## Settlement "outposts" list, and the village "camps" list): get_type() finds
+## them, `types` doesn't list them.
 var extra_types: Array[Dictionary] = []
 
 
@@ -35,13 +36,14 @@ static func load_from(path: String) -> BuildingCatalog:
 		var g = data.get("grid", {})
 		if g is Dictionary and g.has("width") and g.has("height"):
 			catalog.grid_size = Vector2i(int(g.width), int(g.height))
-		var extra = data.get("outposts", [])
-		if extra is Array:
-			for i in extra.size():
-				var p := _parse_entry(extra[i], i)
-				if not p.is_empty() and not catalog._by_id.has(p.id):
-					catalog.extra_types.append(p)
-					catalog._by_id[p.id] = p
+		for key in ["outposts", "camps"]:   # camps: the Camp Hall (village mode)
+			var extra = data.get(key, [])
+			if extra is Array:
+				for i in extra.size():
+					var p := _parse_entry(extra[i], i)
+					if not p.is_empty() and not catalog._by_id.has(p.id):
+						catalog.extra_types.append(p)
+						catalog._by_id[p.id] = p
 		data = data.get("buildings", [])
 	if not data is Array:
 		push_error("BuildingCatalog: %s needs a JSON array or a \"buildings\" array" % path)

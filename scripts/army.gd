@@ -42,6 +42,14 @@ extends Node2D
 ## They hit buildings through `building_hp` (building_hp.gd), fight a soldier
 ## who hits them or comes within raid_notice tiles, and leave (raider_left,
 ## removed without a death) once their building is gone.
+##
+## Camp guards (village mode, camps.gd; only units with a "camp" field, so
+## nothing else changes): side "neutral", leashed like cave enemies (their
+## "cave" is "camp:<id>"). While their camp is calm (`camp_hostile` says
+## so) they walk the `patrol` waypoints round its ring and nobody targets
+## them automatically; hit one (signal camp_hit) or walk in, and the camp
+## turns hostile: they fight player units inside the leash, and soldiers
+## fight them back. Difficulty scales them like enemies.
 
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
@@ -60,6 +68,8 @@ signal cleaved(unit: Dictionary, hits: Array)
 signal building_struck(id: int, src: Dictionary)
 ## A raider walked back into its cave (taken out of the army, no death).
 signal raider_left(unit: Dictionary)
+## A camp guard was hit by a player unit (camps.gd turns the camp hostile).
+signal camp_hit(camp_id: String, src: Dictionary)
 
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
@@ -115,6 +125,8 @@ var building_hp: RefCounted
 var raid_notice := 2.0
 ## Longbows tech: extra range (tiles) per unit type, e.g. {"ranged": 1.0}.
 var range_bonus: Dictionary = {}
+## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
+var camp_hostile: Callable = Callable()
 var _by_uid: Dictionary = {}
 var _next_uid := 1
 var _next_party := 1
@@ -430,7 +442,7 @@ static func scaled(base: int, k: float) -> int:
 func set_enemy_scale(k: float) -> void:
 	enemy_scale = k
 	for u in units:
-		if u.side != "enemy":
+		if u.side != "enemy" and not u.has("camp"):
 			continue
 		var base := int(u.get("base_hp", u.max_hp))
 		u["base_hp"] = base
@@ -445,7 +457,7 @@ func set_enemy_scale(k: float) -> void:
 ## Damage one hit of `u` does (enemies: scaled by the difficulty).
 func damage_of(u: Dictionary) -> int:
 	var base := int(def_of(u).get("damage", 1))
-	return scaled(base, enemy_scale) if u.side == "enemy" else base
+	return scaled(base, enemy_scale) if u.side == "enemy" or u.has("camp") else base
 
 
 ## Everything needed to rebuild this army exactly (save games).
@@ -544,6 +556,13 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 			t.order = "attack"
 			t.target = src.uid
 			t.auto = true
+	# Camp guards: the whole camp turns hostile and this one hits back.
+	if t.has("camp") and not src.is_empty() and is_alive(src.uid) and src.side == "player":
+		camp_hit.emit(str(t.camp), src)
+		if t.order != "attack":
+			t.order = "attack"
+			t.target = src.uid
+			t.repath = 0.0
 	# Raiders (order "raid", never "idle") turn on the soldier who hit them.
 	if t.has("raid") and t.order != "attack" and not src.is_empty() and is_alive(src.uid) \
 			and src.side == "player":
@@ -769,6 +788,8 @@ func step(delta: float) -> void:
 			continue
 		if u.side == "player":
 			_think_soldier(u, delta)
+		elif u.has("camp"):
+			_think_camp(u, delta)
 		elif u.has("raid"):
 			_think_raider(u, delta)
 		else:
@@ -785,6 +806,8 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 	for o in units:
 		if o.side == u.side or o.get("static", false):
 			continue
+		if o.side == "neutral" and not (u.side == "player" and _camp_is_hostile(o)):
+			continue   # calm camp guards (map objects are static anyway)
 		if filter.is_valid() and not filter.call(o):
 			continue
 		var d: float = u.pos.distance_to(o.pos)
@@ -792,6 +815,57 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 			best_d = d
 			best = o
 	return best
+
+
+func _camp_is_hostile(u: Dictionary) -> bool:
+	return u.has("camp") and camp_hostile.is_valid() and bool(camp_hostile.call(str(u.camp)))
+
+
+## Camp guard: patrol the ring; when the camp is hostile, fight player units
+## inside the leash.
+func _think_camp(u: Dictionary, delta: float) -> void:
+	var hostile := _camp_is_hostile(u)
+	if u.order == "attack":
+		var t := get_unit(u.target)
+		if t.is_empty() or not hostile or not inside_leash(u, t.pos):
+			u.order = "patrol"
+			u.target = 0
+			u.path.clear()
+			u.goal = tile_of(u)
+		else:
+			_engage(u, t, delta)
+			return
+	if hostile:
+		u.scan -= delta
+		if u.scan <= 0.0:
+			u.scan = SCAN
+			var t := _nearest_foe(u, float(def_of(u).get("aggro", 4)) * TILE,
+				func(o): return o.side == "player" and inside_leash(u, o.pos))
+			if not t.is_empty():
+				u.order = "attack"
+				u.target = t.uid
+				u.repath = 0.0
+				return
+	_patrol(u)
+
+
+## Next waypoint of `u.patrol` once the last one is reached (skips taken or
+## unreachable ones).
+func _patrol(u: Dictionary) -> void:
+	u.order = "patrol"
+	var pts: Array = u.get("patrol", [])
+	if pts.is_empty() or is_moving(u):
+		return
+	for _i in pts.size():
+		u.wp = (int(u.get("wp", 0)) + 1) % pts.size()
+		var g: Vector2i = pts[u.wp]
+		if g == tile_of(u) or claimed_by(g, u.uid) != 0:
+			continue
+		var path := path_for(u, g)
+		if path.is_empty():
+			continue
+		_set_goal(u, g)
+		return
 
 
 func _think_soldier(u: Dictionary, delta: float) -> void:

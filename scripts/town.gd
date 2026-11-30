@@ -50,6 +50,7 @@ var view: Node2D                 ## grid_view.gd
 var impacts: Node2D              ## impacts.gd
 var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
+var camps: Node2D = null         ## camps.gd (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under

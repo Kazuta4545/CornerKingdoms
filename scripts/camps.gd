@@ -1,0 +1,387 @@
+extends Node2D
+## Neutral camps (village mode): 1-2 small villages per map, placed at
+## random but seeded by the map and city, so a map always gets the same
+## ones. Each is a 2x2 hall ("camp" terrain) in a ring of camp land (radius
+## `ring`) where the player can't build. 3 melee + 3 ranged guards
+## (army units with a "camp" field) walk round the ring.
+##
+## They fight only when one of them is hit by a player unit, or a player
+## soldier walks into the ring: then the camp is hostile. It calms down
+## after `calm_after` s with no player soldier inside and no guard hit.
+## When every guard is dead the camp joins you: the hall becomes your
+## Camp Hall building (influence 6, pop 4), its land is yours to build on,
+## and it pays a reward. Numbers: data/village.json "camps".
+##
+## Placement rules: the ring fits on the map, its centre is at least
+## `min_from_start` tiles from the map's start tile (so the Keep's ring
+## never touches it), it keeps `cave_gap` tiles from every cave's leash
+## and `camp_gap` from other camps, the hall tiles are free, and at least
+## `open_share` of the ring is open ground. No building may stand on it.
+
+signal camp_won(camp: Dictionary, paid: Dictionary)
+signal camp_hostile_changed(camp: Dictionary)
+
+const TILE := 16
+const CHECK_EVERY := 0.25
+const BUILDING_DIR := "res://assets/sprites/buildings/"
+const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
+const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
+const COL_SHADE := Color("1a1420")
+
+var town: RefCounted              ## town.gd
+var cfg: Dictionary = {}
+var camps: Array = []             ## [{id, name, origin, center, hostile, won, calm, paid}]
+var _left := 0.0
+var _tex: Texture2D
+
+
+## Builds the camps of city `t` (fresh). `avoid_buildings` also keeps them
+## off existing buildings and the player's land (older saves).
+func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false) -> void:
+	town = t
+	cfg = p_cfg
+	name = "Camps"
+	show_behind_parent = true
+	var p := BUILDING_DIR + "camp_hall_camp.png"
+	_tex = load(p) if ResourceLoader.exists(p) else null
+	for id in cfg.get("units", {}):
+		var d: Dictionary = Dictionary(cfg.units[id]).duplicate(true)
+		town.army.defs[str(id)] = d
+	town.army.camp_hostile = is_hostile
+	town.army.camp_hit.connect(_on_camp_hit)
+	town.army.unit_died.connect(_on_unit_died)
+	place_all(avoid_buildings)
+
+
+func ring() -> float:
+	return float(cfg.get("ring", 5))
+
+
+# --- Placement -------------------------------------------------------------------
+
+## Seeded picks for this map + city. Returns how many camps were placed.
+func place_all(avoid_buildings := false) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:camps:%d" % [town.map_id, town.index])
+	var cr: Array = cfg.get("count", [1, 2])
+	var want := rng.randi_range(int(cr[0]), int(cr[1]))
+	var cands := candidates(avoid_buildings)
+	for i in range(cands.size() - 1, 0, -1):   # seeded shuffle
+		var j := rng.randi_range(0, i)
+		var tmp = cands[i]
+		cands[i] = cands[j]
+		cands[j] = tmp
+	var names: Array = cfg.get("names", ["Camp"])
+	for o in cands:
+		if camps.size() >= want:
+			break
+		var c := Vector2(o) + Vector2.ONE
+		var ok := true
+		for other in camps:
+			if c.distance_to(other.center) < ring() * 2.0 + float(cfg.get("camp_gap", 4)):
+				ok = false
+		if not ok:
+			continue
+		var nm := str(names[(rng.randi() + camps.size()) % names.size()])
+		_add_camp({"id": "c%d" % camps.size(), "name": nm, "origin": o, "center": c,
+			"hostile": false, "won": false, "calm": 0.0, "paid": {}}, true)
+	_sync()
+	return camps.size()
+
+
+## Hall origins (2x2) where a camp may go.
+func candidates(avoid_buildings := false) -> Array:
+	var model: GridModel = town.model
+	var r := ring()
+	var st: Array = town.map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
+	var start := Vector2(int(st[0]), int(st[1])) + Vector2(0.5, 0.5)
+	var out: Array = []
+	for y in range(0, model.height - 1):
+		for x in range(0, model.width - 1):
+			var o := Vector2i(x, y)
+			var c := Vector2(o) + Vector2.ONE
+			if c.x - r < 1 or c.y - r < 1 or c.x + r > model.width - 1 or c.y + r > model.height - 1:
+				continue
+			if c.distance_to(start) < float(cfg.get("min_from_start", 14)):
+				continue
+			var near_cave := false
+			for cave in town.caves.caves:
+				if c.distance_to(cave.center) < r + float(cave.leash_radius) + float(cfg.get("cave_gap", 3)):
+					near_cave = true
+			if near_cave:
+				continue
+			var hall_ok := true
+			for cell in model.footprint(o, Vector2i(2, 2)):
+				if model.terrain_at(cell) != "" or model.building_at(cell) != GridModel.NO_BUILDING:
+					hall_ok = false
+			if not hall_ok:
+				continue
+			var open := 0
+			var total := 0
+			var blocked := false
+			for cell in land_cells(c):
+				total += 1
+				if model.terrain_at(cell) == "":
+					open += 1
+				if avoid_buildings and (model.building_at(cell) != GridModel.NO_BUILDING or town.territory.is_inside(cell)):
+					blocked = true
+			if blocked or total == 0 or float(open) / total < float(cfg.get("open_share", 0.7)):
+				continue
+			out.append(o)
+	return out
+
+
+## Tiles of camp land around centre `c` (tiles).
+func land_cells(c: Vector2) -> Array:
+	var out: Array = []
+	var r := ring()
+	for y in range(floori(c.y - r) - 1, ceili(c.y + r) + 1):
+		for x in range(floori(c.x - r) - 1, ceili(c.x + r) + 1):
+			var cell := Vector2i(x, y)
+			if town.model.in_bounds(cell) and (Vector2(cell) + Vector2(0.5, 0.5)).distance_to(c) <= r:
+				out.append(cell)
+	return out
+
+
+## Puts camp `c` on the map (hall terrain, leash, patrol), with fresh guards
+## if `spawn`.
+func _add_camp(c: Dictionary, spawn: bool) -> void:
+	camps.append(c)
+	if c.won:
+		return
+	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+		town.model.set_terrain(cell, "camp")
+	town.army.rebuild_nav_full()
+	town.army.register_leash(leash_id(c), c.center, ring() + 1.5)
+	if spawn:
+		spawn_guards(c)
+
+
+static func leash_id(c: Dictionary) -> String:
+	return "camp:" + str(c.id)
+
+
+## Patrol waypoints: 8 tiles round the ring (1 tile inside it).
+func waypoints(c: Dictionary) -> Array:
+	var out: Array = []
+	var g: AStarGrid2D = town.army.leash[leash_id(c)].astar
+	for k in 8:
+		var a := TAU * k / 8.0
+		var p: Vector2 = c.center + Vector2(cos(a), sin(a)) * (ring() - 1.0)
+		var t := Vector2i(floori(p.x), floori(p.y))
+		if town.army.grid_ok(g, t) and not out.has(t):
+			out.append(t)
+	return out
+
+
+func spawn_guards(c: Dictionary) -> void:
+	var army: Node2D = town.army
+	var pts := waypoints(c)
+	var kinds: Array = []
+	for i in int(cfg.get("melee", 3)):
+		kinds.append("camp_melee")
+	for i in int(cfg.get("ranged", 3)):
+		kinds.append("camp_ranged")
+	var start: Vector2i = pts[0] if not pts.is_empty() else Vector2i(c.center)
+	var tiles: Array[Vector2i] = army.free_tiles_near(start, kinds.size(), [], army.leash[leash_id(c)].astar, 600, true)
+	for i in mini(tiles.size(), kinds.size()):
+		var wp: int = (i * pts.size()) / maxi(kinds.size(), 1) if not pts.is_empty() else 0
+		var u: Dictionary = army.spawn(kinds[i], tiles[i], {"camp": str(c.id), "cave": leash_id(c),
+			"home": tiles[i], "order": "patrol", "patrol": pts.duplicate(), "wp": wp})
+		u["base_hp"] = u.max_hp
+		u.max_hp = army.scaled(u.base_hp, army.enemy_scale)
+		u.hp = u.max_hp
+
+
+# --- Rules -----------------------------------------------------------------------
+
+func get_camp(id: String) -> Dictionary:
+	for c in camps:
+		if c.id == id:
+			return c
+	return {}
+
+
+func is_hostile(id: String) -> bool:
+	return bool(get_camp(id).get("hostile", false))
+
+
+func guards(c: Dictionary) -> Array:
+	return town.army.units.filter(func(u): return str(u.get("camp", "")) == str(c.id))
+
+
+func won_count() -> int:
+	return camps.filter(func(c): return c.won).size()
+
+
+func has_unwon() -> bool:
+	return camps.any(func(c): return not c.won)
+
+
+func _on_camp_hit(id: String, _src: Dictionary) -> void:
+	var c := get_camp(id)
+	if not c.is_empty() and not c.won:
+		c.calm = 0.0
+		_set_hostile(c, true)
+
+
+func _set_hostile(c: Dictionary, on: bool) -> void:
+	if c.hostile == on:
+		return
+	c.hostile = on
+	camp_hostile_changed.emit(c)
+	queue_redraw()
+
+
+func _on_unit_died(u: Dictionary) -> void:
+	if not u.has("camp"):
+		return
+	var c := get_camp(str(u.camp))
+	if c.is_empty() or c.won:
+		return
+	if guards(c).is_empty():
+		_win(c)
+
+
+func _process(delta: float) -> void:
+	tick(delta)
+
+
+## Entry and calm-down checks (tests call this directly).
+func tick(delta: float) -> void:
+	_left -= delta
+	if _left > 0.0:
+		return
+	var step := CHECK_EVERY - _left
+	_left = CHECK_EVERY
+	for c in camps:
+		if c.won:
+			continue
+		var reach := (ring() + 0.5) * TILE
+		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" and u.pos.distance_to(c.center * TILE) <= reach)
+		if not intruders.is_empty():
+			c.calm = 0.0
+			_set_hostile(c, true)
+			_defend(c, intruders)
+		elif c.hostile:
+			var fighting := guards(c).any(func(g): return town.army.time - float(g.last_combat) < 1.0)
+			c.calm = 0.0 if fighting else c.calm + step
+			if c.calm >= float(cfg.get("calm_after", 10)):
+				c.calm = 0.0
+				_set_hostile(c, false)
+
+
+## Guards that aren't fighting go for the nearest intruder.
+func _defend(c: Dictionary, intruders: Array) -> void:
+	for g in guards(c):
+		if g.order == "attack" and town.army.is_alive(int(g.target)):
+			continue
+		var best: Dictionary = intruders[0]
+		for u in intruders:
+			if u.pos.distance_to(g.pos) < best.pos.distance_to(g.pos):
+				best = u
+		g.order = "attack"
+		g.target = best.uid
+		g.repath = 0.0
+
+
+## Every guard is dead: the camp joins the city.
+func _win(c: Dictionary) -> void:
+	c.won = true
+	c.hostile = false
+	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+		town.model.set_terrain(cell, "")
+	town.army.leash.erase(leash_id(c))
+	var hall: Dictionary = town.catalog.get_type(str(cfg.get("hall", "camp_hall")))
+	if not hall.is_empty():
+		town.model.place(str(hall.id), c.origin, hall.size)
+	town.army.rebuild_nav_full()
+	var paid := {}
+	var rw: Dictionary = cfg.get("reward", {})
+	for r in rw:
+		paid[str(r)] = floori(town.economy.resources.add(str(r), float(rw[r])))
+	c.paid = paid
+	_sync()
+	camp_won.emit(c, paid)
+	queue_redraw()
+
+
+## Camp land of unwon camps -> Territory.foreign.
+func _sync() -> void:
+	var f: Array = []
+	for c in camps:
+		if not c.won:
+			f.append({"center": c.center, "radius": ring()})
+	town.territory.foreign = f
+	town.territory._dirty = true
+	queue_redraw()
+
+
+# --- Save games ------------------------------------------------------------------
+
+func save_state() -> Array:
+	var out: Array = []
+	for c in camps:
+		out.append({"id": c.id, "name": c.name, "origin": c.origin, "center": c.center,
+			"hostile": c.hostile, "won": c.won, "calm": c.calm, "paid": c.paid.duplicate()})
+	return out
+
+
+## Replace the camps with saved ones (their guards come back with the army).
+## `list` null = an older save without camps: fresh ones that avoid the
+## buildings already there.
+func load_state(list) -> void:
+	for c in camps:
+		if not c.won:
+			for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+				town.model.set_terrain(cell, "")
+		town.army.leash.erase(leash_id(c))
+	camps.clear()
+	if list == null:
+		for u in town.army.units.filter(func(u): return u.has("camp")):
+			town.army.remove_unit(u)
+		town.army.rebuild_nav_full()
+		place_all(true)
+		return
+	for s in list:
+		_add_camp({"id": str(s.id), "name": str(s.get("name", "Camp")), "origin": s.origin,
+			"center": s.center, "hostile": bool(s.get("hostile", false)), "won": bool(s.get("won", false)),
+			"calm": float(s.get("calm", 0.0)), "paid": Dictionary(s.get("paid", {}))}, false)
+	town.army.rebuild_nav_full()
+	_sync()
+
+
+# --- Drawing ---------------------------------------------------------------------
+
+func _draw() -> void:
+	for c in camps:
+		if c.won:
+			continue
+		var at := Vector2(c.origin * TILE)
+		if _tex:
+			draw_texture(_tex, at + Vector2(0, 32 - _tex.get_height()))
+		else:
+			draw_rect(Rect2(at, Vector2(32, 32)), Color("7e522d"))
+		_draw_ring(c)
+
+
+## 1 px edge round the camp land (tan; orange while hostile), dark outside.
+func _draw_ring(c: Dictionary) -> void:
+	var land := {}
+	for cell in land_cells(c.center):
+		land[cell] = true
+	var col := COL_RING_HOT if c.hostile else COL_RING
+	for cell in land:
+		var p := Vector2(cell * TILE)
+		if not land.has(cell + Vector2i.UP):
+			draw_rect(Rect2(p, Vector2(TILE, 1)), col)
+			draw_rect(Rect2(p - Vector2(0, 1), Vector2(TILE, 1)), COL_SHADE)
+		if not land.has(cell + Vector2i.DOWN):
+			draw_rect(Rect2(p + Vector2(0, TILE - 1), Vector2(TILE, 1)), col)
+			draw_rect(Rect2(p + Vector2(0, TILE), Vector2(TILE, 1)), COL_SHADE)
+		if not land.has(cell + Vector2i.LEFT):
+			draw_rect(Rect2(p, Vector2(1, TILE)), col)
+			draw_rect(Rect2(p - Vector2(1, 0), Vector2(1, TILE)), COL_SHADE)
+		if not land.has(cell + Vector2i.RIGHT):
+			draw_rect(Rect2(p + Vector2(TILE - 1, 0), Vector2(1, TILE)), col)
+			draw_rect(Rect2(p + Vector2(TILE, 0), Vector2(1, TILE)), COL_SHADE)

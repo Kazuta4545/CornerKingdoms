@@ -19,6 +19,7 @@ const QuestsScript := preload("res://scripts/quests.gd")
 const QuestPanelScript := preload("res://scripts/quest_panel.gd")
 const TutorialScript := preload("res://scripts/tutorial.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
+const CampsScript := preload("res://scripts/camps.gd")
 const DATA_PATH := "res://data/village.json"
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
@@ -76,6 +77,11 @@ func wire_town(t: RefCounted) -> void:
 	t.model.building_placed.connect(_on_building_placed.bind(i))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
+	if t.camps == null:
+		t.camps = CampsScript.new()
+		t.view.add_child(t.camps)
+		t.camps.setup(t, data.get("camps", {}))
+		t.camps.camp_won.connect(_on_camp_won.bind(i))
 	shop.evaluate(t, true)
 
 
@@ -96,6 +102,14 @@ func _on_building_placed(id: int, i: int) -> void:
 func _on_cave_cleared(cave: Dictionary, _paid: Dictionary, i: int) -> void:
 	shop.evaluate(main.towns[i])
 	emit_event("cave", {"town": i, "cave": str(cave.id)})
+
+
+func _on_camp_won(camp: Dictionary, paid: Dictionary, i: int) -> void:
+	var t: RefCounted = main.towns[i]
+	var got: String = main.economy.amounts_text(paid)
+	t.notify("%s joins you!%s" % [camp.name, "" if got == "free" else " +" + got], main.NEWS_SECONDS)
+	shop.evaluate(t)
+	emit_event("camp", {"town": i, "camp": str(camp.id)})
 
 
 func _on_trained(_id: int, units: Array, i: int) -> void:

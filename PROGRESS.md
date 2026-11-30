@@ -1444,3 +1444,23 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
 - Esc > **Achievements**: a list page (n/16, trophy or lock per row, scrolls) with **Reset hints** and Back. The panel is checked to fit 212 x 190.
 - Old code touched: pause_menu.gd `add_page()` / `make_button()` / `_hide_extra()` (an extra page + a button above Exit, only when village mode adds one); main.gd calls `village.setup_late()` after the menu is built.
 - Checks: `tests/test_achievements.gd` 29/29. test_menu still 60. All old suites same counts; sims identical.
+
+### Step 8: neutral camps (done)
+- `scripts/camps.gd` (one per city, a child of its view like the caves) + `data/village.json` "camps" + `buildings.json` "camps": the **Camp Hall** (2x2, HP 80, influence 6, pop 4, can't be demolished, no toolbar button).
+- Placement: 1-2 camps per map, seeded by map id + city index (the same map always gets the same camps). Rules:
+  - the ring (radius 5) fits on the map;
+  - the centre is ≥14 tiles from the start tile;
+  - it keeps ring + cave leash + 3 tiles from every cave, and 4 tiles from other camps;
+  - the hall tiles are free; at least 70% of the ring is open ground.
+  - Every one of the 20 maps gets 1 or 2 (7 maps get 2).
+- Guards: 3 "Camp Spear" (melee) + 3 "Camp Slinger" (ranged), side "neutral", leashed to the camp (`cave = "camp:<id>"`). They walk 8 waypoints round the ring. Difficulty and the Settlement enemy scale apply.
+- Hostile when a guard is hit by a player unit (army `camp_hit` signal) or a player soldier walks into the ring; idle guards then go for the nearest intruder. Calm again after 10 s with nobody inside and no fighting (back to patrolling, they heal). The ring is drawn tan (palette brown4), orange while hostile.
+- Calm guards are never auto-targeted by soldiers, cave enemies or raiders. Right click a guard to attack it on purpose.
+- Camp land: "Camp land: win the camp first"; a Keep nearby: "Too close to a camp".
+- All 6 guards dead → "<Name> joins you! +20F 20G": the hall becomes your Camp Hall (your land grows by its influence), the camp land is free to build on, and quest 13 / Open Hand trigger.
+- Old code touched:
+  - army.gd: `_think_camp` / `_patrol`, `camp_hostile` callable, `camp_hit` signal, `_nearest_foe` skips calm neutrals, camp guards in `set_enemy_scale` / `damage_of`;
+  - building_catalog.gd: also reads the "camps" list;
+  - minimap.gd: guards in brown4;
+  - town.gd: `camps`.
+- Checks: `tests/test_neutral_camps.gd` 38/38 (all 20 maps, seeding, guards, patrol stays in the ring, build rules, entry → hostile → guards attack → calm, hit → hostile, nobody else targets calm guards, difficulty scaling, winning). All old suites same counts; **map_sim and every other sim identical** (village mode is off in sims).
