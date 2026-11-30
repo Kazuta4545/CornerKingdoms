@@ -12,7 +12,7 @@
     { "id": "realm_of_three", "name": "Realm of Three", "info": "Rule three cities", "when": { "type": "found", "count": 2 } },
     { "id": "open_hand", "name": "Open Hand", "info": "Win over a neutral camp", "when": { "type": "camp", "count": 1 } },
     { "id": "wide_lands", "name": "Wide Lands", "info": "Own 400 tiles in one city", "when": { "type": "influence", "tiles": 400 } },
-    { "id": "full_stores", "name": "Full Stores", "info": "Fill a store to its cap", "when": { "type": "full_store" } },
+    { "id": "full_stores", "name": "Full Stores", "info": "Fill every store to its cap", "when": { "type": "full_store" } },
     { "id": "scholar", "name": "Scholar", "info": "Finish a tech", "when": { "type": "research", "count": 1 } },
     { "id": "delver", "name": "Delver", "info": "Slay a dungeon boss", "when": { "type": "boss" } },
     { "id": "shopkeeper", "name": "Shopkeeper", "info": "Unlock a whole shop", "when": { "type": "shopkeeper" } },

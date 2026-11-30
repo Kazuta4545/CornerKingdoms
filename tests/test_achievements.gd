@@ -85,10 +85,15 @@ func _test_unlocks() -> void:
 	check(a.is_unlocked("full_stores") == false, "no cap yet: Full Stores still locked")
 	main.economy.base_storage = 100.0
 	main.economy.update_caps()
-	main.economy.resources.stock["wood"] = 0.0
-	main.economy.resources.add("wood", 9999.0)
+	for res in ["food", "wood", "stone"]:
+		main.economy.resources.stock[res] = 0.0
+		main.economy.resources.add(res, 9999.0)
+	main.economy.resources.stock["gold"] = 0.0
 	a.check()
-	check(a.is_unlocked("full_stores"), "Full Stores: Wood at its cap")
+	check(not a.is_unlocked("full_stores"), "three full stores aren't enough")
+	main.economy.resources.add("gold", 9999.0)
+	a.check()
+	check(a.is_unlocked("full_stores"), "Full Stores: every resource at its cap")
 	clear_cave(main, main.caves.caves[0].id)
 	a.check()
 	check(a.is_unlocked("cave_breaker") and not a.is_unlocked("clean_sweep"), "Cave Breaker after one cave")

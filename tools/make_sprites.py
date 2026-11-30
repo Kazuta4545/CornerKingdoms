@@ -2620,6 +2620,152 @@ def make_building_flash(ids):
 
 
 # --------------------------------------------------------------------------
+# Village mode (villages chat): neutral camp hall + your Camp Hall, camp
+# guards, shop / lock / quest / trophy icons, the gold shop frame.
+# --------------------------------------------------------------------------
+def _camp_hall(banner: str) -> Canvas:
+    """32 x 32 (2x2 tiles): a timber longhall with a thatched roof behind a
+    low stake fence, a pennant on the roof ridge in `banner` colours."""
+    rnd = random.Random(77)
+    cv = Canvas(32, 32)
+    # stake fence along the back
+    for x in range(1, 31, 3):
+        cv.rect(x, 12, x + 1, 19, "brown2")
+        cv.px(x, 11, "brown3")
+    # walls: planks
+    cv.rect(5, 17, 26, 30, "brown2")
+    for x in range(5, 27):
+        if x % 3 == 0:
+            cv.vline(x, 17, 30, "brown1")
+    cv.vline(5, 17, 30, "brown3")
+    cv.vline(26, 17, 30, "brown1")
+    # thatched roof (gold), shaded right half
+    for y in range(7, 18):
+        half = (y - 7) + 4
+        for x in range(16 - half, 16 + half):
+            if 2 <= x <= 29:
+                c = "gold2" if x < 16 else "gold1"
+                if rnd.random() < 0.12:
+                    c = "gold3" if x < 16 else "gold0"
+                cv.px(x, y, c)
+    cv.hline(3, 28, 17, "gold0")             # eaves line
+    cv.rect(14, 6, 17, 7, "brown3")          # ridge beam
+    # door + window
+    cv.rect(14, 23, 17, 30, "brown0")
+    cv.px(17, 27, "gold2")
+    cv.rect(8, 21, 10, 23, "outline")
+    cv.px(8, 21, "gold3")
+    cv.rect(21, 21, 23, 23, "outline")
+    cv.px(21, 21, "gold3")
+    # pennant
+    cv.vline(15, 0, 6, "brown1")
+    cv.rect(16, 1, 20, 3, banner[0])
+    cv.hline(16, 20, 1, banner[1])
+    cv.px(20, 3, CLEAR)
+    cv.rect(4, 31, 27, 31, "brown1")
+    cv.outline()
+    return cv
+
+
+CAMP_UNIT_KEYS = {
+    # Camp Spear: leather cap, brown tunic, green shield (from the Shieldman rows)
+    "camp_melee": ("melee", {"h": "brown4", "H": "brown5", "b": "brown2", "B": "brown3",
+                             "s": "green2", "S": "gold1"}),
+    # Camp Slinger: red hood, brown tunic (from the Archer rows)
+    "camp_ranged": ("archer", {"g": "red1", "G": "red2", "c": "brown2", "C": "brown3"}),
+}
+
+
+def make_camp_units():
+    files = []
+    for kind, (base, recolour) in CAMP_UNIT_KEYS.items():
+        spec = UNIT_ROWS[base]
+        key = dict(spec["key"])
+        key.update(recolour)
+        frames = [spec["body"] + spec["legs"][0], spec["body"] + spec["legs"][1],
+                  spec["attack"] + spec["legs"][0]]
+        for f, rows in enumerate(frames):
+            cv = Canvas(11, 12)
+            rows_to(cv, rows, key, 1, 1)
+            cv.outline()
+            files.append(cv.save(f"units/{kind}_{f}.png"))
+    return files
+
+
+VILLAGE_ICONS = {
+    # 8 x 8 status-line shop toggle: a stall with a striped awning
+    "ui/shop": (["rwrwrwr.", "rwrwrwr.", ".b...b..", ".b...b..", ".bgggb..", ".bbbbb..",
+                 ".b...b..", "........"], {"r": "red2", "w": "white", "b": "brown3", "g": "gold2"}),
+    "ui/shop_hover": (["RwRwRwR.", "RwRwRwR.", ".b...b..", ".b...b..", ".bGGGb..", ".bbbbb..",
+                       ".b...b..", "........"], {"R": "red3", "w": "white", "b": "brown4", "G": "gold3"}),
+    # 6 x 7 padlock on locked shop buttons
+    "ui/lock": ([".gg...", "g..g..", "g..g..", "yyyy..", "yooy..", "yyyy.."],
+                {"g": "grey3", "y": "gold2", "o": "outline"}),
+    # 8 x 8 quest scroll
+    "ui/quest": (["........", ".wwwww..", "bwkkwb..", ".wwwww..", ".wkkkw..", "bwwwwwb.",
+                  ".......", "........"], {"w": "brown5", "k": "brown1", "b": "brown3"}),
+    # 8 x 8 trophy cup
+    "ui/trophy": (["yyyyyy..", "yYyyyy..", ".yyyy...", "..yy....", "..yy....", ".yyyy...",
+                   ".bbbb...", "........"], {"y": "gold2", "Y": "gold3", "b": "brown2"}),
+    # 16 x 16 Shop [B] button icon: a market stall
+    "icons/shop": (["................", "..rwrwrwrwrwr...", "..rwrwrwrwrwr...", "..RRRRRRRRRRR...",
+                    "...b.......b....", "...b.......b....", "...b.ggg...b....", "...b.gGg.y.b....",
+                    "...bbbbbbbbb....", "...b.......b....", "...b.......b....", "................",
+                    "................", "................", "................", "................"],
+                   {"r": "red2", "R": "red1", "w": "white", "b": "brown3", "g": "gold1", "G": "gold2", "y": "green4"}),
+}
+
+
+def make_village_icons():
+    files = []
+    for rel, (rows, key) in VILLAGE_ICONS.items():
+        w = max(len(r) for r in rows)
+        h = len(rows)
+        if rel.startswith("icons/"):
+            w, h = 16, 16
+        elif rel != "ui/lock":
+            w, h = 8, 8
+        cv = Canvas(w, h)
+        rows_to(cv, rows, key)
+        if rel != "ui/lock":
+            cv.outline()
+        else:
+            cv2 = Canvas(6, 7)
+            rows_to(cv2, rows, key, 0, 1)
+            cv = cv2
+        files.append(cv.save(rel + ".png"))
+    return files
+
+
+def make_shop_frame():
+    """ui/shop_frame.png: the toolbar frame (ui/frame.png on disk) in gold, for
+    the open shop."""
+    src = Image.open(SPR / "ui" / "frame.png").convert("RGBA")
+    swap = {C["brown3"]: C["gold2"], C["brown2"]: C["gold1"], C["brown1"]: C["gold0"], C["gold2"]: C["gold3"]}
+    cv = Canvas(src.width, src.height)
+    for y in range(src.height):
+        for x in range(src.width):
+            c = src.getpixel((x, y))
+            cv.px(x, y, swap.get(c, c))
+    return [cv.save("ui/shop_frame.png")]
+
+
+def make_village():
+    files = []
+    camp = _camp_hall(("brown4", "brown5"))
+    files.append(camp.save("buildings/camp_hall_camp.png"))
+    mine = _camp_hall(("blue1", "blue2"))
+    files.append(mine.save("buildings/camp_hall.png"))
+    files.append(flash_of(32, 32, mine.get).save("buildings/camp_hall_w.png"))
+    files += make_camp_units()
+    files += flash_frames([("camp_melee", 3), ("camp_ranged", 3)])
+    files += make_village_icons()
+    files += make_shop_frame()
+    files += make_toolbar_icons(["camp_hall"])
+    return files
+
+
+# --------------------------------------------------------------------------
 # Palette files + checks
 # --------------------------------------------------------------------------
 def write_palette():
@@ -2681,6 +2827,8 @@ def main(argv):
         files += make_biomes()
         files += make_objects()
         files += make_tech_icons()
+    if only in ("all", "village"):
+        files += make_village()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

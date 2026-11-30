@@ -1464,3 +1464,15 @@ Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
   - minimap.gd: guards in brown4;
   - town.gd: `camps`.
 - Checks: `tests/test_neutral_camps.gd` 38/38 (all 20 maps, seeding, guards, patrol stays in the ring, build rules, entry → hostile → guards attack → calm, hit → hostile, nobody else targets calm guards, difficulty scaling, winning). All old suites same counts; **map_sim and every other sim identical** (village mode is off in sims).
+
+### Step 9: art (done)
+- `tools/make_sprites.py` `make_village()` (run alone with `python3 tools/make_sprites.py village`), palette only:
+  - `buildings/camp_hall_camp.png` (neutral camp: timber longhall, thatched roof, stake fence, tan pennant), `buildings/camp_hall.png` (yours: blue pennant) + `_w` flash, `icons/camp_hall.png`;
+  - `units/camp_melee_0-2` (+`_w`) "Camp Spear" (leather cap, brown tunic, green shield; recoloured Shieldman rows) and `units/camp_ranged_0-2` (+`_w`) "Camp Slinger" (red hood);
+  - `ui/shop.png` + `shop_hover.png` (8x8 stall), `icons/shop.png` (16x16), `ui/lock.png` (6x7 padlock on locked buttons), `ui/quest.png` (scroll), `ui/trophy.png`;
+  - `ui/shop_frame.png` (the toolbar frame in gold: the toolbar wears it while the shop is open).
+- Palette check PASS on all 533 files. The full run rewrote the 510 older PNGs with different bytes but **identical pixels** (decoded and compared to HEAD), so they were restored with `git checkout`; `sprite_hashes.json` only gained the 23 new entries.
+- Tweaks after looking at the screenshots:
+  - the achievement toast moved down to just above the hint banner (it covered the quest panel);
+  - Full Stores now needs every resource at its cap (Wood alone hits 100 in the first minute).
+- Screenshots (`tests/village_shot.gd`, xvfb, `--rendering-driver opengl3`): `screenshots/village_start.png`, `village_closed.png`, `village_shop.png`, `village_camp.png`, `village_hostile.png`, `village_toast.png`, `village_achievements.png`.

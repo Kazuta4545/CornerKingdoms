@@ -5,7 +5,7 @@ extends Node
 ## user://test_achievements.json, like the save files).
 ## Conditions use the quest goal format (quests.gd) plus:
 ##   {"type": "influence", "tiles": n}   n tiles of land in one city
-##   {"type": "full_store"}              a resource at its storage cap
+##   {"type": "full_store"}              every resource at its storage cap
 ##   {"type": "boss"}                    a dungeon boss slain
 ##   {"type": "shopkeeper"}              every shop lock of a city opened
 ##   {"type": "questor"}                 the whole quest chain done
@@ -116,9 +116,9 @@ func met(w: Dictionary) -> bool:
 		"full_store":
 			var r: ResourceManager = main.economy.resources
 			for id in r.ids:
-				if r.caps.has(id) and r.get_amount(id) >= float(r.caps[id]) - 0.001 and float(r.caps[id]) > 0.0:
-					return true
-			return false
+				if not r.caps.has(id) or r.get_amount(id) < float(r.caps[id]) - 0.001:
+					return false
+			return not r.ids.is_empty()
 		"boss":
 			for t in main.towns:
 				if t.dungeons:
@@ -169,7 +169,8 @@ func _show_toast(a: Dictionary) -> void:
 	var sz := toast.get_combined_minimum_size()
 	toast.size = sz
 	var view: Vector2 = main.get_viewport().get_visible_rect().size
-	toast.position = Vector2(roundf((view.x - sz.x) / 2.0), main.stock_label.get_combined_minimum_size().y + 14)
+	# just above the hint banner, clear of the quest panel and the minimap
+	toast.position = Vector2(roundf((view.x - sz.x) / 2.0), view.y - main.STRIP - sz.y - 14)
 	_toast_left = TOAST_SECONDS
 	main.sfx.play("research_done")
 

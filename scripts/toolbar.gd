@@ -67,6 +67,8 @@ var shop_button: Button           ## "Shop [B]" shown while the shop is closed
 var shop_toggle: TextureButton    ## small shop icon in the status line
 var _closed_row: HBoxContainer
 var _locked: Dictionary = {}      ## type id -> why it is locked ("Build 2 Farms here")
+var _bg: StyleBox                 ## the toolbar frame
+var _shop_bg: StyleBox            ## gold frame while the shop is open (shop mode)
 
 
 ## `strip_height` = free pixels below the grid; the toolbar fills that strip.
@@ -84,6 +86,7 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 		bg.bg_color = Color(0.08, 0.08, 0.1, 0.85)
 		bg.set_content_margin_all(2)
 	add_theme_stylebox_override("panel", bg)
+	_bg = bg
 
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 2)
@@ -591,6 +594,10 @@ func _refresh_rows() -> void:
 	var training := _train_row != null and _train_row.visible
 	if shop_mode:
 		_row.visible = shop_open and not training
+		if _shop_bg == null and ResourceLoader.exists(UI_DIR + "shop_frame.png"):
+			_shop_bg = UiKit.tex_box("shop_frame.png", 4, 4, 2)
+		if _shop_bg:
+			add_theme_stylebox_override("panel", _shop_bg if shop_open else _bg)
 	if _closed_row:
 		_closed_row.visible = shop_mode and not shop_open and not training
 
