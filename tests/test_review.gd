@@ -194,10 +194,10 @@ func _test_toolbar_paging() -> void:
 	await done_with(main)
 
 
-# --- #7, #15, N9: small cleanups --------------------------------------------
+# --- #7, #15, N6, N9: small cleanups --------------------------------------------
 
 func _test_small_cleanups() -> void:
-	print("#7 #15 N9 small cleanups")
+	print("#7 #15 N6 N9 small cleanups")
 	var main: Node = await prep("greycrag_pass")
 	var army: Node2D = main.army
 	# #7: a killed unit no longer stays the hovered one.
@@ -209,6 +209,24 @@ func _test_small_cleanups() -> void:
 	var tb_mid: Vector2 = main.toolbar.get_global_rect().get_center()
 	check(main.view.has_method("over_ui") and main.view.over_ui(tb_mid) and not main.view.over_ui(Vector2(128, 100)),
 		"#15 grid_view.over_ui() is public and works")
+	# N6: a raider passing through a tile another raider stands on doesn't stop there.
+	main.territory.bonus = 60.0
+	for r in ["food", "wood", "stone"]:
+		main.economy.resources.caps.erase(r)
+		main.economy.resources.add(r, 2000)
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(13, 19))
+	main.economy.try_place(main.catalog.get_type("house"), Vector2i(18, 22))
+	var house: int = main.model.building_at(Vector2i(18, 22))
+	var t := Vector2i(20, 22)
+	var raid := {"raid": house, "raid_home": Vector2i(5, 5), "order": "raid", "raid_state": "march", "scan": 99.0}
+	var kind: String = main.caves.enemy_kind
+	var a: Dictionary = army.spawn(kind, t, raid.duplicate())
+	var b: Dictionary = army.spawn(kind, t, raid.duplicate())
+	var path: Array[Vector2i] = [Vector2i(20, 23)]
+	b.path = path
+	b.goal = Vector2i(20, 23)
+	army._think_raider(b, 0.1)
+	check(a.goal == t and b.goal != t, "N6 the second raider doesn't stop on the first one's tile (goal %s)" % b.goal)
 	# N9: map objects find their units by the unit's "object" field after a load.
 	var st: Dictionary = army.save_state()
 	for u in st.units:

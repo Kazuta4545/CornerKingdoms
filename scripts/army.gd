@@ -914,9 +914,14 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	var rng := float(d.get("range", 1.5)) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
-			u.path.clear()
-			u.goal = tile_of(u)
-		if u.cooldown <= 0.0 and not is_moving(u):
+			# In range mid-path: stop here only if no one else claims this
+			# tile (like _engage), else walk on to the free tile picked.
+			var cur := tile_of(u)
+			if grid_ok(_grid_for(u), cur) and claimed_by(cur, u.uid) == 0 \
+					and building_distance(center_of(cur), info) <= rng:
+				u.path.clear()
+				u.goal = cur
+		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
 			_attack_building(u, int(u.raid), info)
 		return
 	u.repath -= delta

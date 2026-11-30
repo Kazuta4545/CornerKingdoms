@@ -1186,11 +1186,11 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 | test_maps | 38 | 38 |
 | test_research | 53 | 53 |
 | test_save_v2 | 41 | 41 |
-| test_review (new) | - | 45 |
+| test_review (new) | - | 46 (incl. N6) |
 | balance_sim | PASS | PASS, table identical |
 | dungeon_sim | PASS | PASS, table identical |
 | map_sim | PASS (2 of 20 rows changed between runs) | PASS, same table every run; 58 s -> 29 s |
-| raid_sim | PASS | PASS, output identical |
+| raid_sim | PASS | PASS; identical until N6, which changed it on purpose (Step 6) |
 | palette check | PASS | PASS (pixels identical; PNG bytes differ only with this cloud's Pillow, not committed) |
 
 ### Changes to old behaviour (each one)
@@ -1203,7 +1203,7 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 7. data/map.json and the caves list in data/caves.json are gone.
 
 ### Unresolved / not done
-1. N6 (raiders sharing a tile): built, then held back because raid_sim changed (defended House 4 -> 8 HP lost). Needs Jamie's OK to apply.
+1. (done) N6 applied after Jamie's OK, see Step 6.
 2. N7 raid re-targeting / demolish dodge, U4 (raid with only Road/Pond left turns straight round; raiders ignore villagers; dungeon soldiers can't defend): design calls for a later chat.
 3. N8 a leaving raider could loop forever if its cave mouth is walled off: not shown to happen; needs a test with the building rules.
 4. N10 PNG bytes depend on the Pillow version (a pixel compare in make_sprites.py would fix it); N11 two off-palette fallback colours in terrain_view.gd (only if a PNG is missing).
@@ -1221,3 +1221,8 @@ Decision: new checks go in a NEW suite `tests/test_review.gd`, so every old suit
 7. Listen to the 5 new sounds in play: building_hit, building_collapse, raid_horn, object_break, research_done.
 8. Hand test: demolish a House next to a road and watch a villager walk straight across its old tiles; on Greycrag Pass break the door and watch villagers use the pass; save twice (Esc > Save) and load.
 9. Optional cleanup: `Remove-Item "$env:APPDATA\Godot\app_userdata\Corner Kingdoms\spike_probe.json"` (never touch savegame.json, autosave.json or settings.cfg).
+
+### Step 6: N6 applied (Jamie: "apply raiders not sharing a tile") + merge
+- `army.gd` `_think_raider`: a raider that comes into hitting range mid-path only stops on its tile if no other unit claims it (the same test `_engage` uses); otherwise it walks on to the free tile it picked. test_review N6 check failed without the fix, passes with it (46/46).
+- raid_sim changed, as expected (balance change, approved): defended House lowest 36/40 -> 32/40 (4 -> 8 HP lost), fight over at 37.6 s -> 45.6 s, still 0 soldiers lost; **undefended (`--no-defence`) House destroyed at 68.4 s -> 42.4 s** (all 3 raiders now hit; before, a raider stuck on another's tile wasted swings). balance_sim, dungeon_sim and map_sim tables identical; every other suite the same count.
+- Jamie asked to merge the PR into main.
