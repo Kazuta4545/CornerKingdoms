@@ -1334,3 +1334,33 @@ Runner note (cloud): suites ran 4 at a time, each with its own `XDG_DATA_HOME`. 
 1. `git checkout main; git pull`, then `--import` (the console Godot command from the Review + cleanup chat's list).
 2. Re-export the exe and rebuild the zip (same commands as that list), and add a PLAY.txt line: "C: switch city / found a Settlement after every cave is cleared".
 3. Run the hand test above in the exe.
+
+## Villages chat (2026-11-30, cloud)
+Goal: an original god-game village feel. One-line hints (≤10 words), a quest chain with rewards (top left), achievements, influence from every building, random neutral camps (3 melee + 3 ranged guards patrolling their ring), and a per-city shop (build menu) opened with B. Cloud session (Linux, Godot 4.7.2-stable linux.x86_64, SHA-512 checked against SHA512-SUMS.txt), branch `claude/blissful-ride-ygtdzw` from `main` be92422.
+
+### Step 1: baseline (before any code change)
+`--import` exit 0. Every suite matches the Settlements chat: grid_model 33, economy 81, walkers 14, settings 19, scene 37, menu 60, camera 44, influence 48, army 65, caves 29, sfx 158, touch 16, dungeon 155, save 59, difficulty 49, pin 38, nav 16, live_production 15, window 52, building_hp 45, raids 42, maps 38, research 53, save_v2 41, review 46, settlements 85. balance_sim, dungeon_sim, map_sim, raid_sim, settlement_sim PASS (tables kept as the reference).
+
+### Step 2: issues list (stranger read of main be92422, written BEFORE any code change; NOT fixed in this chat)
+Severity: high / medium / low / nit. "Confirmed" = seen in the code, not run.
+1. **medium, confirmed (code), impact suspected** `scripts/territory.gd:108-113` lets any non-keep building go anywhere inside influence, including a cave's spawn area. `scripts/caves.gd:117-149` `spawn_tiles()` then finds fewer or 0 free tiles; a wave with 0 units counts as beaten (`caves.gd:95-102`), so walling a cave in clears it for free and pays the reward. Chaining Houses already reaches caves; influence from every building makes it easier. Fix: refuse building within `spawn_radius + 1` of an uncleared cave, or make an empty wave wait.
+2. **low, confirmed** `scripts/main.gd:290` autosave only counts down while the city ON SCREEN has a keep: sitting on a fresh Settlement before placing its Outpost stops autosaves. Fix: `towns[0].territory.has_keep()`.
+3. **low (latent), confirmed** `scripts/main.gd:438`, `scripts/dungeons.gd:110` copy `ui_blockers` once, when a city or dungeon world is made; UI added later never blocks map clicks there. Fix: one shared array or `main.add_ui_blocker()` (this chat adds such a helper for its own UI only).
+4. **low (latent), confirmed** `scripts/town.gd:185-186` `all_caves_cleared()` is false on a map with 0 caves, so the Settlement chain would stop there for good. All 20 maps have 2-5 caves today.
+5. **low, suspected** `scripts/raids.gd:146-159` if no tile is free at the cave mouth, 0 raiders spawn but the horn plays and the line says "0 skeletons climb out of …". Fix: skip or retry when `tiles` is empty.
+6. **low (design), confirmed** `scripts/economy.gd:157-168` `check_remove()` lets you demolish the House/Manor holding up part of the ring; buildings left outside influence keep working.
+7. **nit, confirmed** `scripts/main.gd:527-530` on the cave that unlocks a Settlement, the unlock text replaces the reward text (the player never sees what that cave paid).
+8. **nit (design), confirmed** `scripts/main.gd:612-616`, `scripts/toolbar.gd:439` keys 1-9 map to the raw catalog index: Barracks (10) and Research (11) have no key; key labels skip numbers when buttons are hidden.
+9. **low (latent), confirmed** `scripts/army.gd:782-794` `_nearest_foe()` treats every other side as a foe; it only works because today's "neutral" units (map objects) are `static`. The camps need this changed (done, see "old code touched").
+10. **low (test), confirmed** `tests/test_settlements.gd:187` hard-codes `r.version == 3`, so it fails at save v4. Jamie approved changing it to `SaveGame.VERSION`.
+11. **nit (perf), confirmed** `scripts/raids.gd:121` `pick_target()` still deep-copies every building (`get_all_buildings`); `buildings_view()` would do. Once per raid, harmless.
+12. **carried over, still open**: Review + cleanup N7, N8, U4, U5, U7, U8, N10, N11, #9, #11, #13, #16, #17; Settlements unresolved #2-#4.
+
+### Jamie's answers (one batch)
+- (a) **B** opens/closes the city's shop (building row hidden until open); **C** keeps switching city; 1-9 open the shop and select.
+- (b)+(e) Per-city unlock lists from city goals, **and chain quests can also unlock** buildings / give a free tech. Achievements: in-game list + toast only.
+- (c)+(d) Every building with HP gets influence by size (1x1: 2, 2x2: 3; Keep 8, Manor 6, House 4, Outpost 6 unchanged; Road/Pond none). On in the real game, off in the old tests/sims. **A beaten camp joins you** (Camp Hall).
+- Approved: `tests/test_settlements.gd:187` → `SaveGame.VERSION` (save v4); deploy to Vercel at the end; merge both branches into main once every suite passes and the sims are identical.
+
+### Key decision: one "village mode" switch
+`scripts/village.gd` `on()`: ON when the game uses the real `user://settings.cfg` (exe and web), OFF when the settings path is redirected, which every old suite and sim does (the same convention `SaveGame.path_for()` uses). New suites force it on (`Village.forced = 1`). So the old counts and sim tables stay exact without editing old tests (apart from #10).
