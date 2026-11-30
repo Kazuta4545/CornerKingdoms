@@ -1,0 +1,6 @@
+{
+  "info": "Revenge raids (scripts/raids.gd): a dungeon run that ends without the boss dying makes `count` enemies (picked at random from that dungeon's non-boss units, at its current level) climb out of the cave `delay` seconds later and march on the destructible building nearest the cave (the Keep last). They fight soldiers who hit them or come within `notice` tiles, and go back down once their building is gone.",
+  "delay": 8,
+  "count": 3,
+  "notice": 2
+}

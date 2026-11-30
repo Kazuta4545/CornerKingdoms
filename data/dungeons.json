@@ -8,6 +8,7 @@
   "glow_radius": 24,
   "bolt_radius": 14,
   "blood_decals": 12,
+  "raid_noun": "skeletons",
   "scaling": {
     "hp_per_level": 0.2,
     "damage_per_level": 0.2,

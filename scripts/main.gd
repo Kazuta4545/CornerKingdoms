@@ -39,6 +39,7 @@ const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
 const WindowDragScript := preload("res://scripts/window_drag.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
+const RaidsScript := preload("res://scripts/raids.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -73,6 +74,7 @@ var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
 var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
 var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
+var raids: Node                  ## raids.gd: failed dungeon runs send raiders
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -115,6 +117,7 @@ func _ready() -> void:
 	territory.caves = caves.keep_rules()
 	territory.keep_clearance = caves.keep_clearance
 	economy.unit_blocker = army.blocks_cells
+	army.building_hp = building_hp
 	barracks = Barracks.new(model, catalog, economy, army)
 
 	view = GridViewScript.new()
@@ -197,6 +200,10 @@ func _ready() -> void:
 	dungeons = DungeonsScript.new()
 	add_child(dungeons)
 	dungeons.setup(self)
+	raids = RaidsScript.new()
+	add_child(raids)
+	raids.setup(self)
+	hud.minimap.raids = raids
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the

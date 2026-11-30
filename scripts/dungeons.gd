@@ -235,6 +235,8 @@ func _on_run_ended(w: Node2D, wiped: bool, was_cleared: bool) -> void:
 		main.show_message("Party lost in %s" % w.title, main.NEWS_SECONDS)
 	elif not was_cleared:
 		main.show_message("Left %s: it resets" % w.title, main.NEWS_SECONDS)
+	if not was_cleared and main.get("raids"):
+		main.raids.on_run_failed(w)   # revenge raid (raids.gd)
 	if viewing == w.cave_id:
 		var cave: Dictionary = main.caves.get_cave(w.cave_id)
 		show_view("")

@@ -34,6 +34,14 @@ extends Node2D
 ##               `arc` degrees in front of it (signal cleaved)
 ##   bar_y, bar_w  HP bar height above the tile centre and width (big sprites)
 ## Leashes can also be rectangles (register_leash_rect): the boss room.
+##
+## Raiders (raids.gd; only units with a "raid" field, so nothing else changes):
+##   raid        id of the building they march on (0 = none: they go home)
+##   raid_home   tile next to their cave they walk back to and leave from
+##   raid_state  "march" (to the building and hit it) or "leave"
+## They hit buildings through `building_hp` (building_hp.gd), fight a soldier
+## who hits them or comes within raid_notice tiles, and leave (raider_left,
+## removed without a death) once their building is gone.
 
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
@@ -48,6 +56,10 @@ signal struck(target: Dictionary, src: Dictionary, ranged: bool, dir: Vector2)
 signal windup_started(unit: Dictionary)
 ## The big swing landed on `hits` (may be empty: everyone dodged).
 signal cleaved(unit: Dictionary, hits: Array)
+## A raider hit building `id` (melee swing or bolt arrival), before the damage.
+signal building_struck(id: int, src: Dictionary)
+## A raider walked back into its cave (taken out of the army, no death).
+signal raider_left(unit: Dictionary)
 
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
@@ -97,6 +109,12 @@ var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px
 ## remembers its unscaled max HP in "base_hp", so the slider can be moved
 ## while enemies are alive (set_enemy_scale).
 var enemy_scale := 1.0
+## Raiders (see the top): building_hp.gd that takes their hits, and how close
+## (tiles) a soldier must come before they turn on him.
+var building_hp: RefCounted
+var raid_notice := 2.0
+## Longbows tech: extra range (tiles) per unit type, e.g. {"ranged": 1.0}.
+var range_bonus: Dictionary = {}
 var _by_uid: Dictionary = {}
 var _next_uid := 1
 var _next_party := 1
@@ -491,6 +509,12 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 			t.order = "attack"
 			t.target = src.uid
 			t.auto = true
+	# Raiders (order "raid", never "idle") turn on the soldier who hit them.
+	if t.has("raid") and t.order != "attack" and not src.is_empty() and is_alive(src.uid) \
+			and src.side == "player":
+		t.order = "attack"
+		t.target = src.uid
+		t.repath = 0.0
 
 
 func kill(u: Dictionary) -> void:
@@ -704,6 +728,8 @@ func step(delta: float) -> void:
 			continue
 		if u.side == "player":
 			_think_soldier(u, delta)
+		elif u.has("raid"):
+			_think_raider(u, delta)
 		else:
 			_think_enemy(u, delta)
 		if is_alive(u.uid):
@@ -801,6 +827,120 @@ func _think_enemy(u: Dictionary, delta: float) -> void:
 					u.repath = 0.0
 
 
+# --- Raiders ------------------------------------------------------------------
+
+func _think_raider(u: Dictionary, delta: float) -> void:
+	var d := def_of(u)
+	if u.order == "attack":
+		var t := get_unit(u.target)
+		if t.is_empty() or t.pos.distance_to(u.pos) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+			u.order = "raid"
+			u.target = 0
+			u.repath = 0.0
+			u.path.clear()
+			u.goal = tile_of(u)
+		else:
+			_engage(u, t, delta)
+			return
+	u.scan -= delta
+	if u.scan <= 0.0:
+		u.scan = SCAN
+		var t := _nearest_foe(u, raid_notice * TILE)
+		if not t.is_empty():
+			u.order = "attack"
+			u.target = t.uid
+			u.repath = 0.0
+			return
+	if u.raid_state != "leave" and model.get_building(int(u.raid)).is_empty():
+		u.raid_state = "leave"
+		u.repath = 0.0
+	if u.raid_state == "leave":
+		var home: Vector2i = u.raid_home
+		if maxi(absi(tile_of(u).x - home.x), absi(tile_of(u).y - home.y)) <= 1 and not is_moving(u):
+			remove_unit(u)
+			raider_left.emit(u)
+			return
+		u.repath -= delta
+		if u.path.is_empty() and u.repath <= 0.0:
+			u.repath = REPATH * 2.0
+			var g := home
+			if claimed_by(g, u.uid) != 0:
+				var free := free_tiles_near(home, 1, [u.uid])
+				g = free[0] if not free.is_empty() else home
+			_set_goal(u, g)
+		return
+	var info := model.get_building(int(u.raid))
+	var rng := float(d.get("range", 1.5)) * TILE
+	if building_distance(u.pos, info) <= rng:
+		if not u.path.is_empty():
+			u.path.clear()
+			u.goal = tile_of(u)
+		if u.cooldown <= 0.0 and not is_moving(u):
+			_attack_building(u, int(u.raid), info)
+		return
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
+		var dest := building_approach_tile(u, info)
+		if dest != NONE and (dest != u.goal or u.path.is_empty()):
+			_set_goal(u, dest)
+
+
+## Distance (px) from world point `p` to the nearest edge of a building.
+static func building_distance(p: Vector2, info: Dictionary) -> float:
+	if info.is_empty():
+		return INF
+	var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+	return p.distance_to(p.clamp(r.position, r.end))
+
+
+## Free tile from which `u` can hit building `info`, nearest to `u`.
+func building_approach_tile(u: Dictionary, info: Dictionary) -> Vector2i:
+	var g := _grid_for(u)
+	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var reach := ceili(rng / TILE)
+	var best := NONE
+	var best_d := INF
+	for y in range(info.origin.y - reach, info.origin.y + info.size.y + reach):
+		for x in range(info.origin.x - reach, info.origin.x + info.size.x + reach):
+			var c := Vector2i(x, y)
+			if not grid_ok(g, c) or building_distance(center_of(c), info) > rng - 1.0:
+				continue
+			if claimed_by(c, u.uid) != 0:
+				continue
+			var dist: float = center_of(c).distance_to(u.pos)
+			if dist < best_d:
+				best_d = dist
+				best = c
+	return best
+
+
+func _attack_building(u: Dictionary, id: int, info: Dictionary) -> void:
+	var d := def_of(u)
+	u.cooldown = float(d.get("cooldown", 1.0))
+	u.last_combat = time
+	var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+	var aim: Vector2 = u.pos.clamp(r.position, r.end)
+	if aim.x != u.pos.x:
+		u.face = 1 if aim.x > u.pos.x else -1
+	if d.has("projectile"):
+		var start: Vector2 = u.pos + Vector2(0, -5)
+		projectiles.append({"pos": start, "start": start, "target": 0, "bld": id,
+			"aim": aim, "dmg": damage_of(u), "speed": float(d.get("projectile_speed", 100)),
+			"from": u.uid, "dir": (aim - u.pos).normalized(), "sprite": str(d.projectile)})
+		shot.emit(u, {})
+	else:
+		_hit_building(id, damage_of(u), u)
+
+
+func _hit_building(id: int, dmg: int, src: Dictionary) -> void:
+	if model.get_building(id).is_empty():
+		return
+	building_struck.emit(id, src)
+	if building_hp:
+		building_hp.damage(id, dmg)
+
+
 func _go_home(u: Dictionary) -> void:
 	u.guard = u.home
 	_return_to_guard(u)
@@ -872,7 +1012,8 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 
 ## How close `u` must be (px) to hit `t`: its range, plus the target's body.
 func attack_range(u: Dictionary, t: Dictionary) -> float:
-	return (float(def_of(u).get("range", 1.5)) + float(t.get("body", 0))) * TILE
+	var bonus: float = range_bonus.get(u.kind, 0.0) if not range_bonus.is_empty() else 0.0
+	return (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
 
 
 func _attack(u: Dictionary, t: Dictionary) -> void:
@@ -954,7 +1095,9 @@ func _step_projectiles(delta: float) -> void:
 			p.dir = to / dist
 		if travel >= dist:
 			projectiles.erase(p)
-			if not t.is_empty():
+			if p.has("bld"):
+				_hit_building(int(p.bld), int(p.dmg), get_unit(p.from))
+			elif not t.is_empty():
 				var src := get_unit(p.from)
 				struck.emit(t, src, true, p.dir)
 				damage(t, p.dmg, src)

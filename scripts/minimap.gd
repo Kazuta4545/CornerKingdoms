@@ -36,6 +36,10 @@ var _dirty := true
 ## keeps its size. `color_fn` (tile -> Color) replaces tile_color() for it.
 var px_per_tile := 1
 var color_fn: Callable = Callable()
+## raids.gd (town only): raiders blink gold/red; with the Lookouts tech a cave
+## whose raid is counting down blinks too.
+var raids: Node
+const C_RAID := Color("f6e49a")
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territory,
@@ -153,6 +157,7 @@ func _draw() -> void:
 		draw_texture(_tex, Vector2(BORDER, BORDER))
 	else:
 		draw_texture_rect(_tex, Rect2(Vector2(BORDER, BORDER), Vector2(model.width, model.height) * k), false)
+	var blink := int(Time.get_ticks_msec() / 250) % 2 == 0
 	for u in army.units:
 		if u.get("static", false):
 			continue
@@ -160,7 +165,16 @@ func _draw() -> void:
 		var col := C_ENEMY
 		if u.side == "player":
 			col = C_SELECTED if u.selected else C_SOLDIER
+		if u.has("raid") and k == 1:
+			# raiders: a blinking 2x2 mark so they stand out from cave enemies
+			draw_rect(Rect2(Vector2(t) + Vector2(BORDER - 1, BORDER - 1), Vector2(2, 2)), C_RAID if blink else C_ENEMY)
+			continue
 		draw_rect(Rect2(Vector2(t * k) + Vector2(BORDER, BORDER), Vector2.ONE * k), col)
+	if raids and k == 1 and raids.lookouts and blink:
+		for p in raids.pending:
+			var c: Dictionary = caves.get_cave(str(p.cave))
+			if not c.is_empty():
+				draw_rect(Rect2(Vector2(c.tile) + Vector2(BORDER - 1, BORDER - 1), Vector2(4, 4)), C_RAID, false, 1.0)
 	var v := view_rect()
 	draw_rect(Rect2(v.position.x, v.position.y, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)
