@@ -94,7 +94,8 @@ func _row(t: Dictionary) -> Control:
 	# centred in a fixed 50 x 18 box so every row lines up.
 	var right := CenterContainer.new()
 	right.custom_minimum_size = Vector2(RIGHT_W, ROW_H)
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# PASS lets the Start button inside this container receive mouse clicks.
+	right.mouse_filter = Control.MOUSE_FILTER_PASS
 	right.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(right)
 	var start := _small_button("Start")
@@ -170,23 +171,24 @@ func refresh() -> void:
 		var state: Label = r.state
 		var bar: Control = r.bar
 		var why: String = research.can_start(id)
-		start.visible = false
-		bar.visible = false
-		state.visible = true
+		var done: bool = research.is_done(id)
+		var studying: bool = research.current == id
+		var locked: bool = not research.missing_needs(id).is_empty()
+		# Keep these assignments idempotent: hiding then showing Start on every
+		# frame cancels a mouse press before its release can emit `pressed`.
+		start.visible = not done and not studying and not locked
+		bar.visible = not done and studying
+		state.visible = done or (not studying and locked)
 		state.remove_theme_color_override("font_color")
-		if research.is_done(id):
+		if done:
 			state.text = "Done"
 			state.add_theme_color_override("font_color", COL_DONE)
-		elif research.current == id:
-			state.visible = false
-			bar.visible = true
+		elif studying:
 			bar.queue_redraw()
-		elif not research.missing_needs(id).is_empty():
+		elif locked:
 			state.text = "Locked"
 			state.add_theme_color_override("font_color", COL_DIM)
 		else:
-			state.visible = false
-			start.visible = true
 			start.disabled = why != ""
 	var cur: Dictionary = research.tech(research.current)
 	if cur.is_empty():
