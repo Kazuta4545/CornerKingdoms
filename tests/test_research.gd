@@ -103,7 +103,15 @@ func _test_rules_and_timer() -> void:
 	var panel = main.research_panel
 	panel.open()
 	var stock: Dictionary = main.economy.resources.stock.duplicate()
-	click_control(panel.rows["masonry"].start)
+	var start: Button = panel.rows["masonry"].start
+	var start_rect := start.get_global_rect()
+	var start_point := start_rect.get_center()
+	check(start.is_visible_in_tree() and start_rect.size.x > 0 and start_rect.size.y > 0
+		and start_rect.has_point(start_point), "Start has a visible, hittable GUI rectangle %s" % str(start_rect))
+	motion(start_point)
+	button(MOUSE_BUTTON_LEFT, start_point, true)
+	await frames(1)
+	button(MOUSE_BUTTON_LEFT, start_point, false)
 	await frames(2)
 	check(r.current == "masonry" and r.left > 44.5 and r.left <= 45.0, "Start: Masonry under way, 45 s (%.2f left)" % r.left)
 	check(is_equal_approx(main.economy.resources.stock.wood, stock.wood - 30) and is_equal_approx(main.economy.resources.stock.stone, stock.stone - 30),
@@ -130,6 +138,13 @@ func _test_rules_and_timer() -> void:
 	var poor := {"wood": 0.0}
 	main.economy.resources.stock.gold = 0.0
 	check(r.can_start("repair_crews").begins_with("Need"), "not enough Gold: '%s'" % r.can_start("repair_crews"))
+	panel.refresh()
+	var unaffordable: Button = panel.rows["repair_crews"].start
+	check(unaffordable.visible and unaffordable.disabled, "unaffordable Start is visible and disabled")
+	motion(unaffordable.get_global_rect().get_center())
+	await frames(1)
+	check(panel.info.text.contains("Need 10G"),
+		"hover explains why the unaffordable tech is disabled: '%s'" % panel.info.text)
 	main.economy.resources.add("gold", 500)
 	check(poor.size() == 1, "(setup)")
 	panel.close()
