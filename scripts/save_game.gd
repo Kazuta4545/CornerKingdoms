@@ -32,7 +32,9 @@ extends RefCounted
 ## mode, e.g. in old tests, writes none of them).
 
 const GAME := "Corner Kingdoms"
-const VERSION := 4
+## Version 5 adds optional training counts, queued waypoints, hostile faction
+## progression and overrun state for neutral camps.
+const VERSION := 5
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -152,6 +154,9 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 		# Version 3 had no village mode: empty quest progress; "shop" and
 		# "camps" stay missing, which the game reads as "work them out".
 		state["quests"] = {}
+	if from_version < 5:
+		# Per-town systems fill their new fields with safe defaults on load.
+		pass
 	return state
 
 
@@ -226,6 +231,8 @@ static func _camps_ok(list) -> bool:
 		if not (c is Dictionary and c.get("id") is String and c.get("origin") is Vector2i
 				and c.get("center") is Vector2 and c.get("won") is bool and c.get("paid", {}) is Dictionary):
 			return false
+		if c.has("lost") and not c.lost is bool:
+			return false
 	return true
 
 
@@ -250,7 +257,8 @@ static func _queues_ok(q: Dictionary) -> bool:
 		if not (_num(id) or str(id).is_valid_int()) or not q[id] is Array:
 			return false
 		for e in q[id]:
-			if not (e is Dictionary and e.get("party") is String and _num(e.get("left"))):
+			if not (e is Dictionary and e.get("party") is String and _num(e.get("left"))
+					and _num(e.get("count", 3)) and e.get("cost", {}) is Dictionary):
 				return false
 	return true
 
@@ -268,6 +276,13 @@ static func _building_hp_ok(d: Dictionary) -> bool:
 static func _raids_ok(r: Dictionary) -> bool:
 	if not (r.get("pending", []) is Array and r.get("defs", {}) is Dictionary and _num(r.get("started", 0))):
 		return false
+	if r.has("faction"):
+		var faction = r.faction
+		if not (faction is Dictionary and faction.get("id", "") is String and faction.get("name", "") is String
+				and faction.get("source_tile", Vector2i.ZERO) is Vector2i and _num(faction.get("elapsed", 0.0))
+				and _num(faction.get("next_in", 0.0)) and _num(faction.get("stage", 0))
+				and _num(faction.get("sent", 0))):
+			return false
 	for p in r.get("pending", []):
 		if not (p is Dictionary and p.get("cave") is String and _num(p.get("left")) and _num(p.get("level"))
 				and p.get("kinds") is Array and str(p.get("name", "")) != ""):
@@ -289,5 +304,8 @@ static func _army_ok(a: Dictionary) -> bool:
 		if not (u is Dictionary and u.get("uid") is int and u.get("hp") is int and u.get("max_hp") is int
 				and u.get("pos") is Vector2 and u.get("goal") is Vector2i and u.get("kind") is String
 				and u.get("side") is String and u.get("path") is Array):
+			return false
+		if u.has("waypoints") and not (u.waypoints is Array and u.waypoints.all(func(w):
+			return w is Dictionary and w.get("tile") is Vector2i and w.get("elevated", false) is bool)):
 			return false
 	return true

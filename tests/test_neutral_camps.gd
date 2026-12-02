@@ -232,18 +232,18 @@ func _test_win() -> void:
 	check(not main.economy.check_remove(c.origin).is_empty(), "the Camp Hall can't be demolished")
 
 
-# --- Save version 4 ----------------------------------------------------------------
+# --- Save version 5 ----------------------------------------------------------------
 
 func _test_save_won() -> void:
 	var c := first()
 	main.village.shop.unlock(main.town, "market")
 	var st: Dictionary = main.collect_state()
-	check(st.has("quests") and st.has("shop") and st.has("camps"), "save has quests, shop and camps (version 4)")
+	check(st.has("quests") and st.has("shop") and st.has("camps"), "save has quests, shop and camps (version 5)")
 	check(st.shop.has("market") and st.camps[0].won, "the unlock and the won camp are in it")
 	var path := "user://test_camps_save.json"
 	check(SaveGame.write(path, st, 1.0) == "", "written")
 	var r: Dictionary = SaveGame.read(path)
-	check(r.ok and r.version == 4 and SaveGame.VERSION == 4, "reads back as version 4")
+	check(r.ok and r.version == 5 and SaveGame.VERSION == 5, "reads back as version 5")
 	var keep_main := main
 	main = await new_main()
 	main.apply_save(r.state)

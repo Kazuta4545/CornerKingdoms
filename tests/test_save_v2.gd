@@ -152,6 +152,9 @@ func _test_v1_upgrade() -> void:
 			full = false
 	check(full and m.raids.pending.is_empty() and m.raids.raiders().is_empty() and m.research.done.is_empty(),
 		"full HP, no raid, no research")
+	check(m.raids.faction_state.stage == 0 and m.raids.faction_state.next_in > 70.0
+		and m.raids.faction_state.next_in <= 75.0,
+		"a version 1 save receives a safe northern faction countdown")
 	m.queue_free()
 	await frames(2)
 

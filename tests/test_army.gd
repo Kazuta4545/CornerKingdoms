@@ -38,6 +38,7 @@ func _initialize() -> void:
 	await test_select_click_and_box(main)
 	await test_army_buttons(main)
 	await test_move_paths_around(main)
+	await test_queued_waypoints(main)
 	await test_no_stacking(main)
 	await test_melee_kills(main)
 	await test_ranged_hits_from_range(main)
@@ -56,28 +57,28 @@ func test_train_party(main: Node) -> void:
 	var bid := barracks_id(main)
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
 	check(main.toolbar.train_open() and main.open_barracks == bid, "clicking the Barracks shows its train row")
-	check(main.toolbar.train_buttons().size() == 2, "two train buttons: Melee party, Ranged party")
+	check(main.toolbar.train_buttons().size() == 2, "two individual training buttons: Shieldman and Archer")
 	await frames(1)   # let the new row lay out before clicking it
 	var before := e.resources.snapshot()
 	var pop := e.pop_used()
 	click(MOUSE_BUTTON_LEFT, main.toolbar.train_buttons()[0].get_global_rect().get_center())
 	var p: Dictionary = army.party_def("melee")
-	check(main.barracks.queue_of(bid).size() == 1, "clicking Train queues a Melee party")
+	check(main.barracks.queue_of(bid).size() == 1, "clicking Train queues one Shieldman")
 	check(e.resources.get_amount("food") == before.food - p.cost.food and
 		e.resources.get_amount("wood") == before.wood - p.cost.wood, "its cost (%s) is paid at once" % e.amounts_text(p.cost))
-	check(e.pop_used() == pop + 3, "3 population held while it trains (%d -> %d)" % [pop, e.pop_used()])
+	check(e.pop_used() == pop + 1, "one population held while it trains (%d -> %d)" % [pop, e.pop_used()])
 	main.barracks.tick(float(p.train_seconds) - 0.5)
 	check(army.soldier_count() == 0, "not ready before %ds" % int(p.train_seconds))
 	main.barracks.tick(0.6)
 	var s: Array = army.soldiers()
-	check(s.size() == 3 and s.all(func(u): return u.kind == "melee"), "after %ds: a party of 3 Melee soldiers" % int(p.train_seconds))
-	check(s[0].party != 0 and s.all(func(u): return u.party == s[0].party), "the three share one party")
-	check(e.soldiers == 3 and e.reserved == 0 and e.pop_used() == pop + 3, "they now count as population (soldiers 3)")
+	check(s.size() == 1 and s.all(func(u): return u.kind == "melee"), "after %ds: exactly one Shieldman" % int(p.train_seconds))
+	check(s[0].party != 0, "the soldier keeps a party id for save and dungeon compatibility")
+	check(e.soldiers == 1 and e.reserved == 0 and e.pop_used() == pop + 1, "he now counts as population (soldiers 1)")
 	var tiles := {}
 	for u in s:
 		tiles[army.tile_of(u)] = true
-	check(tiles.size() == 3, "they appear on 3 different tiles")
-	check(is_equal_approx(e.upkeep_rates().food, 0.05 * e.eaters()) and e.eaters() == e.workers_used() + 3,
+	check(tiles.size() == 1, "the soldier appears on one tile")
+	check(is_equal_approx(e.upkeep_rates().food, 0.05 * e.eaters()) and e.eaters() == e.workers_used() + 1,
 		"soldiers eat Food like workers (%.2f/s)" % e.upkeep_rates().food)
 	key(KEY_ESCAPE)
 	check(not main.toolbar.train_open(), "Esc closes the train row")
@@ -87,17 +88,18 @@ func test_population(main: Node) -> void:
 	var e: Economy = main.economy
 	var army = main.army
 	var bid := barracks_id(main)
-	# Keep 2 + House 4 = 6; 3 soldiers -> only one more party fits.
+	# Keep 2 + House 4 = 6; each training order takes one population.
 	check(e.population_capacity() == 6, "capacity 6 (Keep 2 + House 4)")
-	check(main.barracks.enqueue(bid, "ranged") == "", "a Ranged party fits (pop 6/6 with it)")
-	check(main.barracks.can_train(bid, "melee").begins_with("Need a House"), "the next one needs a House (%s)" %
+	for i in 5:
+		check(main.barracks.enqueue(bid, "ranged") == "", "Archer order %d fits" % (i + 1))
+		main.barracks.tick(20.0)
+	check(army.soldiers().filter(func(u): return u.kind == "ranged").size() == 5, "five Archer orders train five soldiers")
+	check(main.barracks.can_train(bid, "melee").begins_with("Need a House"), "the next soldier needs more room (%s)" %
 		main.barracks.can_train(bid, "melee"))
-	main.barracks.tick(20.0)
-	check(army.soldiers().filter(func(u): return u.kind == "ranged").size() == 3, "Ranged party ready")
-	var victim: Dictionary = army.soldiers()[0]
+	var victim: Dictionary = army.soldiers().filter(func(u): return u.kind == "ranged")[0]
 	army.damage(victim, 999)
 	check(not army.is_alive(victim.uid) and e.soldiers == 5 and e.pop_used() == 5, "a dead soldier frees his place (pop %d)" % e.pop_used())
-	check(main.hud.melee_button.text == "2" and main.hud.ranged_button.text == "3", "army buttons count the living (%s / %s)" %
+	check(main.hud.melee_button.text == "1" and main.hud.ranged_button.text == "4", "army buttons count the living (%s / %s)" %
 		[main.hud.melee_button.text, main.hud.ranged_button.text])
 
 
@@ -128,10 +130,16 @@ func test_queue(main: Node) -> void:
 	check(main.barracks.enqueue(b2, "ranged") == "", "queue at the second Barracks")
 	var wood_after := e.resources.get_amount("wood")
 	e.try_remove(Vector2i(19, 21))
-	check(e.reserved == reserved and e.resources.get_amount("wood") >= wood_after + 25,
+	check(e.reserved == reserved and e.resources.get_amount("wood") >= wood_after + 9,
 		"demolishing it refunds its queue and frees the held population")
 	main.barracks.queues.clear()
-	e.reserved = 0
+	e.reserved = 3
+	main.barracks.queues[bid] = [{"party": "melee", "left": 1.0}]  # v4 save format
+	var soldiers_before: int = main.army.soldier_count()
+	main.barracks.tick(2.0)
+	check(main.army.soldier_count() == soldiers_before + 3 and e.reserved == 0,
+		"an older save's queued party finishes with its original three soldiers")
+	main.barracks.queues.clear()
 
 
 func test_select_click_and_box(main: Node) -> void:
@@ -140,8 +148,8 @@ func test_select_click_and_box(main: Node) -> void:
 	main._message_left = 0.0   # main's frame timer is off in this test
 	click(MOUSE_BUTTON_LEFT, scr(melee[0].pos))
 	var sel: Array = army.selected_units()
-	check(sel.size() == melee.size() and sel.all(func(u): return u.party == melee[0].party),
-		"clicking a soldier selects his party (%d)" % sel.size())
+	check(sel.size() == 1 and sel[0].uid == melee[0].uid,
+		"clicking a soldier selects only that soldier (%d)" % sel.size())
 	await frames(1)
 	check(main.toolbar._status.text.begins_with("%d selected" % sel.size()), "status shows the selection")
 	click(MOUSE_BUTTON_LEFT, tile(25, 25))
@@ -167,16 +175,16 @@ func test_army_buttons(main: Node) -> void:
 	army.clear_selection()
 	key(KEY_Q)
 	var sel: Array = army.selected_units()
-	check(sel.size() == 2 and sel.all(func(u): return u.kind == "melee"), "Q selects every Melee soldier")
+	check(sel.size() == 4 and sel.all(func(u): return u.kind == "melee"), "Q selects every Shieldman")
 	key(KEY_E)
 	sel = army.selected_units()
-	check(sel.size() == 3 and sel.all(func(u): return u.kind == "ranged"), "E selects every Ranged soldier")
+	check(sel.size() == 4 and sel.all(func(u): return u.kind == "ranged"), "E selects every Ranged soldier")
 	click(MOUSE_BUTTON_LEFT, main.hud.melee_button.get_global_rect().get_center())
-	check(army.selected_units().all(func(u): return u.kind == "melee") and army.selected_units().size() == 2,
-		"the Melee Army button does the same")
+	check(army.selected_units().all(func(u): return u.kind == "melee") and army.selected_units().size() == 4,
+		"the Shieldman Army button does the same")
 	check(main.model.occupied_count() == 9 + 4 + 4, "clicking army buttons builds nothing")
 	click(MOUSE_BUTTON_LEFT, main.hud.ranged_button.get_global_rect().get_center())
-	check(army.selected_units().all(func(u): return u.kind == "ranged") and army.selected_units().size() == 3,
+	check(army.selected_units().all(func(u): return u.kind == "ranged") and army.selected_units().size() == 4,
 		"the Ranged Army button selects archers")
 
 
@@ -227,6 +235,23 @@ func test_no_stacking(main: Node) -> void:
 			if a != b and absi(a.x - b.x) + absi(a.y - b.y) == 1:
 				touching += 1
 	check(touching == 0, "the group stands loosely: no two side by side (%d)" % (touching / 2))
+
+
+func test_queued_waypoints(main: Node) -> void:
+	var army = main.army
+	var u: Dictionary = army.spawn("melee", Vector2i(9, 25))
+	army.order_move([u], Vector2i(12, 25))
+	army.order_move([u], Vector2i(15, 25), true)
+	check(u.waypoints.size() == 1 and u.waypoints[0].tile == Vector2i(15, 25),
+		"Shift-style movement appends a saved waypoint")
+	run(army, 10.0, func(): return not army.is_moving(u) and u.waypoints.is_empty())
+	check(army.tile_of(u).distance_to(Vector2i(15, 25)) <= 1.0 and u.waypoints.is_empty(),
+		"the soldier completes the first move, then follows the queued waypoint")
+	army.order_move([u], Vector2i(12, 27))
+	army.order_move([u], Vector2i(16, 28), true)
+	army.order_move([u], Vector2i(14, 28))
+	check(u.waypoints.is_empty() and army.tile_of(u) != Vector2i(16, 28),
+		"a normal move replaces the current route and clears queued waypoints")
 
 
 func test_melee_kills(main: Node) -> void:

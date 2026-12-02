@@ -27,6 +27,8 @@ signal raid_warned(cave: Dictionary, seconds: float)
 signal raid_started(cave: Dictionary, units: Array)
 
 const DEFAULT_PATH := "res://data/raids.json"
+const HOSTILE_PATH := "res://data/hostile_settlements.json"
+const TILE := 16
 
 var main: Node                  ## main.gd (messages, sounds)
 ## The city these raids hit (town.gd; main itself if unset).
@@ -41,6 +43,8 @@ var pending: Array = []
 ## Raider unit types registered in the town army: "skeleton@2" -> def.
 var raider_defs: Dictionary = {}
 var started := 0                ## raids that climbed out (for tests)
+var hostile: Dictionary = {}    ## data-driven northern settlement and tuning
+var faction_state: Dictionary = {}
 
 
 func setup(p_main: Node, path := DEFAULT_PATH) -> void:
@@ -55,6 +59,10 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	if town == null:
 		town = main
 	town.army.raid_notice = notice
+	var hostile_data = JSON.parse_string(FileAccess.get_file_as_string(HOSTILE_PATH))
+	if hostile_data is Dictionary:
+		hostile = hostile_data
+	faction_state = _default_faction_state()
 
 
 ## Status-line news, with the city's name when it is off screen.
@@ -100,6 +108,157 @@ func tick(delta: float) -> void:
 		if p.left <= 0.0:
 			pending.erase(p)
 			spawn(p)
+	_tick_faction(delta)
+
+
+func _default_faction_state() -> Dictionary:
+	var source: Dictionary = town.caves.raid_source if town and town.caves else {}
+	return {"id": "northbarrow", "name": str(hostile.get("faction", "Northbarrow Clan")),
+		"source_tile": source.get("tile", Vector2i(-1, -1)), "elapsed": 0.0,
+		"next_in": float(hostile.get("first_raid", 75.0)), "stage": 0, "sent": 0}
+
+
+func _faction_stage_cap() -> int:
+	var base := int(hostile.get("party_size", 2))
+	var max_party := int(hostile.get("maximum_party", 6))
+	var party_cap := maxi(0, max_party - base)
+	var interval_step := maxf(float(hostile.get("interval_step", 12.0)), 1.0)
+	var interval_cap := ceili(maxf(0.0, float(hostile.get("interval", 120.0))
+		- float(hostile.get("minimum_interval", 60.0))) / interval_step)
+	return mini(party_cap, interval_cap)
+
+
+func _tick_faction(delta: float) -> void:
+	if hostile.is_empty() or faction_state.is_empty():
+		return
+	faction_state.elapsed = float(faction_state.get("elapsed", 0.0)) + delta
+	var progress_every := maxf(float(hostile.get("progress_every", 240.0)), 1.0)
+	var next_stage := mini(floori(float(faction_state.elapsed) / progress_every), _faction_stage_cap())
+	if next_stage > int(faction_state.get("stage", 0)):
+		faction_state.stage = next_stage
+		var size := _faction_party_size()
+		var interval := _faction_interval()
+		_say("%s grows bolder: %d raiders every %ds" % [faction_state.name, size, interval], main.NEWS_SECONDS)
+	faction_state.next_in = float(faction_state.get("next_in", 0.0)) - delta
+	if faction_state.next_in <= 0.0:
+		if not send_faction_party():
+			faction_state.next_in = 15.0
+		else:
+			faction_state.next_in = _faction_interval()
+
+
+func _faction_party_size() -> int:
+	return mini(int(hostile.get("maximum_party", 6)), int(hostile.get("party_size", 2))
+		+ int(faction_state.get("stage", 0)) * int(hostile.get("party_step", 1)))
+
+
+func _faction_interval() -> float:
+	return maxf(float(hostile.get("minimum_interval", 60.0)), float(hostile.get("interval", 120.0))
+		- int(faction_state.get("stage", 0)) * float(hostile.get("interval_step", 12.0)))
+
+
+## Prefer a nearby neutral camp while one still has guards, then target the
+## player's Keep or Outpost. Other town buildings are a fallback if the
+## settlement has not placed its centre yet.
+func pick_faction_target() -> Dictionary:
+	var source: Vector2 = Vector2(faction_state.get("source_tile", Vector2i.ZERO)) + Vector2.ONE
+	var candidates: Array[Dictionary] = []
+	if town.camps != null:
+		for camp in town.camps.camps:
+			if camp.get("won", false) or camp.get("lost", false):
+				continue
+			if town.camps.guards(camp).is_empty():
+				continue
+			candidates.append({"kind": "camp", "id": str(camp.id), "name": str(camp.name),
+				"pos": camp.center})
+	var all: Dictionary = town.model.get_all_buildings()
+	var fallback: Array[Dictionary] = []
+	for id in all:
+		if not town.building_hp.has_hp(id):
+			continue
+		var info: Dictionary = all[id]
+		var def: Dictionary = town.catalog.get_type(str(info.type))
+		var pos := Vector2(info.origin) + Vector2(info.size) / 2.0
+		var candidate := {"kind": "building", "id": int(id), "name": str(def.get("name", info.type)), "pos": pos}
+		if def.get("keep", false) or def.get("outpost", false):
+			candidates.append(candidate)
+		else:
+			fallback.append(candidate)
+	if candidates.is_empty():
+		candidates = fallback
+	if candidates.is_empty():
+		return {}
+	candidates.sort_custom(func(a, b): return source.distance_to(a.pos) < source.distance_to(b.pos))
+	return candidates[0]
+
+
+## Send one hostile party from the northern cave. Failed or blocked routes are
+## handled by army.gd and make a unit retreat rather than remain stuck.
+func send_faction_party() -> bool:
+	var source: Dictionary = town.caves.raid_source
+	if source.is_empty() or Vector2i(source.tile) == Vector2i(-1, -1):
+		return false
+	var target := pick_faction_target()
+	if target.is_empty():
+		return false
+	var n := _faction_party_size()
+	var tiles: Array[Vector2i] = town.army.free_tiles_near(source.tile, n, [], null, 600, true)
+	if tiles.is_empty():
+		return false
+	var unit_kind := str(hostile.get("unit", "burrowling"))
+	if not town.army.defs.has(unit_kind):
+		return false
+	var out: Array = []
+	for i in mini(n, tiles.size()):
+		var extra := {"raid": int(target.id) if target.kind == "building" else -1,
+			"raid_home": tiles[i], "raid_cave": str(source.id), "raid_state": "march",
+			"raid_stuck": 0.0, "order": "raid"}
+		if target.kind == "camp":
+			extra["raid_camp"] = str(target.id)
+			extra["raid_pos"] = Vector2i(target.pos)
+		var u: Dictionary = town.army.spawn(unit_kind, tiles[i], extra)
+		out.append(u)
+	if out.is_empty():
+		return false
+	faction_state.sent = int(faction_state.get("sent", 0)) + 1
+	started += 1
+	if town.viewed:
+		main.sfx.play("raid_horn", Vector2(source.tile * 16))
+	else:
+		main.sfx.play("raid_horn")
+	_say("%s sends %d raiders toward %s" % [faction_state.name, out.size(), target.name], main.NEWS_SECONDS)
+	return true
+
+
+## Nearby cave enemies become a short, visible threat when a player building
+## is completed. The eight-tile radius keeps distant cave waves out of it.
+func on_building_placed(id: int) -> int:
+	var info: Dictionary = town.model.get_building(id)
+	if info.is_empty() or str(info.type) == "camp_hall":
+		return 0
+	var center := (Vector2(info.origin) + Vector2(info.size) / 2.0) * TILE
+	var radius := float(hostile.get("construction_threat_radius", 8.0)) * TILE
+	var threats: Array = []
+	for u in town.army.units:
+		if u.side != "enemy" or str(u.get("cave", "")) == "" or u.has("raid"):
+			continue
+		if u.pos.distance_to(center) <= radius:
+			threats.append(u)
+	for u in threats:
+		u["raid"] = id
+		u["raid_home"] = u.home
+		u["raid_cave"] = u.cave
+		u["raid_from_cave"] = true
+		u["raid_state"] = "march"
+		u["raid_stuck"] = 0.0
+		u["order"] = "raid"
+		u["target"] = 0
+		u["repath"] = 0.0
+		u.get("waypoints", []).clear()
+	if not threats.is_empty():
+		_say("Nearby hostiles attack your %s!" % town.catalog.get_type(str(info.type)).get("name", info.type),
+			main.NEWS_SECONDS)
+	return threats.size()
 
 
 ## Unit type id for dungeon unit `unit` at `level` (registered in the town army).
@@ -167,7 +326,8 @@ func raiders() -> Array:
 
 
 func save_state() -> Dictionary:
-	return {"pending": pending.duplicate(true), "defs": raider_defs.duplicate(true), "started": started}
+	return {"pending": pending.duplicate(true), "defs": raider_defs.duplicate(true), "started": started,
+		"faction": faction_state.duplicate(true)}
 
 
 ## Put countdowns back and re-register raider stats BEFORE the army loads its
@@ -176,5 +336,14 @@ func load_state(s: Dictionary) -> void:
 	pending = Array(s.get("pending", [])).duplicate(true)
 	started = int(s.get("started", 0))
 	raider_defs = Dictionary(s.get("defs", {})).duplicate(true)
+	faction_state = _default_faction_state()
+	var saved_faction: Dictionary = s.get("faction", {})
+	for key in ["id", "name", "source_tile", "elapsed", "next_in", "stage", "sent"]:
+		if saved_faction.has(key):
+			faction_state[key] = saved_faction[key]
+	faction_state.elapsed = maxf(0.0, float(faction_state.elapsed))
+	faction_state.next_in = maxf(0.0, float(faction_state.next_in))
+	faction_state.stage = clampi(int(faction_state.stage), 0, _faction_stage_cap())
+	faction_state.sent = maxi(0, int(faction_state.sent))
 	for kid in raider_defs:
 		town.army.defs[kid] = raider_defs[kid]

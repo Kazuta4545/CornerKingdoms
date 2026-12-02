@@ -74,13 +74,27 @@ func _initialize() -> void:
 	check(m.occupied_count() == count, "a two-finger pan builds nothing even with a tool picked")
 	check(not main.touch.is_panning() and main.touch.finger_count() == 0, "pan ends when the fingers lift")
 
+	# A stationary two-finger hold is the touch equivalent of Shift + right click.
+	main.toolbar.deselect()
+	var queued: Dictionary = army.spawn("melee", Vector2i(12, 26))
+	army._select([queued], false)
+	army.order_move([queued], Vector2i(16, 26))
+	var waypoint_screen := scr(Vector2(22 * 16 + 8, 26 * 16 + 8))
+	await touch(0, waypoint_screen, true)
+	await touch(1, waypoint_screen, true)
+	await create_timer(0.6).timeout
+	check(queued.waypoints.size() == 1 and queued.waypoints[0].tile.distance_to(Vector2i(22, 26)) <= 1,
+		"a stationary two-finger hold appends a movement waypoint")
+	await touch(1, waypoint_screen, false)
+	await touch(0, waypoint_screen, false)
+
 	# Long press with a tool picked = drop the tool.
 	main.toolbar.select_index(2)
 	cam.set_cam(Vector2i(256, 216))
 	var outside := scr(Vector2(31 * 16 + 8, 24 * 16 + 8))   # outside the ring: nothing gets built
 	await touch(0, outside, true)
 	await create_timer(0.6).timeout
-	check(main.touch.long_presses == 1 and not main.toolbar.has_selection() and main.view.selected_type.is_empty(),
+	check(main.touch.long_presses == 2 and not main.toolbar.has_selection() and main.view.selected_type.is_empty(),
 		"a long press drops the tool")
 	await touch(0, outside, false)
 	check(not main.toolbar.has_selection(), "and lifting the finger doesn't pick anything")
@@ -89,7 +103,7 @@ func _initialize() -> void:
 	await touch(0, tb_btn, true)
 	await create_timer(0.6).timeout
 	await touch(0, tb_btn, false)
-	check(main.touch.long_presses == 1, "a long press on a toolbar button is not a right click")
+	check(main.touch.long_presses == 2, "a long press on a toolbar button is not a right click")
 	main.toolbar.deselect()
 
 	# Long press with soldiers selected = move order; the release doesn't clear them.
@@ -114,7 +128,7 @@ func _initialize() -> void:
 		await drag(0, p1, Vector2(8, 8))
 	await create_timer(0.6).timeout
 	await touch(0, p1, false)
-	check(main.touch.long_presses == 2, "a moving finger is not a long press")
+	check(main.touch.long_presses == 3, "a moving finger is not a long press")
 	check(army.selected_units().size() >= 1, "a one-finger drag draws a selection box (%d selected)" % army.selected_units().size())
 
 	# Paused: no panning.

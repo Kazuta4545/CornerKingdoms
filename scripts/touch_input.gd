@@ -5,9 +5,10 @@ extends Node
 ## work with no extra code. This node adds what a finger can't do as a mouse:
 ##   long press (LONG_PRESS s, finger kept still) = right click: move/attack
 ##                with soldiers selected, or drop the current tool
-##   two fingers  = drag the map (the camera follows the middle of the
-##                  fingers, whole pixels only); whatever the first finger
-##                  started (box, drag-build) is cancelled when the second lands
+##   two-finger stationary hold = queue a ground waypoint
+##   two-finger drag = pan the map; the camera follows the middle of the
+##                     fingers, whole pixels only. A first-finger drag is
+##                     cancelled when the second finger lands.
 ## Paused with the rest of the game (no input while the menu is open).
 
 const LONG_PRESS := 0.5   ## seconds
@@ -21,6 +22,10 @@ var _press_pos := Vector2.ZERO
 var _panning := false
 var _pan_last := Vector2.ZERO
 var _pan_rest := Vector2.ZERO      ## sub-pixel remainder of the pan
+var _pan_press_pos := Vector2.ZERO
+var _two_press_time := -1.0        ## two-finger stationary hold = queued order
+var _two_press_pos := Vector2.ZERO
+var _two_moved := false
 var long_presses := 0              ## for tests
 
 
@@ -54,23 +59,32 @@ func _input(event: InputEvent) -> void:
 				_press_pos = event.position
 				_panning = false
 			else:
-				# Second finger: pan instead, and undo what the first one started.
+				# Second finger: a stationary hold queues a waypoint; a drag pans.
 				_press_time = -1.0
 				_panning = true
 				_pan_last = _centroid()
+				_pan_press_pos = _pan_last
+				_two_press_pos = _pan_last
+				_two_press_time = -1.0 if view.over_ui(_pan_last) else 0.0
+				_two_moved = false
 				_pan_rest = Vector2.ZERO
 				view.cancel_drag()
 		else:
 			_touches.erase(event.index)
 			if _touches.is_empty():
 				_press_time = -1.0
+				_two_press_time = -1.0
 				_panning = false
 			elif _panning:
+				_two_press_time = -1.0
 				_pan_last = _centroid()   # one finger left: keep panning smoothly
 	elif event is InputEventScreenDrag:
 		_touches[event.index] = event.position
 		if _panning and _touches.size() >= 2:
 			var c := _centroid()
+			if c.distance_to(_pan_press_pos) > MOVE_SLOP:
+				_two_moved = true
+				_two_press_time = -1.0
 			_pan_rest += c - _pan_last
 			_pan_last = c
 			var step := _pan_rest.round()
@@ -79,9 +93,19 @@ func _input(event: InputEvent) -> void:
 				camera.set_cam(camera.cam - Vector2i(step))
 		elif _press_time >= 0.0 and event.position.distance_to(_press_pos) > MOVE_SLOP:
 			_press_time = -1.0   # it's a drag, not a long press
+	if _two_press_time >= 0.0 and _two_moved:
+		_two_press_time = -1.0
 
 
 func _process(delta: float) -> void:
+	if _two_press_time >= 0.0 and _panning and _touches.size() >= 2:
+		_two_press_time += delta
+		if _two_press_time >= LONG_PRESS:
+			_two_press_time = -1.0
+			long_presses += 1
+			view.cancel_drag()
+			view.secondary_click(_two_press_pos, true)
+		return
 	if _press_time < 0.0:
 		return
 	_press_time += delta

@@ -37,6 +37,7 @@ func prep() -> Node:
 	main.caves.set_process(false)
 	main.dungeons.set_process(false)
 	main.raids.set_process(false)
+	main.raids.hostile.clear()  # this suite covers only the pre-existing dungeon revenge system
 	return main
 
 

@@ -73,6 +73,8 @@ signal camp_hit(camp_id: String, src: Dictionary)
 
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
+const WALL_HEIGHT := 8
+const WALL_RANGE_BONUS := 1.0
 const NONE := Vector2i(-1, -1)
 const UNIT_DIR := "res://assets/sprites/units/"
 const FX_DIR := "res://assets/sprites/fx/"
@@ -114,6 +116,9 @@ var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
 var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px)}
+## Enabled only for a town/settlement army. Dungeon armies share this script but
+## keep their original ground-only navigation.
+var walls_enabled := false
 ## Difficulty (Settings page, main.gd): enemy max HP and enemy damage are
 ## multiplied by this. 1.0 = the numbers from the data, untouched. Every enemy
 ## remembers its unscaled max HP in "base_hp", so the slider can be moved
@@ -179,6 +184,18 @@ func _on_building_changed(id: int) -> void:
 ## rebuild_nav() never clears a solid point).
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
 	rebuild_nav_full()
+	if not walls_enabled or not catalog.get_type(str(_info.get("type", ""))).get("wall", false):
+		return
+	var broken_cells := model.footprint(_info.origin, _info.size)
+	for u in units:
+		var cell := tile_of(u)
+		if u.get("elevated", false) and broken_cells.has(cell):
+			_drop_from_wall(u, cell)
+		elif _can_use_walls(u) and not u.path.is_empty():
+			# Paths can cross this section even when the unit has not climbed yet.
+			# Rebuild the hybrid route around the gap (or walk to a demolished tile).
+			_set_goal(u, u.goal, bool(u.get("goal_elevated", false)) and wall_at(u.goal))
+	queue_redraw()
 
 
 # --- Navigation ---------------------------------------------------------------
@@ -191,6 +208,34 @@ func walkable(c: Vector2i) -> bool:
 	if id == GridModel.NO_BUILDING:
 		return true
 	return catalog.get_type(model.get_building(id).type).has("walk_cost")
+
+
+func wall_at(c: Vector2i) -> bool:
+	if not walls_enabled or not model.in_bounds(c):
+		return false
+	var id := model.building_at(c)
+	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("wall", false))
+
+
+func _can_use_walls(u: Dictionary) -> bool:
+	return walls_enabled and u.side == "player" and (u.kind == "melee" or u.kind == "ranged")
+
+
+func wall_component(start: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if not wall_at(start):
+		return out
+	var seen := {start: true}
+	var queue: Array[Vector2i] = [start]
+	while not queue.is_empty():
+		var c: Vector2i = queue.pop_front()
+		out.append(c)
+		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next: Vector2i = c + d
+			if wall_at(next) and not seen.has(next):
+				seen[next] = true
+				queue.append(next)
+	return out
 
 
 func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
@@ -265,7 +310,7 @@ static func _in_leash_area(L: Dictionary, p: Vector2) -> bool:
 
 
 func _grid_for(u: Dictionary) -> AStarGrid2D:
-	if u.cave != "" and leash.has(u.cave):
+	if u.cave != "" and not u.has("raid") and leash.has(u.cave):
 		return leash[u.cave].astar
 	return astar
 
@@ -286,6 +331,38 @@ func tile_of(u: Dictionary) -> Vector2i:
 	return tile_at(u.pos)
 
 
+func elevated_pos(u: Dictionary) -> Vector2:
+	return u.pos + Vector2(0, -WALL_HEIGHT) if u.get("elevated", false) else u.pos
+
+
+func position_at(cell: Vector2i, elevated: bool) -> Vector2:
+	return center_of(cell) + (Vector2(0, -WALL_HEIGHT) if elevated else Vector2.ZERO)
+
+
+func _drop_from_wall(u: Dictionary, cell: Vector2i) -> void:
+	u.elevated = false
+	u.path.clear()
+	u.path_modes.clear()
+	u.goal_elevated = false
+	u.guard_elevated = false
+	u.target = 0
+	u.auto = false
+	u.order = "idle"
+	var landing := NONE
+	if walkable(cell) and claimed_by(cell, u.uid) == 0:
+		landing = cell
+	else:
+		var nearby := free_tiles_near(cell, 1, [u.uid])
+		if not nearby.is_empty():
+			landing = nearby[0]
+	if landing == NONE:
+		landing = cell
+	u.pos = center_of(landing)
+	u.goal = landing
+	u.guard = landing
+	queue_redraw()
+
+
 ## Every tile claimed by a unit other than `except` (same rule as
 ## claimed_by), built once so a search over many tiles doesn't loop over
 ## every unit for each tile (review #4).
@@ -298,20 +375,32 @@ func claims_except(except := 0) -> Dictionary:
 		for dy in range(-b, b + 1):
 			for dx in range(-b, b + 1):
 				out[u.goal + Vector2i(dx, dy)] = true
+		if u.get("elevated", false):
+			out[tile_of(u)] = true
+		for order in u.get("waypoints", []):
+			if bool(order.get("elevated", false)):
+				out[order.tile] = true
 	return out
 
 
 ## uid of the unit (other than `except`) that claims tile `c`, else 0.
 func claimed_by(c: Vector2i, except := 0) -> int:
 	for u in units:
-		if u.uid != except and claims_tile(u, c):
+		if u.uid == except:
+			continue
+		if claims_tile(u, c):
 			return u.uid
+		for order in u.get("waypoints", []):
+			if bool(order.get("elevated", false)) and order.tile == c:
+				return u.uid
 	return 0
 
 
 ## True if `u` claims tile `c` (its goal tile, or the square around it for a
 ## unit with a "body").
 static func claims_tile(u: Dictionary, c: Vector2i) -> bool:
+	if u.get("elevated", false) and tile_at(u.pos) == c:
+		return true
 	var b := int(u.get("body", 0))
 	if b == 0:
 		return u.goal == c
@@ -333,6 +422,11 @@ func free_tiles_near(start: Vector2i, n: int, ignore: Array = [], g: AStarGrid2D
 			for dy in range(-b, b + 1):
 				for dx in range(-b, b + 1):
 					claims[u.goal + Vector2i(dx, dy)] = true
+			if u.get("elevated", false):
+				claims[tile_of(u)] = true
+			for order in u.get("waypoints", []):
+				if bool(order.get("elevated", false)):
+					claims[order.tile] = true
 	var out: Array[Vector2i] = []
 	var other: Array[Vector2i] = []   # off-checkerboard tiles, used only if needed
 	var parity := posmod(start.x + start.y, 2)
@@ -374,11 +468,122 @@ func path_for(u: Dictionary, goal: Vector2i) -> Array[Vector2i]:
 	return out
 
 
-func _set_goal(u: Dictionary, goal: Vector2i) -> void:
+func _route_id(c: Vector2i, elevated: bool) -> int:
+	return ((c.y * model.width + c.x) << 1) | int(elevated)
+
+
+func _route_cell(id: int) -> Vector2i:
+	var flat := id >> 1
+	return Vector2i(flat % model.width, floori(float(flat) / model.width))
+
+
+func _route_elevated(id: int) -> bool:
+	return (id & 1) == 1
+
+
+func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
+	var out: Array[int] = []
+	var c := _route_cell(id)
+	var elevated := _route_elevated(id)
+	var ground_grid := _grid_for(u)
+	if elevated:
+		if not wall_at(c):
+			return out
+		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next: Vector2i = c + d
+			if wall_at(next):
+				if claimed_by(next, u.uid) != 0:
+					continue
+				out.append(_route_id(next, true))
+			elif walkable(next) and grid_ok(ground_grid, next):
+				out.append(_route_id(next, false))
+		return out
+	for d in DIRS8:
+		var next: Vector2i = c + d
+		if not walkable(next) or not grid_ok(ground_grid, next):
+			continue
+		if d.x != 0 and d.y != 0:
+			var side_x := c + Vector2i(d.x, 0)
+			var side_y := c + Vector2i(0, d.y)
+			if not walkable(side_x) or not walkable(side_y) or not grid_ok(ground_grid, side_x) or not grid_ok(ground_grid, side_y):
+				continue
+		out.append(_route_id(next, false))
+	if _can_use_walls(u):
+		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			var next: Vector2i = c + d
+			if wall_at(next) and claimed_by(next, u.uid) == 0:
+				out.append(_route_id(next, true))
+	return out
+
+
+## A small state-space search with separate ground and wall-top nodes. Player
+## soldiers use it for ordinary routes too, so they can climb and descend as
+## part of one movement order.
+func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictionary:
+	var start := tile_of(u)
+	var start_elevated := bool(u.get("elevated", false))
+	var ground_grid := _grid_for(u)
+	if (start_elevated and not wall_at(start)) or (not start_elevated and not grid_ok(ground_grid, start)):
+		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
+	if (goal_elevated and not wall_at(goal)) or (not goal_elevated and not grid_ok(ground_grid, goal)):
+		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
+	if goal_elevated and claimed_by(goal, u.uid) != 0:
+		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
+	var start_id := _route_id(start, start_elevated)
+	var goal_id := _route_id(goal, goal_elevated)
+	var previous := {start_id: -1}
+	var queue: Array[int] = [start_id]
+	var queue_head := 0
+	var found := false
+	while queue_head < queue.size():
+		var id: int = queue[queue_head]
+		queue_head += 1
+		if id == goal_id:
+			found = true
+			break
+		for next_id in _route_neighbours(u, id):
+			if previous.has(next_id):
+				continue
+			previous[next_id] = id
+			queue.append(next_id)
+	if not found:
+		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
+	var states: Array[int] = []
+	var at := goal_id
+	while at != start_id:
+		states.push_front(at)
+		at = int(previous[at])
+	var route: Array[Vector2i] = []
+	var modes: Array[bool] = []
+	for state in states:
+		route.append(_route_cell(state))
+		modes.append(_route_elevated(state))
+	return {"found": true, "path": route, "modes": modes}
+
+
+func _set_goal(u: Dictionary, goal: Vector2i, elevated := false) -> bool:
+	if _can_use_walls(u):
+		var route := _hybrid_route(u, goal, elevated)
+		if not route.found:
+			u.path.clear()
+			u.path_modes.clear()
+			u.goal = tile_of(u)
+			u.goal_elevated = bool(u.get("elevated", false))
+			return false
+		u.path = route.path
+		u.path_modes = route.modes
+		u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
+		u.goal_elevated = elevated
+		return true
 	u.path = path_for(u, goal)
+	u.path_modes.clear()
+	for _i in u.path.size():
+		u.path_modes.append(false)
 	u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
+	u.goal_elevated = false
 	if u.path.is_empty() and grid_ok(_grid_for(u), goal) and goal == tile_of(u):
 		u.goal = goal
+	return (u.path.is_empty() and goal == tile_of(u)) or (not u.path.is_empty() and u.path[-1] == goal)
 
 
 # --- Units ------------------------------------------------------------------------
@@ -391,7 +596,9 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		"uid": _next_uid, "kind": kind, "side": str(d.get("side", "player")),
 		"hp": int(d.get("hp", 10)), "max_hp": int(d.get("hp", 10)),
 		"pos": center_of(tile), "goal": tile, "path": [] as Array[Vector2i],
-		"order": "idle", "target": 0, "auto": false, "guard": tile,
+		"path_modes": [] as Array[bool], "waypoints": [] as Array[Dictionary],
+		"elevated": false, "goal_elevated": false,
+		"order": "idle", "target": 0, "auto": false, "guard": tile, "guard_elevated": false,
 		"cooldown": 0.0, "party": 0, "selected": false, "last_combat": -999.0,
 		"regen_t": 0.0, "walked": 0.0, "face": 1, "cave": "", "home": tile,
 		"repath": 0.0, "scan": fmod(_next_uid * 0.07, SCAN),
@@ -485,6 +692,24 @@ func load_state(s: Dictionary) -> void:
 		var path: Array[Vector2i] = []
 		path.assign(d.get("path", []))
 		d.path = path
+		var queued: Array[Dictionary] = []
+		for order in d.get("waypoints", []):
+			if order is Dictionary and order.get("tile") is Vector2i:
+				queued.append(order.duplicate(true))
+		d.waypoints = queued
+		var modes: Array[bool] = []
+		var saved_modes: Array = d.get("path_modes", [])
+		for i in path.size():
+			modes.append(bool(saved_modes[i]) if i < saved_modes.size() else false)
+		d.path_modes = modes
+		var was_elevated: bool = bool(d.get("elevated", false))
+		d.elevated = was_elevated and _can_use_walls(d) and wall_at(tile_at(d.pos))
+		d.goal_elevated = bool(d.get("goal_elevated", false)) and _can_use_walls(d)
+		d.guard_elevated = bool(d.get("guard_elevated", false)) and _can_use_walls(d)
+		if was_elevated and not d.elevated:
+			for i in d.path_modes.size():
+				d.path_modes[i] = false
+			d.goal_elevated = false
 		units.append(d)
 		_by_uid[d.uid] = d
 	for p in s.get("projectiles", []):
@@ -541,6 +766,9 @@ func blocks_cells(cells: Array) -> String:
 func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	if not is_alive(t.uid):
 		return
+	if not src.is_empty():
+		t["last_hit_side"] = str(src.get("side", ""))
+		t["last_hit_uid"] = int(src.get("uid", 0))
 	t.hp = maxi(0, t.hp - amount)
 	t.last_combat = time
 	if t.hp <= 0:
@@ -611,6 +839,10 @@ func adopt(u: Dictionary, tile: Vector2i) -> void:
 	u.guard = tile
 	u.home = tile
 	u.path = [] as Array[Vector2i]
+	u.path_modes = [] as Array[bool]
+	u.elevated = false
+	u.goal_elevated = false
+	u.guard_elevated = false
 	u.order = "idle"
 	u.target = 0
 	u.auto = false
@@ -664,34 +896,31 @@ func unit_at(p: Vector2, side := "") -> Dictionary:
 	for u in units:
 		if side != "" and u.side != side:
 			continue
-		var r := Rect2(u.pos - Vector2(6, 11), Vector2(12, 15))
+		var at := elevated_pos(u)
+		var r := Rect2(at - Vector2(6, 11), Vector2(12, 15))
 		if r.has_point(p) or tile_of(u) == tile_at(p):
-			var d: float = u.pos.distance_to(p)
+			var d: float = at.distance_to(p)
 			if d < best_d:
 				best_d = d
 				best = u
 	return best
 
 
-## Click: selects the whole party of the soldier under `p`. Returns true if
-## a soldier was hit; otherwise clears the selection (unless additive).
+## Click selects only the soldier under `p`; otherwise it clears the selection
+## (unless additive).
 func click_select(p: Vector2, additive := false) -> bool:
 	var u := unit_at(p, "player")
 	if u.is_empty():
 		if not additive:
 			clear_selection()
 		return false
-	var party := []
-	for o in units:
-		if o.side == "player" and (o.uid == u.uid or (u.party != 0 and o.party == u.party)):
-			party.append(o)
-	_select(party, additive)
+	_select([u], additive)
 	return true
 
 
 func box_select(rect: Rect2, additive := false) -> void:
 	var r := rect.abs()
-	_select(soldiers().filter(func(u): return r.grow(2).has_point(u.pos)), additive)
+	_select(soldiers().filter(func(u): return r.grow(2).has_point(elevated_pos(u))), additive)
 
 
 ## Selects every soldier of unit type `kind` ("melee" / "ranged").
@@ -703,7 +932,7 @@ func select_kind(kind: String) -> int:
 
 ## Right click with soldiers selected: attack the enemy under `p`, else move
 ## there. Returns "attack", "move" or "".
-func order_at(p: Vector2) -> String:
+func order_at(p: Vector2, append_waypoint := false) -> String:
 	var sel := selected_units()
 	if sel.is_empty():
 		return ""
@@ -713,12 +942,16 @@ func order_at(p: Vector2) -> String:
 	if not e.is_empty():
 		order_attack(sel, e)
 		return "attack"
-	order_move(sel, tile_at(p))
+	var target := tile_at(p)
+	if wall_at(target):
+		return _order_wall_move(sel, target, append_waypoint)
+	order_move(sel, target, append_waypoint)
 	return "move"
 
 
 func order_attack(list: Array, e: Dictionary) -> void:
 	for u in list:
+		u.waypoints.clear()
 		u.order = "attack"
 		u.target = e.uid
 		u.auto = false
@@ -727,10 +960,20 @@ func order_attack(list: Array, e: Dictionary) -> void:
 
 ## Each unit gets its own free tile near `target` (closest tiles go to the
 ## closest units), then paths there.
-func order_move(list: Array, target: Vector2i) -> void:
-	var ids := list.map(func(u): return u.uid)
-	var goals := free_tiles_near(target, list.size(), ids, null, 600, true)
-	var left := list.duplicate()
+func order_move(list: Array, target: Vector2i, append_waypoint := false) -> void:
+	var active: Array = []
+	for u in list:
+		var busy: bool = u.order != "idle" or is_moving(u) or not u.waypoints.is_empty()
+		if append_waypoint and busy:
+			u.waypoints.append({"tile": target, "elevated": false})
+		else:
+			u.waypoints.clear()
+			active.append(u)
+	if active.is_empty():
+		return
+	var ids := active.map(func(u): return u.uid)
+	var goals := free_tiles_near(target, active.size(), ids, null, 600, true)
+	var left := active.duplicate()
 	for g in goals:
 		var best: Dictionary = left[0]
 		for u in left:
@@ -744,6 +987,73 @@ func order_move(list: Array, target: Vector2i) -> void:
 		best.guard = best.goal
 	for u in left:   # no room at all: stay put
 		u.order = "idle"
+		u.waypoints.clear()
+		u.path.clear()
+		u.path_modes.clear()
+		u.goal = tile_of(u)
+		u.goal_elevated = bool(u.get("elevated", false))
+
+
+## Right-clicking a connected wall component gives each player soldier one
+## unique section. A queued wall click reserves its section until it is used.
+func _order_wall_move(list: Array, target: Vector2i, append_waypoint := false) -> String:
+	var climbers := list.filter(func(u): return _can_use_walls(u))
+	var ground_units := list.filter(func(u): return not _can_use_walls(u))
+	if not ground_units.is_empty():
+		order_move(ground_units, target, append_waypoint)
+	if climbers.is_empty():
+		return "move"
+	var selected_ids: Array = list.map(func(u): return u.uid)
+	var component := wall_component(target)
+	var candidates: Array[Vector2i] = []
+	for cell in component:
+		var claimed := claimed_by(cell)
+		if claimed == 0 or (not append_waypoint and selected_ids.has(claimed)):
+			candidates.append(cell)
+	candidates.sort_custom(func(a, b):
+		return absi(a.x - target.x) + absi(a.y - target.y) < absi(b.x - target.x) + absi(b.y - target.y))
+	var assigned := 0
+	for u in climbers:
+		var busy: bool = u.order != "idle" or is_moving(u) or not u.waypoints.is_empty()
+		var queue_order := append_waypoint and busy
+		var best_index := -1
+		var best_cost := 2147483647
+		for i in candidates.size():
+			if claimed_by(candidates[i], u.uid) != 0:
+				continue
+			var route := _hybrid_route(u, candidates[i], true)
+			var click_distance := absi(candidates[i].x - target.x) + absi(candidates[i].y - target.y)
+			var cost: int = click_distance * 100 + route.path.size()
+			if route.found and cost < best_cost:
+				best_cost = cost
+				best_index = i
+		if best_index < 0:
+			if queue_order:
+				continue
+			u.path.clear()
+			u.path_modes.clear()
+			u.order = "idle"
+			u.target = 0
+			u.goal = tile_of(u)
+			u.goal_elevated = bool(u.get("elevated", false))
+			continue
+		var goal: Vector2i = candidates[best_index]
+		candidates.remove_at(best_index)
+		if queue_order:
+			u.waypoints.append({"tile": goal, "elevated": true})
+			assigned += 1
+			continue
+		u.waypoints.clear()
+		u.order = "move"
+		u.target = 0
+		u.auto = false
+		_set_goal(u, goal, true)
+		u.guard = u.goal
+		u.guard_elevated = true
+		assigned += 1
+	if assigned == 0:
+		return "wall_full" if candidates.is_empty() else "wall_no_access"
+	return "wall_partial" if assigned < climbers.size() else "wall"
 
 
 # --- Simulation -----------------------------------------------------------------
@@ -806,7 +1116,9 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 	for o in units:
 		if o.side == u.side or o.get("static", false):
 			continue
-		if o.side == "neutral" and not (u.side == "player" and _camp_is_hostile(o)):
+		var raider_targeting_camp: bool = u.side == "enemy" and u.has("raid") \
+			and str(u.get("raid_camp", "")) == str(o.get("camp", ""))
+		if o.side == "neutral" and not ((u.side == "player" and _camp_is_hostile(o)) or raider_targeting_camp):
 			continue   # calm camp guards (map objects are static anyway)
 		if filter.is_valid() and not filter.call(o):
 			continue
@@ -827,7 +1139,9 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 	var hostile := _camp_is_hostile(u)
 	if u.order == "attack":
 		var t := get_unit(u.target)
-		if t.is_empty() or not hostile or not inside_leash(u, t.pos):
+		var defending_from_raid := not t.is_empty() and t.has("raid") \
+			and str(t.get("raid_camp", "")) == str(u.camp)
+		if t.is_empty() or (not hostile and not defending_from_raid) or not inside_leash(u, t.pos):
 			u.order = "patrol"
 			u.target = 0
 			u.path.clear()
@@ -835,18 +1149,23 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 		else:
 			_engage(u, t, delta)
 			return
-	if hostile:
+	if hostile or not guards_raid_in_leash(u).is_empty():
 		u.scan -= delta
 		if u.scan <= 0.0:
 			u.scan = SCAN
 			var t := _nearest_foe(u, float(def_of(u).get("aggro", 4)) * TILE,
-				func(o): return o.side == "player" and inside_leash(u, o.pos))
+				func(o): return inside_leash(u, o.pos) and ((hostile and o.side == "player")
+					or (o.has("raid") and str(o.get("raid_camp", "")) == str(u.camp))))
 			if not t.is_empty():
 				u.order = "attack"
 				u.target = t.uid
 				u.repath = 0.0
 				return
 	_patrol(u)
+
+
+func guards_raid_in_leash(u: Dictionary) -> Array:
+	return units.filter(func(o): return o.has("raid") and str(o.get("raid_camp", "")) == str(u.camp) and inside_leash(u, o.pos))
 
 
 ## Next waypoint of `u.patrol` once the last one is reached (skips taken or
@@ -873,8 +1192,10 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 	match u.order:
 		"move":
 			if u.path.is_empty() and u.pos.distance_to(center_of(u.goal)) < 0.5:
-				u.order = "idle"
-				u.guard = u.goal
+				if not _advance_queued_move(u):
+					u.order = "idle"
+					u.guard = u.goal
+					u.guard_elevated = bool(u.get("goal_elevated", false))
 		"attack":
 			var t := get_unit(u.target)
 			if t.is_empty():
@@ -897,16 +1218,70 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 
 
 func _go_idle(u: Dictionary) -> void:
+	if not u.waypoints.is_empty() and _advance_queued_move(u):
+		return
 	u.order = "idle"
 	u.target = 0
 	u.auto = false
 	if u.path.is_empty():
 		u.guard = u.goal
+		u.guard_elevated = bool(u.get("goal_elevated", false))
+
+
+## Start the next saved/queued movement destination after the current order.
+## Unreachable destinations are discarded so later waypoints remain usable.
+func _advance_queued_move(u: Dictionary) -> bool:
+	while not u.waypoints.is_empty():
+		var item: Dictionary = u.waypoints.pop_front()
+		var target: Vector2i = item.tile
+		var elevated := bool(item.get("elevated", false)) and wall_at(target)
+		var candidates: Array[Vector2i] = []
+		if elevated:
+			for cell in wall_component(target):
+				if claimed_by(cell, u.uid) == 0:
+					candidates.append(cell)
+			candidates.sort_custom(func(a, b):
+				return absi(a.x - target.x) + absi(a.y - target.y) < absi(b.x - target.x) + absi(b.y - target.y))
+		else:
+			candidates = free_tiles_near(target, 1, [u.uid], null, 600, true)
+		for goal in candidates:
+			var route_ok := false
+			if _can_use_walls(u):
+				route_ok = bool(_hybrid_route(u, goal, elevated).found)
+			else:
+				var path := path_for(u, goal)
+				route_ok = (goal == tile_of(u) and path.is_empty()) or (not path.is_empty() and path[-1] == goal)
+			if not route_ok:
+				continue
+			u.order = "move"
+			u.target = 0
+			u.auto = false
+			if not _set_goal(u, goal, elevated):
+				continue
+			u.guard = u.goal
+			u.guard_elevated = elevated
+			return true
+	return false
 
 
 func _return_to_guard(u: Dictionary) -> void:
 	var g: Vector2i = u.guard
-	if claimed_by(g, u.uid) != 0:
+	var guard_elevated: bool = bool(u.get("guard_elevated", false)) and wall_at(g)
+	if guard_elevated and claimed_by(g, u.uid) != 0:
+		var best := NONE
+		var best_d := INF
+		for c in wall_component(g):
+			if claimed_by(c, u.uid) != 0:
+				continue
+			var d := center_of(c).distance_to(u.pos)
+			if d < best_d:
+				best_d = d
+				best = c
+		if best == NONE:
+			_go_idle(u)
+			return
+		g = best
+	elif not guard_elevated and claimed_by(g, u.uid) != 0:
 		var free := free_tiles_near(g, 1, [u.uid], _grid_for(u))
 		if free.is_empty():
 			_go_idle(u)
@@ -915,7 +1290,7 @@ func _return_to_guard(u: Dictionary) -> void:
 	u.order = "move" if u.side == "player" else "return"
 	u.target = 0
 	u.auto = false
-	_set_goal(u, g)
+	_set_goal(u, g, guard_elevated)
 
 
 func _think_enemy(u: Dictionary, delta: float) -> void:
@@ -966,25 +1341,17 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 			u.target = t.uid
 			u.repath = 0.0
 			return
-	if u.raid_state != "leave" and model.get_building(int(u.raid)).is_empty():
+	if u.raid_state == "leave":
+		_retreat_raider(u, delta)
+		return
+	if u.has("raid_camp"):
+		_think_camp_raider(u, delta)
+		return
+	var info: Dictionary = model.get_building(int(u.raid))
+	if info.is_empty():
 		u.raid_state = "leave"
 		u.repath = 0.0
-	if u.raid_state == "leave":
-		var home: Vector2i = u.raid_home
-		if maxi(absi(tile_of(u).x - home.x), absi(tile_of(u).y - home.y)) <= 1 and not is_moving(u):
-			remove_unit(u)
-			raider_left.emit(u)
-			return
-		u.repath -= delta
-		if u.path.is_empty() and u.repath <= 0.0:
-			u.repath = REPATH * 2.0
-			var g := home
-			if claimed_by(g, u.uid) != 0:
-				var free := free_tiles_near(home, 1, [u.uid])
-				g = free[0] if not free.is_empty() else home
-			_set_goal(u, g)
 		return
-	var info := model.get_building(int(u.raid))
 	var rng := float(d.get("range", 1.5)) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
@@ -1002,8 +1369,82 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	if u.path.is_empty() or u.repath <= 0.0:
 		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
-		if dest != NONE and (dest != u.goal or u.path.is_empty()):
+		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
+			u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH
+			if u.raid_stuck >= 10.0:
+				u.raid_state = "leave"
+				u.repath = 0.0
+			return
+		u.raid_stuck = 0.0
+		if dest != u.goal or u.path.is_empty():
 			_set_goal(u, dest)
+
+
+func _think_camp_raider(u: Dictionary, delta: float) -> void:
+	var camp_id := str(u.get("raid_camp", ""))
+	var defenders := units.filter(func(o): return str(o.get("camp", "")) == camp_id)
+	if defenders.is_empty():
+		u.raid_state = "leave"
+		u.repath = 0.0
+		return
+	var target: Vector2i = u.get("raid_pos", tile_of(u))
+	if u.pos.distance_to(center_of(target)) <= TILE * 2.0:
+		u.path.clear()
+		u.path_modes.clear()
+		u.goal = tile_of(u)
+		return
+	u.repath -= delta
+	if not u.path.is_empty() and u.repath > 0.0:
+		return
+	if u.repath > 0.0:
+		return
+	u.repath = REPATH
+	var candidates := free_tiles_near(target, 1, [u.uid], null, 600, true)
+	for dest in candidates:
+		if dest != tile_of(u) and path_for(u, dest).is_empty():
+			continue
+		u.raid_stuck = 0.0
+		_set_goal(u, dest)
+		return
+	u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH
+	if u.raid_stuck >= 10.0:
+		u.raid_state = "leave"
+		u.repath = 0.0
+
+
+func _retreat_raider(u: Dictionary, delta: float) -> void:
+	var home: Vector2i = u.raid_home
+	if maxi(absi(tile_of(u).x - home.x), absi(tile_of(u).y - home.y)) <= 1 and not is_moving(u):
+		if u.get("raid_from_cave", false):
+			for key in ["raid", "raid_home", "raid_cave", "raid_from_cave", "raid_state", "raid_stuck"]:
+				u.erase(key)
+			u.order = "idle"
+			u.target = 0
+			u.path.clear()
+			u.path_modes.clear()
+			u.goal = tile_of(u)
+			return
+		remove_unit(u)
+		raider_left.emit(u)
+		return
+	u.repath = float(u.get("repath", 0.0)) - delta
+	if not u.path.is_empty() and u.repath > 0.0:
+		return
+	if u.repath > 0.0:
+		return
+	u.repath = REPATH * 2.0
+	var candidates := free_tiles_near(home, 1, [u.uid], null, 600, true)
+	if walkable(home) and claimed_by(home, u.uid) == 0:
+		candidates.push_front(home)
+	for goal in candidates:
+		if goal != tile_of(u) and path_for(u, goal).is_empty():
+			continue
+		_set_goal(u, goal)
+		return
+	u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH * 2.0
+	if u.raid_stuck >= 20.0:
+		remove_unit(u)
+		raider_left.emit(u)
 
 
 ## Distance (px) from world point `p` to the nearest edge of a building.
@@ -1073,7 +1514,7 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	var rng := attack_range(u, t)
 	var min_r := float(d.get("min_range", 0.0)) * TILE
 	var g := _grid_for(u)
-	var dist: float = u.pos.distance_to(t.pos)
+	var dist: float = elevated_pos(u).distance_to(elevated_pos(t))
 	if min_r > 0.0 and dist < min_r:
 		# Too close (mage): step back to a tile in range but far enough away;
 		# with nowhere to go, fight from here.
@@ -1089,10 +1530,13 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	if dist <= rng:
 		if not u.path.is_empty():
 			var cur := tile_of(u)
-			var cd := center_of(cur).distance_to(t.pos)
-			if grid_ok(g, cur) and claimed_by(cur, u.uid) == 0 and cd <= rng and cd >= min_r:
+			var cd := position_at(cur, bool(u.get("elevated", false))).distance_to(elevated_pos(t))
+			var current_ok := wall_at(cur) if u.get("elevated", false) else grid_ok(g, cur)
+			if current_ok and claimed_by(cur, u.uid) == 0 and cd <= rng and cd >= min_r:
 				u.path.clear()
+				u.path_modes.clear()
 				u.goal = cur
+				u.goal_elevated = bool(u.get("elevated", false))
 		if u.path.is_empty() and u.cooldown <= 0.0:
 			_attack(u, t)
 		return
@@ -1101,7 +1545,7 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 		u.repath = REPATH
 		var dest := _approach_tile(u, t)
 		if dest != NONE and (dest != u.goal or u.path.is_empty()):
-			_set_goal(u, dest)
+			_set_goal(u, dest, wall_at(dest))
 
 
 ## Free tile within attack range of `t`, nearest to `u` (melee: next to it).
@@ -1118,14 +1562,16 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 	for dy in range(-reach, reach + 1):
 		for dx in range(-reach, reach + 1):
 			var c := tt + Vector2i(dx, dy)
-			if maxi(absi(dx), absi(dy)) <= body or not grid_ok(g, c):
+			var on_wall: bool = walls_enabled and u.side == "player" and u.kind == "ranged" and wall_at(c)
+			if maxi(absi(dx), absi(dy)) <= body or (not on_wall and not grid_ok(g, c)):
 				continue
-			var to_t := center_of(c).distance_to(t.pos)
+			var candidate_pos := position_at(c, on_wall)
+			var to_t := candidate_pos.distance_to(elevated_pos(t))
 			if to_t > rng - 1.0 or (min_r > 0.0 and to_t < min_r + 1.0):
 				continue
 			if claims.has(c):
 				continue
-			var dist: float = center_of(c).distance_to(u.pos)
+			var dist: float = candidate_pos.distance_to(elevated_pos(u))
 			if dist < best_d:
 				best_d = dist
 				best = c
@@ -1135,6 +1581,8 @@ func _approach_tile(u: Dictionary, t: Dictionary) -> Vector2i:
 ## How close `u` must be (px) to hit `t`: its range, plus the target's body.
 func attack_range(u: Dictionary, t: Dictionary) -> float:
 	var bonus: float = range_bonus.get(u.kind, 0.0) if not range_bonus.is_empty() else 0.0
+	if u.get("elevated", false) and u.kind == "ranged":
+		bonus += WALL_RANGE_BONUS
 	return (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
 
 
@@ -1143,24 +1591,27 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 	u.cooldown = float(d.get("cooldown", 1.0))
 	u.last_combat = time
 	t.last_combat = time
-	if t.pos.x != u.pos.x:
-		u.face = 1 if t.pos.x > u.pos.x else -1
+	var src_pos := elevated_pos(u)
+	var target_pos := elevated_pos(t)
+	if target_pos.x != src_pos.x:
+		u.face = 1 if target_pos.x > src_pos.x else -1
 	if d.has("windup"):
 		u.windup = float(d.windup)
-		u.wind_dir = (t.pos - u.pos).normalized() if t.pos != u.pos else Vector2(u.face, 0)
+		u.wind_dir = (target_pos - src_pos).normalized() if target_pos != src_pos else Vector2(u.face, 0)
 		u.path.clear()
+		u.path_modes.clear()
 		u.goal = tile_of(u)
 		windup_started.emit(u)
 		return
 	if d.has("projectile"):
-		var start: Vector2 = u.pos + Vector2(0, -5)
+		var start: Vector2 = src_pos + Vector2(0, -5)
 		projectiles.append({"pos": start, "start": start, "target": t.uid,
-			"aim": t.pos + Vector2(0, -4), "dmg": damage_of(u),
+			"aim": target_pos + Vector2(0, -4), "dmg": damage_of(u),
 			"speed": float(d.get("projectile_speed", 100)), "from": u.uid,
-			"dir": (t.pos - u.pos).normalized(), "sprite": str(d.projectile)})
+			"dir": (target_pos - src_pos).normalized(), "sprite": str(d.projectile)})
 		shot.emit(u, t)
 	else:
-		struck.emit(t, u, false, t.pos - u.pos)
+		struck.emit(t, u, false, target_pos - src_pos)
 		damage(t, damage_of(u), u)
 
 
@@ -1209,7 +1660,7 @@ func _step_projectiles(delta: float) -> void:
 	for p in projectiles.duplicate():
 		var t := get_unit(p.target)
 		if not t.is_empty():
-			p.aim = t.pos + Vector2(0, -4)
+			p.aim = elevated_pos(t) + Vector2(0, -4)
 		var to: Vector2 = p.aim - p.pos
 		var dist := to.length()
 		var travel: float = p.speed * delta
@@ -1232,6 +1683,29 @@ func _move(u: Dictionary, delta: float) -> void:
 	var budget := speed * delta
 	var start: Vector2 = u.pos
 	while budget > 0.0:
+		var next_elevated := bool(u.path_modes[0]) if not u.path.is_empty() and not u.path_modes.is_empty() else bool(u.get("elevated", false))
+		if not u.path.is_empty() and next_elevated and claimed_by(u.path[0], u.uid) != 0:
+			if not _can_use_walls(u):
+				break
+			var route := _hybrid_route(u, u.goal, bool(u.get("goal_elevated", false)))
+			if route.found:
+				u.path = route.path
+				u.path_modes = route.modes
+				if not u.path.is_empty() and claimed_by(u.path[0], u.uid) == 0:
+					continue
+			else:
+				u.path.clear()
+				u.path_modes.clear()
+				u.goal = tile_of(u)
+				u.goal_elevated = bool(u.get("elevated", false))
+				u.order = "idle"
+				u.target = 0
+				u.auto = false
+				if not _advance_queued_move(u):
+					u.guard = u.goal
+					u.guard_elevated = bool(u.get("goal_elevated", false))
+				return
+			break
 		var target := center_of(u.path[0]) if not u.path.is_empty() else center_of(u.goal)
 		var dist: float = u.pos.distance_to(target)
 		if dist <= budget:
@@ -1240,6 +1714,8 @@ func _move(u: Dictionary, delta: float) -> void:
 			if u.path.is_empty():
 				break
 			u.path.pop_front()
+			if not u.path_modes.is_empty():
+				u.elevated = u.path_modes.pop_front()
 		else:
 			u.pos += (target - u.pos) / dist * budget
 			budget = 0.0
@@ -1309,14 +1785,14 @@ func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
 func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) -> void:
 	if sorted.is_empty():
 		sorted = units.duplicate()
-		sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+		sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
 	for u in sorted:
 		if show.is_valid() and not show.call(u):
 			continue
 		var d := def_of(u)
 		var bw := int(d.get("bar_w", BAR_W))
 		var by := float(d.get("bar_y", -12))
-		var p: Vector2 = u.pos.round() + kick_offset(u)
+		var p: Vector2 = elevated_pos(u).round() + kick_offset(u)
 		var bar := Rect2(p + Vector2(-bw / 2.0, by), Vector2(bw, 2))
 		ci.draw_rect(bar.grow(1), COL_BAR_BG)
 		ci.draw_rect(bar, COL_BAR_EMPTY)
@@ -1336,13 +1812,13 @@ static func _bar_shown(u: Dictionary) -> bool:
 
 func _draw() -> void:
 	var sorted := units.duplicate()
-	sorted.sort_custom(func(a, b): return a.pos.y < b.pos.y)
+	sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
 	var marked := {}
 	for u in units:
 		if u.selected and u.order == "attack":
 			marked[u.target] = true
 	for u in sorted:
-		var p: Vector2 = u.pos.round()
+		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):
 			continue   # the dungeon draws its door itself
 		if u.selected or marked.has(u.uid):

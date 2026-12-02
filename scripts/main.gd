@@ -7,8 +7,9 @@ extends Node2D
 ##              click or drag on the minimap
 ##   building   1-9 or toolbar = pick a building, left click/drag = place
 ##   X          Demolish tool (left click/drag removes, half refund)
-##   soldiers   left click = select a party, left drag = box select,
-##              right click = move / attack, Q = Melee Army, E = Ranged Army
+##   soldiers   left click = select one, left drag = box select,
+##              right click = move / attack, Shift + right click = queue ground
+##              waypoint; Q = Shieldmen, E = Archers
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
 ##   pin button (toolbar, desktop only): window always on top on/off
@@ -64,7 +65,7 @@ var army: Node2D                 ## army.gd
 var caves: Node2D                ## caves.gd
 var barracks: Barracks
 var camera: Camera2D             ## camera_rig.gd
-var touch: Node                  ## touch_input.gd (long press, two-finger pan)
+var touch: Node                  ## touch_input.gd (long press, queued touch orders, pan)
 ## True on phones/tablets/touch screens: the status line shows touch hints.
 var touch_mode := false
 var hud: VBoxContainer           ## hud.gd (minimap + army buttons)
@@ -349,13 +350,18 @@ func _on_action_blocked(reason: String) -> void:
 
 func _on_building_placed(id: int, i = -1) -> void:
 	_refresh_stock()
-	if _town_at(i) != town:
+	var placed_town := _town_at(i)
+	if placed_town != town:
+		if placed_town.raids and not applying_save:
+			placed_town.raids.on_building_placed(id)
 		return
 	var type := catalog.get_type(model.get_building(id).type)
 	if type.get("keep", false):
 		_update_keep_buttons()
 		toolbar.deselect()
 		show_message("%s built! Build inside the ring." % type.get("name", "Keep"), NEWS_SECONDS)
+	if placed_town.raids and not applying_save:
+		placed_town.raids.on_building_placed(id)
 
 
 func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:
@@ -595,13 +601,13 @@ func open_barracks_row(id: int) -> void:
 	for p in barracks.trainable(id):
 		var icon_path: String = ICON_DIR + str(p.get("icon", p.id)) + ".png"
 		var unit: Dictionary = army.defs.get(p.unit, {})
-		var n := int(p.get("count", 3))
+		var n := int(p.get("count", 1))
 		entries.append({
 			"icon": load(icon_path) if ResourceLoader.exists(icon_path) else null,
 			"lines": PackedStringArray([
-				"%s: %d x %s" % [p.name, n, unit.get("name", p.unit)],
+				"Train 1 %s" % unit.get("name", p.unit),
 				"Cost: " + economy.amounts_text(p.cost),
-				"Trains in %ds, +%d pop" % [int(p.train_seconds), n],
+				"Trains in %ds, +1 pop" % int(p.train_seconds),
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
 			]),
 			"on_press": func(): _train(id, str(p.id)),
@@ -622,7 +628,10 @@ func _queue_text(id: int) -> String:
 	var q := barracks.queue_of(id)
 	if q.is_empty():
 		return "Queue empty"
-	return "%ds  %d/%d" % [ceili(q[0].left), q.size(), army.queue_max]
+	var queued := 0
+	for item in q:
+		queued += int(item.get("count", 3))
+	return "Queue empty" if queued == 0 else "%ds  %d soldiers queued" % [ceili(q[0].left), queued]
 
 
 func close_barracks() -> void:
@@ -903,10 +912,11 @@ func _show_selection_status() -> void:
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
 	elif not army.selected_units().is_empty():
-		toolbar.set_status(("%d selected: hold to move/attack" if touch_mode
-			else "%d selected: right click moves/attacks") % army.selected_units().size())
+		var selected: Array = army.selected_units()
+		toolbar.set_status(("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_mode
+			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size())
 	else:
-		toolbar.set_status("Tap: build  Hold: order  2 fingers: scroll" if touch_mode
+		toolbar.set_status("Tap build  Hold order  2-finger hold queues  2-finger drag pans" if touch_mode
 			else "1-9 build  X demolish  Q/E army  M map")
 
 

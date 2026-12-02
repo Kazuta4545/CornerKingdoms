@@ -12,9 +12,9 @@
       "cooldown": 1.2, "speed": 20, "aggro": 4.0, "sprite": "enemy" }
   },
   "parties": [
-    { "id": "melee", "name": "Melee party", "unit": "melee", "count": 3,
-      "cost": { "food": 20, "wood": 15 }, "train_seconds": 10, "icon": "train_melee" },
-    { "id": "ranged", "name": "Ranged party", "unit": "ranged", "count": 3,
-      "cost": { "food": 20, "wood": 25 }, "train_seconds": 12, "icon": "train_ranged" }
+    { "id": "melee", "name": "Shieldman", "unit": "melee", "count": 1,
+      "cost": { "food": 7, "wood": 5 }, "train_seconds": 4, "icon": "train_melee" },
+    { "id": "ranged", "name": "Archer", "unit": "ranged", "count": 1,
+      "cost": { "food": 7, "wood": 9 }, "train_seconds": 4, "icon": "train_ranged" }
   ]
 }

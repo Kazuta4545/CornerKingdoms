@@ -24,6 +24,7 @@ var model: GridModel
 var army: Node2D           ## army.gd
 var economy: Economy       ## optional: rewards go into its stockpile
 var caves: Array[Dictionary] = []
+var raid_source: Dictionary = {}       ## separate from cave-clear progress
 var enemy_kind := "burrowling"
 var wave_delay := 3.0
 var keep_clearance := 2.0
@@ -33,7 +34,8 @@ var _tex: Dictionary = {}
 ## `cave_list`: the map's caves (data/maps/<id>.json "caves"). The shared
 ## rules (enemy, wave_delay, keep_clearance) come from `path`.
 func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAULT_PATH,
-		cave_list: Array = []) -> void:
+		cave_list: Array = [], start_camera_tile := Vector2i(-1, -1),
+		start_keep_influence := 8.0) -> void:
 	model = p_model
 	army = p_army
 	economy = p_economy
@@ -45,6 +47,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 	enemy_kind = str(data.get("enemy", enemy_kind))
 	wave_delay = float(data.get("wave_delay", wave_delay))
 	keep_clearance = float(data.get("keep_clearance", keep_clearance))
+	var source_cfg: Dictionary = data.get("raid_source", {})
 	for c in cave_list:
 		var tile := Vector2i(int(c.tile[0]), int(c.tile[1]))
 		var cave := {
@@ -61,6 +64,20 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 			for dx in 2:
 				model.set_terrain(tile + Vector2i(dx, dy), "cave")
 		caves.append(cave)
+	if not source_cfg.is_empty():
+		var start_center := Vector2(-1, -1)
+		if start_camera_tile.x >= 0 and start_camera_tile.y >= 0:
+			start_center = Vector2(start_camera_tile) + Vector2(0.5, 0.5)
+		var source_tile := _find_northern_source(start_center,
+			float(source_cfg.get("keep_clearance", 5.0)), start_keep_influence)
+		if source_tile != Vector2i(-1, -1):
+			for dy in 2:
+				for dx in 2:
+					model.set_terrain(source_tile + Vector2i(dx, dy), "cave")
+			raid_source = {"id": str(source_cfg.get("id", "north_burrow")),
+				"name": str(source_cfg.get("name", "North Burrow")), "tile": source_tile,
+				"center": Vector2(source_tile) + Vector2.ONE,
+				"keep_clearance": float(source_cfg.get("keep_clearance", 5.0))}
 	for f in ["cave", "cave_cleared"]:
 		var p: String = BUILDING_DIR + f + ".png"
 		_tex[f] = load(p) if ResourceLoader.exists(p) else null
@@ -73,9 +90,37 @@ func register_leashes() -> void:
 		army.register_leash(c.id, c.center, c.leash_radius)
 
 
+## Find open 2x2 terrain close to the north edge, near the map centre.
+## Scanning out from the centre avoids colliding with the map's corner caves.
+func _find_northern_source(start_keep_center := Vector2(-1, -1), source_clearance := 5.0,
+		keep_influence := 8.0) -> Vector2i:
+	var preferred_x := model.width / 2 - 1
+	for y in range(1, mini(10, model.height - 1)):
+		for offset in range(model.width):
+			for x in [preferred_x - offset, preferred_x + offset]:
+				var tile := Vector2i(x, y)
+				if x < 0 or x + 1 >= model.width:
+					continue
+				var open := true
+				for dy in 2:
+					for dx in 2:
+						if model.terrain_at(tile + Vector2i(dx, dy)) != "":
+							open = false
+				if open and start_keep_center.x >= 0:
+					var source_center := Vector2(tile) + Vector2.ONE
+					if source_center.distance_to(start_keep_center) < keep_influence + source_clearance + keep_clearance:
+						open = false
+				if open:
+					return tile
+	return Vector2i(-1, -1)
+
+
 ## [{center, leash}] for Territory (the Keep must stay away from caves).
 func keep_rules() -> Array:
-	return caves.map(func(c): return {"center": c.center, "leash": c.leash_radius})
+	var out: Array = caves.map(func(c): return {"center": c.center, "leash": c.leash_radius})
+	if not raid_source.is_empty():
+		out.append({"center": raid_source.center, "leash": raid_source.keep_clearance})
+	return out
 
 
 func get_cave(id: String) -> Dictionary:
@@ -206,3 +251,10 @@ func _draw() -> void:
 			draw_texture(tex, at)
 		else:
 			draw_rect(Rect2(at, Vector2(32, 32)), Color("595b68") if not c.cleared else Color("aeaeb0"))
+	if not raid_source.is_empty():
+		var at := Vector2(raid_source.tile * TILE)
+		var tex: Texture2D = _tex.get("cave")
+		if tex:
+			draw_texture(tex, at, Color("d98a68"))
+		else:
+			draw_rect(Rect2(at, Vector2(32, 32)), Color("9f4b3f"))

@@ -103,9 +103,28 @@ func _test_every_map() -> void:
 		var n: int = main.caves.caves.size()
 		if n < 2 or n > 5:
 			why.append("%d caves" % n)
+		var raid_source: Dictionary = main.caves.raid_source
+		if raid_source.is_empty():
+			why.append("no northern raid cave")
+		elif raid_source.tile.y >= 10:
+			why.append("northern raid cave is too far south")
+		else:
+			for dy in 2:
+				for dx in 2:
+					if main.model.terrain_at(raid_source.tile + Vector2i(dx, dy)) != "cave":
+						why.append("northern raid cave terrain")
 		var from := Vector2i(int(st[0]), int(st[1]) + 2)
 		var all := reach(main.model, from, true)
 		var free := reach(main.model, from, false)
+		if not raid_source.is_empty():
+			var exits: Array[Vector2i] = []
+			for dy in range(-1, 3):
+				for dx in range(-1, 3):
+					var at: Vector2i = raid_source.tile + Vector2i(dx, dy)
+					if main.model.in_bounds(at) and all.has(at):
+						exits.append(at)
+			if exits.is_empty():
+				why.append("northern raid cave has no reachable exit")
 		var kc := Vector2(st[0], st[1]) + Vector2(0.5, 0.5)
 		var nearest: Dictionary = {}
 		for c in main.caves.caves:

@@ -161,8 +161,10 @@ func build_busy_game(main: Node) -> void:
 	main.army.damage(b[0], 3)
 	main.army._select(b, false)
 	main.army.order_move(b, b[0].goal + Vector2i(0, 5))
+	main.army.order_move([b[0]], b[0].goal + Vector2i(2, 3), true)
 	await sim(main, 0.4)
-	check(b.any(func(u): return main.army.is_moving(u)), "party B is mid-walk at save time")
+	check(b.any(func(u): return main.army.is_moving(u)) and b[0].waypoints.size() == 1,
+		"party B is mid-walk with a queued waypoint at save time")
 	main.dungeons.show_view("hollow")
 	main.camera.set_cam(Vector2i(16, 32))
 	main.hud.toggle_minimap()
@@ -192,7 +194,7 @@ func test_round_trip(main: Node, state1: Dictionary) -> void:
 	check(diff(state1, state2) == "", "loaded game == saved game (everything): %s" % diff(state1, state2))
 	check(fresh.model.get_all_buildings().keys() == main.model.get_all_buildings().keys(), "building ids kept")
 	var bid: int = fresh.model.building_at(Vector2i(26, 18))
-	check(fresh.barracks.queue_of(bid).size() == 1 and fresh.economy.reserved == 3, "Barracks queue + held pop back")
+	check(fresh.barracks.queue_of(bid).size() == 1 and fresh.economy.reserved == 1, "one-soldier Barracks queue + held pop back")
 	check(fresh.economy.stock_text() == main.economy.stock_text(), "stock bar text the same (%s)" % fresh.economy.stock_text())
 	check(fresh.caves.get_cave("hollow").cleared and fresh.caves.cleared_count() == 1, "Mossy Hollow still cleared, no second reward")
 	check(fresh.dungeons.viewing == "hollow" and fresh.dungeons.worlds.hollow.visible and not fresh.view.visible,
@@ -207,10 +209,13 @@ func test_round_trip(main: Node, state1: Dictionary) -> void:
 	check(not fresh.hud.visible, "minimap hidden as saved")
 	check(fresh.economy.soldiers == 6, "population counts all 6 soldiers (%d)" % fresh.economy.soldiers)
 	check(fresh.army.selected_units().size() == 3, "town selection back")
+	var queued_state: Array = state1.army.units.filter(func(u): return not u.get("waypoints", []).is_empty())
+	check(queued_state.size() == 1 and fresh.army.get_unit(queued_state[0].uid).waypoints.size() == 1,
+		"the queued town waypoint comes back with its soldier")
 	check(fresh.toolbar._status.text.begins_with("Loaded save"), "status line says loaded (%s)" % fresh.toolbar._status.text)
 	# The loaded game keeps going: the walk finishes, the dungeon fight goes on.
 	freeze(fresh)
-	await sim(fresh, 6.0)
+	await sim(fresh, 12.0)
 	var b2: Array = fresh.army.soldiers()
 	check(b2.size() == 3 and b2.all(func(u): return not fresh.army.is_moving(u)), "party B finished its walk after loading")
 	var foe: Dictionary = fw.army.enemies().filter(func(u): return u.kind == "skeleton")[0]

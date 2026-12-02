@@ -1,0 +1,15 @@
+{
+  "info": "A northern hostile settlement for each town map. Parties use the town army navigation and target live neutral camps or the player Keep/Outpost.",
+  "faction": "Northbarrow Clan",
+  "source": "north_burrow",
+  "unit": "burrowling",
+  "first_raid": 75,
+  "interval": 120,
+  "minimum_interval": 60,
+  "interval_step": 12,
+  "party_size": 2,
+  "maximum_party": 6,
+  "party_step": 1,
+  "progress_every": 240,
+  "construction_threat_radius": 8
+}

@@ -149,7 +149,7 @@ func land_cells(c: Vector2) -> Array:
 ## if `spawn`.
 func _add_camp(c: Dictionary, spawn: bool) -> void:
 	camps.append(c)
-	if c.won:
+	if c.won or c.get("lost", false):
 		return
 	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
 		town.model.set_terrain(cell, "camp")
@@ -217,7 +217,7 @@ func won_count() -> int:
 
 
 func has_unwon() -> bool:
-	return camps.any(func(c): return not c.won)
+	return camps.any(func(c): return not c.won and not c.get("lost", false))
 
 
 func _on_camp_hit(id: String, _src: Dictionary) -> void:
@@ -239,10 +239,13 @@ func _on_unit_died(u: Dictionary) -> void:
 	if not u.has("camp"):
 		return
 	var c := get_camp(str(u.camp))
-	if c.is_empty() or c.won:
+	if c.is_empty() or c.won or c.get("lost", false):
 		return
 	if guards(c).is_empty():
-		_win(c)
+		if str(u.get("last_hit_side", "")) == "enemy":
+			_overrun(c)
+		else:
+			_win(c)
 
 
 func _process(delta: float) -> void:
@@ -257,7 +260,7 @@ func tick(delta: float) -> void:
 	var step := CHECK_EVERY - _left
 	_left = CHECK_EVERY
 	for c in camps:
-		if c.won:
+		if c.won or c.get("lost", false):
 			continue
 		var reach := (ring() + 0.5) * TILE
 		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" and u.pos.distance_to(c.center * TILE) <= reach)
@@ -308,11 +311,28 @@ func _win(c: Dictionary) -> void:
 	queue_redraw()
 
 
+## A hostile party defeated the neutral garrison: remove the camp without
+## granting its player capture reward or placing its hall.
+func _overrun(c: Dictionary) -> void:
+	c.lost = true
+	c.hostile = false
+	c.calm = 0.0
+	for guard in guards(c).duplicate():
+		town.army.remove_unit(guard)
+	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+		town.model.set_terrain(cell, "")
+	town.army.leash.erase(leash_id(c))
+	town.army.rebuild_nav_full()
+	_sync()
+	town.notify("%s was overrun!" % c.name, 5.0)
+	queue_redraw()
+
+
 ## Camp land of unwon camps -> Territory.foreign.
 func _sync() -> void:
 	var f: Array = []
 	for c in camps:
-		if not c.won:
+		if not c.won and not c.get("lost", false):
 			f.append({"center": c.center, "radius": ring()})
 	town.territory.foreign = f
 	town.territory._dirty = true
@@ -325,7 +345,8 @@ func save_state() -> Array:
 	var out: Array = []
 	for c in camps:
 		out.append({"id": c.id, "name": c.name, "origin": c.origin, "center": c.center,
-			"hostile": c.hostile, "won": c.won, "calm": c.calm, "paid": c.paid.duplicate()})
+			"hostile": c.hostile, "won": c.won, "lost": c.get("lost", false),
+			"calm": c.calm, "paid": c.paid.duplicate()})
 	return out
 
 
@@ -343,7 +364,8 @@ func load_state(list) -> void:
 	for s in list:
 		_add_camp({"id": str(s.id), "name": str(s.get("name", "Camp")), "origin": s.origin,
 			"center": s.center, "hostile": bool(s.get("hostile", false)), "won": bool(s.get("won", false)),
-			"calm": float(s.get("calm", 0.0)), "paid": Dictionary(s.get("paid", {}))}, false)
+			"lost": bool(s.get("lost", false)), "calm": float(s.get("calm", 0.0)),
+			"paid": Dictionary(s.get("paid", {}))}, false)
 	town.army.rebuild_nav_full()
 	_sync()
 
@@ -353,7 +375,7 @@ func load_state(list) -> void:
 ## the same tiles) and in load_state.
 func clear_all() -> void:
 	for c in camps:
-		if not c.won:
+		if not c.won and not c.get("lost", false):
 			for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
 				town.model.set_terrain(cell, "")
 		town.army.leash.erase(leash_id(c))
@@ -365,7 +387,7 @@ func clear_all() -> void:
 
 func _draw() -> void:
 	for c in camps:
-		if c.won:
+		if c.won or c.get("lost", false):
 			continue
 		var at := Vector2(c.origin * TILE)
 		if _tex:

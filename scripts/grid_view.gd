@@ -9,9 +9,10 @@ extends Node2D
 ## Mouse, by tool:
 ##   building selected   left click / drag places (top-left tile at the cursor)
 ##   Demolish tool       left click / drag removes (refund: see Economy)
-##   no tool             left click selects a soldier's party (or opens a
+##   no tool             left click selects one soldier (or opens a
 ##                       Barracks); left drag draws a selection box
-##   right click         with a tool: drops the tool; on a cleared cave: sends
+##   right click         with a tool: drops the tool; Shift appends a ground
+##                       waypoint; on a cleared cave: sends
 ##                       the selected soldiers into its dungeon; else orders
 ##                       the selected soldiers (attack the enemy under the
 ##                       cursor, or move)
@@ -247,23 +248,30 @@ func _unhandled_input(event: InputEvent) -> void:
 			_box_start_screen = event.position
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
-		_secondary(world)
+		_secondary(world, event.shift_pressed)
 		get_viewport().set_input_as_handled()
 
 
 ## Right click (or a long press on a touch screen, see touch_input.gd) at
 ## window pixel `screen`.
-func secondary_click(screen: Vector2) -> void:
-	_secondary(get_global_transform_with_canvas().affine_inverse() * screen)
+func secondary_click(screen: Vector2, append_waypoint := false) -> void:
+	_secondary(get_global_transform_with_canvas().affine_inverse() * screen, append_waypoint)
 
 
-func _secondary(world: Vector2) -> void:
+func _secondary(world: Vector2, append_waypoint := false) -> void:
 	if has_tool():
 		tool_cancel_requested.emit()
 	elif cave_handler.is_valid() and cave_handler.call(_cell_at(world)):
 		return   # a cleared cave took it (soldiers go down / "Select soldiers first")
 	elif army and not army.selected_units().is_empty():
-		army.order_at(world)
+		var result: String = army.order_at(world, append_waypoint)
+		match result:
+			"wall_full":
+				action_blocked.emit("Wall full: one soldier per section")
+			"wall_partial":
+				action_blocked.emit("Some soldiers could not reach a free wall section")
+			"wall_no_access":
+				action_blocked.emit("No clear ground access to that wall")
 
 
 func _update_box(world: Vector2) -> void:
@@ -338,6 +346,11 @@ func _draw() -> void:
 		var info: Dictionary = buildings[id]
 		var type := catalog.get_type(info.type)
 		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+		if type.get("wall", false):
+			_draw_wall_section(info)
+			if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
+				draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+			continue
 		var working: bool = economy == null or economy.is_working(id)
 		if type.has("underlay"):
 			var u := Tex.tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
@@ -400,6 +413,31 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(0, 0, model.width * TILE, model.height * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## A compact pixel palisade drawn from the connected section mask. The wall
+## stays within its tile, leaving a raised silhouette for archers above it.
+func _draw_wall_section(info: Dictionary) -> void:
+	var p := Vector2(info.origin * TILE)
+	var mask := neighbour_mask(info)
+	var edge := Color("453c39")
+	var wood := Color("927957")
+	var light := Color("b7a078")
+	var dark := Color("6e5944")
+	# Slight southern shadow, then connected cross-pieces and the central cap.
+	draw_rect(Rect2(p + Vector2(1, 8), Vector2(14, 8)), Color("332b31"))
+	if mask & 2 or mask & 8:
+		draw_rect(Rect2(p + Vector2(0, 5), Vector2(16, 8)), edge)
+		draw_rect(Rect2(p + Vector2(0, 6), Vector2(16, 6)), wood)
+	if mask & 1 or mask & 4:
+		draw_rect(Rect2(p + Vector2(5, 0), Vector2(8, 16)), edge)
+		draw_rect(Rect2(p + Vector2(6, 0), Vector2(6, 16)), wood)
+	draw_rect(Rect2(p + Vector2(3, 3), Vector2(10, 11)), edge)
+	draw_rect(Rect2(p + Vector2(4, 4), Vector2(8, 8)), wood)
+	draw_rect(Rect2(p + Vector2(4, 4), Vector2(8, 1)), light)
+	draw_rect(Rect2(p + Vector2(4, 7), Vector2(8, 1)), dark)
+	draw_rect(Rect2(p + Vector2(4, 10), Vector2(8, 1)), light.darkened(0.2))
+	draw_rect(Rect2(p + Vector2(5, 12), Vector2(6, 1)), dark)
 
 
 ## HP bar (2 px, 1 px frame) along the top of every hurt building.

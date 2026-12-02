@@ -71,11 +71,16 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.
 	army = ArmyScript.new()
+	army.walls_enabled = true
 	army.enemy_scale = enemy_scale
-	caves = CavesScript.new()
-	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []))
 	map_objects = MapObjectsScript.new()
 	map_objects.place_terrain(model, map_data.get("objects", []))
+	caves = CavesScript.new()
+	var start_camera: Array = map_data.get("start_camera_tile", [-1, -1])
+	var start_tile := Vector2i(int(start_camera[0]), int(start_camera[1]))
+	var keep_influence := float(territory.keep_type().get("influence", 8.0))
+	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []),
+		start_tile, keep_influence)
 	army.setup(model, catalog)
 	map_objects.spawn_units(army, economy)
 	caves.register_leashes()
