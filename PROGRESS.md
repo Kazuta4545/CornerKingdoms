@@ -1646,3 +1646,8 @@ Not fixed here: each fix means changing old balance or old tests (ask Jamie). Ru
 - `scripts/research_panel.gd` has a tree layout (when `research.tree`, i.e. village mode) beside the old list (test scripts). Tiles are 18x18 Buttons (16 px icon + 1 px border: grey locked, white open, gold done; locked icons dimmed), on a 6-row grid, row pitch 19 px, columns at x 8 / 94 / 180 inside the 204 px content. Lines are drawn under the tiles on the tree Control. Selected tile: white outline; the tech being studied: a 2 px progress bar on its tile.
 - First try was 212x193 (too tall), so in the tree layout the status line ("Studying X 12s" / "Build a Research first") takes the title's place in the header. Now 212 x 187 at y 16, toolbar at y 208.
 - Check: `tests/test_tech_tree.gd` with 15 placeholder techs: fits, no overlap, a mouse click and a touch tap select each of the 15 tiles (6/6). test_research 53/56, exactly the baseline (the same 3 old failures). Screenshot `tree_dummy.png` (xvfb).
+
+### Step 3: data (done)
+- `data/techs.json`: 15 techs, each with `tier`, `needs`, `pos`; the 6 tier-1 entries only gained `tier` + `pos` (numbers untouched). New keys documented in its `"info"`.
+- `research.gd` `tree` flag (village mode): tier 1 only when off.
+- Check: test_tech_tree 26/26 (old mode loads 6; 15 in village mode; 6/5/4 per tier; every tier-2/3 tech needs exactly 2 earlier techs; pos grid; needs as planned; locks "Needs Masonry" -> "Needs Repair Crews" -> can start; tier-3 locks; one at a time).

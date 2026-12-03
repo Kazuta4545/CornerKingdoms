@@ -34,6 +34,13 @@ func _initialize() -> void:
 	await _test_dummy_panel(main)
 	main.free()
 	await frames(2)
+	_test_old_mode()
+	Village.forced = 1
+	main = await new_main()
+	_test_data(main)
+	_test_needs(main)
+	main.free()
+	await frames(2)
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("tech tree tests")
@@ -158,3 +165,95 @@ func _test_dummy_panel(main: Node) -> void:
 	panel.queue_free()
 	r.queue_free()
 	await frames(1)
+
+
+# --- Step 3: data, needs and locks ------------------------------------------------
+
+## Under a test script without forcing village mode: tier 1 only (old suites).
+func _test_old_mode() -> void:
+	Village.forced = 0
+	var r: Node = ResearchScript.new()
+	check(not r.tree, "village mode off: no tree")
+	r.setup(null)
+	check(r.techs.size() == 6 and r.techs.all(func(t): return int(t.tier) == 1), "village mode off: only the 6 tier-1 techs load")
+	r.free()
+
+
+func _test_data(main: Node) -> void:
+	var r = main.research
+	check(r.tree and r.techs.size() == 15, "village mode: 15 techs (%d)" % r.techs.size())
+	var tiers := {1: 0, 2: 0, 3: 0}
+	var pos_seen := {}
+	var ok_fields := true
+	var ok_needs := true
+	var ok_pos := true
+	var ids: Array = r.techs.map(func(t): return str(t.id))
+	for i in r.techs.size():
+		var t: Dictionary = r.techs[i]
+		if not (t.has("tier") and t.has("needs") and t.has("pos") and t.has("cost") and t.has("seconds") and str(t.get("info", "")) != ""):
+			ok_fields = false
+		var tier := int(t.tier)
+		tiers[tier] = int(tiers.get(tier, 0)) + 1
+		var p: Array = t.pos
+		if int(p[0]) != tier - 1 or int(p[1]) < 0 or int(p[1]) >= 6 or pos_seen.has(str(p)):
+			ok_pos = false
+		pos_seen[str(p)] = true
+		if tier >= 2:
+			# exactly 2 needs, each an EARLIER tech (lower tier, or earlier in the list)
+			if t.needs.size() != 2:
+				ok_needs = false
+			for n in t.needs:
+				var j := ids.find(str(n))
+				if j < 0 or j >= i or int(r.techs[j].tier) > tier:
+					ok_needs = false
+	check(ok_fields, "every tech has tier, needs, pos, cost, seconds, info")
+	check(tiers[1] == 6 and tiers[2] == 5 and tiers[3] == 4, "6 / 5 / 4 techs per tier %s" % str(tiers))
+	check(ok_needs, "every tier-2/3 tech needs exactly 2 earlier techs")
+	check(ok_pos, "pos: column = tier - 1, row 0-5, no two on one spot")
+	var want := {"stone_walls": ["masonry", "repair_crews"], "watchtowers": ["lookouts", "longbows"],
+		"granary": ["better_farms", "masonry"], "veterans": ["drill_yard", "longbows"],
+		"field_medics": ["better_farms", "lookouts"], "delving": ["veterans", "stone_walls"],
+		"shop_discounts": ["granary", "watchtowers"], "wide_banners": ["granary", "field_medics"],
+		"camp_diplomacy": ["veterans", "wide_banners"]}
+	var same := true
+	for id in want:
+		var have: Array = r.tech(id).get("needs", []).duplicate()
+		have.sort()
+		var w: Array = want[id].duplicate()
+		w.sort()
+		if have != w:
+			same = false
+			print("  %s needs %s" % [id, have])
+	check(same, "the tree's needs are as planned")
+	var info: String = JSON.parse_string(FileAccess.get_file_as_string("res://data/techs.json")).info
+	var documented := true
+	for k in ["wall_hp_mult", "storage_bonus", "heal_mult", "unit_hp_bonus", "dungeon_reward_mult", "cost_mult",
+			"influence_bonus", "camp_buyout", "unlock"]:
+		if not info.contains(k):
+			documented = false
+	check(documented, "every new effect key is documented in techs.json info")
+
+
+func _test_needs(main: Node) -> void:
+	var r = main.research
+	main.economy.try_place(main.catalog.get_type("keep"), KEEP_AT)
+	rich(main)
+	main.territory.bonus = 60.0
+	main.economy.try_place(main.catalog.get_type("research"), KEEP_AT + Vector2i(5, 0))
+	check(r.has_building(), "(Research built)")
+	check(r.can_start("stone_walls") == "Needs Masonry", "Stone Walls locked: '%s'" % r.can_start("stone_walls"))
+	check(r.start("stone_walls") != "" and r.current == "", "a locked tech can't start")
+	r.complete("masonry")
+	check(r.can_start("stone_walls") == "Needs Repair Crews", "one need done: needs the other ('%s')" % r.can_start("stone_walls"))
+	r.complete("repair_crews")
+	check(r.can_start("stone_walls") == "", "both needs done: Stone Walls can start")
+	check(r.can_start("delving") == "Needs Veterans", "tier 3: Delving still needs Veterans")
+	check(r.can_start("camp_diplomacy").begins_with("Needs"), "Camp Diplomacy locked")
+	for id in ["better_farms", "lookouts", "masonry"]:
+		r.complete(id)
+	r.complete("granary")
+	r.complete("field_medics")
+	check(r.can_start("wide_banners") == "", "Wide Banners: Granary + Field Medics done")
+	check(r.missing_needs("camp_diplomacy") == ["veterans", "wide_banners"], "Camp Diplomacy still needs Veterans and Wide Banners")
+	check(r.start("stone_walls") == "" and r.current == "stone_walls", "Stone Walls started")
+	check(r.start("wide_banners") == "Busy", "still one at a time")
