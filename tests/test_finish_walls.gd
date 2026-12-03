@@ -125,3 +125,5 @@ func _test_texts() -> void:
 	var ach := FileAccess.get_file_as_string("res://data/achievements.json")
 	check(not hints.contains("train a party"), "hint: no 'train a party'")
 	check(not ach.contains("first party"), "achievement: no 'first party'")
+	var b := FileAccess.get_file_as_string("res://data/buildings.json")
+	check(not b.contains("parties of 3"), "Barracks info no longer says 'parties of 3'")
