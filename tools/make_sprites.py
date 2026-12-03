@@ -1933,12 +1933,47 @@ def _halve(img: Image.Image) -> Image.Image:
     return out
 
 
+# --------------------------------------------------------------------------
+# Walls (catch-up chat): buildings/wall_<mask>.png, a palisade section that
+# joins its neighbours (N1 E2 S4 W8). grid_view.gd draws these; the toolbar
+# icon is made from the E|W piece. Same pixel recipe as the old code-drawn wall,
+# but every colour is now a palette colour.
+# --------------------------------------------------------------------------
+WALL_STYLES = {
+    "wall": dict(edge="outline", shade="shadow", body="brown3", light="brown4", mid="brown2", dark="brown1"),
+}
+
+
+def make_walls():
+    files = []
+    for style_id, st in WALL_STYLES.items():
+        for mask in range(16):
+            cv = Canvas(16, 16)
+            cv.rect(1, 8, 14, 15, st["shade"])
+            if mask & (E | W):
+                cv.rect(0, 5, 15, 12, st["edge"])
+                cv.rect(0, 6, 15, 11, st["body"])
+            if mask & (N | S):
+                cv.rect(5, 0, 12, 15, st["edge"])
+                cv.rect(6, 0, 11, 15, st["body"])
+            cv.rect(3, 3, 12, 13, st["edge"])
+            cv.rect(4, 4, 11, 11, st["body"])
+            cv.rect(4, 4, 11, 4, st["light"])
+            cv.rect(4, 7, 11, 7, st["mid"])
+            cv.rect(4, 10, 11, 10, st["mid"])
+            cv.rect(5, 12, 10, 12, st["dark"])
+            files.append(write_png(cv.img, f"buildings/{style_id}_{mask}.png"))
+    return files
+
+
 def make_toolbar_icons(building_ids):
     files = []
     for bid in building_ids:
         src = SPR / "buildings" / f"{bid}.png"
         if bid == "road":
             src = SPR / "buildings" / f"road_{E | W}.png"
+        if bid in WALL_STYLES:
+            src = SPR / "buildings" / f"{bid}_{E | W}.png"
         if bid == "pond":
             img = Image.open(SPR / "terrain" / "water_0.png").convert("RGBA")
             img.alpha_composite(Image.open(SPR / "buildings" / "pond_0.png").convert("RGBA"))
@@ -2820,9 +2855,10 @@ def main(argv):
         files += make_dungeon()
         files += make_research()
         files += make_outpost()
+        files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "woodcutter", "quarry",
                                      "market", "manor", "road", "pond", "keep", "barracks", "research",
-                                     "outpost"])
+                                     "outpost", "wall"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()
         files += make_objects()

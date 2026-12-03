@@ -52,13 +52,14 @@ func _run() -> void:
 				break
 		note("built %s" % step[0])
 	var bid: int = main.model.building_at(Vector2i(26, 21))
-	var parties := ["melee", "ranged"]
+	# One soldier per training (wall + raids update): 3 Shieldmen + 3 Archers = the old two parties.
+	var parties := ["melee", "melee", "melee", "ranged", "ranged", "ranged"]
 	for p in parties:
 		while main.barracks.enqueue(bid, p) != "":
 			tick()
 			if t > LIMIT:
 				break
-		note("queued %s party" % p)
+		note("queued %s" % p)
 	while main.army.soldier_count() < 6 and t < LIMIT:
 		tick()
 	note("army ready: %d soldiers" % main.army.soldier_count())

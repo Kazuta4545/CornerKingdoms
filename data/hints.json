@@ -10,7 +10,7 @@
     { "id": "wood", "text": "Woodcutters must touch a Storehouse", "show": "no_woodcutter", "done": "woodcutter" },
     { "id": "locked", "text": "Grey buildings unlock when you meet their goal", "show": "shop_has_locks", "done": "seen", "seconds": 6 },
     { "id": "barracks", "text": "Build a Barracks to train soldiers", "show": "no_barracks", "done": "barracks" },
-    { "id": "train", "text": "Click the Barracks to train a party", "show": "no_soldiers", "done": "soldiers" },
+    { "id": "train", "text": "Click the Barracks to train soldiers", "show": "no_soldiers", "done": "soldiers" },
     { "id": "attack", "text": "Q selects soldiers; right click enemies to attack", "show": "first_cave", "done": "cave" },
     { "id": "caves", "text": "Clear every cave to unlock a Settlement", "show": "more_caves", "done": "unlocked" },
     { "id": "found", "text": "Press C twice to found a Settlement", "show": "can_found", "done": "founded" },

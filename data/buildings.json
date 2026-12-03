@@ -37,7 +37,7 @@
       "info": "Villagers walk 2x faster and prefer roads" },
     { "id": "wall", "hp": 35, "name": "Wall", "size": [1, 1], "color": "#927957",
       "cost": { "wood": 5 }, "wall": true,
-      "info": "Blocks ground movement. Soldiers can climb and cross connected wall sections; one soldier per section. Archers gain +1 tile range on walls." },
+      "info": "Soldiers climb it; archers +1 range on it" },
     { "id": "pond", "name": "Pond", "size": [1, 1], "color": "#3f66a3",
       "cost": { "wood": 2 }, "autotile": true, "underlay": "water",
       "info": "Decoration (villagers walk around it)" },
@@ -46,7 +46,7 @@
       "info": "Free. Place it first: your influence grows from it" },
     { "id": "barracks", "hp": 60, "name": "Barracks", "size": [2, 2], "color": "#8a4a3a",
       "cost": { "wood": 30, "stone": 10 }, "trains": ["melee", "ranged"],
-      "info": "Click it to train parties of 3 soldiers" },
+      "info": "Click it to train soldiers one at a time" },
     { "id": "research", "hp": 50, "name": "Research", "size": [2, 2], "color": "#4a5f8a",
       "cost": { "wood": 40, "stone": 20 }, "unique": true,
       "info": "Click it to study techs (one at a time)" }

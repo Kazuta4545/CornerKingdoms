@@ -131,6 +131,10 @@ func _faction_stage_cap() -> int:
 func _tick_faction(delta: float) -> void:
 	if hostile.is_empty() or faction_state.is_empty():
 		return
+	# The clock (first raid, growth stages, interval) starts when the city's
+	# Keep/Outpost is placed: nothing to defend, nothing to raid.
+	if town.territory == null or not town.territory.has_keep():
+		return
 	faction_state.elapsed = float(faction_state.get("elapsed", 0.0)) + delta
 	var progress_every := maxf(float(hostile.get("progress_every", 240.0)), 1.0)
 	var next_stage := mini(floori(float(faction_state.elapsed) / progress_every), _faction_stage_cap())
