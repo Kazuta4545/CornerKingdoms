@@ -1671,3 +1671,74 @@ Not fixed here: each fix means changing old balance or old tests (ask Jamie). Ru
 - Fix found by the save test: Granary first counted the Outpost too (it has `storage`), so `storage_buildings()` now skips keeps ("per Storehouse" as planned).
 - Panel polish after looking at the screenshots: same-column links (Masonry -> Repair Crews, Drill Yard -> Longbows, Wide Banners -> Camp Diplomacy) are now a 3 px bracket beside the column (a straight line was a single pixel between the tiles); the tutorial hint banner hides while the Research panel is open (it covered the panel's bottom edge) and its "seen" timer only runs while it is visible.
 - Check: test_tech_tree 140/140: the real panel (15 tiles fit, mouse + touch on each, locked detail "Needs Veterans, Wide Banners", every effect text fits, Start by press/release and by touch, Esc), a two-city save with 14 techs done + Delving half way + a bought camp loads with every effect in both cities and Delving finishes after the load; a version-4 save with only Masonry (+ an unknown id) loads with no tier-2/3 effects and the Gate locked again; an empty research block loads as nothing done. Screenshots: `screenshots/tree_start.png`, `tree_studying.png`, `tree_midgame.png`.
+
+### Step 8: full run + web pack (done)
+- Full run on commit 9537748 (table below): every old suite has exactly its baseline count; balance/dungeon/map/raid/settlement sim logs identical to the baseline (settlement_sim's timing line aside).
+- `godot --headless --path . --export-pack "Web" index.pck` -> 1,128,904 bytes (SHA-256 83994c1a2e0d078af72f3810f9b8b4b760e2976d3f043548d1ff34e767f74a71), copied to the site's `public/game/index.pck`, `"index.pck"` size in `public/game/index.html` 1099972 -> 1128904. Engine files untouched (Godot 4.7.2, so the pck-only route is valid).
+- Checked in headless Chromium (Playwright, SwiftShader WebGL 2) from a local static server: no console errors or page errors; log shows the catalog / map / dungeons lines; a click places the Keep (achievements.json written to IndexedDB). Research panel: a desktop-made save (Keep + Research) was put into the browser's save storage (IndexedDB `/userfs`), Esc menu > Load game > confirm, then a click on the Research building opened the 15-tile tree with Masonry selected and Start ready. Screenshot `screenshots/web_tree.png`.
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-12-03), "passed / total"
+| Suite | Baseline (main eb900f6) | Now |
+|---|---|---|
+| achievements 30, army 73, building_hp 45, camera 44, caves 29, difficulty 49, dungeon 155, economy 81, grid_model 33, hostiles 18, maps 38, menu 60, nav 16, neutral_camps 56, pin 38, raids 42, save 60, save_v2 42, settings 19, settlements 85, sfx 158, shop 75, touch 17, walkers 14, walls 48, window 52 | all pass | **same, all pass** |
+| test_research | 53/56 | 53/56 (same 3 old failures, file unchanged) |
+| test_review | 45/46 | 45/46 |
+| test_scene | 37/38 | 37/38 |
+| test_tutorial_quests | 58/67 | 58/67 |
+| test_influence | 47/48 | 47/48 |
+| test_live_production | 6/15 | 6/15 |
+| **test_tech_tree (new)** | - | **140/140** |
+| dungeon_sim | PASS | PASS, identical |
+| balance_sim, map_sim, raid_sim, settlement_sim | FAIL (old) | same FAIL, identical logs |
+| palette check | - | PASS (15 new files) |
+
+### The tree (as built)
+| Tech | Tier | Needs | Cost | Time | Effect |
+|---|---|---|---|---|---|
+| Masonry | 1 | - | 30W 30S | 45 s | Buildings +25% HP |
+| Repair Crews | 1 | Masonry | 20W 20S 10G | 40 s | Buildings heal 2x |
+| Lookouts | 1 | - | 25W 10G | 30 s | Raid warning |
+| Better Farms | 1 | - | 20F 20W 10S | 40 s | Food +20% |
+| Drill Yard | 1 | - | 30W 20S | 45 s | Training 25% faster |
+| Longbows | 1 | Drill Yard | 20W 20G | 50 s | Archers +1 range |
+| Stone Walls | 2 | Masonry + Repair Crews | 30W 50S | 60 s | Walls x2 HP; unlocks Gate |
+| Granary | 2 | Better Farms + Masonry | 40W 30S | 55 s | +50 Food storage per Storehouse |
+| Field Medics | 2 | Better Farms + Lookouts | 40F 20G | 55 s | Soldiers heal 2x out of combat |
+| Watchtowers | 2 | Lookouts + Longbows | 40W 40S | 65 s | Unlocks Watchtower (5 tiles, 2 dmg / 1.5 s) |
+| Veterans | 2 | Drill Yard + Longbows | 40F 30G | 60 s | New soldiers +2 max HP |
+| Delving | 3 | Veterans + Stone Walls | 50S 40G | 90 s | Dungeon rewards +25% |
+| Wide Banners | 3 | Granary + Field Medics | 60W 40G | 90 s | +1 influence for every building with influence |
+| Camp Diplomacy | 3 | Veterans + Wide Banners | 60F 50G | 100 s | Pay 60G to win a calm camp (2 clicks on its hall) |
+| Shop Discounts | 3 | Granary + Watchtowers | 60W 40S 40G | 100 s | Building costs -15% (rounded, min 1) |
+Totals: tier 2 = 200W 150S 80F 50G 295 s; tier 3 = 120W 90S 60F 170G 380 s.
+
+### Changes to old behaviour (each one)
+1. Real game (village mode): the Research panel is the tree; the status line sits in the header instead of the word "Research". Under test scripts the old list is unchanged.
+2. The tutorial hint banner hides while the Research panel is open, and a "seen" hint's timer only runs while it is shown.
+3. The shop has 2 more buttons at the end (Gate, Watchtower), so it pages one more time; number keys 1-9 are unchanged.
+4. `research.apply_effects()` now also runs once at game start (with nothing researched every value is the old one).
+5. Non-player units on the open map (raiders) path on their own grid; it is identical to the old one unless a Gate stands.
+6. Clicking a neutral camp's hall now prints a line ("<camp>: beat its guards, or research Camp Diplomacy").
+7. `economy.check_place` checks tech locks first (only buildings with `needs_tech`). `building_hp.set_hp_mult` takes an optional per-type table (old calls unchanged).
+No tier-1 numbers, unit stats or old balance were changed.
+
+### Unresolved / not done (skill tree chat)
+1. **Pre-existing failures on main** (see Step 1): test_research 3, test_review 1, test_scene 1, test_tutorial_quests 9, test_influence 1, test_live_production 9, and 4 sims FAIL. Caused by the wall button, 1-soldier parties, and the North Burrow keep clearance. Needs Jamie's call (update old tests or the data).
+2. **Balance not simulated**: tier-2/3 costs/times and the tower (2 dmg / 1.5 s, 5 tiles) are first guesses; no sim plays the tree.
+3. **Walls + Gate make a town raid-proof**: a sealed ring with a Gate lets soldiers out but raiders can't reach anything inside, give up after 10 s and leave (the old raider rule; they never attack walls). Fix idea: sealed-out raiders attack the nearest wall/gate (old plan B).
+4. Gate is drawn as its own sprite and is not a wall section: soldiers on wall platforms can't walk along the top across a Gate.
+5. Camp Diplomacy also pays the camp's normal reward (+20F 20G), so it nets 40G. Bought camps aren't marked differently in the save (just "won").
+6. Tower arrows don't make the raider turn on anything, and there is no shot sound for towers.
+7. Not checked here: hand play, the Windows exe, real phones / Safari, sound.
+
+### Hand-test checklist (Jamie, on the PC)
+1. `git fetch; git checkout claude/affectionate-brown-ebr7z2`, re-import (`--import`), F5 in the editor (village mode is on there).
+2. New game, place the Keep, build up to a Research (Barracks + Market unlocks it). Click it: a 3-column tree, lines grey; Masonry has a white border and "Ready: press Start".
+3. Click Camp Diplomacy: "Needs Veterans, Wide Banners", "Locked", no Start. Click Masonry > Start: the header counts down, a gold bar fills under the tile.
+4. Press B: the last shop page has Gate and Watchtower greyed with a padlock; hover says "Locked: Research Stone Walls" / "Research Watchtowers".
+5. Finish Masonry + Repair Crews + Stone Walls (cheat: lots of time). The lines from them turn gold; the Gate unlocks; a Wall's HP bar shows 88 max.
+6. Build a ring of Walls with a Gate around a House. Order soldiers inside: they walk through the Gate. Wait for a raid on that House: raiders can't get in and leave.
+7. Watchtowers: build a Watchtower near a cave mouth or a raid path: it shoots arrows at enemies within 5 tiles.
+8. Camp Diplomacy: with 60G, click a calm camp's hall: "Click again: pay 60G to win <camp>"; click again: "<camp> joins you!".
+9. Esc > Save game, quit, start, Load: the tree shows the same done techs; Gate/Watchtower stay unlocked; the Settlement (if any) has the effects too.
+10. Try the tree on a touch screen (or the website on a phone): tap a tile, tap Start.
