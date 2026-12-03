@@ -133,11 +133,13 @@ func update_caps() -> void:
 			resources.caps[id] = cap + float(storage_bonus.get(id, 0.0)) * stores
 
 
-## Buildings that add storage (Storehouses) in this city.
+## Storehouses in this city: buildings that add storage, not counting a
+## keep (the Outpost has storage too, but Granary is per Storehouse).
 func storage_buildings() -> int:
 	var n := 0
 	for info in model.buildings_view().values():
-		if int(catalog.get_type(info.type).get("storage", 0)) > 0:
+		var t := catalog.get_type(info.type)
+		if int(t.get("storage", 0)) > 0 and not t.get("keep", false):
 			n += 1
 	return n
 

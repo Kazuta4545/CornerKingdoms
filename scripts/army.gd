@@ -43,6 +43,14 @@ extends Node2D
 ## who hits them or comes within raid_notice tiles, and leave (raider_left,
 ## removed without a death) once their building is gone.
 ##
+## Gates and Watchtowers (skill tree; only buildings with "gate" / "tower" in
+## the data, so nothing changes without them): a gate has walk_cost, so
+## soldiers walk through it on `astar`; every non-player unit that walks the
+## open map (raiders) uses `foe_astar` instead, where gates are solid, and
+## the cave/camp leash grids treat gates as solid too. A building with
+## "tower": {range, damage, cooldown, projectile, projectile_speed} shoots an
+## arrow at the nearest enemy (side "enemy") within range tiles.
+##
 ## Camp guards (village mode, camps.gd; only units with a "camp" field, so
 ## nothing else changes): side "neutral", leashed like cave enemies (their
 ## "cave" is "camp:<id>"). While their camp is calm (`camp_hostile` says
@@ -115,6 +123,8 @@ var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
+var foe_astar := AStarGrid2D.new()   ## like astar, but gates are solid (raiders)
+var tower_cd: Dictionary = {}        ## tower building id -> seconds to its next shot
 var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px)}
 ## Enabled only for a town/settlement army. Dungeon armies share this script but
 ## keep their original ground-only navigation.
@@ -175,10 +185,12 @@ func _on_building_changed(id: int) -> void:
 		rebuild_nav()
 		return
 	for c in model.footprint(info.origin, info.size):
-		if walkable(c):
+		if walkable_foe(c):
 			continue
-		if astar.is_in_boundsv(c):
+		if not walkable(c) and astar.is_in_boundsv(c):
 			astar.set_point_solid(c, true)
+		if foe_astar.is_in_boundsv(c):
+			foe_astar.set_point_solid(c, true)
 		for lid in leash:
 			var g: AStarGrid2D = leash[lid].astar
 			if g.is_in_boundsv(c):
@@ -213,6 +225,18 @@ func walkable(c: Vector2i) -> bool:
 	if id == GridModel.NO_BUILDING:
 		return true
 	return catalog.get_type(model.get_building(id).type).has("walk_cost")
+
+
+## Walkable for raiders and cave enemies: as walkable(), but gates are shut.
+func walkable_foe(c: Vector2i) -> bool:
+	return walkable(c) and not gate_at(c)
+
+
+func gate_at(c: Vector2i) -> bool:
+	if not model.in_bounds(c):
+		return false
+	var id := model.building_at(c)
+	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("gate", false))
 
 
 func wall_at(c: Vector2i) -> bool:
@@ -254,10 +278,15 @@ func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
 
 func rebuild_nav() -> void:
 	_setup_grid(astar, Rect2i(0, 0, model.width, model.height))
+	_setup_grid(foe_astar, Rect2i(0, 0, model.width, model.height))
 	for y in model.height:
 		for x in model.width:
-			if not walkable(Vector2i(x, y)):
-				astar.set_point_solid(Vector2i(x, y), true)
+			var c := Vector2i(x, y)
+			if not walkable(c):
+				astar.set_point_solid(c, true)
+				foe_astar.set_point_solid(c, true)
+			elif gate_at(c):
+				foe_astar.set_point_solid(c, true)
 	for id in leash:
 		_build_leash(id)
 
@@ -268,6 +297,7 @@ func rebuild_nav() -> void:
 ## is removed and by dungeons (broken door).
 func rebuild_nav_full() -> void:
 	astar.fill_solid_region(astar.region, false)
+	foe_astar.fill_solid_region(foe_astar.region, false)
 	for id in leash:
 		leash[id].astar.fill_solid_region(leash[id].astar.region, false)
 	rebuild_nav()
@@ -304,7 +334,7 @@ func _build_leash(id: String) -> void:
 	for y in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
 			var cell := Vector2i(x, y)
-			if not walkable(cell) or not _in_leash_area(L, center_of(cell)):
+			if not walkable_foe(cell) or not _in_leash_area(L, center_of(cell)):
 				L.astar.set_point_solid(cell, true)
 
 
@@ -317,7 +347,7 @@ static func _in_leash_area(L: Dictionary, p: Vector2) -> bool:
 func _grid_for(u: Dictionary) -> AStarGrid2D:
 	if u.cave != "" and not u.has("raid") and leash.has(u.cave):
 		return leash[u.cave].astar
-	return astar
+	return astar if u.side == "player" else foe_astar
 
 
 func grid_ok(g: AStarGrid2D, c: Vector2i) -> bool:
@@ -1115,7 +1145,47 @@ func step(delta: float) -> void:
 		if is_alive(u.uid):
 			_move(u, delta)
 			_regen(u, delta)
+	_step_towers(delta)
 	_step_projectiles(delta)
+
+
+## Watchtowers: each shoots the nearest enemy in range when its cooldown is up.
+func _step_towers(delta: float) -> void:
+	var all := model.buildings_view()
+	for id in tower_cd.keys():
+		if not all.has(id):
+			tower_cd.erase(id)
+	for id in all:
+		var tw: Dictionary = catalog.get_type(all[id].type).get("tower", {})
+		if tw.is_empty():
+			continue
+		var cd: float = float(tower_cd.get(id, 0.0)) - delta
+		if cd > 0.0:
+			tower_cd[id] = cd
+			continue
+		var top := tower_top(all[id])
+		var best: Dictionary = {}
+		var best_d := float(tw.get("range", 5.0)) * TILE
+		for u in units:
+			if u.side != "enemy" or u.get("static", false) or u.hp <= 0:
+				continue
+			var d: float = (top + Vector2(0, 6)).distance_to(u.pos)   # from the tower's centre
+			if d <= best_d:
+				best_d = d
+				best = u
+		if best.is_empty():
+			tower_cd[id] = 0.0
+			continue
+		tower_cd[id] = float(tw.get("cooldown", 1.5))
+		var aim: Vector2 = elevated_pos(best) + Vector2(0, -4)
+		projectiles.append({"pos": top, "start": top, "target": best.uid, "aim": aim,
+			"dmg": int(tw.get("damage", 1)), "speed": float(tw.get("projectile_speed", 120)),
+			"from": 0, "tower": id, "dir": (aim - top).normalized(), "sprite": str(tw.get("projectile", "arrow"))})
+
+
+## Where a tower's arrows start and its range is measured from (world px).
+static func tower_top(info: Dictionary) -> Vector2:
+	return Vector2(info.origin * TILE) + Vector2(info.size * TILE) / 2.0 + Vector2(0, -6)
 
 
 func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:

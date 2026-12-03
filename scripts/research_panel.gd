@@ -458,11 +458,17 @@ func _draw_lines() -> void:
 			var c: Vector2 = tiles[id].position
 			var col := COL_TITLE if research.is_done(nid) else COL_DIM
 			if is_equal_approx(a.x, c.x):
-				# Same column (Masonry -> Repair Crews): a short vertical line.
-				var top := minf(a.y, c.y) + TILE
-				var bottom := maxf(a.y, c.y)
-				var x := a.x + TILE / 2.0 + 0.5
-				tree_area.draw_line(Vector2(x, top), Vector2(x, bottom), col, -1.0)
+				# Same column (Masonry -> Repair Crews, Wide Banners -> Camp
+				# Diplomacy): a bracket on the outer side of the column, from
+				# the middle of one tile to the middle of the other.
+				var right := a.x > INNER_W / 2.0
+				var edge := a.x + TILE + 0.5 if right else a.x - 0.5
+				var out := edge + (3.0 if right else -3.0)
+				var y1 := a.y + TILE / 2.0 + 0.5
+				var y2 := c.y + TILE / 2.0 + 0.5
+				tree_area.draw_line(Vector2(edge, y1), Vector2(out, y1), col, -1.0)
+				tree_area.draw_line(Vector2(out, y1), Vector2(out, y2), col, -1.0)
+				tree_area.draw_line(Vector2(out, y2), Vector2(edge, y2), col, -1.0)
 			else:
 				var from := Vector2(a.x + TILE, a.y + TILE / 2.0) + Vector2(0.5, 0.5)
 				var to := Vector2(c.x - 1, c.y + TILE / 2.0) + Vector2(0.5, 0.5)

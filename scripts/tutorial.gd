@@ -71,7 +71,7 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
-	if not current.is_empty():
+	if not current.is_empty() and banner.visible:
 		_seen += delta
 	_left -= delta
 	if _left <= 0.0:
@@ -104,8 +104,11 @@ func check() -> void:
 
 
 func _show() -> void:
-	banner.visible = not current.is_empty()
-	if current.is_empty():
+	# Hidden while the Research panel is open (skill tree chat): the tree
+	# reaches down to just above the toolbar, where the banner sits.
+	var rp = main.get("research_panel")
+	banner.visible = not current.is_empty() and not (rp and rp.is_open())
+	if not banner.visible:
 		return
 	label.text = str(current.text)
 	banner.reset_size()

@@ -45,6 +45,18 @@ func _initialize() -> void:
 	await _test_effects(main)
 	main.free()
 	await frames(2)
+	main = await new_main()
+	await _test_gate_and_tower(main)
+	main.free()
+	await frames(2)
+	main = await new_main()
+	await _test_real_panel(main)
+	main.free()
+	await frames(2)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
+	main = await new_main()
+	await _test_save(main)
+	await frames(2)
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("tech tree tests")
@@ -482,3 +494,340 @@ func _test_buyout(main: Node, t: RefCounted, label: String) -> void:
 	check(is_equal_approx(main.economy.resources.stock.gold, gold - 60.0 + reward), "%s: paid 60G (got the camp's %dG reward back)" % [label, reward])
 	var hall: int = t.model.building_at(c.origin)
 	check(hall != 0 and t.model.get_building(hall).type == "camp_hall", "%s: the Camp Hall is yours" % label)
+
+
+# --- Step 5: Gate pathing, Watchtower shooting, toolbar paging --------------------
+
+## Origin of a free n x n square (every tile buildable now) near `near`.
+func free_square(t: RefCounted, n: int, near: Vector2i) -> Vector2i:
+	var wall: Dictionary = t.catalog.get_type("wall")
+	var best := Vector2i(-1, -1)
+	var best_d := INF
+	for y in range(1, t.model.height - n - 1):
+		for x in range(1, t.model.width - n - 1):
+			var ok := true
+			for dy in range(-1, n + 1):
+				for dx in range(-1, n + 1):
+					var c := Vector2i(x + dx, y + dy)
+					if not t.army.walkable(c) or t.economy.check_place(wall, c) != "":
+						ok = false
+						break
+				if not ok:
+					break
+			if ok:
+				var d := Vector2(x, y).distance_to(Vector2(near))
+				if d < best_d:
+					best_d = d
+					best = Vector2i(x, y)
+	return best
+
+
+func _test_gate_and_tower(main: Node) -> void:
+	var r = main.research
+	var home: RefCounted = main.towns[0]
+	var army: Node = home.army
+	main.economy.try_place(main.catalog.get_type("keep"), KEEP_AT)
+	rich(main)
+	home.territory.bonus = 60.0
+	for id in ["masonry", "repair_crews", "lookouts", "drill_yard", "longbows", "stone_walls", "watchtowers"]:
+		r.complete(id)
+	# A 7x7 ring of Walls with one Gate (south side), a House inside.
+	var o: Vector2i = free_square(home, 7, KEEP_AT + Vector2i(8, 0))
+	check(o.x >= 0, "(a free 7x7 spot for the ring %s)" % o)
+	var gate_cell := o + Vector2i(3, 6)
+	var placed := true
+	for y in 7:
+		for x in 7:
+			if x != 0 and x != 6 and y != 0 and y != 6:
+				continue
+			var c := o + Vector2i(x, y)
+			var type := "gate" if c == gate_cell else "wall"
+			if home.economy.try_place(main.catalog.get_type(type), c) != "":
+				placed = false
+	check(placed, "a ring of Walls with a Gate placed")
+	var house: String = home.economy.try_place(main.catalog.get_type("house"), o + Vector2i(2, 2))
+	check(house == "", "a House inside the ring")
+	var inside := o + Vector2i(3, 4)
+	var outside := gate_cell + Vector2i(0, 1)
+	check(army.walkable(gate_cell) and not army.walkable_foe(gate_cell) and army.gate_at(gate_cell),
+		"the Gate tile: walkable for soldiers, shut for enemies")
+	var s: Dictionary = army.spawn("melee", outside)
+	var p: Array = army.path_for(s, inside)
+	check(not p.is_empty() and p.has(gate_cell) and p[-1] == inside, "a soldier's path goes in through the Gate (%d steps)" % p.size())
+	var foe: Dictionary = army.spawn("burrowling", outside)
+	check(army.grid_ok(army.foe_astar, outside) and army.path_for(foe, inside).is_empty(),
+		"an enemy has no path in (the Gate is shut for it)")
+	var wk: Node = home.view.walkers
+	var walk_path: Array = wk.path_between(outside, inside)
+	check(wk.is_walkable(gate_cell) and walk_path.has(gate_cell), "villagers walk through the Gate too")
+	army.kill(foe)
+	# A raider marching on the House: it never gets inside, gives up and leaves.
+	var hid: int = home.model.building_at(o + Vector2i(2, 2))
+	var raider: Dictionary = army.spawn("burrowling", outside,
+		{"raid": hid, "raid_state": "march", "raid_home": outside, "order": "raid"})
+	var got_in := false
+	for i in 150:
+		army.step(0.1)
+		var tc: Vector2i = army.tile_of(raider)
+		if tc.x > o.x and tc.x < o.x + 6 and tc.y > o.y and tc.y < o.y + 6:
+			got_in = true
+	check(not got_in and home.model.get_building(hid).size() > 0 and (not army.is_alive(raider.uid) or str(raider.get("raid_state", "")) == "leave"),
+		"a raider can't get through the Gate to the House: it gives up and leaves (%s)" % str(raider.get("raid_state", "gone")))
+	army.kill(raider)
+	# The soldier really walks in.
+	army.order_move([s], inside)
+	for i in 120:
+		army.step(0.1)
+	check(army.tile_of(s) == inside, "a soldier ordered inside walks through the Gate (at %s)" % army.tile_of(s))
+	army.kill(s)
+	# Gate demolished: enemies can path in again.
+	home.model.remove_at(gate_cell)
+	var foe2: Dictionary = army.spawn("burrowling", outside)
+	check(not army.path_for(foe2, inside).is_empty(), "Gate gone: the gap is open for enemies too")
+	army.kill(foe2)
+
+	# --- Watchtower
+	var tw: Vector2i = free_square(home, 1, KEEP_AT + Vector2i(-8, 6))
+	check(home.economy.try_place(main.catalog.get_type("watchtower"), tw) == "", "Watchtower placed")
+	var tid: int = home.model.building_at(tw)
+	check(home.building_hp.max_of(tid) == 56, "Watchtower 45 HP x1.25 Masonry = 56")
+	var near_t := tw + Vector2i(4, 0)
+	var far_t := tw + Vector2i(0, 7)
+	for c in [near_t, far_t]:
+		if not army.walkable(c):
+			print("  (tile %s not walkable)" % c)
+	var e_near: Dictionary = army.spawn("burrowling", near_t)
+	var e_far: Dictionary = army.spawn("burrowling", far_t)
+	var hp_near: int = e_near.hp
+	var hp_far: int = e_far.hp
+	for i in 20:
+		army.step(0.1)
+	check(e_near.hp < hp_near or not army.is_alive(e_near.uid), "Watchtower: an enemy 4 tiles away is shot (%d -> %d)" % [hp_near, e_near.hp])
+	check(e_far.hp == hp_far, "Watchtower: an enemy 7 tiles away is not")
+	var shots := 0
+	for pr in army.projectiles:
+		if pr.has("tower"):
+			shots += 1
+	var g: Dictionary = army.spawn("burrowling", tw + Vector2i(-3, 0), {"side": "neutral"})
+	var hp_g: int = g.hp
+	army.kill(e_near)
+	army.kill(e_far)
+	for i in 30:
+		army.step(0.1)
+	check(g.hp == hp_g, "Watchtower: neutral (camp) units are never shot")
+	army.kill(g)
+	# Pausing the game stops it: army is a normal pausable node, the tower ticks in army.step.
+	check(army.process_mode != Node.PROCESS_MODE_ALWAYS, "the tower stops with the game when paused")
+	home.model.remove_at(tw)
+	army.step(0.1)
+	check(not army.tower_cd.has(tid), "a removed tower is forgotten")
+
+	# --- Toolbar paging with the 2 new shop buttons
+	var tb = main.toolbar
+	tb.open_shop()
+	await frames(2)
+	var reach := true
+	for i in tb.shown_indices():
+		tb.show_page(tb.page_of(i))
+		await frames(1)
+		var b: Control = tb._buttons[i]
+		if not (b.is_visible_in_tree() and WIN.encloses(b.get_global_rect())):
+			reach = false
+			print("  button %s not reachable" % tb.type_ids()[i])
+	check(reach and tb.type_ids().has("gate") and tb.type_ids().has("watchtower"),
+		"every shop button (Gate + Watchtower included, %d buttons, %d pages) is reachable by paging" % [tb.shown_indices().size(), tb.page_count()])
+	check(int(tb.get_combined_minimum_size().y) <= main.STRIP, "toolbar still fits its strip")
+	tb.show_page(tb.page_of(tb.type_ids().find("gate")))
+	await frames(1)
+	check(tb.select_id("gate") and main._selected.get("id", "") == "gate", "the Gate can be picked from the shop")
+	tb.deselect()
+	tb.close_shop()
+
+
+# --- The real panel (15 techs): fits, every tile clickable/tappable, Start --------
+
+func _test_real_panel(main: Node) -> void:
+	var r = main.research
+	main.economy.try_place(main.catalog.get_type("keep"), KEEP_AT)
+	rich(main)
+	main.territory.bonus = 60.0
+	var rid: int = build_in(main.towns[0], "research", KEEP_AT + Vector2i(5, 0))
+	var panel = main.research_panel
+	check(panel.tree_area != null and panel.tiles.size() == 15 and panel.rows.is_empty(), "village game: the tree panel, 15 tiles")
+	var info: Dictionary = main.model.get_building(rid)
+	click(MOUSE_BUTTON_LEFT, tile(info.origin.x, info.origin.y))
+	await frames(2)
+	check(panel.is_open(), "clicking the Research building opens the tree")
+	check(not main.village.quest_panel.visible, "the quest panel hides while it is open")
+	check_fits(main, panel, "tree")
+	await check_tiles(panel, "tree")
+	var icons := true
+	for id in panel.tiles:
+		if panel.tiles[id].icon == null:
+			icons = false
+	check(icons, "every tile has its icon")
+	# Detail box of a locked tech says what it still needs.
+	click_control(panel.tiles["camp_diplomacy"])
+	await frames(1)
+	check(panel.detail_name.text.begins_with("Camp Diplomacy") and panel.detail_cost.text == "60F 50G  100s"
+		and panel.detail_info.text == "Pay 60G to win a calm camp", "detail: name, cost + time, effect ('%s' / '%s')" % [panel.detail_name.text, panel.detail_cost.text])
+	check(panel.detail_why.text == "Needs Veterans, Wide Banners" and panel.detail_state.visible and panel.detail_state.text == "Locked"
+		and not panel.detail_start.visible, "a locked tech says what it needs: '%s'" % panel.detail_why.text)
+	var fits_text := true
+	var font: Font = panel.detail_info.get_theme_font("font")
+	for t in r.techs:
+		var w: float = font.get_string_size(str(t.info), HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+		if w > panel.detail_info.size.x:
+			fits_text = false
+			print("  info too wide: %s (%d > %d)" % [t.info, w, panel.detail_info.size.x])
+	check(fits_text, "every effect text fits the detail box (%d px)" % panel.detail_info.size.x)
+	var why_w: float = font.get_string_size("Needs Granary, Watchtowers", HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+	check(why_w <= panel.detail_why.size.x, "the longest needs line fits")
+	await save_shot("tree_start.png")
+	# Start Masonry with a real press/release on the Start button.
+	click_control(panel.tiles["masonry"])
+	await frames(1)
+	var sb: Button = panel.detail_start
+	check(sb.is_visible_in_tree() and not sb.disabled and panel.detail_why.text == "Ready: press Start", "an open tech: Start is ready")
+	var pt := sb.get_global_rect().get_center()
+	motion(pt)
+	button(MOUSE_BUTTON_LEFT, pt, true)
+	await frames(1)
+	button(MOUSE_BUTTON_LEFT, pt, false)
+	await frames(2)
+	check(r.current == "masonry", "Start (press, then release a frame later) studies Masonry")
+	check(panel.detail_bar.visible and panel.status.text.begins_with("Studying Masonry"), "progress bar + status line")
+	r.set_process(false)
+	r.tick(20.0)
+	await frames(1)
+	await save_shot("tree_studying.png")
+	r.tick(30.0)
+	await frames(1)
+	check(r.is_done("masonry") and panel.detail_state.text == "Done" and panel.tile_state("masonry") == "done", "done: the tile and the detail say so")
+	for id in ["repair_crews", "lookouts", "better_farms", "drill_yard", "longbows", "stone_walls", "granary", "field_medics"]:
+		r.complete(id)
+	r.start("watchtowers")
+	r.tick(30.0)
+	click_control(panel.tiles["shop_discounts"])
+	await frames(2)
+	check(panel.detail_why.text == "Needs Watchtowers", "Shop Discounts: still needs Watchtowers")
+	await save_shot("tree_midgame.png")
+	# Touch: tap a tile, then tap Start.
+	r.tick(60.0)
+	tap(panel.tiles["veterans"].get_global_rect().get_center())
+	await frames(1)
+	tap(panel.detail_start.get_global_rect().get_center())
+	await frames(2)
+	check(r.current == "veterans", "touch: tap Veterans, tap Start")
+	key(KEY_ESCAPE)
+	await frames(1)
+	check(not panel.is_open(), "Esc closes it")
+	r.set_process(true)
+
+
+# --- Step 7: save / load ------------------------------------------------------
+
+func load_saved() -> Node:
+	var rd: Dictionary = SaveGame.read(SaveGame.path_for(SaveGame.MANUAL))
+	if not rd.ok:
+		print("  read failed: ", rd.error)
+		return null
+	SaveGame.pending = {"state": rd.state, "label": "Loaded save (test)", "scale": 1}
+	var m: Node = await new_main()
+	m.research.set_process(false)
+	return m
+
+
+## Write `state` as the manual save, marked as save version 4 (before this chat).
+func write_v4(state: Dictionary) -> void:
+	var path := SaveGame.path_for(SaveGame.MANUAL)
+	SaveGame.write(path, state)
+	var text := FileAccess.get_file_as_string(path)
+	var re := RegEx.create_from_string("\"version\":\\s*%d" % SaveGame.VERSION)
+	text = re.sub(text, "\"version\": 4")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	check(int(JSON.parse_string(text).version) == 4, "(file marked version 4)")
+
+
+func _test_save(main: Node) -> void:
+	var r = main.research
+	var home: RefCounted = main.towns[0]
+	main.economy.try_place(main.catalog.get_type("keep"), KEEP_AT)
+	for k in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[k] = 90.0
+	home.territory.bonus = 60.0
+	build_in(home, "research", KEEP_AT + Vector2i(5, 0))
+	var all_but: Array = r.techs.map(func(t): return str(t.id)).filter(func(i): return i != "delving")
+	for id in all_but:
+		r.complete(id)
+	check(r.start("delving") == "", "start Delving (the last tech)")
+	r.set_process(false)
+	r.tick(40.0)
+	var wall: int = build_in(home, "wall", KEEP_AT + Vector2i(-3, -3))
+	var gate: int = build_in(home, "gate", KEEP_AT + Vector2i(-3, -4))
+	build_in(home, "storehouse", KEEP_AT + Vector2i(5, -3))
+	var t1: RefCounted = main.found_settlement(false)
+	t1.territory.bonus = 60.0
+	t1.economy.try_place(main.catalog.get_type("outpost"), Vector2i(23, 19))
+	build_in(t1, "storehouse", Vector2i(26, 19))
+	var c: Dictionary = home.camps.camps[0]
+	main.economy.resources.stock.gold = 90.0
+	check(home.camps.buy(c) == "" and c.won, "a camp bought before saving")
+	check(main.save_game(SaveGame.MANUAL) == "", "saved (14 techs done, Delving half way, 2 cities)")
+	var doc = JSON.parse_string(FileAccess.get_file_as_string(SaveGame.path_for(SaveGame.MANUAL)))
+	var saved: Dictionary = SaveGame.read(SaveGame.path_for(SaveGame.MANUAL)).state
+	check(int(doc.version) == SaveGame.VERSION and Array(saved.research.done).size() == 14, "file: current version, 14 done ids")
+	var left: float = r.left
+	main.queue_free()
+	await frames(2)
+	var m: Node = await load_saved()
+	check(m != null and m.towns.size() == 2, "loads with both cities")
+	var rr = m.research
+	check(rr.done.size() == 14 and rr.current == "delving" and absf(rr.left - left) < 0.2, "every finished tech back, Delving in progress")
+	var h: RefCounted = m.towns[0]
+	var s1: RefCounted = m.towns[1]
+	check(h.building_hp.max_of(wall) == 88 and m.catalog.get_type(h.model.get_building(gate).type).id == "gate", "Stone Walls after load: Wall 88 HP, the Gate stands")
+	check(h.economy.cost_mult == 0.85 and s1.economy.cost_mult == 0.85, "Shop Discounts in both cities")
+	check(h.territory.influence_bonus == 1.0 and s1.territory.influence_bonus == 1.0, "Wide Banners in both cities")
+	check(h.army.unit_hp_bonus.get("melee", 0) == 2 and s1.army.heal_mult == 2.0, "Veterans + Field Medics")
+	check(int(h.camps.buyout.get("gold", 0)) == 60 and int(s1.camps.buyout.get("gold", 0)) == 60, "Camp Diplomacy in both cities")
+	check(h.camps.camps[0].won, "the bought camp is still yours")
+	var caps: Dictionary = m.economy.resources.caps
+	var stores: int = h.economy.storage_buildings() + s1.economy.storage_buildings()
+	check(stores == 2 and is_equal_approx(float(caps.food) - float(caps.wood), 100.0), "Granary after load: Food cap = Wood cap + 50 x 2 Storehouses (%s)" % str(caps))
+	check(not m.toolbar.is_locked(m.toolbar.type_ids().find("gate")) and not m.toolbar.is_locked(m.toolbar.type_ids().find("watchtower")),
+		"Gate + Watchtower unlocked in the shop after load")
+	m.dungeons.world("hollow")
+	check(m.dungeons.worlds["hollow"].reward_mult == 1.0, "Delving not done yet: dungeon rewards unchanged")
+	rr.tick(60.0)
+	check(rr.is_done("delving") and m.dungeons.worlds["hollow"].reward_mult == 1.25, "Delving finishes after load: rewards x1.25")
+	m.queue_free()
+	await frames(2)
+
+	# An older save: version 4, only tier-1 ids (or an unknown id): tier 2-3 not done.
+	var old: Dictionary = saved.duplicate(true)
+	old.research = {"done": ["masonry", "dragon_taming"], "current": "", "left": 0.0}
+	write_v4(old)
+	var m2: Node = await load_saved()
+	check(m2 != null, "a version 4 save from before the tree loads")
+	if m2 == null:
+		return
+	check(m2.research.done == ["masonry"], "only Masonry done (unknown id dropped): %s" % str(m2.research.done))
+	check(m2.towns[0].economy.cost_mult == 1.0 and m2.towns[0].territory.influence_bonus == 0.0
+		and m2.towns[0].army.unit_hp_bonus.is_empty() and m2.towns[0].camps.buyout.is_empty(), "no tier-2/3 effects")
+	check(m2.toolbar.lock_reason("gate") == "Research Stone Walls", "the Gate is locked again: 'Research Stone Walls'")
+	check(m2.research.can_start("stone_walls") == "Needs Repair Crews" or m2.research.can_start("stone_walls").begins_with("Need"),
+		"Stone Walls waits for its needs ('%s')" % m2.research.can_start("stone_walls"))
+	m2.queue_free()
+	await frames(2)
+	# No "research" fields at all inside it: nothing done.
+	old.research = {}
+	write_v4(old)
+	var m3: Node = await load_saved()
+	check(m3 != null and m3.research.done.is_empty() and m3.research.current == "", "empty research fields: nothing done")
+	if m3:
+		m3.queue_free()
+	await frames(2)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
