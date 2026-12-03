@@ -22,6 +22,7 @@ signal started(tech: Dictionary)
 signal finished(tech: Dictionary)
 
 const DEFAULT_PATH := "res://data/techs.json"
+const VillageScript := preload("res://scripts/village.gd")
 
 var main: Node
 var techs: Array = []            ## data/techs.json "techs", in panel order
@@ -29,6 +30,11 @@ var done: Array = []             ## tech ids finished
 var current := ""                ## tech being researched ("" = none)
 var left := 0.0                  ## seconds still to go on `current`
 var building_type := "research"
+## Skill tree chat: true = the whole tree (tiers 1-3) and the tree panel. On
+## in village mode (the real game); off under a test script, where only the
+## tier-1 techs load and the panel is the old list (keeps test_research and
+## every sim exactly as before). Set before setup() to choose by hand.
+var tree := VillageScript.on()
 
 
 func setup(p_main: Node, path := DEFAULT_PATH) -> void:
@@ -37,6 +43,8 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if d is Dictionary:
 		techs = d.get("techs", [])
+		if not tree:
+			techs = techs.filter(func(t): return int(t.get("tier", 1)) <= 1)
 		building_type = str(d.get("building", building_type))
 	else:
 		push_error("research: could not read %s" % path)
