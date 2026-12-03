@@ -1655,3 +1655,8 @@ Sims on main: **balance_sim FAIL, raid_sim FAIL, settlement_sim FAIL, map_sim FA
    b. **Real balance problem, not a sim bug:** the Northbarrow raid timer starts at game start and the first raid comes at 75 s whether or not the player can defend. Measured (Keep + House, no soldiers, Meadow): raid #1 at 75 s (12 enemy units on the map), Keep 150 -> 114 HP at 100 s, **Keep destroyed at 137 s**. In `map_sim` the Keep dies while the sim waits for wood, so 19 of 20 maps fail with "Place your Keep first". New players get their first soldier at about 3 min (old balance_sim: Barracks at 133 s). Needs Jamie's call (below).
    c. `raid_sim` FAIL only by its own rule ("PASS = a building took damage"): the 6 waiting soldiers now kill every raider with 0 damage (old run: 8 HP). That is a better defence, not a bug; the PASS rule needs rewording. Its result also includes the faction raid (75 s).
 7. **Old wall plan (stone Wall + Gate, Stone Walls tech) vs the built wood Wall: confirmed mismatch.** Needs Jamie's walls answer before Part 2.
+
+### Step 4: Jamie's answers (one batch, 2026-12-03)
+- **Walls**: add a Stone Wall + Gate on top of ChatGPT's wood Wall (wood Wall stays free and unlocked). Part 2: the tier-2 "Stone Walls" tech unlocks both new buildings.
+- **North raids**: keep, but the clock starts when the Keep is placed: first raid 240 s after the Keep (was 75 s from game start), then every 150 s (was 120 s). Growth unchanged. Sims defend and are re-run.
+- **One-soldier training**: keep. Quest 8 / Call to Arms still ask for 3 soldiers; texts say "soldiers"; sims queue 3 + 3.
