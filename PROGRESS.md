@@ -1607,3 +1607,37 @@ Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New
 - Game: `claude/blissful-ride-ygtdzw` merged into `main` at Jamie's request (merge commit bf53538).
 - Web: `--export-pack "Web"` from main bf53538 → `index.pck` 1,080,700 bytes (md5 f317263f409ce6c5706b773606ef258d), copied to the site's `public/game/`, the `"index.pck"` size in `public/game/index.html` updated (1006724 → 1080700), plus a "Village life" card on the home page. Site branch merged into the site's `main` (9bafd6b); Vercel redeploys from main. Engine files untouched (still Godot 4.7.2, so the pck-only route is valid).
 - Where to resume: everything above is done. Left for Jamie's PC: AGENTERN TASKS A1 (exe + zip) and A2 (hand test). Then the NEXT SESSION plan (tech tree).
+
+## Skill tree chat (2026-12-03, cloud)
+Goal: grow Research from 6 techs to a 3-tier tree of 15 (each tier-2/3 tech needs exactly 2 earlier techs), shown as a clickable tree; every effect in every city and dungeon world, kept by save/load. Cloud session (Linux, Godot 4.7.2-stable linux.x86_64, SHA-512 checked against SHA512-SUMS.txt), branch `claude/affectionate-brown-ebr7z2` in both repos, started from `main` eb900f6 (game) and 17b8821 (site). This section replaces the two older tech-tree plans where they disagree.
+
+### Step 1: baseline (before any code change, main eb900f6)
+`--import` exit 0. Counts as "passed / total":
+| Suite | Baseline |
+|---|---|
+| achievements 30/30, army 73/73, building_hp 45/45, camera 44/44, caves 29/29, difficulty 49/49, dungeon 155/155, economy 81/81, grid_model 33/33, hostiles 18/18, maps 38/38, menu 60/60, nav 16/16, neutral_camps 56/56, pin 38/38, raids 42/42, save 60/60, save_v2 42/42, settings 19/19, settlements 85/85, sfx 158/158, shop 75/75, touch 17/17, walkers 14/14, walls 48/48, window 52/52 | all pass |
+| test_research | **53/56** (3 fail) |
+| test_review | **45/46** (1 fail) |
+| test_scene | **37/38** (1 fail) |
+| test_tutorial_quests | **58/67** (9 fail) |
+| test_influence | **47/48** (1 fail) |
+| test_live_production | **6/15** (9 fail) |
+| dungeon_sim | PASS |
+| balance_sim, map_sim, raid_sim, settlement_sim | **FAIL** |
+
+**These failures are already on `main` (commit eb900f6 "wall platform movement"), not caused by this chat.** Causes, from the logs:
+- the Wall is a 12th toolbar button: test_research "11 buttons on one row" + "every button visible", test_review "N3 12 buttons: no compact mode", test_scene info box overflow ("Remove: refund 2W" line);
+- parties are now 1 soldier, 4 s (was 3 soldiers, 10/12 s): test_research "Drill Yard: not trained after 7.9 s", test_tutorial_quests "3 soldiers trained" and every quest after it, balance_sim (only 2 soldiers reach the cave);
+- caves.json `raid_source` keep_clearance 5: test_influence (41 Keep spots), test_live_production and map_sim ("Place your Keep first"), raid_sim, settlement_sim.
+Not fixed here: each fix means changing old balance or old tests (ask Jamie). Rule for this chat: no suite may get MORE failures or fewer passes; the sims must print the same output as the baseline.
+
+### Key decisions (made before building)
+1. **Tiers 2-3 only exist in village mode** (the real game: exe, web, F5). Under a test script (`godot -s`), `research.gd` loads only the tier-1 techs and the panel keeps the old list. Why: test_research must stay unchanged, and it checks that the tech list is exactly the 6 tier-1 ids and that the panel has one row (with its own Start button) per tech. This is the same switch the Villages chat used (`Village.on()`); new suites set `Village.forced = 1`.
+2. **Tree panel**: 3 columns (tier 1: 6 techs, tier 2: 5, tier 3: 4) of 16 px icon buttons on a 6-row grid, joined by straight 1 px lines (grey = need not done, gold = need done). Clicking/tapping a tile selects it; the detail box under the tree shows name, cost + time, effect, "Needs X, Y" if locked, and Start / progress / Done. Tiles are Buttons, so mouse and touch use Godot's normal GUI path.
+3. **Camp Diplomacy needs Wide Banners (same tier)**: drawn as a short vertical line, like Masonry -> Repair Crews in tier 1.
+4. **Gate and Watchtower** go in a new `buildings.json` list `tech_buildings` (like `outposts`): they exist for `get_type()` but get no toolbar button in old suites (so the old button counts stay). Village mode adds their buttons to the shop, locked with "Research Stone Walls" / "Research Watchtowers" until the tech is done. `economy.check_place` also refuses them while locked.
+5. **Gate pathing**: a gate has `walk_cost`, so soldiers and villagers walk through it; army.gd keeps a second nav grid for non-player units (raiders) where gates are solid, and the cave/camp leash grids treat gates as solid too.
+6. **Watchtower**: 1x1 building that shoots the nearest enemy (side "enemy": raiders and cave enemies, never calm camp guards) within 5 tiles; uses the normal arrow projectiles. Ticked inside army.gd so pause stops it.
+7. **Effects, all set in `research.apply_effects()`** (still the one place; it now also runs once at start and when a dungeon world is made): `wall_hp_mult` (building_hp per-type multiplier), `storage_bonus {food: 50}` per Storehouse (economy + the Settlements realm cap), `unit_hp_bonus {melee, ranged}` (army, new spawns only), `heal_mult` (army regen of player units), `dungeon_reward_mult` (dungeon.gd reward_for), `cost_mult` (economy cost of buildings, rounded, at least 1), `influence_bonus` (territory, +1 tile for every building that already has influence), `camp_buyout {gold: 60}` (camps.gd: click a calm camp's hall twice to pay and win it).
+8. **Save**: research already saves `done` / `current` / `left`; new tech ids just appear in `done`. Unknown or missing ids load as "not done". The format does not change, so no version bump (a test proves an old v4 save and a save with tier-2/3 ids both load).
+9. Screenshots: `tests/test_tech_tree.gd -- --shot=<folder>` (own option, so test_scene stays unchanged).
