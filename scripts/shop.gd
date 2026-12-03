@@ -125,10 +125,24 @@ func goal_count(t: RefCounted, g: Dictionary) -> int:
 	return 0
 
 
+## {building id: "Research <tech>"} for buildings whose tech isn't done yet
+## (skill tree: Gate, Watchtower). The same in every city. Not part of
+## locked_ids(), so the Shopkeeper achievement keeps its old meaning.
+func tech_locks() -> Dictionary:
+	var out := {}
+	for bt in main.catalog.types + main.catalog.extra_types:
+		var why: String = main.research.lock_reason(bt) if main.get("research") else ""
+		if why != "":
+			out[str(bt.id)] = why
+	return out
+
+
 ## Show the shop of the city on screen.
 func refresh() -> void:
 	if main.toolbar and main.town:
-		main.toolbar.set_locked(locked_ids(main.town))
+		var locks := locked_ids(main.town)
+		locks.merge(tech_locks())
+		main.toolbar.set_locked(locks)
 
 
 func save_state(t: RefCounted) -> Array:

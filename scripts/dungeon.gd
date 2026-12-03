@@ -174,11 +174,15 @@ func scaled_def(id: String, lvl := -1) -> Dictionary:
 	return out
 
 
-## Reward for clearing at level `lvl`.
+## Delving (skill tree): every reward x this (research.apply_effects). 1 = none.
+var reward_mult := 1.0
+
+
+## Reward for clearing at level `lvl` (Delving included).
 func reward_for(lvl := -1) -> Dictionary:
 	if lvl < 0:
 		lvl = level
-	var k := 1.0 + float(data.get("scaling", {}).get("reward_per_level", 0.0)) * (lvl - 1)
+	var k := (1.0 + float(data.get("scaling", {}).get("reward_per_level", 0.0)) * (lvl - 1)) * reward_mult
 	var out := {}
 	var base: Dictionary = def.get("reward", {})
 	for r in base:

@@ -16,6 +16,10 @@ extends Node
 ##   food_mult         food production x (Better Farms)
 ##   train_speed       Barracks training speed x (Drill Yard)
 ##   range_bonus       {unit type: extra tiles} (Longbows)
+## Skill tree (tiers 2-3, data/techs.json "info" lists every key):
+##   wall_hp_mult, storage_bonus, heal_mult, unit_hp_bonus,
+##   dungeon_reward_mult, cost_mult, influence_bonus, camp_buyout
+## and buildings with "needs_tech" (Gate, Watchtower) stay locked until done.
 ## With nothing done every multiplier is exactly 1 and the old code paths run.
 
 signal started(tech: Dictionary)
@@ -143,39 +147,90 @@ func complete(id: String) -> void:
 	finished.emit(tech(id))
 
 
-## Recompute every effect from the finished techs (safe to call any time).
+## Recompute every effect from the finished techs (safe to call any time):
+## every city, its dungeon worlds and its camps. The ONE place effects are
+## applied (main also calls it once at start, dungeons.world() for a new
+## dungeon world through apply_world()).
 func apply_effects() -> void:
-	var hp := 1.0
-	var regen := 1.0
-	var food := 1.0
-	var train := 1.0
-	var look := false
-	var ranges := {}
-	for id in done:
-		var e: Dictionary = tech(str(id)).get("effect", {})
-		hp *= float(e.get("building_hp_mult", 1.0))
-		regen *= float(e.get("regen_mult", 1.0))
-		food *= float(e.get("food_mult", 1.0))
-		train *= float(e.get("train_speed", 1.0))
-		look = look or bool(e.get("lookouts", false))
-		var rb: Dictionary = e.get("range_bonus", {})
-		for k in rb:
-			ranges[str(k)] = float(ranges.get(str(k), 0.0)) + float(rb[k])
+	var e := totals()
 	var cities: Array = main.get("towns") if main.get("towns") else []
 	if cities.is_empty():
 		cities = [main]
 	for c in cities:   # every city and its dungeons (Settlements)
-		if c.building_hp.hp_mult != hp:
-			c.building_hp.set_hp_mult(hp)
-		c.building_hp.set_regen_mult(regen)
-		c.economy.rate_mult = {} if food == 1.0 else {"food": food}
-		c.barracks.speed = train
+		var types: Dictionary = {} if e.wall == 1.0 else {"wall": e.wall}
+		if c.building_hp.hp_mult != e.hp or c.building_hp.type_mult != types:
+			c.building_hp.set_hp_mult(e.hp, types)
+		c.building_hp.set_regen_mult(e.regen)
+		c.economy.rate_mult = {} if e.food == 1.0 else {"food": e.food}
+		c.economy.cost_mult = e.cost
+		c.economy.tech_lock = lock_reason
+		if c.economy.storage_bonus != e.storage:
+			c.economy.storage_bonus = e.storage.duplicate()
+			c.economy.update_caps()
+		if c.territory.influence_bonus != e.influence:
+			c.territory.influence_bonus = e.influence
+			c.territory._dirty = true
+		c.barracks.speed = e.train
 		if c.raids:
-			c.raids.lookouts = look
-		c.army.range_bonus = ranges.duplicate()
+			c.raids.lookouts = e.look
+		_apply_army(c.army, e)
+		if c.get("camps"):
+			c.camps.buyout = e.buyout.duplicate()
 		if c.dungeons:
 			for w in c.dungeons.worlds.values():
-				w.army.range_bonus = ranges.duplicate()
+				_apply_world(w, e)
+
+
+## Effects for one dungeon world (dungeons.world() calls this for a new one).
+func apply_world(w: Node) -> void:
+	_apply_world(w, totals())
+
+
+func _apply_world(w: Node, e: Dictionary) -> void:
+	_apply_army(w.army, e)
+	w.reward_mult = e.reward
+
+
+func _apply_army(a: Node, e: Dictionary) -> void:
+	a.range_bonus = e.ranges.duplicate()
+	a.unit_hp_bonus = e.unit_hp.duplicate()
+	a.heal_mult = e.heal
+
+
+## Every effect of the finished techs combined (multipliers multiply, bonuses
+## add). With nothing done every value is the "no change" one.
+func totals() -> Dictionary:
+	var e := {"hp": 1.0, "regen": 1.0, "food": 1.0, "train": 1.0, "look": false, "ranges": {},
+		"wall": 1.0, "storage": {}, "heal": 1.0, "unit_hp": {}, "reward": 1.0, "cost": 1.0,
+		"influence": 0.0, "buyout": {}}
+	for id in done:
+		var d: Dictionary = tech(str(id)).get("effect", {})
+		e.hp *= float(d.get("building_hp_mult", 1.0))
+		e.regen *= float(d.get("regen_mult", 1.0))
+		e.food *= float(d.get("food_mult", 1.0))
+		e.train *= float(d.get("train_speed", 1.0))
+		e.look = e.look or bool(d.get("lookouts", false))
+		e.wall *= float(d.get("wall_hp_mult", 1.0))
+		e.heal *= float(d.get("heal_mult", 1.0))
+		e.reward *= float(d.get("dungeon_reward_mult", 1.0))
+		e.cost *= float(d.get("cost_mult", 1.0))
+		e.influence += float(d.get("influence_bonus", 0.0))
+		for key in ["range_bonus:ranges", "storage_bonus:storage", "unit_hp_bonus:unit_hp", "camp_buyout:buyout"]:
+			var parts: PackedStringArray = key.split(":")
+			var add: Dictionary = d.get(parts[0], {})
+			var into: Dictionary = e[parts[1]]
+			for k in add:
+				into[str(k)] = into.get(str(k), 0) + add[k]
+	return e
+
+
+## "" when building `type` may be built, else "Research <tech>" (its
+## "needs_tech" is not done yet: Gate, Watchtower).
+func lock_reason(type: Dictionary) -> String:
+	var need := str(type.get("needs_tech", ""))
+	if need == "" or done.has(need):
+		return ""
+	return "Research " + str(tech(need).get("name", need.capitalize()))
 
 
 func save_state() -> Dictionary:

@@ -61,5 +61,15 @@
     { "id": "camp_hall", "hp": 80, "name": "Camp Hall", "size": [2, 2], "color": "#a5703c",
       "cost": {}, "removable": false, "influence": 6, "population": 4,
       "info": "A neutral camp that joined you" }
+  ],
+  "tech_buildings_info": "Skill tree: buildings that need a tech (needs_tech = tech id). Village mode adds their shop buttons, locked with 'Research <tech>' until it is done; economy refuses them while locked. gate: walk_cost makes it walkable for soldiers and villagers; enemies path on a grid where gates are solid. tower: shoots the nearest enemy within range tiles every cooldown s (army.gd).",
+  "tech_buildings": [
+    { "id": "gate", "hp": 80, "name": "Gate", "size": [1, 1], "color": "#81838c",
+      "cost": { "stone": 4, "wood": 2 }, "gate": true, "walk_cost": 1.0, "needs_tech": "stone_walls",
+      "info": "Soldiers and villagers pass; enemies can't" },
+    { "id": "watchtower", "hp": 45, "name": "Watchtower", "size": [1, 1], "color": "#7a8aa0",
+      "cost": { "wood": 15, "stone": 10 }, "needs_tech": "watchtowers",
+      "tower": { "range": 5.0, "damage": 2, "cooldown": 1.5, "projectile": "arrow", "projectile_speed": 120 },
+      "info": "Shoots raiders within 5 tiles" }
   ]
 }

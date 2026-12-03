@@ -55,6 +55,8 @@ signal building_clicked(id: int)
 signal tool_cancel_requested
 ## Left click on empty ground with no tool.
 signal ground_clicked
+## The same click, with the tile (village mode: a camp's hall, Camp Diplomacy).
+signal ground_cell_clicked(cell: Vector2i)
 
 var model: GridModel
 var economy: Economy                ## optional: costs, population, influence
@@ -296,6 +298,8 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 		building_clicked.emit(id)
 	else:
 		ground_clicked.emit()
+		if cell != NO_CELL:
+			ground_cell_clicked.emit(cell)
 
 
 func _try_place() -> void:

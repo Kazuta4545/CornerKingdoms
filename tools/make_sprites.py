@@ -2798,6 +2798,255 @@ def check_palette(paths) -> bool:
     return ok
 
 
+# --------------------------------------------------------------------------
+# Skill tree (skill tree chat): 9 tier-2/3 tech icons (icons/tech_*.png,
+# 16 x 16), the Gate and the Watchtower (buildings/<id>.png 16 x 16 + _w hit
+# flash, icons/<id>.png toolbar icons). Run alone: make_sprites.py tree
+# --------------------------------------------------------------------------
+TREE_ICONS = {
+    # stone wall with crenels
+    "tech_stone_walls": ([
+        "................",
+        "................",
+        ".HH..HH..HH..HH.",
+        ".ss..ss..ss..ss.",
+        ".HHHHHHHHHHHHHH.",
+        ".sssjsssssjssss.",
+        ".sssjsssssjssss.",
+        ".jjjjjjjjjjjjjj.",
+        ".ssssssjsssssss.",
+        ".ssssssjsssssss.",
+        ".jjjjjjjjjjjjjj.",
+        ".sssjsssssjssss.",
+        ".sssjsssssjssss.",
+        "gggggggggggggggg",
+        "................",
+        "................"], {"H": "grey4", "s": "grey3", "j": "grey1", "g": "green2"}),
+    # round-roofed grain store with wheat either side
+    "tech_granary": ([
+        "................",
+        "......rrrr......",
+        ".....rrRrrr.....",
+        "....rrrrrrrr....",
+        "....bbbbbbbb....",
+        "....bBBBBBBb....",
+        "....bbbbbbbb....",
+        "....bBBBBBBb....",
+        "....bbbddbbb....",
+        "....bbbddbbb....",
+        ".y..bbbddbbb..y.",
+        "yYy.bbbbbbbb.yYy",
+        ".k............k.",
+        "gggggggggggggggg",
+        "................",
+        "................"], {"r": "red2", "R": "red3", "b": "brown3", "B": "brown2", "d": "brown1",
+                             "y": "gold2", "Y": "gold3", "k": "gold1", "g": "green2"}),
+    # green herb tonic in a glass flask
+    "tech_medics": ([
+        "................",
+        ".......cc.......",
+        ".......cc.......",
+        ".......ww.......",
+        ".......ww.......",
+        "......wGGw......",
+        ".....wGGGGw.....",
+        "....wGLGGGGw....",
+        "....wGLGGGGw....",
+        "....wGGGGGGw....",
+        "....wGGGGGdw....",
+        ".....wGGGdw.....",
+        "......wwww......",
+        "................",
+        "................",
+        "................"], {"c": "brown3", "w": "grey3", "G": "green4", "L": "green5", "d": "green3"}),
+    # stone tower with an arrow slit and a red pennant
+    "tech_watchtowers": ([
+        ".......p.rr.....",
+        ".......prrr.....",
+        "....HH.pHH.HH...",
+        "....ssssssssss..",
+        ".....ssssssss...",
+        ".....sssksssj...",
+        ".....sssksssj...",
+        ".....ssssssss...",
+        ".....ssssssss...",
+        ".....sssssksj...",
+        ".....sssssksj...",
+        "....ssssssssss..",
+        "...ssssssssssss.",
+        "gggggggggggggggg",
+        "................",
+        "................"], {"p": "brown3", "r": "red2", "H": "grey4", "s": "grey3", "j": "grey2",
+                             "k": "shadow", "g": "green2"}),
+    # helmet over two gold chevrons
+    "tech_veterans": ([
+        "................",
+        "......ssss......",
+        ".....sHHsss.....",
+        "....sHsssssd....",
+        "....sssssssd....",
+        "....ssssssdd....",
+        "...ddddddddddd..",
+        "................",
+        "....y......y....",
+        ".....y....y.....",
+        "......y..y......",
+        "....y..yy..y....",
+        ".....y....y.....",
+        "......y..y......",
+        ".......yy.......",
+        "................"], {"s": "grey3", "H": "grey4", "d": "grey1", "y": "gold2"}),
+    # pickaxe over gold nuggets
+    "tech_delving": ([
+        "................",
+        "....sssssss.....",
+        "..ss...h...ss...",
+        ".s.....h.....s..",
+        ".......h........",
+        ".......h........",
+        ".......h........",
+        ".......h........",
+        ".......h........",
+        ".......h........",
+        ".......h........",
+        "..yy...h...yY...",
+        ".yYyy.....yyyk..",
+        ".kkkk.....kkk...",
+        "................",
+        "................"], {"s": "grey3", "h": "brown3", "y": "gold2", "Y": "gold3", "k": "gold1"}),
+    # blue banner on a pole
+    "tech_banners": ([
+        "..y.............",
+        "..pbbbbbbbbb....",
+        "..pbBBBBBBbbb...",
+        "..pbbbbbbbbbbb..",
+        "..pbBBBBBBbbb...",
+        "..pbbbbbbbbb....",
+        "..pbbbbbbbb.....",
+        "..p.............",
+        "..p.............",
+        "..p.............",
+        "..p.............",
+        "..p.............",
+        ".ppp............",
+        "gggggggggggggggg",
+        "................",
+        "................"], {"y": "gold2", "p": "brown3", "b": "blue1", "B": "blue2", "g": "green2"}),
+    # coin pouch and coins
+    "tech_diplomacy": ([
+        "................",
+        "......b..b......",
+        ".......bb.......",
+        "......dddd......",
+        ".....bbbbbb.....",
+        "....bbbbbbbb....",
+        "...bbbbybbbbb...",
+        "...bbbyYybbbb...",
+        "...bbbbybbbbb...",
+        "...bbbbbbbbbb...",
+        "....bbbbbbbb....",
+        ".....bbbbbb.yyy.",
+        "...........yYyyk",
+        "...........kkkk.",
+        "................",
+        "................"], {"b": "brown3", "d": "brown1", "y": "gold2", "Y": "gold3", "k": "gold1"}),
+    # price tag with a red down arrow
+    "tech_discounts": ([
+        "................",
+        "................",
+        ".....tttttttt...",
+        "....tttttttttt..",
+        "...tt.ttttttttt.",
+        "...ttttttrtttttt",
+        "...ttttttrtttttt",
+        "...ttttttrtttttt",
+        "...tttttrrrttttt",
+        "...ttttttrtttttt",
+        "...ttttttttttttt",
+        "....ttttttttttt.",
+        ".....tttttttttk.",
+        "......kkkkkkkk..",
+        "................",
+        "................"], {"t": "gold3", "r": "red2", "k": "gold1"}),
+}
+
+
+def _check_rows(name: str, rows: list[str], w: int = 16, h: int = 16):
+    assert len(rows) == h, f"{name}: {len(rows)} rows"
+    for i, r in enumerate(rows):
+        assert len(r) == w, f"{name} row {i}: {len(r)} wide"
+
+
+def _gate() -> Canvas:
+    """16 x 16: two stone posts, a dark arch and a barred wooden double door."""
+    cv = Canvas(16, 16)
+    rows = [
+        "HH............HH",
+        "sss..........sss",
+        "sssjjjjjjjjjjsss",
+        "sssjddddddddjsss",
+        "sssjdbbbbbbdjsss",
+        "sssjbbBbbBbbjsss",
+        "ssjjbbBbbBbbjjss",
+        "sssjbbBbbBbbjsss",
+        "sssjiiiiiiiijsss",
+        "sssjbbBbbBbbjsss",
+        "ssjjbbBbbBbbjjss",
+        "sssjbbBbbBbbjsss",
+        "sssjiiiiiiiijsss",
+        "sssjbbBbbBbbjsss",
+        "sssjbbBbbBbbjsss",
+        "kkkkkkkkkkkkkkkk"]
+    _check_rows("gate", rows)
+    rows_to(cv, rows, {"H": "grey4", "s": "grey3", "j": "grey1", "d": "shadow", "b": "brown3",
+                       "B": "brown2", "i": "grey2", "k": "grey1"})
+    cv.vline(7, 4, 14, "brown1")      # the gap between the two door leaves
+    return cv
+
+
+def _watchtower() -> Canvas:
+    """16 x 16: a timber lookout platform with crenels on a stone base, red pennant."""
+    cv = Canvas(16, 16)
+    rows = [
+        ".......p.rr.....",
+        ".......prrr.....",
+        "..HH.HHpHH.HH...",
+        "..wwwwwwwwwww...",
+        "..wBBBBBBBBBw...",
+        "..wwwwwwwwwww...",
+        "...dd.....dd....",
+        "...dd.....dd....",
+        "...ddd...ddd....",
+        "...dd.d.d.dd....",
+        "...dd..d..dd....",
+        "..sssssssssss...",
+        "..sHsssjsssjs...",
+        "..sssjsssjsss...",
+        "..sssssssssss...",
+        "..jjjjjjjjjjj..."]
+    _check_rows("watchtower", rows)
+    rows_to(cv, rows, {"p": "brown3", "r": "red2", "H": "brown5", "w": "brown4", "B": "brown2",
+                       "d": "brown2", "s": "grey3", "j": "grey1"})
+    return cv
+
+
+def make_skill_tree():
+    files = []
+    for name, (rows, key) in TREE_ICONS.items():
+        _check_rows(name, rows)
+        cv = Canvas(16, 16)
+        rows_to(cv, rows, key)
+        cv.outline()
+        files.append(cv.save(f"icons/{name}.png"))
+    for bid, maker in (("gate", _gate), ("watchtower", _watchtower)):
+        cv = maker()
+        cv.outline()
+        files.append(cv.save(f"buildings/{bid}.png"))
+        files.append(flash_of(16, 16, cv.get).save(f"buildings/{bid}_w.png"))
+    files += make_toolbar_icons(["gate", "watchtower"])
+    return files
+
+
 def main(argv):
     args = [a for a in argv[1:] if not a.startswith("--")]
     only = args[0] if args else "all"
@@ -2829,6 +3078,8 @@ def main(argv):
         files += make_tech_icons()
     if only in ("all", "village"):
         files += make_village()
+    if only in ("all", "tree"):
+        files += make_skill_tree()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

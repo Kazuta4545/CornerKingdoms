@@ -7,7 +7,8 @@ extends RefCounted
 ## no refund (GridModel.remove_at, so paths re-open like a demolish). The
 ## Keep falling emits keep_fell. Ticked by main._process, so pause stops it.
 ## Techs: hp_mult (Masonry) raises every max HP and heals the difference;
-## regen_mult (Repair Crews) divides regen_every.
+## regen_mult (Repair Crews) divides regen_every; type_mult {type id: x}
+## (Stone Walls: walls x2) multiplies one type's max HP on top of hp_mult.
 
 signal damaged(id: int, hp: int, max_hp: int)
 signal destroyed(id: int, info: Dictionary)
@@ -20,6 +21,7 @@ var regen_every := 2.0
 var regen_amount := 1
 var hp_mult := 1.0
 var regen_mult := 1.0
+var type_mult: Dictionary = {}   ## type id -> extra max HP multiplier (techs); empty = none
 var time := 0.0
 ## id -> {"hp": int, "max": int, "last_hit": float, "regen_t": float, "flash": int}
 var state: Dictionary = {}
@@ -43,7 +45,8 @@ func max_for(type_id: String) -> int:
 	var base := int(catalog.get_type(type_id).get("hp", 0))
 	if base <= 0:
 		return 0
-	return base if hp_mult == 1.0 else maxi(1, roundi(base * hp_mult))
+	var k := hp_mult * float(type_mult.get(type_id, 1.0))
+	return base if k == 1.0 else maxi(1, roundi(base * k))
 
 
 func _on_placed(id: int) -> void:
@@ -116,8 +119,10 @@ func tick(delta: float) -> void:
 
 ## Masonry: every max HP is rescaled; each building gains (or loses) the
 ## difference, staying between 1 and its new max.
-func set_hp_mult(k: float) -> void:
+func set_hp_mult(k: float, types = null) -> void:
 	hp_mult = k
+	if types is Dictionary:
+		type_mult = types.duplicate()
 	for id in state:
 		var s: Dictionary = state[id]
 		var m := max_for(str(model.get_building(id).type))

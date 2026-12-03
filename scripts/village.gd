@@ -32,6 +32,9 @@ var quests: Node                 ## quests.gd: the quest chain
 var quest_panel: PanelContainer  ## quest_panel.gd: top left
 var tutorial: Node               ## tutorial.gd: one-line hints above the toolbar
 var achievements: Node           ## achievements.gd: toast + pause menu page
+const OFFER_SECONDS := 4.0
+var _offer := ""                 ## "<city>:<camp id>" waiting for the second click (Camp Diplomacy)
+var _offer_at := 0
 
 
 static func on() -> bool:
@@ -64,6 +67,12 @@ func setup(p_main: Node) -> void:
 	tutorial.setup(main, self)
 	main.toolbar.set_shop_mode(true)
 	main.toolbar.add_shop_toggle(toggle_shop)
+	# Skill tree: buildings that need a tech (Gate, Watchtower) get shop
+	# buttons, locked until it is researched ("Research Stone Walls").
+	for bt in main.catalog.extra_types:
+		if str(bt.get("needs_tech", "")) != "":
+			main.toolbar.add_type(bt)
+	main.research.finished.connect(func(_t): shop.refresh())
 	for t in main.towns:
 		wire_town(t)
 	shop.refresh()
@@ -82,6 +91,7 @@ func wire_town(t: RefCounted) -> void:
 		t.view.add_child(t.camps)
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
+		t.view.ground_cell_clicked.connect(_on_ground_cell.bind(i))
 	shop.evaluate(t, true)
 
 
@@ -110,6 +120,34 @@ func _on_camp_won(camp: Dictionary, paid: Dictionary, i: int) -> void:
 	t.notify("%s joins you!%s" % [camp.name, "" if got == "free" else " +" + got], main.NEWS_SECONDS)
 	shop.evaluate(t)
 	emit_event("camp", {"town": i, "camp": str(camp.id)})
+
+
+## A click on open ground: a neutral camp's hall offers Camp Diplomacy. The
+## first click names the price, a second click on the same hall within
+## OFFER_SECONDS pays it (camps.buy).
+func _on_ground_cell(cell: Vector2i, i: int) -> void:
+	var t: RefCounted = main.towns[i]
+	if t.camps == null:
+		return
+	var c: Dictionary = t.camps.camp_at(cell)
+	if c.is_empty():
+		_offer = ""
+		return
+	if t.camps.buyout.is_empty():
+		main.show_message("%s: beat its guards, or research Camp Diplomacy" % c.name)
+		return
+	var why: String = t.camps.can_buy(c)
+	var key := "%d:%s" % [i, c.id]
+	if why == "" and _offer == key and Time.get_ticks_msec() - _offer_at <= OFFER_SECONDS * 1000:
+		_offer = ""
+		t.camps.buy(c)
+		return
+	_offer = key if why == "" else ""
+	_offer_at = Time.get_ticks_msec()
+	if why != "":
+		main.show_message(why)
+	else:
+		main.show_message("Click again: pay %s to win %s" % [main.economy.amounts_text(t.camps.buyout), c.name])
 
 
 func _on_trained(_id: int, units: Array, i: int) -> void:

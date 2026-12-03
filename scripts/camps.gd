@@ -17,6 +17,10 @@ extends Node2D
 ## never touches it), it keeps `cave_gap` tiles from every cave's leash
 ## and `camp_gap` from other camps, the hall tiles are free, and at least
 ## `open_share` of the ring is open ground. No building may stand on it.
+##
+## Camp Diplomacy (skill tree): with `buyout` set (research.apply_effects),
+## a calm camp can be won without a fight: buy() pays the price, the guards
+## leave and the camp joins you exactly as if they had been beaten.
 
 signal camp_won(camp: Dictionary, paid: Dictionary)
 signal camp_hostile_changed(camp: Dictionary)
@@ -32,6 +36,7 @@ var town: RefCounted              ## town.gd
 var cfg: Dictionary = {}
 var camps: Array = []             ## [{id, name, origin, center, hostile, won, calm, paid}]
 var _left := 0.0
+var buyout: Dictionary = {}       ## Camp Diplomacy price ({gold: 60}); empty = not researched
 var _tex: Texture2D
 
 
@@ -288,6 +293,43 @@ func _defend(c: Dictionary, intruders: Array) -> void:
 		g.order = "attack"
 		g.target = best.uid
 		g.repath = 0.0
+
+
+## The unwon camp whose hall covers tile `cell` ({} = none).
+func camp_at(cell: Vector2i) -> Dictionary:
+	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
+		if Rect2i(c.origin, Vector2i(2, 2)).has_point(cell):
+			return c
+	return {}
+
+
+## "" when camp `c` can be bought now, else why not.
+func can_buy(c: Dictionary) -> String:
+	if buyout.is_empty():
+		return "Research Camp Diplomacy to buy camps"
+	if c.is_empty() or c.won or c.get("lost", false):
+		return "No camp to buy"
+	if c.hostile:
+		return "%s is hostile: wait until it calms" % c.name
+	if not town.economy.resources.can_afford(buyout):
+		return "Need " + town.economy.amounts_text(town.economy.resources.missing(buyout))
+	return ""
+
+
+## Camp Diplomacy: pay `buyout`, the guards go home, the camp joins you
+## (hall, land and reward as in _win). Returns "" or why not.
+func buy(c: Dictionary) -> String:
+	var why := can_buy(c)
+	if why != "":
+		return why
+	town.economy.resources.spend(buyout)
+	for g in guards(c).duplicate():
+		town.army.remove_unit(g)
+	c["bought"] = true
+	_win(c)
+	return ""
 
 
 ## Every guard is dead: the camp joins the city.

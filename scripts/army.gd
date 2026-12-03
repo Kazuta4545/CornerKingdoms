@@ -130,6 +130,11 @@ var building_hp: RefCounted
 var raid_notice := 2.0
 ## Longbows tech: extra range (tiles) per unit type, e.g. {"ranged": 1.0}.
 var range_bonus: Dictionary = {}
+## Skill tree techs (research.apply_effects; empty / 1 = the old numbers):
+## unit_hp_bonus {unit type: extra max HP} for player units spawned from now
+## on (Veterans); heal_mult divides regen_every for player units (Field Medics).
+var unit_hp_bonus: Dictionary = {}
+var heal_mult := 1.0
 ## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
 var camp_hostile: Callable = Callable()
 var _by_uid: Dictionary = {}
@@ -610,6 +615,9 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 	if d.has("body"):
 		u["body"] = int(d.body)
 	u.merge(extra, true)
+	if u.side == "player" and unit_hp_bonus.has(kind) and not extra.has("max_hp"):
+		u.max_hp += int(unit_hp_bonus[kind])
+		u.hp = u.max_hp
 	if u.side == "enemy":
 		u["base_hp"] = u.max_hp
 		u.max_hp = scaled(u.base_hp, enemy_scale)
@@ -1742,8 +1750,9 @@ func _regen(u: Dictionary, delta: float) -> void:
 		u.regen_t = 0.0
 		return
 	u.regen_t += delta
-	if u.regen_t >= regen_every:
-		u.regen_t -= regen_every
+	var every := regen_every / heal_mult if u.side == "player" and heal_mult != 1.0 else regen_every
+	if u.regen_t >= every:
+		u.regen_t -= every
 		u.hp = mini(u.max_hp, u.hp + 1)
 
 

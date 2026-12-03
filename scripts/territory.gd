@@ -31,6 +31,9 @@ var keep_override := ""
 var default_radius: Dictionary = {}
 ## Village mode: [{"center": Vector2 (tiles), "radius": float}] camp land.
 var foreign: Array = []
+## Wide Banners (skill tree): tiles added to every building that has an
+## influence radius. 0 = the old rule.
+var influence_bonus := 0.0
 
 var _cells: Dictionary = {}   ## Vector2i -> true, cached
 var _dirty := true
@@ -79,7 +82,7 @@ func sources() -> Array:
 	for id in all:
 		var r := radius_of(catalog.get_type(all[id].type))
 		if r > 0.0:
-			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus])
+			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + influence_bonus + bonus])
 	return out
 
 
@@ -127,11 +130,11 @@ func check(type: Dictionary, origin: Vector2i) -> String:
 			return "Only one %s" % type.get("name", "Keep")
 		var center := Vector2(origin) + Vector2(type.size) / 2.0
 		for cave in caves:
-			var need: float = float(type.get("influence", 0)) + float(cave.leash) + keep_clearance
+			var need: float = float(type.get("influence", 0)) + influence_bonus + float(cave.leash) + keep_clearance
 			if center.distance_to(cave.center) < need:
 				return "Too close to a cave"
 		for f in foreign:
-			if center.distance_to(f.center) < float(type.get("influence", 0)) + float(f.radius) + 1.0:
+			if center.distance_to(f.center) < float(type.get("influence", 0)) + influence_bonus + float(f.radius) + 1.0:
 				return "Too close to a camp"
 		return ""
 	if not has_keep():

@@ -103,6 +103,8 @@ func world(cave_id: String) -> Node2D:
 	w.setup(data, d, cave_index(cave_id), main.catalog, town.economy, main.sfx, cave_id)
 	w.army.enemy_scale = town.army.enemy_scale   # difficulty, before any enemy spawns
 	w.army.range_bonus = town.army.range_bonus.duplicate()   # Longbows tech
+	if main.get("research"):
+		main.research.apply_world(w)   # every other tech effect of a dungeon world
 	w.visible = false
 	w.impacts.camera = main.camera
 	w.impacts.settings = main.settings

@@ -202,6 +202,7 @@ func _ready() -> void:
 		village = VillageScript.new()
 		add_child(village)
 		village.setup(self)
+	research.apply_effects()   # tech locks + effects reach every city from the start
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -463,6 +464,7 @@ func found_settlement(show := true) -> RefCounted:
 	t.set_viewed(false)
 	for c in towns:
 		c.economy.cap_source = settlements.total_storage
+		c.economy.store_count_source = settlements.total_storehouses
 		c.economy.update_caps()
 	research.apply_effects()
 	toolbar.add_type(catalog.get_type(settlements.outpost_id))

@@ -17,6 +17,10 @@ extends RefCounted
 ##   per building "unique": true       only one per town (Research)
 ##   rate_mult {resource: x}           tech bonus on production (Better Farms);
 ##                                     empty = untouched numbers
+## Skill tree techs (set by research.apply_effects; defaults change nothing):
+##   cost_mult          building costs x (Shop Discounts), see cost_of()
+##   storage_bonus      {resource: extra cap per storage building} (Granary)
+##   tech_lock          func(type) -> "" or "Research <tech>" (Gate, Watchtower)
 ## Army hooks (set by main.gd / barracks.gd; 0 in plain economy tests):
 ##   soldiers   living soldiers: count as population and eat like workers
 ##   reserved   population held for parties waiting in a Barracks queue
@@ -41,6 +45,12 @@ var rate_mult: Dictionary = {}     ## resource id -> production multiplier (tech
 ## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
 ## this city's own storage_capacity(), as with a single town.
 var cap_source: Callable = Callable()
+## Settlements: number of storage buildings in the realm (for storage_bonus).
+## Unset = this city's own storage_buildings().
+var store_count_source: Callable = Callable()
+var cost_mult := 1.0
+var storage_bonus: Dictionary = {}
+var tech_lock: Callable = Callable()
 
 
 ## `shared`: a Settlement passes the home town's stockpile (one for the realm).
@@ -113,17 +123,45 @@ func storage_capacity() -> float:
 
 func update_caps() -> void:
 	var cap: float = cap_source.call() if cap_source.is_valid() else storage_capacity()
+	var stores := 0
+	if not storage_bonus.is_empty():
+		stores = store_count_source.call() if store_count_source.is_valid() else storage_buildings()
 	for id in resources.ids:
 		if is_inf(cap):
 			resources.caps.erase(id)
 		else:
-			resources.caps[id] = cap
+			resources.caps[id] = cap + float(storage_bonus.get(id, 0.0)) * stores
+
+
+## Buildings that add storage (Storehouses) in this city.
+func storage_buildings() -> int:
+	var n := 0
+	for info in model.buildings_view().values():
+		if int(catalog.get_type(info.type).get("storage", 0)) > 0:
+			n += 1
+	return n
+
+
+## What `type` costs now: its data cost x cost_mult (Shop Discounts), each
+## amount rounded and at least 1. cost_mult 1 = the data cost itself.
+func cost_of(type: Dictionary) -> Dictionary:
+	var base: Dictionary = type.get("cost", {})
+	if cost_mult == 1.0:
+		return base
+	var out := {}
+	for id in base:
+		out[id] = maxi(1, roundi(float(base[id]) * cost_mult)) if int(base[id]) > 0 else int(base[id])
+	return out
 
 
 # --- Placing and removing ---------------------------------------------------
 
 ## "" when `type` can be placed at `origin` right now, else a short reason.
 func check_place(type: Dictionary, origin: Vector2i) -> String:
+	if tech_lock.is_valid():
+		var locked: String = tech_lock.call(type)
+		if locked != "":
+			return locked
 	if not model.can_place(origin, type.size):
 		return "Tiles blocked"
 	if type.get("unique", false) and model.count_by_type(type.id) > 0:
@@ -139,8 +177,9 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 	var w := int(type.get("workers", 0))
 	if w > 0 and pop_used() + w > population_capacity():
 		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
-	if not resources.can_afford(type.cost):
-		return "Need " + amounts_text(resources.missing(type.cost))
+	var cost := cost_of(type)
+	if not resources.can_afford(cost):
+		return "Need " + amounts_text(resources.missing(cost))
 	return ""
 
 
@@ -149,7 +188,7 @@ func try_place(type: Dictionary, origin: Vector2i) -> String:
 	var reason := check_place(type, origin)
 	if reason != "":
 		return reason
-	resources.spend(type.cost)
+	resources.spend(cost_of(type))
 	model.place(type.id, origin, type.size)
 	return ""
 
@@ -184,8 +223,9 @@ func try_remove(cell: Vector2i) -> String:
 ## {wood: 7} = what removing a building of `type` gives back.
 func refund_for(type: Dictionary) -> Dictionary:
 	var out := {}
-	for id in type.get("cost", {}):
-		var amount := floori(float(type.cost[id]) * refund_fraction)
+	var cost := cost_of(type)
+	for id in cost:
+		var amount := floori(float(cost[id]) * refund_fraction)
 		if amount > 0:
 			out[id] = amount
 	return out
@@ -301,7 +341,7 @@ func amounts_text(amounts: Dictionary) -> String:
 
 ## Status-line summary for the toolbar: "Farm 10W  +0.5F/s  1 worker"
 func type_summary(type: Dictionary) -> String:
-	var s := "%s %s" % [type.name, amounts_text(type.cost)]
+	var s := "%s %s" % [type.name, amounts_text(cost_of(type))]
 	var produces: Dictionary = type.get("produces", {})
 	for r in produces:
 		s += "  +%s%s/s" % [str(produces[r]), short_names.get(r, r)]
@@ -320,7 +360,7 @@ func type_summary(type: Dictionary) -> String:
 func type_details(type: Dictionary) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	lines.append("%s  %dx%d" % [type.name, type.size.x, type.size.y])
-	lines.append("Cost: " + amounts_text(type.cost))
+	lines.append("Cost: " + amounts_text(cost_of(type)))
 	var produces: Dictionary = type.get("produces", {})
 	for r in produces:
 		lines.append("Makes %s%s/s" % [str(produces[r]), short_names.get(r, r)])

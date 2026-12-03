@@ -135,6 +135,14 @@ func total_storage() -> float:
 	return cap
 
 
+## Storage buildings in the whole realm (Granary's bonus counts each one).
+func total_storehouses() -> int:
+	var n := 0
+	for t in main.towns:
+		n += t.economy.storage_buildings()
+	return n
+
+
 ## True when a city off screen is being raided (raiders out, a raid counting
 ## down, or a building hit in the last few seconds).
 func alert() -> bool:
