@@ -415,29 +415,16 @@ func _draw() -> void:
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
 
 
-## A compact pixel palisade drawn from the connected section mask. The wall
-## stays within its tile, leaving a raised silhouette for archers above it.
+## A pixel palisade section: buildings/<id>_<mask>.png from the connected
+## section mask (made by tools/make_sprites.py `make_walls`, palette colours
+## only). It stays within its tile, leaving a raised silhouette for archers.
 func _draw_wall_section(info: Dictionary) -> void:
-	var p := Vector2(info.origin * TILE)
-	var mask := neighbour_mask(info)
-	var edge := Color("453c39")
-	var wood := Color("927957")
-	var light := Color("b7a078")
-	var dark := Color("6e5944")
-	# Slight southern shadow, then connected cross-pieces and the central cap.
-	draw_rect(Rect2(p + Vector2(1, 8), Vector2(14, 8)), Color("332b31"))
-	if mask & 2 or mask & 8:
-		draw_rect(Rect2(p + Vector2(0, 5), Vector2(16, 8)), edge)
-		draw_rect(Rect2(p + Vector2(0, 6), Vector2(16, 6)), wood)
-	if mask & 1 or mask & 4:
-		draw_rect(Rect2(p + Vector2(5, 0), Vector2(8, 16)), edge)
-		draw_rect(Rect2(p + Vector2(6, 0), Vector2(6, 16)), wood)
-	draw_rect(Rect2(p + Vector2(3, 3), Vector2(10, 11)), edge)
-	draw_rect(Rect2(p + Vector2(4, 4), Vector2(8, 8)), wood)
-	draw_rect(Rect2(p + Vector2(4, 4), Vector2(8, 1)), light)
-	draw_rect(Rect2(p + Vector2(4, 7), Vector2(8, 1)), dark)
-	draw_rect(Rect2(p + Vector2(4, 10), Vector2(8, 1)), light.darkened(0.2))
-	draw_rect(Rect2(p + Vector2(5, 12), Vector2(6, 1)), dark)
+	var tex := Tex.tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
+	var at := Vector2(info.origin * TILE)
+	if tex:
+		draw_texture(tex, at)
+	else:
+		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
 
 
 ## HP bar (2 px, 1 px frame) along the top of every hurt building.

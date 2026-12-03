@@ -5,7 +5,7 @@
     { "id": "homestead", "name": "Homestead", "info": "Have 5 Houses standing", "when": { "type": "build", "building": "house", "count": 5 } },
     { "id": "breadbasket", "name": "Breadbasket", "info": "Have 4 Farms standing", "when": { "type": "build", "building": "farm", "count": 4 } },
     { "id": "stonecutter", "name": "Stonecutter", "info": "Build a Quarry", "when": { "type": "build", "building": "quarry", "count": 1 } },
-    { "id": "call_to_arms", "name": "Call to Arms", "info": "Train your first party", "when": { "type": "train", "count": 3 } },
+    { "id": "call_to_arms", "name": "Call to Arms", "info": "Train your first 3 soldiers", "when": { "type": "train", "count": 3 } },
     { "id": "cave_breaker", "name": "Cave Breaker", "info": "Clear a cave", "when": { "type": "cave", "count": 1 } },
     { "id": "clean_sweep", "name": "Clean Sweep", "info": "Clear every cave of a map", "when": { "type": "all_caves" } },
     { "id": "new_horizons", "name": "New Horizons", "info": "Found a Settlement", "when": { "type": "found", "count": 1 } },

@@ -176,9 +176,9 @@ func _test_toolbar_paging() -> void:
 	print("N3 toolbar: 12 buttons page with the arrows")
 	var main: Node = await prep("meadow")
 	var tb = main.toolbar
-	tb.set_hidden([])   # all 12 building buttons (the Keep too), like walls/gates will
+	tb.set_hidden([])   # all 13 building buttons (the Keep and the Wall too)
 	await process_frame
-	check(tb.shown_indices().size() == 12 and not tb.compact, "N3 12 buttons: no compact mode")
+	check(tb.shown_indices().size() == 13 and not tb.compact, "N3 13 buttons: no compact mode")
 	check(tb.page_count() == 2 and tb._next.visible and tb._prev.visible, "N3 two pages with < > arrows (per page %d)" % tb.per_page)
 	var first2: Button = tb._buttons[tb.shown_indices()[tb.per_page]]
 	var first1: Button = tb._buttons[tb.shown_indices()[0]]

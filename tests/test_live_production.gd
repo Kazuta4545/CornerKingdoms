@@ -30,9 +30,9 @@ func _initialize() -> void:
 	var cat: BuildingCatalog = main.catalog
 
 	# A normal opening from the real starting stockpile, then a richer town.
-	# The Keep comes first (free). Influence rules are tested in
+	# The Keep comes first (free), south of the North Burrow's keep-free zone. Influence rules are tested in
 	# test_influence.gd; here the whole map counts as inside so the old layout works.
-	check(e.try_place(cat.get_type("keep"), Vector2i(10, 8)) == "", "Keep placed")
+	check(e.try_place(cat.get_type("keep"), Vector2i(10, 14)) == "", "Keep placed")
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
 	main.camera.set_cam(Vector2i.ZERO)

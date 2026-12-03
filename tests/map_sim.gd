@@ -124,7 +124,7 @@ func run_map(id: String) -> Dictionary:
 		if not placed:
 			res.note = res.note if res.note != "" else "no spot for " + type_id
 			return res
-	for p in ["melee", "ranged"]:
+	for p in ["melee", "melee", "melee", "ranged", "ranged", "ranged"]:   # one soldier per training
 		while main.barracks.enqueue(barracks, p) != "" and t < LIMIT:
 			tick()
 	while main.army.soldier_count() < 6 and t < LIMIT:

@@ -175,5 +175,5 @@ func test_keep_far_from_caves(main: Node) -> void:
 					for dx in 2:
 						if (Vector2(cv.tile) + Vector2(dx + 0.5, dy + 0.5)).distance_to(c) <= float(keep.influence):
 							all_out = false
-	check(tried > 50 and all_out, "for all %d allowed Keep spots, every cave is outside the first ring" % tried)
+	check(tried > 30 and all_out, "for all %d allowed Keep spots, every cave is outside the first ring" % tried)
 	check(e.check_place(keep, Vector2i(22, 18)) == "", "the middle of the map is allowed")

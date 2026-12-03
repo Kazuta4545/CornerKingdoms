@@ -37,7 +37,7 @@
       "info": "Villagers walk 2x faster and prefer roads" },
     { "id": "wall", "hp": 35, "name": "Wall", "size": [1, 1], "color": "#927957",
       "cost": { "wood": 5 }, "wall": true,
-      "info": "Blocks ground movement. Soldiers can climb and cross connected wall sections; one soldier per section. Archers gain +1 tile range on walls." },
+      "info": "Soldiers climb it; archers +1 range on it" },
     { "id": "pond", "name": "Pond", "size": [1, 1], "color": "#3f66a3",
       "cost": { "wood": 2 }, "autotile": true, "underlay": "water",
       "info": "Decoration (villagers walk around it)" },
