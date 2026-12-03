@@ -1607,3 +1607,51 @@ Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New
 - Game: `claude/blissful-ride-ygtdzw` merged into `main` at Jamie's request (merge commit bf53538).
 - Web: `--export-pack "Web"` from main bf53538 → `index.pck` 1,080,700 bytes (md5 f317263f409ce6c5706b773606ef258d), copied to the site's `public/game/`, the `"index.pck"` size in `public/game/index.html` updated (1006724 → 1080700), plus a "Village life" card on the home page. Site branch merged into the site's `main` (9bafd6b); Vercel redeploys from main. Engine files untouched (still Godot 4.7.2, so the pck-only route is valid).
 - Where to resume: everything above is done. Left for Jamie's PC: AGENTERN TASKS A1 (exe + zip) and A2 (hand test). Then the NEXT SESSION plan (tech tree).
+
+## ChatGPT (Codex) work, 2026-12-01 and 12-02 (written afterwards from the commits; ChatGPT left no notes)
+Pushed straight to `main` as Kazuta4545. Not rewritten or reverted by anyone; later commits only fix forward.
+- **646c67b (12-01)** Research "Start" click fix (`research_panel.gd`: the Start control stays visible between press and release) + a frame-spanning test in test_research; Windows zip refreshed.
+- **eb900f6 (12-02) "feat: support wall platform movement"** (26 files):
+  - **Wall** building (`data/buildings.json`: 1x1, 5 Wood, HP 35, `"wall": true`, no tech lock, no gate). Drawn in code by `grid_view.gd` `_draw_wall_section` (no sprite file, no toolbar icon).
+  - Soldiers climb and walk along connected wall sections, one soldier per section; Archers get +1 range on walls (`army.gd` `walls_enabled`, set in `town.gd`).
+  - **Northbarrow Clan** hostile settlement: `data/hostile_settlements.json` + `caves.json` `raid_source` ("North Burrow", a 2x2 cave found by `caves.gd` `_find_northern_source` near the top edge, centre column) + `raids.gd` `_tick_faction`. First raid after 75 s, then every 120 s (shrinks 12 s per 240 s stage, min 60 s), parties of 2 growing to 6, target = nearest live neutral camp, else Keep/Outpost, else any building. Also `raids.on_building_placed`: cave enemies within 8 tiles of a newly built building attack it. The Keep may not be built near the North Burrow (`keep_rules()`).
+  - **Training is one soldier at a time**: `units.json` parties are now "Shieldman" 7F 5W and "Archer" 7F 9W, 4 s each, +1 pop (was 3 per party for 20F 15W / 20F 25W, 10 s / 12 s). Queue entries carry `count`.
+  - Shift + right click queues ground waypoints; two-finger hold on touch queues one.
+  - Save VERSION 4 -> 5 (optional `count`, queued waypoints, `faction`, camp `lost`); older saves are upgraded with defaults.
+  - New tests `tests/test_walls.gd` (48), `tests/test_hostiles.gd` (18); test_army 65 -> 73, test_save 59 -> 60, test_save_v2 41 -> 42, test_touch 16 -> 17; test_maps, test_raids, test_neutral_camps, test_research edited.
+  - `project.godot` was rewritten by the Godot editor (comment header, one setting moved, `[input_devices]` block removed: see gap 2).
+- Site **17b8821 (12-02)**: web pck with walls (index.pck 1,099,972 bytes) + a site PROGRESS entry that listed 11 suites as passed.
+
+## Catch-up + tech tree chat (2026-12-03, cloud)
+Goal: Part 1 finish the wall + north-raid work (gaps below), Part 2 the tech tree. Cloud session, Linux, Godot 4.7.2 (SHA-512 checked). Branches: `claude/finish-walls` (Part 1), `claude/tech-tree` (Part 2). Nothing merged, nothing deployed.
+
+### Step 1: state check (done)
+- Cloud container = fresh clones of GitHub. Game `main` = origin/main = eb900f6, site `main` = origin/main = 17b8821, no stashes, no untracked files, nothing ahead or behind. **I cannot see Jamie's PC**: if ChatGPT left uncommitted/unpushed files in `C:\Users\jamie\Documents\Corner Kingdoms` or `...\corner-kingdoms-site`, they are not in this session. Check there with `git status` (steps in the Part 1 report).
+- Branch `codex/research-start-fix` still exists on origin (stale copy of 646c67b). Untouched.
+
+### Step 2: baseline on main eb900f6 (before any change; Linux, headless; also re-run serially to rule out load)
+**Result: ChatGPT's push broke 6 suites and 3 sims.** The "11 suites passed" note only covered suites that still pass.
+| Suite | pre-ChatGPT (7f59949) | main eb900f6 | Cause |
+|---|---|---|---|
+| test_influence | 48/0 | 47 pass, **1 fail** | "tried > 50 allowed Keep spots": the North Burrow's clearance leaves 41 on Meadow (check threshold, not a game bug) |
+| test_live_production | 15/0 | 6 pass, **9 fail** | the test's Keep at (10,8) is now "Too close to a cave" (North Burrow at (23,1)) |
+| test_research | 53/0 | 53 pass, **3 fail** | toolbar now 12 buttons not 11 (Wall); Drill Yard check assumes a 10 s party (now 4 s) |
+| test_review | 46/0 | 45 pass, **1 fail** | "12 buttons: no compact mode": there are 13 now |
+| test_scene | 37/0 | 37 pass, **1 fail** | the Wall's info text is too long for the hover box (real UI bug) |
+| test_tutorial_quests | 67/0 | 58 pass, **9 fail** | quest 8 "train 3 soldiers" now needs 3 trainings (one party = 1 soldier); hint/achievement text still says "party" |
+| test_neutral_camps | 56/0 | 56/0 or 55/1 | **flaky, pre-existing**: "guards attack the intruder" failed 1 of 3 runs on main AND 1 of 3 on 7f59949 |
+| all others | | pass | achievements 30, army 73, building_hp 45, camera 44, caves 29, difficulty 49, dungeon 155, economy 81, grid_model 33, hostiles 18, maps 38, menu 60, nav 16, pin 38, raids 42, save 60, save_v2 42, settings 19, settlements 85, sfx 158, shop 75, touch 17, walkers 14, walls 48, window 52 |
+`tests/test_base.gd` is a helper, not a suite (it never exits: ignore).
+Sims on main: **balance_sim FAIL, raid_sim FAIL, settlement_sim FAIL, map_sim FAIL (19 of 20 maps), dungeon_sim PASS (table identical to 7f59949)**. On 7f59949 all five PASS.
+
+### Step 3: the gaps, verified
+1. **PROGRESS had nothing for ChatGPT's work**: confirmed, written above.
+2. **`emulate_mouse_from_touch` removed from project.godot: NOT a bug.** Godot's default for that setting is `true` and the editor drops settings equal to the default when it saves. Checked by running: `ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch")` is `true` on main and on 7f59949. Taps still become clicks. A regression check goes into test_touch; the real tap test is in the browser with touch emulation (Part 1 step 6).
+3. **No wall icon, wall not in the palette: confirmed.** `icons/wall.png` doesn't exist, so the toolbar and shop show the generic coloured box (`toolbar.gd` `_icon_for`). `_draw_wall_section` uses 5 colours (453c39, 927957, b7a078, 6e5944, 332b31) and **none of them is in the 32-colour palette**, so the "palette check for art" rule was broken. The Wall's info text is also too long for the hover box (test_scene).
+4. **Windows zip built before walls: confirmed.** The zip was last changed in 646c67b (12-01); eb900f6 didn't touch `build/`. Its exe has no walls, no north raids, no one-soldier training.
+5. **README/PLAY.txt controls: confirmed**, nothing about walls, waypoints, one-soldier training or the north raids.
+6. **Sims: broken, two separate causes.**
+   a. `balance_sim`, `map_sim`, `settlement_sim` queue "one melee party + one ranged party" and wait for 6 soldiers; each party is now 1 soldier (army of 2, never 6). Fix = queue 3 + 3.
+   b. **Real balance problem, not a sim bug:** the Northbarrow raid timer starts at game start and the first raid comes at 75 s whether or not the player can defend. Measured (Keep + House, no soldiers, Meadow): raid #1 at 75 s (12 enemy units on the map), Keep 150 -> 114 HP at 100 s, **Keep destroyed at 137 s**. In `map_sim` the Keep dies while the sim waits for wood, so 19 of 20 maps fail with "Place your Keep first". New players get their first soldier at about 3 min (old balance_sim: Barracks at 133 s). Needs Jamie's call (below).
+   c. `raid_sim` FAIL only by its own rule ("PASS = a building took damage"): the 6 waiting soldiers now kill every raider with 0 damage (old run: 8 HP). That is a better defence, not a bug; the PASS rule needs rewording. Its result also includes the faction raid (75 s).
+7. **Old wall plan (stone Wall + Gate, Stone Walls tech) vs the built wood Wall: confirmed mismatch.** Needs Jamie's walls answer before Part 2.
