@@ -1967,3 +1967,10 @@ New files: `scripts/auto_jobs.gd`, `data/auto_jobs.json`, `tests/test_auto_jobs.
 - A Settlement's own latch works through the same code and the news line gets the city prefix when off screen; only the home city's latch is tested through the scene.
 - The Windows exe and the web build are NOT rebuilt (waiting for "push"); the site repo is untouched.
 - Upstream: `claude/villager-jobs-5f82is` is still UNMERGED. This branch contains it (f13b400) plus this work; merging this branch into main would bring both.
+
+### Step 9: "push" (Jamie said push; done 2026-12-04)
+- **Game repo:** `claude/auto-job-assignment-dbypa3` (which contains `claude/villager-jobs-5f82is`) fast-forwarded into `main`: `aceb29a..8dd6cff`, pushed. Nothing else on main.
+- **Web export:** downloaded the official 4.7.2 export templates (1.28 GB, SHA-512 matched), installed only `web_nothreads_release.zip`, `godot --headless --path . --export-release "Web" build/web/index.html` exit 0 (pck 1,218,112 bytes; `build/web` is git-ignored here).
+- **Smoke test** (headless Chromium, phone viewport 390 x 844, touch on, local server): console shows Godot 4.7.2, WebGL 2.0, single-threaded, `window: web build`, catalog with 17 types incl. the Monument (village mode ON), the map and dungeons lines; no errors, one harmless "AudioContext not allowed to start" warning (no user gesture yet). A touch tap placed the Keep (quest "Place your Keep!" done), V opened the People panel ("Food short: build a Farm" hint shown), tapping Auto gave "No free slot: build a Farm", tapping Always switched it to ON. A real farm + villagers flow was not driven in the browser (the shop has to unlock buildings first).
+- **Site repo:** `public/game/` replaced by the new build (only `index.pck` and one number in `index.html`'s `GODOT_CONFIG` changed; line endings kept CRLF to keep the diff small), commit `bcf83b0`, pushed to `main` (`8cf8744..bcf83b0`). Vercel status for that commit: see the chat for the final state.
+- Still NOT done: the Windows exe + zip (needs Jamie's PC with the Mono console export), hand play on the live site, real phone check.
