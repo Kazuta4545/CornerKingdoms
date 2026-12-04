@@ -36,6 +36,8 @@ const FLASH_SECONDS := 3.0
 const AUTO_TIP := "Fills idle villagers: Food first, then what you lack"
 const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
 const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
+const CLOSE_TIP := "Close (V or Esc)"
+const DEFAULT_TIP := "Tap or hover a job. Hold + / - to repeat."
 const COL_TITLE := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_BAD := Color("d9714a")
@@ -56,6 +58,7 @@ var _imp_frac := 0.0
 var _hover := ""
 var _flash := ""                   ## result of the last Auto press, shown for a moment
 var _flash_left := 0.0
+var _flash_owner := ""             ## the control it came from: moving to another one ends it
 var _wants: Dictionary = {}        ## group -> "ids" of the desire icons shown now
 var _hold: Dictionary = {}         ## {"job", "dir", "t"} while a button is held
 
@@ -80,17 +83,21 @@ func build(p_main: Node, top: float) -> void:
 	head.add_child(title)
 	auto_button = small_button("Auto", AUTO_SKIN, AUTO_HIT)
 	auto_button.pressed.connect(_on_auto)
-	auto_button.mouse_entered.connect(func(): _hover = "auto")
+	auto_button.mouse_entered.connect(_set_hover.bind("auto"))
+	auto_button.mouse_exited.connect(_leave.bind("auto"))
 	head.add_child(auto_button)
 	latch_button = small_button("Always OFF", LATCH_SKIN, LATCH_HIT)
 	latch_button.toggle_mode = true
 	latch_button.add_theme_color_override("font_pressed_color", COL_TITLE)
 	latch_button.add_theme_color_override("font_hover_pressed_color", COL_TITLE)
 	latch_button.toggled.connect(_on_latch)
-	latch_button.mouse_entered.connect(func(): _hover = "latch")
+	latch_button.mouse_entered.connect(_set_hover.bind("latch"))
+	latch_button.mouse_exited.connect(_leave.bind("latch"))
 	head.add_child(latch_button)
 	close_button = small_button("x", CLOSE_SKIN, CLOSE_HIT)
 	close_button.pressed.connect(close)
+	close_button.mouse_entered.connect(_set_hover.bind("close"))
+	close_button.mouse_exited.connect(_leave.bind("close"))
 	head.add_child(close_button)
 	status = UiKit.label("")
 	status.clip_text = true
@@ -107,7 +114,7 @@ func build(p_main: Node, top: float) -> void:
 	impress_row.add_theme_constant_override("separation", 3)
 	impress_row.custom_minimum_size = Vector2(0, 10)
 	impress_row.mouse_filter = Control.MOUSE_FILTER_PASS
-	impress_row.mouse_entered.connect(func(): _hover = "impress")
+	impress_row.mouse_entered.connect(_set_hover.bind("impress"))
 	var star := TextureRect.new()
 	star.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	star.custom_minimum_size = Vector2(8, 8)
@@ -142,7 +149,7 @@ func _row(group: String, with_buttons: bool) -> Control:
 	h.custom_minimum_size = Vector2(0, ROW_H)
 	h.add_theme_constant_override("separation", 3)
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
-	h.mouse_entered.connect(func(): _hover = group)
+	h.mouse_entered.connect(_set_hover.bind(group))
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(16, 16)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -175,11 +182,11 @@ func _row(group: String, with_buttons: bool) -> Control:
 		var minus := small_button("-", PM_SKIN, PM_HIT)
 		minus.button_down.connect(_press.bind(group, -1))
 		minus.button_up.connect(_release)
-		minus.mouse_entered.connect(func(): _hover = group)
+		minus.mouse_entered.connect(_set_hover.bind(group))
 		var plus := small_button("+", PM_SKIN, PM_HIT)
 		plus.button_down.connect(_press.bind(group, 1))
 		plus.button_up.connect(_release)
-		plus.mouse_entered.connect(func(): _hover = group)
+		plus.mouse_entered.connect(_set_hover.bind(group))
 		var box := CenterContainer.new()
 		box.mouse_filter = Control.MOUSE_FILTER_PASS
 		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -282,12 +289,30 @@ func _act(job: String, dir: int) -> void:
 	refresh()
 
 
+## The pointer (or a finger) is on control `h` now. The result of an Auto
+## press stays only while it is on the Auto button: any other control's tip
+## shows at once.
+func _set_hover(h: String) -> void:
+	if _flash_left > 0.0 and h != _flash_owner:
+		_flash_left = 0.0
+	_hover = h
+
+
+## The pointer left button `h` for an empty spot: its tip goes (an Auto result
+## stays its 3 s).
+func _leave(h: String) -> void:
+	if _hover == h:
+		_hover = ""
+
+
 ## Auto: give every idle villager a job now (auto_jobs.gd), say what happened.
 func _on_auto() -> void:
 	var jobs := _jobs()
 	if jobs == null:
 		return
 	var res := jobs.auto.run(main.economy)
+	_hover = "auto"   # (a tap may arrive without a hover first)
+	_flash_owner = "auto"
 	_flash = str(res.text)
 	_flash_left = FLASH_SECONDS
 	main.show_message(_flash)
@@ -452,9 +477,11 @@ func _info_text(jobs: Jobs, e: Economy) -> String:
 		return AUTO_TIP
 	if _hover == "latch":
 		return LATCH_TIP_ON if jobs.auto.latch else LATCH_TIP_OFF
+	if _hover == "close":
+		return CLOSE_TIP
 	if _hover == "" or not (rows.has(_hover) or _hover == "impress"):
 		var warn := jobs.auto.food_warning(e)
-		return warn if warn != "" else "Hover a job. Hold + / - to repeat."
+		return warn if warn != "" else DEFAULT_TIP
 	if _hover == "idle":
 		return "Idle villagers eat but make nothing."
 	if _hover == "impress":

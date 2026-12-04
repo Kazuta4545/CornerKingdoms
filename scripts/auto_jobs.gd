@@ -44,6 +44,10 @@ var mood_weight := 0.5
 var latch_seconds := 3.0
 
 var latch := false              ## the "Always" switch
+## Optional: func(building type: Dictionary) -> bool, false = not a goal. The
+## game sets it from the shop's unlocks (village.gd), so a building the shop
+## does not offer yet is not saved up for. Unset = every building may be one.
+var goal_filter: Callable
 var _cool := 0.0                ## seconds until the latch may run again
 
 
@@ -124,7 +128,8 @@ func is_full(e: Economy, r: String) -> bool:
 
 
 ## What the player is waiting for: the cheapest building of `goal_buildings`
-## that cannot be paid yet (and is not locked / already built if unique).
+## that cannot be paid yet (and is not locked by a tech, impressiveness or
+## `goal_filter` (the shop), nor unique and already built).
 ## {"id", "missing": {resource: amount}} or {} when everything is affordable.
 func goal_of(e: Economy) -> Dictionary:
 	var best := {}
@@ -136,6 +141,8 @@ func goal_of(e: Economy) -> Dictionary:
 		if e.tech_lock.is_valid() and str(e.tech_lock.call(t)) != "":
 			continue
 		if e.impress_lock.is_valid() and str(e.impress_lock.call(t)) != "":
+			continue
+		if goal_filter.is_valid() and not bool(goal_filter.call(t)):
 			continue
 		if t.get("unique", false) and _built(e, str(id)):
 			continue
