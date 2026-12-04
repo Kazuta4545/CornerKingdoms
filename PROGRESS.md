@@ -1867,12 +1867,12 @@ Every suite passes, 4 in parallel: achievements 30, army 73, auto_defend 11, bui
 No other old test or sim was edited.
 
 ### What is NOT verified
-- Hand play: nobody has played this with a mouse for a whole session. Headless tests, sims and 5 xvfb screenshots only (`screenshots/people_hud.png`, `people_panel.png`, `people_desires.png`, `people_hud_unhappy.png`).
+- Hand play: nobody has played this with a mouse for a whole session. Headless tests, sims and 4 xvfb screenshots only (`screenshots/people_hud.png`, `people_panel.png`, `people_desires.png`, `people_hud_unhappy.png`).
 - Phones and Safari: not tried. Touch relies on Godot's built-in touch-to-mouse emulation (the +/- hold-to-repeat is driven by button_down, tested with mouse events only).
 - The Windows exe has not been rebuilt (do this on Jamie's PC after "push").
 - The web build has NOT been exported or pushed (waiting for "push"). The site repo is untouched.
 - Balance of growth, thresholds and desire weights is tuned by the sims only (impress_sim, balance_sim --village); a real player's pace may differ (first threshold at 5:58 in the sim; the target was 5-8 minutes).
-- The 8 px desire icons are all tinted the same red-orange, so they are told apart by shape (apple, log, shield, stall, wave, house) and by the hover line; readable in the screenshots at 3x, not tested on a small real screen.
+- The 8 px desire icons are all tinted the same red-orange, so they are told apart by shape and by the hover line; readable in the screenshots at 3x, not tested on a small real screen.
 - Pre-existing, not touched: the achievement toast can sit over the People panel's bottom info line for a few seconds.
 
 ### To do on Jamie's PC (after "push")
