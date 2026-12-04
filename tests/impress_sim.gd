@@ -98,8 +98,9 @@ func _run() -> void:
 		e.jobs.auto.set_latch(true)
 	if hold and e.jobs:
 		e.jobs.auto.hold_back = true
+	# Always village mode here: the Storehouse is 4x4 (x 21-24, y 22-25), so the first Woodcutter moves beside it.
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
-		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
+		["woodcutter", Vector2i(25, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
 		["house", Vector2i(28, 17)]]
 	for step in build:
@@ -128,8 +129,9 @@ func _run() -> void:
 		tick()
 	line("cave cleared: %s" % best.cleared)
 	# What a player does next.
-	var later := [["research", Vector2i(24, 22)], ["house", Vector2i(30, 17)], ["market", Vector2i(24, 25)],
-		["farm", Vector2i(24, 15)], ["house", Vector2i(28, 24)], ["manor", Vector2i(20, 25)]]
+	# (research, market and manor moved off the 4x4 Storehouse's tiles)
+	var later := [["research", Vector2i(25, 24)], ["house", Vector2i(30, 17)], ["market", Vector2i(24, 26)],
+		["farm", Vector2i(24, 15)], ["house", Vector2i(28, 24)], ["manor", Vector2i(19, 25)]]
 	var researched := false
 	var step := 0
 	while t < LIMIT:

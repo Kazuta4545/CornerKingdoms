@@ -84,8 +84,10 @@ func _run() -> void:
 		e.jobs.auto.set_latch(true)
 	if hold and e.jobs:
 		e.jobs.auto.hold_back = true
+	# Village mode: the Storehouse is 4x4 (x 21-24, y 22-25), so the first Woodcutter moves beside it.
+	var cutter1 := Vector2i(25, 22) if village else Vector2i(22, 22)
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
-		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
+		["woodcutter", cutter1], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
 		["house", Vector2i(28, 17)]]
 	for step in build:

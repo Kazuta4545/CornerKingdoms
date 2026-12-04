@@ -2230,7 +2230,7 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - [x] Step 4: 4x4 Storehouse + Woodcutter rule + `source_check` hook, done
 - [x] Step 5: sprite + piles, done
 - [x] Step 6: carriers
-- [ ] Step 7: sims before/after
+- [~] Step 7: sims before/after (run; WAITING for Jamie's approval, see below)
 - [ ] Step 8: phone + web
 - [ ] Step 9: final run, commit, push, report
 
@@ -2328,3 +2328,34 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - **Cost:** 8 carriers = 9.7 us of logic per frame natively (headless, 2000 frames); drawing is at most 8 small textures. Web frame time is measured in step 8.
 - **Screenshot:** `screenshots/yard_carriers.png` (`tests/carriers_shot.gd`, xvfb, 3x): a villager with a log, one with a stone and one with a coin heading for the yard; the piles are in the Storehouse's yard.
 - **Suites:** 46 suites, **2878 passed, 0 failed**.
+
+### Step 7: sims before / after (run, WAITING for Jamie: moves over ~10%)
+**What I changed in the sims:** the plain sims use the 1x1 Storehouse and are untouched. The village sims (`balance_sim --village`, all three `impress_sim`) put buildings at fixed tiles; the 4x4 Storehouse covers x 21-24, y 22-25, so the first Woodcutter, the Research building, the Market and the Manor moved to free tiles beside it (`balance_sim.gd`: Woodcutter 1 (22,22) -> (25,22) in village mode only; `impress_sim.gd`: Woodcutter (25,22), Research (25,24), Market (24,26), Manor (19,25)). Without that move the village sims built nothing for 15 minutes (the first run: balance FAIL, impress FAIL).
+
+Baseline = start of this branch (step 1); after = HEAD with carriers, same seeds, 11 sims, same runner.
+
+| Sim | Before | After | Move |
+|---|---|---|---|
+| balance (plain) | PASS | identical log | 0 |
+| map, north_raid, raid, dungeon, settlement (plain) | PASS | identical (only the leak warnings at exit and the us/tick timing line differ) | 0 |
+| balance --village: barracks built | 0:43 | 0:52 | **+21%** |
+| balance --village: army ready (6 soldiers) | 1:49 | 1:58 | +8% |
+| balance --village: arrives at Mossy Hollow | 2:07 | 2:16 | +7% |
+| balance --village: survivors after the cave | 4 | 5 | PASS both |
+| balance --village --latch | same as above | same as above | PASS both |
+| impress / impress --latch: first level | 5:58 | 6:07 | +2.5% (window 5:00-8:00, PASS) |
+| impress: Imp at 6:00 | 50.4 | 44.7 | **-11%** (the level came 9 s later) |
+| impress: Imp at 12:00 | 78.2 | 75.2 | -4% |
+| impress: standing at 12:00 | 23.0 | 23.5 | +0.5 (Storehouse impress 0.5 -> 1.0) |
+| impress --pure (Auto only, no hunger fix) | PASS at 5:58 | **FAIL, never** | over 10% |
+
+**Why:** (1) the 4x4 costs 15 Wood instead of 10: the opening is 5 Wood slower, so the Barracks comes 9 s later and everything after shifts. (2) The impress standing is +0.5. (3) `--pure` is a knife-edge scenario by design (it shows what "never removes a villager" costs): in the baseline it ends at Food 5 and -0.05/s. After the change the Hollow fight leaves one more soldier alive (Pop 12 instead of 11), so food is -0.10/s, runs out around 5 minutes, the town starves and never reaches level 1.
+
+**Variants tried (data changed for the test only, then restored):**
+| Variant | balance --village barracks / arrival | impress first level | impress --pure |
+|---|---|---|---|
+| as built (15 Wood, impress 1.0) | 0:52 / 2:16 | 6:07 | FAIL |
+| 10 Wood, impress 1.0 | 0:43 / 2:07 (identical to before) | 5:58 | FAIL |
+| 15 Wood, impress 0.5 | 0:52 / 2:16 | 6:07 | FAIL |
+| 10 Wood, impress 0.5 | 0:43 / 2:07 (identical) | 5:58 | FAIL |
+So the Wood cost alone explains the timing shifts; `--pure` fails in every variant (the extra survivor comes from the changed layout and paths, not from the numbers).
