@@ -1800,3 +1800,84 @@ Every suite passes, 4 in parallel: achievements 30, army 73, auto_defend 11, bui
 - `tests/test_save_v6.gd`: 54 checks (no village keys without village mode, home + Settlement round trip through a real file, versions 5 and 4 load like the old game, nine kinds of broken value refused, odd values made safe).
 - Old test changed: `tests/test_neutral_camps.gd` line 246 asserted "version == 5 and VERSION == 5"; it now asserts the current version (>= 5). Intended: the version bump.
 - Flaky when 4 suites run in parallel (they share `user://` files / timing): test_save_v2 once, test_sfx once ("every voice busy"); both pass alone, repeatedly. Not caused by this work (neither touches jobs).
+
+### Step 8: full run (Linux, Godot 4.7.2, headless; 4 suites in parallel, then the 2 flaky ones alone)
+| Suite | Baseline (aceb29a) | Now |
+|---|---|---|
+| achievements | 30 | 30 |
+| army | 73 | 73 |
+| auto_defend | 11 | 11 |
+| building_hp | 45 | 45 |
+| camera | 44 | 44 |
+| caves | 29 | 29 |
+| desires | new | 117 |
+| difficulty | 49 | 49 |
+| dungeon | 155 | 155 |
+| economy | 81 | 81 |
+| finish_walls | 16 | 16 |
+| grid_model | 33 | 33 |
+| growth | new | 41 |
+| hostiles | 18 | 18 |
+| impress | new | 103 |
+| influence | 48 | 48 |
+| jobs | new | 95 |
+| live_production | 15 | 15 |
+| maps | 38 | 38 |
+| menu | 60 | 60 |
+| nav | 16 | 16 |
+| neutral_camps | 56 | 56 |
+| people_panel | new | 51 |
+| pin | 38 | 38 |
+| raids | 42 | 42 |
+| research | 56 | 56 |
+| review | 46 | 46 |
+| save | 60 | 60 |
+| save_v2 | 42 | 42 |
+| save_v6 | new | 54 |
+| scene | 38 | 38 |
+| settings | 19 | 19 |
+| settlements | 85 | 85 |
+| sfx | 158 | 158 |
+| shop | 75 | 75 |
+| tech_tree | 127 | 127 |
+| touch | 17 | 17 |
+| tutorial_quests | 69 | 70 (+1) |
+| walkers | 14 | 14 |
+| walls | 48 | 48 |
+| window | 52 | 52 |
+
+**41 suites, 2265 checks, 0 failures** (35 old suites with the same counts except test_tutorial_quests 69 -> 70; 6 new suites: jobs 95, growth 41, people_panel 51, impress 103, desires 117, save_v6 54 = 461 new checks).
+
+**Sims** (old = aceb29a, new = this branch; non-village sims never create a job pool, so they must be identical, and they are, line for line, apart from the speed timing line):
+| Sim | Old | New | Result |
+|---|---|---|---|
+| balance_sim | Mossy Hollow cleared 4:21, 1 lost | 4:21, 1 lost, output identical | PASS |
+| balance_sim --village (new flag) | old code with village mode on: 2:09, 1 lost, Barracks 0:33 | 2:20, 2 lost, Barracks 0:43 (+8.5%, under the 10% rule) | PASS |
+| impress_sim (new) | - | first level (Noticed) at 5:58; 14 villagers by 7:30 | PASS |
+| raid_sim | House lowest 36/40 | identical | PASS |
+| map_sim (20 maps) | cleared 4:14-4:27 | identical table | PASS |
+| settlement_sim | x1.2 4:21 / x1.0 4:19 | identical (only the speed line differs: 102 vs 112 us/tick, noise) | PASS |
+| dungeon_sim | boss table | identical | PASS |
+| north_raid_sim | 14 raiders killed, 0 lost, lowest Keep 142 | identical | PASS |
+
+### Old tests changed (this chat) and why
+1. `tests/test_tutorial_quests.gd`: step 5b added (69 -> 70). After the first Farm the new People hint ("Press V: send idle villagers to work") shows for 8 s before the woodcutter hint, because the two start villagers are idle. Intended behaviour change.
+2. `tests/test_neutral_camps.gd` line 246: `version == 5 and VERSION == 5` -> `version == VERSION and VERSION >= 5`. Intended: save version 5 -> 6.
+3. `tests/balance_sim.gd`: gained the `--village` flag, an `_auto_jobs()` policy and an `Imp` column; the default run is unchanged (output identical to the old one).
+No other old test or sim was edited.
+
+### What is NOT verified
+- Hand play: nobody has played this with a mouse for a whole session. Headless tests, sims and 5 xvfb screenshots only (`screenshots/people_hud.png`, `people_panel.png`, `people_desires.png`, `people_hud_unhappy.png`).
+- Phones and Safari: not tried. Touch relies on Godot's built-in touch-to-mouse emulation (the +/- hold-to-repeat is driven by button_down, tested with mouse events only).
+- The Windows exe has not been rebuilt (do this on Jamie's PC after "push").
+- The web build has NOT been exported or pushed (waiting for "push"). The site repo is untouched.
+- Balance of growth, thresholds and desire weights is tuned by the sims only (impress_sim, balance_sim --village); a real player's pace may differ (first threshold at 5:58 in the sim; the target was 5-8 minutes).
+- The 8 px desire icons are all tinted the same red-orange, so they are told apart by shape (apple, log, shield, stall, wave, house) and by the hover line; readable in the screenshots at 3x, not tested on a small real screen.
+- Pre-existing, not touched: the achievement toast can sit over the People panel's bottom info line for a few seconds.
+
+### To do on Jamie's PC (after "push")
+1. PowerShell: rebuild the Windows exe + zip from the merged main (Mono console export, as in the earlier chats), test it starts.
+2. Open the live web game once and play 5-10 minutes: press V, send villagers to work, watch the star meter and the People button.
+
+### Step 9: what happens on "push" (not done yet)
+Merge `claude/villager-jobs-5f82is` into main (fast-forward), push main; export Web into `corner-kingdoms-site/public/game/`, smoke test, commit and push the site, check the Vercel deploy. Nothing of this has been done.

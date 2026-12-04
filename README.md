@@ -26,11 +26,18 @@ The window opens in the bottom-right corner. Drag the six-dot grip (bottom right
 | Q / E | select all Shieldmen / Archers |
 | Arrows / WASD, middle drag, minimap | move the camera |
 | M | hide/show the minimap |
+| V | People panel: send idle villagers to work (also the People button) |
 | T / L | town/dungeon view / leave the dungeon |
 | Tab | hide/show the toolbar |
 | Esc | pause menu: save, load, new game (map picker), settings |
 
 Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoint, two-finger drag = scroll.
+
+### Villagers, jobs, impressiveness and desires
+- **Villagers are a pool.** Farms, Woodcutters, Quarries and Markets only offer job slots (Farmer, Woodcutter, Miner, Trader). Press **V** (or the People button, which shows how many are idle) and use **+ / -** (hold to repeat) to send villagers to work; a job makes what its filled slots make. Newcomers start idle.
+- **The village grows** while there is free House room, a Food surplus (at least 10 Food in the store and income for one more mouth) and enough impressiveness; a new villager arrives about every 20 seconds. People leave slowly (one at a time) when Houses are missing, when Food runs out, or when a job group stays very unhappy. Soldiers stay at the Barracks and share House room and Food.
+- **Impressiveness** (the star meter next to Pop): what stands (every building type has its own value, repeats count less, variety counts) plus what happened (techs, cleared caves, won camps, raiders killed, the **Monument**), scaled by how many villagers saw it, fading slowly when nothing happens. Levels Unknown / Noticed / Admired / Legendary raise the villager limit and arrival speed, add influence tiles and unlock the Monument at Admired.
+- **Desires**: each job group wants a home, food, firewood, safety after a raid, a Market and rest (Ponds). Unmet wants show as red icons in the People panel and lower that group's mood and output; meeting them again raises impressiveness.
 
 ### Soldiers, walls and raids
 - **Training**: click the Barracks, then train one soldier at a time: a Shieldman (7 Food, 5 Wood) or an Archer (7 Food, 9 Wood), 4 seconds each.
