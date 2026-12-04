@@ -34,7 +34,14 @@ var _queue: Array = []           ## achievements waiting for the toast
 var _left := 0.0
 
 
+## Test hook: a suite that must not share user://test_achievements.json with
+## suites running at the same time sets its own file here ("" = the rule below).
+static var file_override := ""
+
+
 static func file_path() -> String:
+	if file_override != "":
+		return file_override
 	var test := SettingsStore.default_path != "user://settings.cfg"
 	return "user://%sachievements.json" % ("test_" if test else "")
 

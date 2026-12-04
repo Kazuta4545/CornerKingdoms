@@ -42,6 +42,10 @@ var goal_buildings: Array = []
 var full_fraction := 0.98
 var mood_weight := 0.5
 var latch_seconds := 3.0
+## "hold_back_when_food_short" (OFF by default; Jamie decides): while Food is
+## short and no Farmer slot is free, keep one Farm's worth of idle villagers
+## back so the next Farm gets them (see hold_count).
+var hold_back := false
 
 var latch := false              ## the "Always" switch
 ## Optional: func(building type: Dictionary) -> bool, false = not a goal. The
@@ -69,6 +73,7 @@ func _init(path := DEFAULT_PATH) -> void:
 	full_fraction = float(d.get("full_fraction", full_fraction))
 	mood_weight = float(d.get("mood_weight", mood_weight))
 	latch_seconds = float(d.get("latch_seconds", latch_seconds))
+	hold_back = bool(d.get("hold_back_when_food_short", hold_back))
 
 
 # --- Facts about the city ------------------------------------------------------
@@ -180,6 +185,27 @@ func food_warning(e: Economy) -> String:
 	return ""
 
 
+## Idle villagers to keep back right now (flag `hold_back`, OFF by default):
+## while Food is short and no Farmer slot is free, the slots of one Farm (1),
+## so the next Farm finds somebody (Auto never takes anybody off a job, so
+## without this a village whose villagers all work elsewhere can starve when
+## its next Farm opens). 0 when the flag is off, Food is fine or a Farmer slot
+## is free (Food first fills that one anyway).
+func hold_count(e: Economy) -> int:
+	if not hold_back or e.jobs == null or not food_short(e):
+		return 0
+	var fid := food_id(e)
+	for job in e.jobs.ids():
+		if resource_of(e, job) != fid:
+			continue
+		if free_slots(e, job) > 0:
+			return 0
+		for t in e.catalog.types:
+			if e.jobs.job_of(t) == job:
+				return int(t.get("workers", 1))
+	return 0
+
+
 # --- Scoring -------------------------------------------------------------------
 
 ## job id -> {"score": float, "free": free slots, "why": short text}, in jobs
@@ -251,10 +277,11 @@ func explain(e: Economy) -> String:
 # --- One press -----------------------------------------------------------------
 
 ## Gives idle villagers to jobs, one at a time, re-reading the state after each.
-## Returns {"assigned": {job: n}, "total": n, "idle_left": n, "reason": "", "text": "..."}
-## reason: "" (ok), "nobody_idle", "no_slot", "inactive", "full", "off".
+## Returns {"assigned": {job: n}, "total": n, "idle_left": n, "held": n, "reason": "", "text": "..."}
+## reason: "" (ok), "nobody_idle", "no_slot", "inactive", "full", "off", "hold"
+## (`held` villagers kept idle for the next Farm: flag hold_back only).
 func run(e: Economy) -> Dictionary:
-	var res := {"assigned": {}, "total": 0, "idle_left": 0, "reason": "", "text": ""}
+	var res := {"assigned": {}, "total": 0, "idle_left": 0, "held": 0, "reason": "", "text": ""}
 	var j: Jobs = e.jobs
 	if j == null:
 		res.reason = "off"
@@ -264,24 +291,46 @@ func run(e: Economy) -> Dictionary:
 		res.text = "Nobody idle"
 		return res
 	while j.idle() > 0:
+		var keep := hold_count(e)
+		if keep > 0 and j.idle() <= keep:
+			res.held = j.idle()
+			break
 		var job := pick(e)
 		if job == "" or not j.add(job):
 			break
 		res.assigned[job] = int(res.assigned.get(job, 0)) + 1
 		res.total += 1
 	res.idle_left = j.idle()
+	var farm := building_name(e, _food_job(e))
 	if res.total > 0:
 		var parts: PackedStringArray = []
 		for job in j.ids():
 			if res.assigned.has(job):
 				parts.append("%d %s" % [res.assigned[job], j.job_name(job)])
-		res.text = "Auto: " + ", ".join(parts) + (" (%d idle)" % res.idle_left if res.idle_left > 0 else "")
-	if res.idle_left > 0:
+		var tail := ""
+		if res.held > 0:
+			tail = " (%d kept for a %s)" % [res.held, farm]
+		elif res.idle_left > 0:
+			tail = " (%d idle)" % res.idle_left
+		res.text = "Auto: " + ", ".join(parts) + tail
+	if res.held > 0:
+		res.reason = "hold"
+		if res.total == 0:
+			res.text = "Food short: %d kept idle for a new %s" % [res.held, farm]
+	elif res.idle_left > 0:
 		var why := _stuck(e)
 		res.reason = why.reason
 		if res.total == 0:
 			res.text = why.text
 	return res
+
+
+## The job that makes Food ("farmer"; "" if none).
+func _food_job(e: Economy) -> String:
+	for job in e.jobs.ids():
+		if resource_of(e, job) == food_id(e):
+			return job
+	return ""
 
 
 ## Why idle people are still idle: {"reason", "text"} (the text says what to build).

@@ -16,6 +16,8 @@ const EconomyScript := preload("res://scripts/economy.gd")
 const Village := preload("res://scripts/village.gd")
 const PATH := "user://test_auto_jobs.cfg"
 const SAVE_PATH := "user://test_auto_jobs_save.json"   ## own file: the shared test_savegame.json is used by other suites running in parallel
+const ACH_PATH := "user://test_auto_jobs_achievements.json"   ## own file too: test_achievements expects a fresh shared one
+const AchievementsScript := preload("res://scripts/achievements.gd")
 
 ## Fixed spots (1x1 / 2x2 buildings, far enough apart not to touch by accident).
 const SPOTS := {"farm": Vector2i(2, 2), "farm2": Vector2i(2, 6), "storehouse": Vector2i(9, 2), "woodcutter": Vector2i(8, 2),
@@ -28,7 +30,8 @@ var main: Node
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
+	AchievementsScript.file_override = ACH_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACH_PATH))
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	test_data()
 	test_food_first()
@@ -47,6 +50,7 @@ func _initialize() -> void:
 	test_goal()
 	test_goal_filter()
 	test_latch()
+	test_hold_back()
 	test_latch_save_logic()
 	await test_off_without_village()
 	Village.forced = 1
@@ -68,6 +72,8 @@ func _initialize() -> void:
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACH_PATH))
+	AchievementsScript.file_override = ""
 	finish("auto jobs tests")
 
 
@@ -552,6 +558,72 @@ func test_latch() -> void:
 	check(got.size() == 1 and str(got[0]).begins_with("Auto: "), "Economy.tick runs the latch and emits auto_assigned: %s" % str(got))
 	e3.tick(0.1)
 	check(got.size() == 1, "...and stays quiet when there is nothing to do")
+
+
+## Issue 2 (behind a data flag, OFF by default): while Food is short and no
+## Farmer slot is free, Auto keeps one Farm's worth of idle villagers back, so
+## the next Farm gets them (Auto never takes anyone off a job, so without this
+## the 2nd Farm of impress_sim --pure finds nobody idle and the village starves).
+func test_hold_back() -> void:
+	print("hold back while Food is short (flag)")
+	var d = JSON.parse_string(FileAccess.get_file_as_string(AutoJobs.DEFAULT_PATH))
+	check(d is Dictionary and d.get("hold_back_when_food_short", null) == false, "data: hold_back_when_food_short is there and false")
+	check(AutoJobs.new().get("hold_back") == false, "OFF by default")
+	# The --pure situation in small: every slot but the Market's is staffed, the
+	# Farm's too; Food is low (2, +0.15/s: 11 in 60 s, under the 15 line); a
+	# Market opens 2 Trader slots; 2 villagers are idle.
+	var e := hungry_city(false)
+	var a: AutoJobs = e.jobs.auto
+	check(a.food_short(e) and a.free_slots(e, "farmer") == 0 and a.free_slots(e, "trader") == 2 and e.jobs.idle() == 2, "(set-up) Food short, no free Farmer slot, 2 Trader slots, 2 idle")
+	a.run(e)
+	check(e.jobs.count("trader") == 2 and e.jobs.idle() == 0, "flag OFF: both take the Trader slots (as before) (%s)" % str(e.jobs.assigned))
+	e = hungry_city(true)
+	a = e.jobs.auto
+	var res := a.run(e)
+	check(e.jobs.count("trader") == 1 and e.jobs.idle() == 1, "flag ON: one Trader, one kept idle for the next Farm (%s)" % str(e.jobs.assigned))
+	check(str(res.text).contains("kept") and str(res.text).begins_with("Auto: 1 Trader"), "the line says so: '%s'" % str(res.text))
+	check(int(res.get("held", 0)) == 1 and str(res.reason) == "hold", "result: held 1, reason hold (%s)" % str(res))
+	var again := a.run(e)
+	check(e.jobs.idle() == 1 and int(again.total) == 0 and str(again.text).begins_with("Food short:") and str(again.text).contains("kept"), "pressed again: still kept: '%s'" % str(again.text))
+	check(e.try_place(t("farm"), SPOTS["farm2"]) == "", "(set-up) a 2nd Farm opens a Farmer slot")
+	a.run(e)
+	check(e.jobs.count("farmer") == 2 and e.jobs.idle() == 0, "the held villager takes it (%s)" % str(e.jobs.assigned))
+	# Food fine: nobody is held.
+	var e2 := hungry_city(true)
+	e2.resources.stock["food"] = 90.0
+	check(not e2.jobs.auto.food_short(e2), "(set-up) 90 Food: not short")
+	e2.jobs.auto.run(e2)
+	check(e2.jobs.count("trader") == 2 and e2.jobs.idle() == 0, "flag ON, Food fine: nobody held (%s)" % str(e2.jobs.assigned))
+	# A free Farmer slot: Food first fills it; with Food fixed nobody is held.
+	var e3 := city(["farm", "farm2", "storehouse", "woodcutter", "quarry", "market"], 8, 2.0, 50.0, 50.0, 50.0)
+	for jc in [["farmer", 1], ["woodcutter", 1], ["miner", 2]]:
+		e3.jobs.set_count(jc[0], jc[1])
+	var a3: AutoJobs = e3.jobs.auto
+	a3.set("hold_back", true)
+	check(a3.food_short(e3) and a3.free_slots(e3, "farmer") == 1, "(set-up) Food short and a Farmer slot free")
+	a3.run(e3)
+	check(e3.jobs.count("farmer") == 2 and e3.jobs.count("trader") == 2 and e3.jobs.idle() == 1, "the free Farmer slot first, then Food is fine and nobody is held: both Trader slots filled, 1 left without a slot (%s)" % str(e3.jobs.assigned))
+	# At most one Farm's slots are held: 4 idle for 2 Trader slots -> both filled (2 stay idle anyway).
+	var e5 := hungry_city(true)
+	e5.jobs.pool = 9
+	e5.jobs.auto.run(e5)
+	check(e5.jobs.count("trader") == 2 and e5.jobs.idle() == 2, "with more idle than slots nothing extra is held (%s, idle %d)" % [str(e5.jobs.assigned), e5.jobs.idle()])
+	# Never removes, and the latch holds the same way (and stays quiet when it only holds).
+	var e4 := hungry_city(true)
+	var a4: AutoJobs = e4.jobs.auto
+	a4.set_latch(true)
+	a4.tick(e4, 0.1)
+	check(e4.jobs.count("trader") == 1 and e4.jobs.idle() == 1 and e4.jobs.count("farmer") == 1 and e4.jobs.count("miner") == 2, "latch ON: same hold, nobody removed (%s)" % str(e4.jobs.assigned))
+	check(a4.tick(e4, 5.0).is_empty(), "latch with only a held villager left: silent")
+
+
+## 7 villagers: Farmer 1/1, Woodcutter 2/2, Miner 2/2, Trader 0/2, 2 idle; 2 Food.
+func hungry_city(hold: bool) -> Economy:
+	var e := city(["farm", "storehouse", "woodcutter", "woodcutter2", "quarry", "market"], 7, 2.0, 50.0, 50.0, 50.0)
+	for jc in [["farmer", 1], ["woodcutter", 2], ["miner", 2]]:
+		e.jobs.set_count(jc[0], jc[1])
+	e.jobs.auto.set("hold_back", hold)
+	return e
 
 
 func test_latch_save_logic() -> void:

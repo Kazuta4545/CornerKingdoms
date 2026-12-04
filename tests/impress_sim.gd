@@ -16,6 +16,8 @@ extends SceneTree
 ##   -- --pure   Auto only, no hunger fix (shows what "never removes" costs)
 ##   -- --latch  the Always switch (at most one fill per 3 s) + the hunger fix
 ##   -- --hand   the old policy (hunger fix, then every idle villager takes the first free slot)
+##   -- --hold   (with any of the above) turns on Auto's hold_back_when_food_short
+##               for this run only (data/auto_jobs.json keeps it OFF)
 
 const DT := 0.1
 const LIMIT := 720.0
@@ -23,6 +25,7 @@ const FIRST_MIN := 300.0
 const FIRST_MAX := 480.0
 
 var policy := "auto"
+var hold := false   ## -- --hold: Auto keeps villagers back while Food is short (flag test)
 
 var main: Node
 var t := 0.0
@@ -75,6 +78,7 @@ func tick() -> void:
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	hold = args.has("--hold")
 	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else ("pure" if args.has("--pure") else "auto"))
 	load("res://scripts/village.gd").forced = 1
 	_run.call_deferred()
@@ -92,6 +96,8 @@ func _run() -> void:
 	var cat: BuildingCatalog = main.catalog
 	if policy == "latch":
 		e.jobs.auto.set_latch(true)
+	if hold and e.jobs:
+		e.jobs.auto.hold_back = true
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
@@ -135,7 +141,7 @@ func _run() -> void:
 			line("studying Masonry")
 		tick()
 	var first: float = level_at[0] if level_at.size() > 0 else -1.0
-	print("policy: %s" % policy)
+	print("policy: %s%s" % [policy, " + hold" if hold else ""])
 	print("level times: %s" % str(level_at.map(func(x): return "%d:%02d" % [int(x) / 60, int(x) % 60])))
 	var ok := first >= FIRST_MIN and first <= FIRST_MAX and not over_cap_early
 	print("impress sim: %s (first level at %s, wanted 5:00 to 8:00; pool over the level-0 cap before that: %s)" % ["PASS" if ok else "FAIL", "never" if first < 0 else "%d:%02d" % [int(first) / 60, int(first) % 60], over_cap_early])

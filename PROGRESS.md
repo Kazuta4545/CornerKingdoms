@@ -2007,7 +2007,7 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 | N8 | (new, found by the Settlement test) A Settlement's latch news has its city name in front ("Whispering: Auto: ..."): the longest possible line, "Whispering: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader", is 234 px, the status line 202 px, so the end is clipped (typical lines like "Whispering: Auto: 1 Farmer" fit) | Low | describe |
 | N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | describe |
 | 8 | No shortcut key (A is the camera's left key) | Info | ask |
-| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files) | Low (dev only) | ask |
+| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files); seen here also: test_save_v6 (shares test_savegame.json) and test_achievements (shares test_achievements.json with 5 suites) | Low (dev only) | ask (test_auto_jobs's own share removed, step 5) |
 | 10 | Windows exe rebuild, real phone + Safari, hand play | - | not possible from the cloud |
 
 ### Step 3: issue 1, touch targets (done) + N3 + N7
@@ -2035,4 +2035,21 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 - **Seen failing first:** on the old code 11 checks failed: goal filter (3 logic + 2 scene), flash on Always / on a row's + / on x (3), tip after leaving Auto (1), "tap" wording (1), Settlement shop filter (1). The issue-5 tests test behaviour that already worked, so they passed on the old code; to show they have teeth I broke the code on purpose, one thing at a time, ran the suite, restored with git (tree clean afterwards): latch ticking in real time while paused (1 check fails), latch news without the prefix (1), panel always on the home pool (2), panel left open in the dungeon view (3), goal filter ignored (3), flash not ended (3), N7 repeat not stopped (4). Every mutation was caught.
 - **Suites:** all 42 pass, only auto_jobs grew: **294** (196 + 98). **Sims:** all 11 runs line-for-line identical to the baseline (only exit-leak warnings and the settlement_sim speed line vary between runs), incl. impress_sim 5:58 and balance_sim --village 2:20 with the shop filter on.
 
-**Next:** issue 2 behind its flag (OFF), sim table; then 6/7; final run.
+### Step 5: issue 2, hold-back behind a flag (built, OFF; Jamie decides)
+- **Flag:** `"hold_back_when_food_short": false` in `data/auto_jobs.json` (+ its line in "info"); `AutoJobs.hold_back` reads it. **Not turned on.**
+- **Rule** (`AutoJobs.hold_count`): only while Food is short (the same Food-first test) AND no Farmer slot is free, Auto keeps back as many idle villagers as one Farm has slots (1): it stops assigning when only that many are idle. When a Farmer slot is free, Food first fills it (nothing held); with more idle villagers than open slots nothing extra is held; it never removes anyone. Result: `held` + reason `"hold"`; text "Auto: 1 Trader (1 kept for a Farm)" or, when only holding, "Food short: 1 kept idle for a new Farm". The latch holds the same way and stays silent when it only holds.
+- **Tests first** (`test_hold_back`, 8 checks failed on the old code, then green): data key false, OFF by default; the --pure situation in small (7 villagers, Farm staffed, Food 2 -> 11 in 60 s, a Market's 2 Trader slots, 2 idle): flag OFF both become Traders (as before), flag ON 1 Trader + 1 kept, pressed again still kept, a 2nd Farm -> the kept villager farms; Food fine -> nobody held; a free Farmer slot -> filled first, then nobody held; more idle than slots -> nothing extra held; latch ON -> same hold, nobody removed, silent.
+- **Sims** (`--hold` option added to balance_sim and impress_sim; it sets the flag for that run only):
+
+| Sim | Flag OFF (as shipped) | Flag ON (`--hold`) |
+|---|---|---|
+| balance_sim --village (also --latch) | Mossy Hollow 2:20, 2 lost | **identical, every line** |
+| impress_sim (Auto + the player's hunger fix) | first level 5:58; 14 villagers at 7:30; Imp 78.2 Noticed at 12:00; F99 W150 S127 **G112** | 5:58; 14 at 7:30; Imp 78.2 Noticed; F99 W150 S127 **G110** (one villager waits idle 4:07-4:23 instead of trading; nothing else changes) |
+| impress_sim --latch | same as above | same, G110 |
+| impress_sim --pure (Auto alone, nobody moved by hand) | 5:58, then **starves**: at 4:07 both idle take the Market, the 2nd Farm (4:23) finds nobody, Food 0 at 7:30, villagers 7 -> 4 (8:00), level lost at 8:18, Imp 40.6 Unknown and 7 villagers at 12:00 | 5:58, **no starvation**: 1 Trader + 1 kept at 4:07, the kept one farms at 4:23, Food +0.45/s from 4:30, 14 villagers at 7:30, Noticed held, Imp 78.2 at 12:00 (= the default run, minus 2 Gold) |
+- Every flag-OFF sim stays line-for-line identical to the baseline (all 11 runs).
+- **Recommendation:** turn it ON. It costs one villager's output for the time between "Food short" and the next Farm (2 Gold in impress_sim), and it turns the one real starvation case of Auto into the same result a player gets by moving someone by hand. It does not touch balance_sim at all. Your call: it stays OFF until you say so.
+- **Parallel-run note:** the first full run after this step had test_achievements fail 6 checks (alone: 30/30). Cause: test_auto_jobs's scenes unlock achievements in the shared `user://test_achievements.json` (and its old set-up even deleted that file), which test_achievements expects fresh; my longer scene tests made the window bigger. Fix for MY suite only: `achievements.gd` got a test hook `file_override` (default "" = unchanged behaviour), test_auto_jobs uses `user://test_auto_jobs_achievements.json`. The other suites sharing it are issue 9. Two more full runs: 41/42 each, failing only test_save (known flake) once and test_save_v6 once (alone 54/54; it writes the same shared `user://test_savegame.json` as test_save / test_save_v2, so it belongs to issue 9's family).
+- Suites: auto_jobs **311**; all others unchanged.
+
+**Next:** issue 6 (web flow on the phone, final build) and 7 (toast); final run.

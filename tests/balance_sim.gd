@@ -8,6 +8,8 @@ extends SceneTree
 ## pool, immigration, impressiveness, a policy that sends every idle villager
 ## to the first free slot), to compare with the old table:
 ##   godot --headless --path . -s res://tests/balance_sim.gd -- --village
+##   -- --hold   (with any of the above) turns on Auto's hold_back_when_food_short
+##               for this run only (data/auto_jobs.json keeps it OFF)
 
 const DT := 0.1
 const LIMIT := 900.0
@@ -17,6 +19,7 @@ var t := 0.0
 var log_lines: PackedStringArray = []
 var village := false
 var policy := "auto"        ## "auto", "latch" or "hand" (village mode only)
+var hold := false           ## -- --hold: Auto keeps villagers back while Food is short (flag test)
 
 
 func note(text: String) -> void:
@@ -60,6 +63,7 @@ func _auto_jobs() -> void:
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	village = args.has("--village")
+	hold = args.has("--hold")
 	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else "auto")
 	if village:
 		load("res://scripts/village.gd").forced = 1
@@ -78,6 +82,8 @@ func _run() -> void:
 	var cat: BuildingCatalog = main.catalog
 	if village and policy == "latch":
 		e.jobs.auto.set_latch(true)
+	if hold and e.jobs:
+		e.jobs.auto.hold_back = true
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
@@ -127,6 +133,6 @@ func _run() -> void:
 	var hp: Array = army.soldiers().map(func(u): return army.hp_text(u))
 	print("survivors HP: ", hp)
 	if village:
-		print("policy: %s" % policy)
+		print("policy: %s%s" % [policy, " + hold" if hold else ""])
 	print("balance: %s" % ("PASS" if best.cleared and t <= LIMIT else "FAIL"))
 	quit(0 if best.cleared else 1)
