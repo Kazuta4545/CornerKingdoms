@@ -2195,3 +2195,13 @@ Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves 
   - `catalog: loaded 17 building types from res://data/buildings.json: ...`
   - `map: Green Meadow (Meadow, 3 caves)`
   - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
+
+### Step 3: Windows tests (done)
+- All 42 suites, one at a time: **2583 passed, 0 failed**, every exit code 0, no script errors, no reruns.
+  - achievements 30, army 73, auto_defend 11, auto_jobs 318, building_hp 45, camera 44, caves 29, desires 117, difficulty 49, dungeon 155
+  - economy 81, finish_walls 16, grid_model 33, growth 41, hostiles 18, impress 103, influence 48, jobs 95, live_production 15, maps 38
+  - menu 60, nav 16, neutral_camps 56, people_panel 51, pin 38, raids 42, research 56, review 46, save 60, save_v2 42
+  - save_v6 54, scene 38, settings 19, settlements 85, sfx 158, shop 75, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52
+- Required sims match: `balance_sim --village` Mossy Hollow cleared 2:20, 2 of 6 lost, PASS; `impress_sim` first level 5:58, PASS.
+- Windows baseline of all 11 sims (before any code change), all PASS and equal to the cloud's numbers: balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim and `--latch` 5:58, Gold 112 at 12:00; `--pure` 5:58, Imp 40.6 and 7 villagers at 12:00; raid_sim 3 killed / 1 lost; map_sim, settlement_sim, dungeon_sim PASS; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142.
+- Next: step 4, real-mouse drag checks.
