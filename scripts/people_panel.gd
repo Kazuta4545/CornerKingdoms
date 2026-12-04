@@ -4,12 +4,14 @@ extends PanelContainer
 ## with Esc, the x button, V again or the People button. Same shape as the
 ## research panel: 212 px wide, centred under the stock bar, well under 190 px
 ## tall, so it always ends above the 48 px toolbar of the 256 px window.
-##   title row   People ........................ x
+##   title row   People ........ [Auto] [Always OFF] x
 ##   status      Pop 8/10  Idle 2
 ##   one row per job:  icon | Farmer 1/2 / makes... | - | +
 ##   Idle row, impressiveness bar, hover info line
 ## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
-## button to repeat (touch). The Farm, Quarry ... only offer slots; this panel
+## button to repeat (touch). `Auto` gives every idle villager a job at once and
+## `Always` keeps doing that for newcomers (auto_jobs.gd; no shortcut key: A is
+## the camera's left key). The Farm, Quarry ... only offer slots; this panel
 ## is where people are assigned. The game keeps running while it is open.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
@@ -20,6 +22,10 @@ const ROW_H := 18
 const BTN := Vector2(14, 11)
 const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
+const FLASH_SECONDS := 3.0
+const AUTO_TIP := "Fills idle villagers: Food first, then what you lack"
+const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
+const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
 const COL_TITLE := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_BAD := Color("d9714a")
@@ -31,11 +37,15 @@ var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row di
 var status: Label
 var info: Label
 var close_button: Button
+var auto_button: Button            ## one fill now (AutoJobs.run)
+var latch_button: Button           ## the "Always" switch (AutoJobs.latch)
 var impress_row: HBoxContainer     ## star + "Admired 74" + bar toward the next level
 var impress_label: Label
 var impress_bar: Control
 var _imp_frac := 0.0
 var _hover := ""
+var _flash := ""                   ## result of the last Auto press, shown for a moment
+var _flash_left := 0.0
 var _wants: Dictionary = {}        ## group -> "ids" of the desire icons shown now
 var _hold: Dictionary = {}         ## {"job", "dir", "t"} while a button is held
 
@@ -56,6 +66,19 @@ func build(p_main: Node, top: float) -> void:
 	title.add_theme_color_override("font_color", COL_TITLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	auto_button = small_button("Auto")
+	auto_button.custom_minimum_size = Vector2(22, 10)
+	auto_button.pressed.connect(_on_auto)
+	auto_button.mouse_entered.connect(func(): _hover = "auto")
+	head.add_child(auto_button)
+	latch_button = small_button("Always OFF")
+	latch_button.toggle_mode = true
+	latch_button.custom_minimum_size = Vector2(12, 10)
+	latch_button.add_theme_color_override("font_pressed_color", COL_TITLE)
+	latch_button.add_theme_color_override("font_hover_pressed_color", COL_TITLE)
+	latch_button.toggled.connect(_on_latch)
+	latch_button.mouse_entered.connect(func(): _hover = "latch")
+	head.add_child(latch_button)
 	close_button = small_button("x")
 	close_button.custom_minimum_size = Vector2(11, 10)
 	close_button.pressed.connect(close)
@@ -214,6 +237,26 @@ func _act(job: String, dir: int) -> void:
 	refresh()
 
 
+## Auto: give every idle villager a job now (auto_jobs.gd), say what happened.
+func _on_auto() -> void:
+	var jobs := _jobs()
+	if jobs == null:
+		return
+	var res := jobs.auto.run(main.economy)
+	_flash = str(res.text)
+	_flash_left = FLASH_SECONDS
+	main.show_message(_flash)
+	refresh()
+
+
+func _on_latch(on: bool) -> void:
+	var jobs := _jobs()
+	if jobs == null:
+		return
+	jobs.auto.set_latch(on)
+	refresh()
+
+
 func open() -> void:
 	visible = true
 	refresh()
@@ -223,6 +266,7 @@ func close() -> void:
 	visible = false
 	_hold = {}
 	_hover = ""
+	_flash_left = 0.0
 
 
 func toggle() -> void:
@@ -239,6 +283,7 @@ func is_open() -> bool:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_flash_left = maxf(_flash_left - delta, 0.0)
 	if not _hold.is_empty():
 		_hold.t -= delta
 		while not _hold.is_empty() and _hold.t <= 0.0:
@@ -257,6 +302,8 @@ func refresh() -> void:
 	status.text = "Pop %d/%d  Idle %d%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
 		"  Hungry!" if e.is_hungry() else ""]
 	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
+	latch_button.set_pressed_no_signal(jobs.auto.latch)
+	latch_button.text = "Always ON" if jobs.auto.latch else "Always OFF"
 	for g in rows:
 		var r: Dictionary = rows[g]
 		var nm: Label = r.name
@@ -345,13 +392,16 @@ func _makes_text(e: Economy, g: String, slots: int) -> String:
 
 ## Name of the first building type that offers job `g` ("Farm").
 func _building_of(g: String) -> String:
-	for t in main.catalog.types:
-		if main.economy.jobs.job_of(t) == g:
-			return str(t.name)
-	return "workplace"
+	return main.economy.jobs.auto.building_name(main.economy, g)
 
 
 func _info_text(jobs: Jobs, e: Economy) -> String:
+	if _flash_left > 0.0:
+		return _flash
+	if _hover == "auto":
+		return AUTO_TIP
+	if _hover == "latch":
+		return LATCH_TIP_ON if jobs.auto.latch else LATCH_TIP_OFF
 	if _hover == "" or not (rows.has(_hover) or _hover == "impress"):
 		return "Hover a job. Hold + / - to repeat."
 	if _hover == "idle":

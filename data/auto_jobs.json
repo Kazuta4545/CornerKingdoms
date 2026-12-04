@@ -1,0 +1,12 @@
+{
+  "info": "Auto job assignment (scripts/auto_jobs.gd, village mode only). One press gives each idle villager, one at a time, to the job with the highest score right now (state re-read after every pick; ties go in the order of data/jobs.json; nobody is ever taken off a job; only slots of working buildings count). Rule 1 FOOD FIRST: while net Food is under one mouth's upkeep + food.surplus, or Food in lookahead_seconds (stock + lookahead x net) is under food.low_stock, a free Farmer slot scores food.top_score (above everything). Rule 2 NEED BY STOCK for Wood / Stone / Gold: score = weight x need / (max(stock + lookahead x net, 0) + k); need = 1, or 1 + goal_bonus when the cheapest building of goal_buildings that you cannot afford yet is short of that resource. Rule 3 NOTHING WASTED: a resource at >= full_fraction of its storage cap scores 0; a job with no free working slot is skipped. A Farmer with Food fine scores food.base_score (below every need score). Rule 4 MOOD: need scores x (1 - mood_weight x (1 - mood output multiplier)). latch_seconds: with the Always switch ON, at most one fill per this many seconds.",
+  "lookahead_seconds": 60,
+  "food": { "surplus": 0.05, "low_stock": 15, "top_score": 100, "base_score": 0.004 },
+  "weight": { "wood": 1.0, "stone": 0.8, "gold": 0.6 },
+  "k": 20,
+  "goal_bonus": 1.0,
+  "goal_buildings": ["house", "storehouse", "farm", "woodcutter", "quarry", "market", "research", "barracks", "watchtower", "manor"],
+  "full_fraction": 0.98,
+  "mood_weight": 0.5,
+  "latch_seconds": 3.0
+}

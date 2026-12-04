@@ -22,6 +22,7 @@ extends RefCounted
 signal changed                      ## pool or assignment changed
 signal arrived
 signal left(reason: String)         ## "homeless", "hungry", "unhappy"
+signal auto_assigned(result: Dictionary)   ## the Always switch gave idle villagers jobs (auto_jobs.gd)
 
 const DEFAULT_PATH := "res://data/jobs.json"
 const IDLE := "idle"
@@ -53,6 +54,10 @@ var cap := 1000000                  ## most villagers the level allows
 var welcome := true                 ## impressiveness is enough to attract people
 var mood: Dictionary = {}           ## group (job id or "idle") -> 0..100
 var mult: Dictionary = {}           ## job id -> output multiplier from mood
+
+## Auto job assignment of this city: its Always switch (latch) ticks with the
+## pool and is saved with it. Pure logic, holds no reference back.
+var auto := AutoJobs.new()
 
 var _filled: Dictionary = {}
 var _dirty := true
@@ -288,6 +293,9 @@ func tick(e: Economy, delta: float) -> void:
 	_tick_food(e, delta)
 	_tick_arrive(e, delta)
 	_tick_leave(e, delta)
+	var res := auto.tick(e, delta)
+	if not res.is_empty():
+		auto_assigned.emit(res)
 
 
 ## Food surplus for one more mouth, re-checked twice a second.
@@ -383,7 +391,7 @@ func _remove_one(group: String, reason: String) -> void:
 
 func save_state() -> Dictionary:
 	return {"pool": pool, "assigned": assigned.duplicate(), "arrive": arrive,
-		"overcrowd": overcrowd, "starve": starve, "founded": founded}
+		"overcrowd": overcrowd, "starve": starve, "founded": founded, "auto": auto.latch}
 
 
 func load_state(s: Dictionary) -> void:
@@ -404,6 +412,7 @@ func load_state(s: Dictionary) -> void:
 	overcrowd = maxf(float(s.get("overcrowd", 0.0)), 0.0)
 	starve = float(s.get("starve", 0.0))
 	founded = bool(s.get("founded", true))
+	auto.set_latch(bool(s.get("auto", false)))   # a save without the key: OFF
 	_unhappy.clear()
 	_touch()
 
@@ -417,5 +426,6 @@ func load_default() -> void:
 	arrive = 0.0
 	overcrowd = 0.0
 	starve = 0.0
+	auto.set_latch(false)
 	_unhappy.clear()
 	fill_all()

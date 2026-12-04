@@ -234,10 +234,11 @@ static func _town_check(state: Dictionary) -> String:
 	return ""
 
 
-## Village mode (version 6): {pool, assigned: {job: n}, arrive, overcrowd, starve, founded}
+## Village mode (version 6): {pool, assigned: {job: n}, arrive, overcrowd, starve, founded, auto (the Always switch)}
 static func _jobs_ok(j) -> bool:
 	if not (j is Dictionary and _num(j.get("pool", 0)) and _num(j.get("arrive", 0)) and _num(j.get("overcrowd", 0))
-			and _num(j.get("starve", 0)) and j.get("founded", true) is bool and j.get("assigned", {}) is Dictionary):
+			and _num(j.get("starve", 0)) and j.get("founded", true) is bool and j.get("auto", false) is bool
+			and j.get("assigned", {}) is Dictionary):
 		return false
 	return j.get("assigned", {}).values().all(func(v): return _num(v))
 

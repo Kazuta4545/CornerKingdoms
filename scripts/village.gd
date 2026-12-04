@@ -94,6 +94,7 @@ func wire_town(t: RefCounted) -> void:
 	t.model.building_placed.connect(_on_building_placed.bind(i))
 	if t.economy.jobs:
 		t.economy.jobs.changed.connect(main._refresh_stock)   # Pop on the stock bar
+		t.economy.jobs.auto_assigned.connect(_on_auto_assigned.bind(i))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.army.unit_died.connect(_on_unit_died.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
@@ -103,6 +104,11 @@ func wire_town(t: RefCounted) -> void:
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
 	shop.evaluate(t, true)
+
+
+## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer".
+func _on_auto_assigned(res: Dictionary, i: int) -> void:
+	main.towns[i].notify(str(res.text), main.MESSAGE_SECONDS)
 
 
 func emit_event(n: String, data: Dictionary = {}) -> void:
