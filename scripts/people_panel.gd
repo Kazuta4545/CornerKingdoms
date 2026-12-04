@@ -71,7 +71,7 @@ func build(p_main: Node, top: float) -> void:
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 1)
+	v.add_theme_constant_override("separation", 0)   # (the 16 px title row has its own 2 px below the buttons; the panel stays 177 px)
 	add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 0)   # the hit areas touch; the drawn buttons keep 4 px gaps

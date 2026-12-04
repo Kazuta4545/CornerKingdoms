@@ -63,6 +63,7 @@ func _initialize() -> void:
 	await test_map_ignores_button()
 	await test_no_key()
 	await test_flash_gives_way()
+	await test_toast_waits_for_panel()
 	await test_goal_filter_scene()
 	await test_latch_paused()
 	await test_auto_dungeon_view()
@@ -1026,6 +1027,45 @@ func test_flash_gives_way() -> void:
 	check(font.get_string_size(dflt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= panel.info.size.x + 0.5, "...and fits (%d px)" % int(font.get_string_size(dflt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x))
 	j.pool = 3
 	motion(Vector2(128, 120))
+	await frames(1)
+
+
+## Issue 7: the achievement toast (y 176-194, drawn above the UI) used to cover
+## the People panel's info line for 4 s. While the People (or Research) panel
+## is open a toast now waits, its time standing still, and shows when the
+## panel closes; nothing is lost.
+func test_toast_waits_for_panel() -> void:
+	print("achievement toast vs the People panel")
+	var panel = main.village.people_panel
+	var ach = main.village.achievements
+	ach._queue.clear()
+	ach._toast_left = 0.0
+	ach.toast.visible = false
+	panel.open()
+	await frames(2)
+	ach._queue.append({"id": "test_toast", "name": "Test Toast"})
+	await frames(3)
+	var pr: Rect2 = panel.get_global_rect()
+	var covers: bool = ach.toast.visible and ach.toast.get_global_rect().intersects(pr)
+	check(not covers, "panel open: no toast over it (toast %s at %s, panel %s)" % [ach.toast.visible, str(ach.toast.get_global_rect()), str(pr)])
+	await create_timer(0.5).timeout
+	check(not (ach.toast.visible and ach.toast.get_global_rect().intersects(pr)), "...still none half a second later")
+	panel.close()
+	await frames(3)
+	check(ach.toast_text() == "Achievement: Test Toast", "panel closed: the waiting toast shows ('%s')" % ach.toast_text())
+	check(ach._toast_left > ach.TOAST_SECONDS - 0.2, "...for (nearly) its full time (%.1f of %.1f s left)" % [ach._toast_left, ach.TOAST_SECONDS])
+	# Opening the panel while a toast shows: it hides and comes back afterwards.
+	panel.open()
+	await frames(3)
+	check(not (ach.toast.visible and ach.toast.get_global_rect().intersects(panel.get_global_rect())), "a toast showing when the panel opens gets out of the way")
+	var left: float = ach._toast_left
+	await create_timer(0.5).timeout
+	check(absf(ach._toast_left - left) < 0.05, "...and its time stands still meanwhile (%.2f -> %.2f)" % [left, ach._toast_left])
+	panel.close()
+	await frames(2)
+	check(ach.toast_text() == "Achievement: Test Toast", "panel closed again: it is back")
+	ach._toast_left = 0.0
+	ach.toast.visible = false
 	await frames(1)
 
 

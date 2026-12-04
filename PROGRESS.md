@@ -2000,7 +2000,7 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 | 3 | After a press the result keeps the panel info line for 3 s: hovering (or tapping) another button shows the result, not its tip. Seen on the phone too: after tapping Always the line still says "Auto: 1 Farmer, 1 Woodcutter" | Low | fix |
 | N2 | (new) Hover tips stick: leaving Auto/Always for an empty spot keeps that button's tip; the x button has no tip, so it shows whatever was hovered before | Low | fix (with 3) |
 | N3 | (new) The Always button is 48 px as "Always OFF" and 46 px as "Always ON", so the title row reflows and Auto jumps 2 px on every toggle | Low | fix (with 1) |
-| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 4 s; same for the Research panel (ends y 204) | Low | fix |
+| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 3 s (TOAST_SECONDS); same for the Research panel (ends y 204) | Low | fix |
 | N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | fix (wording) |
 | N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | ask |
 | N7 | (new, found by the phone edge taps; desktop too) **Stuck hold-repeat:** "-" on the last Farmer (or "+" on the last free slot) greys that button out during its own press, Godot then ignores the release, and the repeat keeps running while the panel is open: every Farmer that Auto / Always adds is taken off again within 0.12 s ("Auto: 1 Farmer" shown, Farmer 0/1 on screen); with Always ON it churns every 3 s | Medium | fix |
@@ -2020,7 +2020,7 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 | Always | 48 x 12 OFF / 46 x 12 ON (64 x 16 pt) | **52 x 16** both (69 x 21 pt) | 48 x 12 both (N3 fixed: Auto no longer moves) |
 | x | 11 x 12 (15 x 16 pt) | **16 x 16** (21 x 21 pt) | 12 x 12 (1 px wider so the "x" centres on whole pixels) |
 | - and + (8 buttons) | 14 x 12 (19 x 16 pt) | **16 x 22** (21 x 29 pt, the full job-row height) | 14 x 12 |
-| Panel | 212 x 177, y 16-193 | **212 x 181, y 16-197** (limit 190 tall, toolbar at 208) | title row 12 -> 16 px |
+| Panel | 212 x 177, y 16-193 | **212 x 177, y 16-193 (unchanged)**; limit 190 tall, toolbar at 208 | title row 12 -> 16 px, the panel's column spacing 1 -> 0 (see step 6) |
 - **Desktop look** (screenshots at 3x, before/after side by side): identical buttons; the title row is 4 px taller, the x and the - / + column sit 2 px further left, "People" is vertically centred on the buttons. Nothing clipped. The row text loses 2 px of width (no text got clipped in the shots).
 - **Tests first** (`test_auto_jobs.gd`, new `test_touch_targets`, 28 checks failed on the old code: sizes 22x12 ... , drawn sizes, the 4 corners of a 16 x 16 square around every button reaching it, corner presses, Always ON resizing the row), then green.
 - **N7 stuck repeat** (found here): new `test_hold_stops_when_disabled` failed 4 checks on the old code ("Auto right after: the Farmer it adds stays (0 after 0.5 s)"); fix: a press that greys out its own button starts no repeat, and a repeat stops when its button turns grey. test_people_panel's own hold test still passes (51).
@@ -2052,4 +2052,11 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 - **Parallel-run note:** the first full run after this step had test_achievements fail 6 checks (alone: 30/30). Cause: test_auto_jobs's scenes unlock achievements in the shared `user://test_achievements.json` (and its old set-up even deleted that file), which test_achievements expects fresh; my longer scene tests made the window bigger. Fix for MY suite only: `achievements.gd` got a test hook `file_override` (default "" = unchanged behaviour), test_auto_jobs uses `user://test_auto_jobs_achievements.json`. The other suites sharing it are issue 9. Two more full runs: 41/42 each, failing only test_save (known flake) once and test_save_v6 once (alone 54/54; it writes the same shared `user://test_savegame.json` as test_save / test_save_v2, so it belongs to issue 9's family).
 - Suites: auto_jobs **311**; all others unchanged.
 
-**Next:** issue 6 (web flow on the phone, final build) and 7 (toast); final run.
+### Step 6a: issue 7, the toast (done) + a layout touch-up
+- **Fix** (`achievements.gd`): while the People or Research panel is open, a toast waits: hidden, its 3 s standing still, the queue held; it shows when the panel closes. A toast already showing when a panel opens hides and comes back afterwards with the time it had left. Nothing is lost.
+- **Test first** (`test_toast_waits_for_panel`, 5 checks failed on the old code: "toast true at (72, 176) 113 x 18, panel (22, 16) 212 x 181" etc.), then green. test_achievements still 30.
+- **Layout touch-up found in the 3x shots:** with the 16 px title row the panel ended at y 197 and its bottom frame covered the top border of the tutorial hint banner under it (text still readable). The panel's column spacing went 1 -> 0 (the title row has 2 px of its own under the buttons): the panel is **177 px again, y 16-193, exactly as before**; the info line, the impress row and the banner are back where they were; the status line sits 3 px lower, the job rows 2 px.
+- New screenshots: `screenshots/auto_panel_hit_areas.png` (hit areas outlined in magenta by the screenshot script only) and `screenshots/auto_panel_tip_after_press.png` (right after an Auto press the pointer is on Always: its tip shows at once). The 4 older Auto shots re-rendered.
+- auto_jobs **318**.
+
+**Next:** issue 6 (web flow on the phone with the final build, edge taps again); final run.
