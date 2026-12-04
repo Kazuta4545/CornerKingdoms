@@ -405,6 +405,30 @@ def make_storehouse():
     return cv.save("buildings/storehouse.png")
 
 
+def make_watchtower():
+    cv = Canvas(16, 16)
+    rows_to(cv, [
+        "................",
+        "..b.b.bb.b.b....",
+        "..bbbbbbbbbb....",
+        "..aaaaaaaaaa....",
+        "...gggggggg.....",
+        "...gGgggGggg....",
+        "...gggddgggg....",
+        "...gGgggGggg....",
+        "...gggggggg.....",
+        "...ggGggggg.....",
+        "...gggBBgggg....",
+        "...gGgBBgGgg....",
+        "...ggg..gggg....",
+        "..hhhhhhhhhh....",
+        "................",
+        "................"], {"b": "brown3", "a": "brown1", "g": "grey2", "G": "grey1", "d": "outline", "B": "brown1", "h": "grey1"})
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/watchtower.png")
+
+
 def make_woodcutter():
     cv = Canvas(16, 16)
     # pine tree on the right
@@ -1933,12 +1957,55 @@ def _halve(img: Image.Image) -> Image.Image:
     return out
 
 
+# --------------------------------------------------------------------------
+# Walls (catch-up chat): buildings/wall_<mask>.png, a palisade section that
+# joins its neighbours (N1 E2 S4 W8). grid_view.gd draws these; the toolbar
+# icon is made from the E|W piece. Same pixel recipe as the old code-drawn wall,
+# but every colour is now a palette colour.
+# --------------------------------------------------------------------------
+WALL_STYLES = {
+    "wall": dict(edge="outline", shade="shadow", body="brown3", light="brown4", mid="brown2", dark="brown1"),
+    # Stone Walls tech (tier 2): grey blocks, same connected shape.
+    "stone_wall": dict(edge="outline", shade="shadow", body="grey2", light="grey3", mid="grey1", dark="grey0"),
+    # Gate: wooden section with a dark doorway; soldiers and villagers walk through, raiders don't.
+    "gate": dict(edge="outline", shade="shadow", body="brown3", light="gold1", mid="brown2", dark="brown1", door=True),
+}
+
+
+def make_walls():
+    files = []
+    for style_id, st in WALL_STYLES.items():
+        for mask in range(16):
+            cv = Canvas(16, 16)
+            cv.rect(1, 8, 14, 15, st["shade"])
+            if mask & (E | W):
+                cv.rect(0, 5, 15, 12, st["edge"])
+                cv.rect(0, 6, 15, 11, st["body"])
+            if mask & (N | S):
+                cv.rect(5, 0, 12, 15, st["edge"])
+                cv.rect(6, 0, 11, 15, st["body"])
+            cv.rect(3, 3, 12, 13, st["edge"])
+            cv.rect(4, 4, 11, 11, st["body"])
+            cv.rect(4, 4, 11, 4, st["light"])
+            cv.rect(4, 7, 11, 7, st["mid"])
+            cv.rect(4, 10, 11, 10, st["mid"])
+            cv.rect(5, 12, 10, 12, st["dark"])
+            if st.get("door"):
+                cv.rect(6, 7, 9, 12, "outline")        # doorway with a gold handle
+                cv.rect(7, 8, 8, 12, "brown0")
+                cv.px(8, 10, "gold2")
+            files.append(write_png(cv.img, f"buildings/{style_id}_{mask}.png"))
+    return files
+
+
 def make_toolbar_icons(building_ids):
     files = []
     for bid in building_ids:
         src = SPR / "buildings" / f"{bid}.png"
         if bid == "road":
             src = SPR / "buildings" / f"road_{E | W}.png"
+        if bid in WALL_STYLES:
+            src = SPR / "buildings" / f"{bid}_{E | W}.png"
         if bid == "pond":
             img = Image.open(SPR / "terrain" / "water_0.png").convert("RGBA")
             img.alpha_composite(Image.open(SPR / "buildings" / "pond_0.png").convert("RGBA"))
@@ -2587,6 +2654,46 @@ TECH_ICONS = {
                        "..b.....s.......", "...b....s.......", "....b...s.......", ".....b..s.......",
                        "......b.s.......", ".......b........", "................", "................"],
                       {"b": "brown3", "s": "white", "a": "brown4", ">": "grey3"}),
+    "tech_stone_walls": ([
+        "................", "................", ".bbb.bbb.bbb.bbb", ".bBb.bBb.bBb.bBb", ".bbbbbbbbbbbbbbb",
+        ".bBbbbBbbbBbbbBb", ".bbbbbbbbbbbbbbb", ".bbBbbbBbbbBbbbb", ".bbbbbbbbbbbbbbb",
+        ".bBbbbBbbbBbbbBb", ".bbbbbbbbbbbbbbb", "................", "gggggggggggggggg", "................",
+        "................", "................"], {"b": "grey3", "B": "grey1", "g": "green2"}),
+    "tech_granary": ([
+        "................", ".......yy.......", "......yYyy......", ".....bttttb.....", "......bbbb......",
+        ".....bbbbbb.....", "....bbBbbbbb....", "...bbbbbbbBbb...", "...bBbbbbbbbb...",
+        "...bbbbBbbbbb...", "...bbbbbbbbBb...", "....bbbbbbbb....", ".....bbbbbb.....", "................",
+        "................", "................"], {"b": "brown4", "B": "brown3", "t": "brown1", "y": "gold2", "Y": "gold3"}),
+    "tech_watchtowers": ([
+        "................", "...b.b.bb.b.b...", "...bbbbbbbbbb...", "...aaaaaaaaaa...", "....gggggggg....",
+        "....gGgggGgg....", "....gggddggg....", "....gGgggGgg....", "....gggggggg....",
+        "....ggGggggg....", "....gggBBggg....", "....gGgBBgGg....", "....ggg..ggg....", "...hhhhhhhhhh...",
+        "................", "................"], {"b": "brown3", "a": "brown1", "g": "grey2", "G": "grey1", "d": "outline", "B": "brown1", "h": "grey1"}),
+    "tech_veterans": ([
+        "................", "..aaaaaaaaaaaa..", "..abbbbbbbbbba..", "..abbbbggbbbba..", "..abbbggggbbba..",
+        "..abbbbggbbbba..", "..abbbbbbbbbba..", "...abbbbbbbba...", "...abbbbbbbba...", "....abbbbbba....",
+        ".....abbbba.....", "......abba......", ".......aa.......", "................",
+        "................", "................"], {"a": "grey3", "b": "blue1", "g": "gold2"}),
+    "tech_medics": ([
+        "................", "................", "......rRRr......", "......rrrr......", "......rrrr......",
+        "..rRRRrrrRRRr...", "..rrrrrrrrrrrr..", "..rrrrrrrrrrrr..", "..rrrrrrrrrrrr..",
+        "......rrrr......", "......rrrr......", "......rrrr......", "................", "................",
+        "................", "................"], {"r": "red2", "R": "red3"}),
+    "tech_delving": ([
+        "................", "................", "....aaaaaaaa....", "...abbbccbbba...", "..abbbbccbbbba..",
+        "..aaaaaaaaaaaa..", "...adbbbbbbda...", "....adbbbbda....", ".....adbbda.....", "......adda......",
+        ".......aa.......", "................", "................", "................", "................",
+        "................"], {"a": "blue0", "b": "blue2", "c": "white", "d": "blue1"}),
+    "tech_discounts": ([
+        "................", "................", "................", ".....aaaaaa.....", "....agGGGGga....",
+        "....aggggggA....", ".....AAAAAA.....", "..aaaaaaaaaaaa..", ".agGGGGGGGGGGga.", ".agggggggggggga.",
+        "..AAAAAAAAAAAA..", "....aaaaaaaa....", "...agGGGGGGga...", "...agggggggga...", "....AAAAAAAA....",
+        "................"], {"a": "gold0", "A": "gold0", "g": "gold2", "G": "gold3"}),
+    "tech_banners": ([
+        "................", "...g............", "...h.bbbbbbbb...", "...h.bBBBBBBb...", "...h.bbbbbbbb...",
+        "...h.bbggbbbb...", "...h.bbggbbbb...", "...h.bbbbbbbb...", "...h.bbbbbbb....", "...h.bbbbbb.....",
+        "...h.bbbbb......", "...h.bbbb.......", "...h............", "...h............", "..hhh...........",
+        "................"], {"g": "gold2", "h": "brown3", "b": "blue1", "B": "blue2"}),
 }
 
 
@@ -2605,7 +2712,7 @@ def make_tech_icons():
 # the building PNG on disk (first frame), shown for 2 frames when hit.
 # --------------------------------------------------------------------------
 DESTRUCTIBLE = ["house", "farm", "storehouse", "woodcutter", "quarry", "market", "manor", "keep",
-                "barracks"]   # (research makes its own flash in make_research)
+                "barracks", "watchtower"]   # (research makes its own flash in make_research)
 
 
 def make_building_flash(ids):
@@ -2809,7 +2916,7 @@ def main(argv):
         files += make_terrain()
         files += make_water()
         files += [make_house(), make_storehouse(), make_woodcutter(), make_quarry(), make_market(),
-                  make_manor()]
+                  make_manor(), make_watchtower()]
         files += make_pond_shores()
         files += make_roads()
         files += make_smoke()
@@ -2820,9 +2927,10 @@ def main(argv):
         files += make_dungeon()
         files += make_research()
         files += make_outpost()
+        files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "woodcutter", "quarry",
                                      "market", "manor", "road", "pond", "keep", "barracks", "research",
-                                     "outpost"])
+                                     "outpost", "wall", "stone_wall", "gate", "watchtower"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()
         files += make_objects()

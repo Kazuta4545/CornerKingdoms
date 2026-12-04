@@ -49,7 +49,7 @@ func _initialize() -> void:
 	main.raids.faction_state.next_in = 1000.0
 	main.raids.tick(240.0)
 	check(main.raids.faction_state.stage == 1 and main.raids._faction_party_size() == 3
-		and main.raids._faction_interval() == 108.0,
+		and main.raids._faction_interval() == 138.0,
 		"raid parties and frequency grow one step after four minutes")
 	var saved_raids: Dictionary = main.raids.save_state()
 	main.raids.load_state(saved_raids)
@@ -59,7 +59,7 @@ func _initialize() -> void:
 	var old_raids: Dictionary = saved_raids.duplicate(true)
 	old_raids.erase("faction")
 	main.raids.load_state(old_raids)
-	check(main.raids.faction_state.stage == 0 and main.raids.faction_state.next_in == 75.0,
+	check(main.raids.faction_state.stage == 0 and main.raids.faction_state.next_in == 240.0,
 		"an older save starts the faction from its safe opening countdown")
 
 	main.raids.faction_state.stage = 1

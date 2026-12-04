@@ -188,6 +188,7 @@ func _ready() -> void:
 	research = ResearchScript.new()
 	add_child(research)
 	research.setup(self)
+	research.apply_effects()   # per-city hooks (tech locks etc.), nothing done yet
 	research.started.connect(func(t): show_message("Studying %s (%ds)" % [t.name, int(t.get("seconds", 30))]))
 	research.finished.connect(_on_research_finished)
 	research_panel = ResearchPanelScript.new()
@@ -542,6 +543,8 @@ func _on_research_start(id: String) -> void:
 func _on_research_finished(t: Dictionary) -> void:
 	sfx.play("research_done")
 	show_message("%s researched! %s" % [t.name, t.get("info", "")], NEWS_SECONDS)
+	if village:
+		village.shop.refresh()   # Stone Walls / Watchtowers unlock their buildings
 
 
 ## A rock / crate / barrel / door was broken (map_objects.gd).

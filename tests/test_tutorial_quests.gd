@@ -155,10 +155,11 @@ func _test_new_player() -> void:
 	await settle()
 	check(quest_id() == "train" and not main.toolbar.is_locked(main.toolbar.type_ids().find("research")),
 		"Barracks quest done and its reward unlocks Research here")
-	check(hint() == "Click the Barracks to train a party", "hint: train a party")
+	check(hint() == "Click the Barracks to train soldiers", "hint: train soldiers")
 	var bid: int = main.model.get_all_buildings().keys().filter(
 		func(i): return main.model.get_building(i).type == "barracks")[0]
-	check(main.barracks.enqueue(bid, "melee") == "", "party queued")
+	for k in 3:   # one soldier per training since the wall + raids update
+		check(main.barracks.enqueue(bid, "melee") == "", "soldier %d queued" % (k + 1))
 	for i in 30:
 		main.barracks.tick(1.0)
 	await settle()

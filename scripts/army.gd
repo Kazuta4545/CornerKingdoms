@@ -81,6 +81,7 @@ const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
 const DEFAULT_PATH := "res://data/units.json"
 const REPATH := 0.4       ## seconds between re-plans while chasing
+const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
 const DIRS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
@@ -103,6 +104,9 @@ var defs: Dictionary = {}          ## unit id -> definition (units.json "units")
 var parties: Array = []            ## units.json "parties"
 var queue_max := 3
 var regen_after := 4.0
+## Idle player soldiers fight a raider that comes within this many tiles of their
+## post, or that is marching on a building that close (0 = off). units.json.
+var defend_radius := 10.0
 var regen_every := 2.0
 var units: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
@@ -115,6 +119,9 @@ var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
+## Same map for enemy-side units (raiders): identical to `astar` except that
+## Gates are solid here. Soldiers, villagers walk through a Gate, raiders don't.
+var foe_astar := AStarGrid2D.new()
 var leash: Dictionary = {}         ## cave id -> {astar, center (px), radius (px)}
 ## Enabled only for a town/settlement army. Dungeon armies share this script but
 ## keep their original ground-only navigation.
@@ -130,6 +137,13 @@ var building_hp: RefCounted
 var raid_notice := 2.0
 ## Longbows tech: extra range (tiles) per unit type, e.g. {"ranged": 1.0}.
 var range_bonus: Dictionary = {}
+## Veterans / Field Medics techs: extra max HP per unit type for player soldiers
+## (each unit remembers what it already got in "hp_bonus", so setting it again
+## is safe, also after a load) and the soldiers' regen speed multiplier.
+var hp_bonus: Dictionary = {}
+var soldier_regen_mult := 1.0
+## Watchtowers (buildings with a "tower" entry): id -> seconds until the next shot.
+var tower_cd: Dictionary = {}
 ## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
 var camp_hostile: Callable = Callable()
 var _by_uid: Dictionary = {}
@@ -146,12 +160,34 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH)
 		parties = data.get("parties", [])
 		queue_max = int(data.get("queue_max", 3))
 		regen_after = float(data.get("regen_after", 4.0))
+		defend_radius = float(data.get("defend_radius", 10.0))
 		regen_every = float(data.get("regen_every", 2.0))
 	else:
 		push_error("army: could not read %s" % path)
 	model.building_placed.connect(_on_building_changed)
 	model.building_removed.connect(_on_building_removed)
 	rebuild_nav()
+
+
+## Veterans + Field Medics: set the bonuses and bring every living soldier up to
+## them (gaining max HP also gives that much current HP; losing it never kills).
+func set_soldier_bonuses(p_hp_bonus: Dictionary, regen_mult: float) -> void:
+	hp_bonus = p_hp_bonus.duplicate()
+	soldier_regen_mult = regen_mult
+	for u in units:
+		if u.side == "player":
+			_apply_hp_bonus(u)
+	queue_redraw()
+
+
+func _apply_hp_bonus(u: Dictionary) -> void:
+	var want := int(hp_bonus.get(str(u.kind), 0))
+	var have := int(u.get("hp_bonus", 0))
+	if want == have:
+		return
+	u.max_hp += want - have
+	u.hp = clampi(u.hp + maxi(want - have, 0), 1, u.max_hp)
+	u["hp_bonus"] = want
 
 
 func party_def(id: String) -> Dictionary:
@@ -169,11 +205,16 @@ func _on_building_changed(id: int) -> void:
 	if info.is_empty():
 		rebuild_nav()
 		return
+	if not catalog.get_type(str(info.type)).get("tower", {}).is_empty():
+		tower_cd[id] = 0.0
 	for c in model.footprint(info.origin, info.size):
+		if gate_at(c) and foe_astar.is_in_boundsv(c):
+			foe_astar.set_point_solid(c, true)
 		if walkable(c):
 			continue
 		if astar.is_in_boundsv(c):
 			astar.set_point_solid(c, true)
+			foe_astar.set_point_solid(c, true)
 		for lid in leash:
 			var g: AStarGrid2D = leash[lid].astar
 			if g.is_in_boundsv(c):
@@ -183,6 +224,7 @@ func _on_building_changed(id: int) -> void:
 ## A removed building's tiles must open up again, so the full rebuild (plain
 ## rebuild_nav() never clears a solid point).
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	tower_cd.erase(_id)
 	rebuild_nav_full()
 	if not walls_enabled or not catalog.get_type(str(_info.get("type", ""))).get("wall", false):
 		return
@@ -217,6 +259,14 @@ func wall_at(c: Vector2i) -> bool:
 	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("wall", false))
 
 
+## True when tile `c` holds a Gate (walkable for the player, solid for raiders).
+func gate_at(c: Vector2i) -> bool:
+	if not model.in_bounds(c):
+		return false
+	var id := model.building_at(c)
+	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("gate", false))
+
+
 func _can_use_walls(u: Dictionary) -> bool:
 	return walls_enabled and u.side == "player" and (u.kind == "melee" or u.kind == "ranged")
 
@@ -249,10 +299,15 @@ func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
 
 func rebuild_nav() -> void:
 	_setup_grid(astar, Rect2i(0, 0, model.width, model.height))
+	_setup_grid(foe_astar, Rect2i(0, 0, model.width, model.height))
 	for y in model.height:
 		for x in model.width:
-			if not walkable(Vector2i(x, y)):
-				astar.set_point_solid(Vector2i(x, y), true)
+			var c := Vector2i(x, y)
+			if not walkable(c):
+				astar.set_point_solid(c, true)
+				foe_astar.set_point_solid(c, true)
+			elif gate_at(c):
+				foe_astar.set_point_solid(c, true)
 	for id in leash:
 		_build_leash(id)
 
@@ -263,6 +318,7 @@ func rebuild_nav() -> void:
 ## is removed and by dungeons (broken door).
 func rebuild_nav_full() -> void:
 	astar.fill_solid_region(astar.region, false)
+	foe_astar.fill_solid_region(foe_astar.region, false)
 	for id in leash:
 		leash[id].astar.fill_solid_region(leash[id].astar.region, false)
 	rebuild_nav()
@@ -299,7 +355,7 @@ func _build_leash(id: String) -> void:
 	for y in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
 			var cell := Vector2i(x, y)
-			if not walkable(cell) or not _in_leash_area(L, center_of(cell)):
+			if not walkable(cell) or gate_at(cell) or not _in_leash_area(L, center_of(cell)):
 				L.astar.set_point_solid(cell, true)
 
 
@@ -312,6 +368,8 @@ static func _in_leash_area(L: Dictionary, p: Vector2) -> bool:
 func _grid_for(u: Dictionary) -> AStarGrid2D:
 	if u.cave != "" and not u.has("raid") and leash.has(u.cave):
 		return leash[u.cave].astar
+	if u.side == "enemy" and walls_enabled:
+		return foe_astar
 	return astar
 
 
@@ -610,6 +668,8 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 	if d.has("body"):
 		u["body"] = int(d.body)
 	u.merge(extra, true)
+	if u.side == "player" and not hp_bonus.is_empty():
+		_apply_hp_bonus(u)
 	if u.side == "enemy":
 		u["base_hp"] = u.max_hp
 		u.max_hp = scaled(u.base_hp, enemy_scale)
@@ -1107,7 +1167,46 @@ func step(delta: float) -> void:
 		if is_alive(u.uid):
 			_move(u, delta)
 			_regen(u, delta)
+	_tick_towers(delta)
 	_step_projectiles(delta)
+
+
+## Watchtowers shoot the nearest raider inside their range (never cave
+## monsters or camp guards), one arrow per cooldown.
+func _tick_towers(delta: float) -> void:
+	if tower_cd.is_empty():
+		return
+	for id in tower_cd.keys():
+		var info := model.get_building(int(id))
+		var tw: Dictionary = catalog.get_type(str(info.get("type", ""))).get("tower", {})
+		if tw.is_empty():
+			tower_cd.erase(id)
+			continue
+		var cd := float(tower_cd[id]) - delta
+		if cd > 0.0:
+			tower_cd[id] = cd
+			continue
+		var from := Vector2(info.origin * TILE) + Vector2(info.size * TILE) / 2.0
+		var reach := float(tw.get("range", 5)) * TILE
+		var best := {}
+		var best_d := reach
+		for o in units:
+			if o.side != "enemy" or not o.has("raid") or o.get("raid_state", "") == "leave":
+				continue
+			var dd: float = from.distance_to(o.pos)
+			if dd <= best_d:
+				best_d = dd
+				best = o
+		if best.is_empty():
+			tower_cd[id] = 0.0
+			continue
+		tower_cd[id] = float(tw.get("cooldown", 1.4))
+		var start := from + Vector2(0, -5)
+		projectiles.append({"pos": start, "start": start, "target": best.uid,
+			"aim": best.pos + Vector2(0, -4), "dmg": int(tw.get("damage", 2)),
+			"speed": float(tw.get("projectile_speed", 110)), "from": 0,
+			"dir": (best.pos - from).normalized(), "sprite": "arrow"})
+		shot.emit({"kind": "ranged", "pos": from}, best)   # a stand-in shooter for the sound
 
 
 func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:
@@ -1198,10 +1297,23 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 					u.guard_elevated = bool(u.get("goal_elevated", false))
 		"attack":
 			var t := get_unit(u.target)
+			var defending: bool = u.auto and bool(u.get("defending", false))
 			if t.is_empty():
+				if defending:
+					# Next raider in reach, else back to the post.
+					var next := _raider_to_defend(u)
+					if not next.is_empty():
+						u.target = next.uid
+						u.repath = 0.0
+						return
+					u.defending = false
+					_return_to_guard(u)
+					return
 				_go_idle(u)
 				return
-			if u.auto and t.pos.distance_to(center_of(u.guard)) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+			var leash := (defend_radius + 3.0) if defending else (float(d.get("aggro", 4)) + 3.0)
+			if u.auto and t.pos.distance_to(center_of(u.guard)) > leash * TILE:
+				u.defending = false
 				_return_to_guard(u)   # don't chase forever
 				return
 			_engage(u, t, delta)
@@ -1210,11 +1322,40 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 			if u.scan <= 0.0:
 				u.scan = SCAN
 				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE)
+				var defending := false
+				if t.is_empty() and defend_radius > 0.0:
+					t = _raider_to_defend(u)
+					defending = not t.is_empty()
 				if not t.is_empty():
 					u.order = "attack"
 					u.target = t.uid
 					u.auto = true
+					u.defending = defending
 					u.repath = 0.0
+
+
+## The nearest raider (not one that is leaving) that is within defend_radius of
+## this idle soldier's post, or marching on a building that close to it.
+func _raider_to_defend(u: Dictionary) -> Dictionary:
+	if defend_radius <= 0.0:
+		return {}
+	var post := center_of(u.guard)
+	var reach := defend_radius * TILE
+	var best := {}
+	var best_d := INF
+	for o in units:
+		if o.side != "enemy" or not o.has("raid_state") or o.raid_state == "leave":
+			continue
+		var d: float = o.pos.distance_to(post)
+		var near := d <= reach
+		if not near and int(o.get("raid", -1)) > 0 and model != null:
+			var b: Dictionary = model.get_building(int(o.raid))
+			if not b.is_empty():
+				near = ((Vector2(b.origin) + Vector2(b.size) / 2.0) * TILE).distance_to(post) <= reach
+		if near and d < best_d:
+			best_d = d
+			best = o
+	return best
 
 
 func _go_idle(u: Dictionary) -> void:
@@ -1348,6 +1489,14 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		_think_camp_raider(u, delta)
 		return
 	var info: Dictionary = model.get_building(int(u.raid))
+	if info.is_empty() and u.has("raid_main") and not model.get_building(int(u.raid_main)).is_empty():
+		# The wall or gate this raider was breaking is gone: back to its real target.
+		u.raid = u.raid_main
+		u.erase("raid_main")
+		u.path.clear()
+		u.repath = 0.0
+		u.raid_stuck = 0.0
+		info = model.get_building(int(u.raid))
 	if info.is_empty():
 		u.raid_state = "leave"
 		u.repath = 0.0
@@ -1369,15 +1518,64 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	if u.path.is_empty() or u.repath <= 0.0:
 		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
+		var sealed := walls_enabled and _sealed_off(u, dest)
+		if sealed and not u.has("raid_main"):
+			# Walled in: no way to its building. After a moment it picks the
+			# nearest wall or gate it can reach and breaks that first.
+			u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH
+			if u.raid_stuck >= BREACH_AFTER:
+				var wall_id := _breach_target(u)
+				if wall_id != 0:
+					u.raid_main = u.raid
+					u.raid = wall_id
+					u.raid_stuck = 0.0
+					u.path.clear()
+					u.repath = 0.0
+					return
 		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
 			u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH
 			if u.raid_stuck >= 10.0:
 				u.raid_state = "leave"
 				u.repath = 0.0
 			return
-		u.raid_stuck = 0.0
+		if not sealed:
+			u.raid_stuck = 0.0
 		if dest != u.goal or u.path.is_empty():
 			_set_goal(u, dest)
+
+
+## True when raider `u` has no way to the free tile `dest` (walls and gates are
+## solid for it): the path found only gets part of the way.
+func _sealed_off(u: Dictionary, dest: Vector2i) -> bool:
+	if dest == NONE:
+		return false
+	if dest == tile_of(u):
+		return false
+	var p := path_for(u, dest)
+	return p.is_empty() or p[-1] != dest
+
+
+## Id of the wall or gate nearest to raider `u` that it can walk up to (0 = none).
+func _breach_target(u: Dictionary) -> int:
+	var all := model.buildings_view()
+	var walls: Array = []
+	for id in all:
+		if catalog.get_type(all[id].type).get("wall", false):
+			walls.append(id)
+	walls.sort_custom(func(a, b):
+		var da: float = building_distance(u.pos, all[a])
+		var db: float = building_distance(u.pos, all[b])
+		return da < db if da != db else int(a) < int(b))
+	for id in walls.slice(0, 12):
+		var tile := building_approach_tile(u, all[id])
+		if tile == NONE:
+			continue
+		if tile == tile_of(u):
+			return int(id)
+		var p := path_for(u, tile)
+		if not p.is_empty() and p[-1] == tile:
+			return int(id)
+	return 0
 
 
 func _think_camp_raider(u: Dictionary, delta: float) -> void:
@@ -1416,7 +1614,7 @@ func _retreat_raider(u: Dictionary, delta: float) -> void:
 	var home: Vector2i = u.raid_home
 	if maxi(absi(tile_of(u).x - home.x), absi(tile_of(u).y - home.y)) <= 1 and not is_moving(u):
 		if u.get("raid_from_cave", false):
-			for key in ["raid", "raid_home", "raid_cave", "raid_from_cave", "raid_state", "raid_stuck"]:
+			for key in ["raid", "raid_home", "raid_cave", "raid_from_cave", "raid_state", "raid_stuck", "raid_main"]:
 				u.erase(key)
 			u.order = "idle"
 			u.target = 0
@@ -1742,8 +1940,9 @@ func _regen(u: Dictionary, delta: float) -> void:
 		u.regen_t = 0.0
 		return
 	u.regen_t += delta
-	if u.regen_t >= regen_every:
-		u.regen_t -= regen_every
+	var every := regen_every / soldier_regen_mult if u.side == "player" else regen_every
+	if u.regen_t >= every:
+		u.regen_t -= every
 		u.hp = mini(u.max_hp, u.hp + 1)
 
 

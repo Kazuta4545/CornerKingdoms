@@ -52,6 +52,12 @@ func locked_ids(t: RefCounted) -> Dictionary:
 	for r in rules:
 		if not is_unlocked(t, str(r.id)):
 			out[str(r.id)] = str(r.get("text", "Locked"))
+	# Buildings that need a tech ("needs_tech", research.gd): Stone Walls etc.
+	if main.get("research") != null:
+		for type in main.catalog.types:
+			var why: String = main.research.building_lock(type)
+			if why != "":
+				out[str(type.id)] = why
 	return out
 
 
@@ -94,7 +100,10 @@ func _announce(t: RefCounted, id: String, everywhere := false) -> void:
 
 ## True when every rule is unlocked in city `t` (Shopkeeper achievement).
 func all_unlocked(t: RefCounted) -> bool:
-	return locked_ids(t).is_empty()
+	for r in rules:   # quest-style unlocks only; tech-locked buildings don't count
+		if not is_unlocked(t, str(r.id)):
+			return false
+	return true
 
 
 func goal_met(t: RefCounted, g: Dictionary) -> bool:

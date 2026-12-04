@@ -1607,3 +1607,113 @@ Issues 1-12 of the Step 2 list above are all still open (pre-existing code). New
 - Game: `claude/blissful-ride-ygtdzw` merged into `main` at Jamie's request (merge commit bf53538).
 - Web: `--export-pack "Web"` from main bf53538 → `index.pck` 1,080,700 bytes (md5 f317263f409ce6c5706b773606ef258d), copied to the site's `public/game/`, the `"index.pck"` size in `public/game/index.html` updated (1006724 → 1080700), plus a "Village life" card on the home page. Site branch merged into the site's `main` (9bafd6b); Vercel redeploys from main. Engine files untouched (still Godot 4.7.2, so the pck-only route is valid).
 - Where to resume: everything above is done. Left for Jamie's PC: AGENTERN TASKS A1 (exe + zip) and A2 (hand test). Then the NEXT SESSION plan (tech tree).
+
+## ChatGPT (Codex) work, 2026-12-01 and 12-02 (written afterwards from the commits; ChatGPT left no notes)
+Pushed straight to `main` as Kazuta4545. Not rewritten or reverted by anyone; later commits only fix forward.
+- **646c67b (12-01)** Research "Start" click fix (`research_panel.gd`: the Start control stays visible between press and release) + a frame-spanning test in test_research; Windows zip refreshed.
+- **eb900f6 (12-02) "feat: support wall platform movement"** (26 files):
+  - **Wall** building (`data/buildings.json`: 1x1, 5 Wood, HP 35, `"wall": true`, no tech lock, no gate). Drawn in code by `grid_view.gd` `_draw_wall_section` (no sprite file, no toolbar icon).
+  - Soldiers climb and walk along connected wall sections, one soldier per section; Archers get +1 range on walls (`army.gd` `walls_enabled`, set in `town.gd`).
+  - **Northbarrow Clan** hostile settlement: `data/hostile_settlements.json` + `caves.json` `raid_source` ("North Burrow", a 2x2 cave found by `caves.gd` `_find_northern_source` near the top edge, centre column) + `raids.gd` `_tick_faction`. First raid after 75 s, then every 120 s (shrinks 12 s per 240 s stage, min 60 s), parties of 2 growing to 6, target = nearest live neutral camp, else Keep/Outpost, else any building. Also `raids.on_building_placed`: cave enemies within 8 tiles of a newly built building attack it. The Keep may not be built near the North Burrow (`keep_rules()`).
+  - **Training is one soldier at a time**: `units.json` parties are now "Shieldman" 7F 5W and "Archer" 7F 9W, 4 s each, +1 pop (was 3 per party for 20F 15W / 20F 25W, 10 s / 12 s). Queue entries carry `count`.
+  - Shift + right click queues ground waypoints; two-finger hold on touch queues one.
+  - Save VERSION 4 -> 5 (optional `count`, queued waypoints, `faction`, camp `lost`); older saves are upgraded with defaults.
+  - New tests `tests/test_walls.gd` (48), `tests/test_hostiles.gd` (18); test_army 65 -> 73, test_save 59 -> 60, test_save_v2 41 -> 42, test_touch 16 -> 17; test_maps, test_raids, test_neutral_camps, test_research edited.
+  - `project.godot` was rewritten by the Godot editor (comment header, one setting moved, `[input_devices]` block removed: see gap 2).
+- Site **17b8821 (12-02)**: web pck with walls (index.pck 1,099,972 bytes) + a site PROGRESS entry that listed 11 suites as passed.
+
+## Catch-up + tech tree chat (2026-12-03, cloud)
+Goal: Part 1 finish the wall + north-raid work (gaps below), Part 2 the tech tree. Cloud session, Linux, Godot 4.7.2 (SHA-512 checked). Branches: `claude/finish-walls` (Part 1), `claude/tech-tree` (Part 2). Nothing merged, nothing deployed.
+
+### Step 1: state check (done)
+- Cloud container = fresh clones of GitHub. Game `main` = origin/main = eb900f6, site `main` = origin/main = 17b8821, no stashes, no untracked files, nothing ahead or behind. **I cannot see Jamie's PC**: if ChatGPT left uncommitted/unpushed files in `C:\Users\jamie\Documents\Corner Kingdoms` or `...\corner-kingdoms-site`, they are not in this session. Check there with `git status` (steps in the Part 1 report).
+- Branch `codex/research-start-fix` still exists on origin (stale copy of 646c67b). Untouched.
+
+### Step 2: baseline on main eb900f6 (before any change; Linux, headless; also re-run serially to rule out load)
+**Result: ChatGPT's push broke 6 suites and 3 sims.** The "11 suites passed" note only covered suites that still pass.
+| Suite | pre-ChatGPT (7f59949) | main eb900f6 | Cause |
+|---|---|---|---|
+| test_influence | 48/0 | 47 pass, **1 fail** | "tried > 50 allowed Keep spots": the North Burrow's clearance leaves 41 on Meadow (check threshold, not a game bug) |
+| test_live_production | 15/0 | 6 pass, **9 fail** | the test's Keep at (10,8) is now "Too close to a cave" (North Burrow at (23,1)) |
+| test_research | 53/0 | 53 pass, **3 fail** | toolbar now 12 buttons not 11 (Wall); Drill Yard check assumes a 10 s party (now 4 s) |
+| test_review | 46/0 | 45 pass, **1 fail** | "12 buttons: no compact mode": there are 13 now |
+| test_scene | 37/0 | 37 pass, **1 fail** | the Wall's info text is too long for the hover box (real UI bug) |
+| test_tutorial_quests | 67/0 | 58 pass, **9 fail** | quest 8 "train 3 soldiers" now needs 3 trainings (one party = 1 soldier); hint/achievement text still says "party" |
+| test_neutral_camps | 56/0 | 56/0 or 55/1 | **flaky, pre-existing**: "guards attack the intruder" failed 1 of 3 runs on main AND 1 of 3 on 7f59949 |
+| all others | | pass | achievements 30, army 73, building_hp 45, camera 44, caves 29, difficulty 49, dungeon 155, economy 81, grid_model 33, hostiles 18, maps 38, menu 60, nav 16, pin 38, raids 42, save 60, save_v2 42, settings 19, settlements 85, sfx 158, shop 75, touch 17, walkers 14, walls 48, window 52 |
+`tests/test_base.gd` is a helper, not a suite (it never exits: ignore).
+Sims on main: **balance_sim FAIL, raid_sim FAIL, settlement_sim FAIL, map_sim FAIL (19 of 20 maps), dungeon_sim PASS (table identical to 7f59949)**. On 7f59949 all five PASS.
+
+### Step 3: the gaps, verified
+1. **PROGRESS had nothing for ChatGPT's work**: confirmed, written above.
+2. **`emulate_mouse_from_touch` removed from project.godot: NOT a bug.** Godot's default for that setting is `true` and the editor drops settings equal to the default when it saves. Checked by running: `ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch")` is `true` on main and on 7f59949. Taps still become clicks. A regression check goes into test_touch; the real tap test is in the browser with touch emulation (Part 1 step 6).
+3. **No wall icon, wall not in the palette: confirmed.** `icons/wall.png` doesn't exist, so the toolbar and shop show the generic coloured box (`toolbar.gd` `_icon_for`). `_draw_wall_section` uses 5 colours (453c39, 927957, b7a078, 6e5944, 332b31) and **none of them is in the 32-colour palette**, so the "palette check for art" rule was broken. The Wall's info text is also too long for the hover box (test_scene).
+4. **Windows zip built before walls: confirmed.** The zip was last changed in 646c67b (12-01); eb900f6 didn't touch `build/`. Its exe has no walls, no north raids, no one-soldier training.
+5. **README/PLAY.txt controls: confirmed**, nothing about walls, waypoints, one-soldier training or the north raids.
+6. **Sims: broken, two separate causes.**
+   a. `balance_sim`, `map_sim`, `settlement_sim` queue "one melee party + one ranged party" and wait for 6 soldiers; each party is now 1 soldier (army of 2, never 6). Fix = queue 3 + 3.
+   b. **Real balance problem, not a sim bug:** the Northbarrow raid timer starts at game start and the first raid comes at 75 s whether or not the player can defend. Measured (Keep + House, no soldiers, Meadow): raid #1 at 75 s (12 enemy units on the map), Keep 150 -> 114 HP at 100 s, **Keep destroyed at 137 s**. In `map_sim` the Keep dies while the sim waits for wood, so 19 of 20 maps fail with "Place your Keep first". New players get their first soldier at about 3 min (old balance_sim: Barracks at 133 s). Needs Jamie's call (below).
+   c. `raid_sim` FAIL only by its own rule ("PASS = a building took damage"): the 6 waiting soldiers now kill every raider with 0 damage (old run: 8 HP). That is a better defence, not a bug; the PASS rule needs rewording. Its result also includes the faction raid (75 s).
+7. **Old wall plan (stone Wall + Gate, Stone Walls tech) vs the built wood Wall: confirmed mismatch.** Needs Jamie's walls answer before Part 2.
+
+### Step 4: Jamie's answers (one batch, 2026-12-03)
+- **Walls**: add a Stone Wall + Gate on top of ChatGPT's wood Wall (wood Wall stays free and unlocked). Part 2: the tier-2 "Stone Walls" tech unlocks both new buildings.
+- **North raids**: keep, but the clock starts when the Keep is placed: first raid 240 s after the Keep (was 75 s from game start), then every 150 s (was 120 s). Growth unchanged. Sims defend and are re-run.
+- **One-soldier training**: keep. Quest 8 / Call to Arms still ask for 3 soldiers; texts say "soldiers"; sims queue 3 + 3.
+
+### Step 5: fixes on `claude/finish-walls` (each new check in `tests/test_finish_walls.gd` seen FAILING on the old code first: 11 of 15 failed; then all suites re-run)
+- **Gap 3 art**: `tools/make_sprites.py` `make_walls()` writes `buildings/wall_0..15.png` (connected palisade, palette colours only) and `icons/wall.png` (from the E|W piece); `grid_view.gd` `_draw_wall_section` now draws those textures instead of 5 off-palette `draw_rect` colours. `python3 tools/make_sprites.py` palette check PASS (all files). Pillow here re-encodes every old PNG with different bytes (pixel-identical, as in the Review chat), so those were restored with `git checkout`; only the 17 new PNGs and their entries in `tools/sprite_hashes.json` were kept.
+- **Wall info text** shortened to "Soldiers climb it; archers +1 range on it" (it overflowed the hover box; test_scene).
+- **Gap 6b raids**: `raids.gd` `_tick_faction` does nothing until the city has a Keep/Outpost (`territory.has_keep()`), so the whole clock (first raid, stages, interval) starts at the Keep. `data/hostile_settlements.json`: `first_raid` 75 -> 240, `interval` 120 -> 150 (growth unchanged: stages every 240 s, minimum 60 s). Jamie's answer.
+- **Barracks info text** (Jamie asked, 2026-12-03): "Click it to train soldiers one at a time" (was "parties of 3 soldiers"); check added to test_finish_walls (now 16 checks, failed first on the old text). Web pck rebuilt: 1,110,432 bytes, md5 28876ff5c8050b9cc886ce478ec56e9d.
+- **Training texts**: hint "Click the Barracks to train soldiers", achievement Call to Arms "Train your first 3 soldiers" (count still 3).
+- **Gap 6a sims**: balance_sim, map_sim, settlement_sim queue 3 Shieldmen + 3 Archers one by one. New `tests/north_raid_sim.gd` (defended town, first 4 north raids).
+- **Gap 5**: README controls (Shift + right click, two-finger hold, Shieldmen/Archers) + a "Soldiers, walls and raids" section. PLAY.txt lines are in the Jamie-PC steps below.
+- **Gap 2**: regression check in test_finish_walls (`emulate_mouse_from_touch` is true); real tap checked in the browser.
+- **Old tests changed to the new, intended behaviour** (counts in brackets): test_influence ">30 allowed Keep spots" (was >50; 41 on Meadow); test_live_production Keep at (10,14) (the North Burrow's zone blocks (10,8)); test_research toolbar is paged at 12 buttons, Drill Yard 4 s soldier trains in 3.2 s (still 56 checks); test_review 13 buttons (46); test_tutorial_quests queues 3 soldiers, new hint text (67 -> 69); test_hostiles interval 138 and countdown 240 (18); test_save_v2 countdown 240 (42).
+
+### Tests (final run, Linux, Godot 4.7.2, 2026-12-03, `claude/finish-walls`)
+| Suite | Passed / failed |
+|---|---|
+| achievements 30, army 73, building_hp 45, camera 44, caves 29, difficulty 49, dungeon 155, economy 81, grid_model 33, hostiles 18, influence 48, live_production 15, maps 38, menu 60, nav 16, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, scene 38, settings 19, settlements 85, sfx 158, shop 75, touch 17, tutorial_quests 69, walkers 14, walls 48, window 52 | all pass, 0 failed |
+| test_finish_walls (new) | 15 / 0 |
+| test_neutral_camps | 56 / 0 on most runs, 55 / 1 on some, **even when run alone** (a rerun after the Barracks text fix failed once alone): "guards attack the intruder" failed 1 of 3 runs on main, 1 of 3 on 7f59949 and once in a 4-parallel run (pre-existing, not from ChatGPT) |
+Run one at a time or 4 in parallel (`xargs -P 4`); test_base.gd is a helper, not a suite.
+Sims (Linux, one run each): balance_sim PASS (Mossy Hollow cleared 4:21, 1 lost; army of 6 ready 3:52; old 4:26, 0 lost, 3:57); raid_sim PASS (house 36/40, raiders killed 3, soldiers lost 1; old 32/40, 0 lost); settlement_sim PASS; map_sim PASS on all 20 maps (army of 6 at 3:52, first cave cleared 4:14-4:24 with 0-3 lost; old 3:57, 4:19-4:29 with 0-2 lost); dungeon_sim PASS (table identical to 7f59949); north_raid_sim PASS (6 soldiers sent at raiders: 4 raids at 240/378/516/642 s, 14 raiders killed, 2 soldiers lost, no building lost); dungeon/other tables otherwise unchanged. Same sim with `--no-defence` (soldiers idle at the Keep) or 0 soldiers: **the Keep is destroyed ~45 s after raid #1 (about 285 s)**. Soldiers only fight within about 4 tiles; the player has to send them at raiders. With 6 never-replaced soldiers the Keep still falls around 15 minutes (raids of 5-6 raiders). Open design point for Jamie: auto-defend near a raided building, or leave as is.
+
+### Changes to old behaviour (this chat)
+- North raids start 240 s after the Keep (was 75 s from game start) and repeat every 150 s (was 120 s).
+- Wall: palette art (looks a little different), toolbar icon, shorter info text.
+- Hint/achievement texts say "soldiers" instead of "party".
+- Sims queue 3 + 3 single soldiers (old: 2 parties); their tables moved by about 5 s (soldiers train in 4 s each).
+- Toolbar: 12 buttons after the Keep (Wall) means two pages with < > arrows, Research is on page 2 outside the village shop (ChatGPT's change; the old test just hadn't been updated).
+
+### Web build (Part 1)
+Site branch `claude/finish-walls` (bbf79d5): `index.pck` 1,110,416 bytes, md5 96191e9ad9583ea6d2d05567505088dc, size updated in index.html. Browser check in headless Chromium: loads, mouse click places the Keep, B + 9 builds connected walls with the new sprites, touch-emulated tap places the Keep. Not checked in the browser: a soldier climbing a wall (test_walls, headless), real phones/Safari.
+
+### To do on Jamie's PC (PowerShell)
+1. Check what ChatGPT left locally (nothing is changed by these):
+   `cd "C:\Users\jamie\Documents\Corner Kingdoms"; git fetch; git status; git stash list; git log --oneline origin/main..HEAD`
+   `cd "C:\Users\jamie\Documents\corner-kingdoms-site"; git fetch; git status; git stash list; git log --oneline origin/main..HEAD`
+   If either shows modified or untracked files or commits ahead, paste the output to Claude before going on.
+2. After Jamie says yes to the merge: `git checkout main; git pull`, then run AGENTERN TASK A1 (above). Add to PLAY.txt: `Walls: pick Wall in the toolbar; soldiers can climb walls and walk along them (one per section).`, `Train soldiers one at a time in the Barracks. Shift + right click queues waypoints.`, `The Northbarrow Clan raids from the north burrow, from about 4 minutes after your Keep. Send soldiers at the raiders.`
+
+## Soldiers defend (2026-12-03, branch `claude/auto-defend`, from main 7a4b700; Jamie: "merge and soldiers defend")
+- `finish-walls` merged into `main` at Jamie's OK: game 7a4b700, site 9d8a424 (pushed; Vercel redeploys the site from main).
+- **Idle player soldiers now defend**: `army.gd` `_raider_to_defend`: an idle soldier with no foe in its own aggro range attacks the nearest raider (a unit with `raid_state`, not one that is leaving) that is within `defend_radius` (10 tiles, `data/units.json`, 0 = off) of its post, or that is marching on a building within 10 tiles of its post. It chases up to radius + 3 tiles from the post, takes the next raider in reach, and walks back to its post when none is left. Explicit orders (move, attack, queued waypoints) are never overridden. Covers dungeon-raid skeletons, Northbarrow parties and cave enemies pulled in by a new building.
+- New suite `tests/test_auto_defend.gd` (11 checks; the defence ones failed on the old code first: no `defend_radius`, soldier stayed idle). `tests/north_raid_sim.gd` now sends no orders by default (`--orders` = the old player-like orders): 6 idle soldiers, 4 raids (240/378/516/642 s), 14 raiders killed, 0 soldiers lost, lowest Keep HP 142, no building lost. Before this change the same setup lost the Keep ~45 s after raid #1.
+- Tests (Linux): every suite passes (auto_defend 11, finish_walls 16, the rest as in the table above), except test_neutral_camps (known flake, 55/1 this run). Sims: balance_sim, raid_sim (house 36/40), settlement_sim, dungeon_sim PASS with unchanged tables; map_sim PASS on all 20 maps, one row moved (greycrag_pass cleared 4:27 with 2 lost, was 4:20 with 1).
+- Change to old behaviour: idle soldiers now start fights on their own against raiders within 10 tiles of their post (they used to wait for you). README updated.
+- **Merged + deployed (2026-12-04, Jamie: "push to main")**: `claude/auto-defend` merged into `main`: game d55df33, site bd0c2d9 (web pck 1,111,360 bytes, Vercel redeploys from site main). Still open: Windows exe + zip rebuild on Jamie's PC (A1), the local-folder `git status` check, then Part 2 (tech tree, branch `claude/tech-tree` from this main).
+
+## Part 2: tech tree (2026-12-04, branch `claude/tech-tree` from main ba6ff51; Jamie: "work on part two then push to main and vercel site")
+- **Techs** (`data/techs.json`, 14 now; each has `tier` and `pos`): tier 1 unchanged (Masonry, Repair Crews, Lookouts, Better Farms, Drill Yard, Longbows). Tier 2 (two needs each): **Stone Walls** (Masonry + Repair Crews: unlocks Stone Wall + Gate), **Granary** (Better Farms + Masonry: Storehouse storage x1.5), **Watchtowers** (Lookouts + Longbows: unlocks the Watchtower), **Veterans** (Longbows + Repair Crews: soldiers +2 max HP), **Field Medics** (Better Farms + Lookouts: soldiers heal x2). Tier 3: **Delving** (Veterans + Stone Walls: dungeon rewards x1.25), **Bulk Orders** (Granary + Watchtowers: building costs x0.85, rounded up, min 1), **Wide Banners** (Granary + Field Medics: influence +1 tile).
+- **Not built: Camp Diplomacy** (pay 60G to win a camp without a fight, in the old plan): it needs its own click interaction on a camp. Left for a later chat.
+- **How it works**: `research.apply_effects()` stays the one place (new keys: `unlock`, `storage_mult`, `unit_hp_bonus`, `soldier_regen_mult`, `dungeon_reward_mult`, `cost_mult`, `influence_bonus`). It reaches every city and every dungeon world (new ones copy it in `dungeons.world()`). Veterans stores what each unit already got in `hp_bonus`, so re-applying or loading a save never stacks it. Buildings carry `needs_tech`; `economy.check_place` refuses them ("Research Stone Walls") and the shop/toolbar grey them out with that reason (`shop.locked_ids`). The Shopkeeper achievement ignores tech locks.
+- **Buildings** (`data/buildings.json`, after the Wall): **Stone Wall** (2 Stone, 70 HP, same climbable wall rules as the wood Wall, wood Wall stays free), **Gate** (4 Stone + 2 Wood, 90 HP; soldiers and villagers walk through, raiders can't), **Watchtower** (25 Wood + 15 Stone, 60 HP, shoots raiders within 5 tiles, 2 damage per 1.4 s; never cave monsters or camp guards).
+- **Gate nav**: `army.gd` has a second grid `foe_astar` (same as `astar` but Gates solid) used for enemy-side units that aren't leashed (raiders). **Raiders walled in** (no way to their building) wait 1.2 s, then pick the nearest wall or gate they can reach (`raid_main` remembers the real target), break it, and carry on. Before this, a walled-in raider walked up to the wall and stood there.
+- **Tree screen**: the research panel has tabs `1: x/6`, `2: x/5`, `3: x/3` in the title row (same row layout as before, Start / bar / Done / Locked). A locked row shows "Needs X + Y" instead of its cost. It stays 190 px tall. Chosen over a drawn grid with lines (simpler, old panel checks stay valid). Reopening shows the tier being studied.
+- **Art** (`tools/make_sprites.py`, palette check PASS): `stone_wall_0..15`, `gate_0..15` (wood with a doorway), `watchtower` (+ flash), 8 tech icons, toolbar icons for the 3 buildings. Pillow re-encodes old PNGs, so those were restored with `git checkout`; only new files and their `sprite_hashes.json` entries are kept.
+- **Tests**: new `tests/test_tech_tree.gd` (127 checks: data, locks and unlocks, shop/toolbar locks in village mode, Veterans incl. save/load and no stacking, Field Medics, Granary, Bulk Orders incl. refund, Wide Banners, Delving incl. new dungeons, a later Settlement, gate walkability per side, a sealed raider breaking a wall and still reaching its House, the Watchtower, tabs fitting, save/load). On the old code the suite cannot even run (no `tier`, no new buildings). Old checks changed to the new, intended counts: test_research ("tier-1 techs come first", 15 toolbar buttons, 14 rows), test_review (16 buttons).
+- **Run on Linux, Godot 4.7.2, every suite**: all pass, same counts as before (research 56, review 46, scene 38, shop 75, walls 48, finish_walls 16, auto_defend 11, settlements 85, ...), test_neutral_camps 55/1 in the parallel run (known flake) and 56/0 alone. Sims unchanged: balance_sim (Mossy Hollow 4:21, 1 lost), raid_sim (house 36/40), settlement_sim, dungeon_sim, north_raid_sim (14 raiders, 0 soldiers lost), map_sim 20/20 (greycrag_pass 4:27, 2 lost).
+- **Not checked**: hand play, phones/Safari, the Windows exe + zip (still the A1 task on Jamie's PC: it has no tech tree yet), a raider breaking a wall in real play on a real map (covered by the test ring only), the balance of the new costs (numbers are first guesses).

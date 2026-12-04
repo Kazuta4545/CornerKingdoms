@@ -62,6 +62,8 @@ var torches: Array[Vector2i] = []
 var spawns := {"s": [], "m": [], "+": []}
 var decals: Array = []          ## [tile, variant]
 var run_active := false
+## Delving tech: dungeon clear rewards x (research.gd).
+var reward_mult := 1.0
 var boss_dead := false
 var door_open := false
 var door_uid := 0
@@ -182,7 +184,7 @@ func reward_for(lvl := -1) -> Dictionary:
 	var out := {}
 	var base: Dictionary = def.get("reward", {})
 	for r in base:
-		out[str(r)] = roundi(float(base[r]) * k)
+		out[str(r)] = roundi(float(base[r]) * k * reward_mult)
 	return out
 
 
