@@ -2230,7 +2230,7 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - [x] Step 4: 4x4 Storehouse + Woodcutter rule + `source_check` hook, done
 - [x] Step 5: sprite + piles, done
 - [x] Step 6: carriers
-- [~] Step 7: sims before/after (run; WAITING for Jamie's approval, see below)
+- [x] Step 7: sims before/after, done (Jamie approved cost 10 Wood and accepted `--pure` FAIL)
 - [ ] Step 8: phone + web
 - [ ] Step 9: final run, commit, push, report
 
@@ -2329,7 +2329,8 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - **Screenshot:** `screenshots/yard_carriers.png` (`tests/carriers_shot.gd`, xvfb, 3x): a villager with a log, one with a stone and one with a coin heading for the yard; the piles are in the Storehouse's yard.
 - **Suites:** 46 suites, **2878 passed, 0 failed**.
 
-### Step 7: sims before / after (run, WAITING for Jamie: moves over ~10%)
+### Step 7: sims before / after (done)
+**Jamie's decision on the table below: cost 10 Wood (not 15), and accept that `impress --pure` FAILs.** The village Storehouse now costs 10 Wood (refund 5), data and tests updated; the first column below is the first run (15 Wood), the final table follows it.
 **What I changed in the sims:** the plain sims use the 1x1 Storehouse and are untouched. The village sims (`balance_sim --village`, all three `impress_sim`) put buildings at fixed tiles; the 4x4 Storehouse covers x 21-24, y 22-25, so the first Woodcutter, the Research building, the Market and the Manor moved to free tiles beside it (`balance_sim.gd`: Woodcutter 1 (22,22) -> (25,22) in village mode only; `impress_sim.gd`: Woodcutter (25,22), Research (25,24), Market (24,26), Manor (19,25)). Without that move the village sims built nothing for 15 minutes (the first run: balance FAIL, impress FAIL).
 
 Baseline = start of this branch (step 1); after = HEAD with carriers, same seeds, 11 sims, same runner.
@@ -2359,3 +2360,16 @@ Baseline = start of this branch (step 1); after = HEAD with carriers, same seeds
 | 15 Wood, impress 0.5 | 0:52 / 2:16 | 6:07 | FAIL |
 | 10 Wood, impress 0.5 | 0:43 / 2:07 (identical) | 5:58 | FAIL |
 So the Wood cost alone explains the timing shifts; `--pure` fails in every variant (the extra survivor comes from the changed layout and paths, not from the numbers).
+
+**Final after the decision (cost 10 Wood, impress 1.0, everything else as built):**
+
+| Sim | Before | Final | Move |
+|---|---|---|---|
+| balance, map, north_raid, raid, dungeon, settlement (plain) | PASS | identical logs | 0 |
+| balance --village and --latch: barracks / army ready / arrival | 0:43 / 1:49 / 2:07 | 0:43 / 1:49 / 2:07 | 0 |
+| balance --village: survivors | 4 (HP 10/12, 8/12, 12/12, 8/8) | 5 (6/12, 12/12, 8/12, 4/8, 8/8) | +1 (different fight geometry), PASS |
+| impress / --latch: first level | 5:58 | 5:58 | 0, PASS |
+| impress: Imp at 6:00 / 12:00 | 50.4 / 78.2 | 50.8 / 75.8 | +1% / -3% |
+| impress --pure | PASS at 5:58 | **FAIL (never)** | accepted by Jamie |
+
+**Old tests changed for the 10 Wood decision (cost is the reason):** `test_storehouse` (cost 15 -> 10 in the data check, the Wood after paying 45 -> 50, the "not enough" stocks 14 -> 9 and 10 -> 5, paid 15 -> 10, refund 7 -> 5, the shop text "Cost: 10W") and `test_save_v7` (the cost check). Suites after this: 46 suites, 2878 passed, 0 failed.

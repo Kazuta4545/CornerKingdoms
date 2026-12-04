@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
 ## The 4x4 Storehouse and the Woodcutter rule, headless, with the real data.
-## Village mode (the 4x4, cost 15W, +200 storage, a Woodcutter works within 6
+## Village mode (the 4x4, cost 10W, +200 storage, a Woodcutter works within 6
 ## tiles of a Storehouse) and the plain catalog every old suite and sim sees
 ## (1x1, 10W, +50, a Woodcutter must touch it). The optional trees hook:
 ## Economy.source_check(info) -> bool, asked only by buildings with a
@@ -68,10 +68,10 @@ func test_place_and_storage() -> void:
 	for r in e.resources.ids:
 		e.resources.stock[r] = 60.0
 	var s := t("storehouse")
-	check(s.size == Vector2i(4, 4) and s.cost == {"wood": 15} and int(s.storage) == 200 and int(s.hp) == 80, "data: 4x4, 15W, +200, HP 80")
+	check(s.size == Vector2i(4, 4) and s.cost == {"wood": 10} and int(s.storage) == 200 and int(s.hp) == 80, "data: 4x4, 10W, +200, HP 80")
 	check(near(float(s.impress), 1.0) and s.get("sprite", "") == "storehouse_yard", "impress 1.0, art storehouse_yard")
 	check(place(e, "storehouse", Vector2i(10, 10)) == "", "placed")
-	check(near(e.resources.get_amount("wood"), 45.0), "paid 15 Wood")
+	check(near(e.resources.get_amount("wood"), 50.0), "paid 10 Wood")
 	var id := e.model.building_at(Vector2i(10, 10))
 	var info := e.model.get_building(id)
 	check(info.size == Vector2i(4, 4) and e.model.building_at(Vector2i(13, 13)) == id and e.model.building_at(Vector2i(14, 13)) == GridModel.NO_BUILDING, "it covers exactly 10..13 x 10..13")
@@ -79,8 +79,8 @@ func test_place_and_storage() -> void:
 	check(e.check_place(s, Vector2i(8, 8)) == "Tiles blocked", "no partial overlap at the corner")
 	check(e.check_place(s, Vector2i(14, 10)) == "", "right next to it is fine")
 	check(e.check_place(s, Vector2i(45, 38)) == "Tiles blocked", "not over the map edge")
-	e.resources.stock["wood"] = 14.0
-	check(e.check_place(s, Vector2i(20, 20)) == "Need 1W", "14 Wood is not enough (%s)" % e.check_place(s, Vector2i(20, 20)))
+	e.resources.stock["wood"] = 9.0
+	check(e.check_place(s, Vector2i(20, 20)) == "Need 1W", "9 Wood is not enough (%s)" % e.check_place(s, Vector2i(20, 20)))
 	check(near(e.storage_capacity(), 300.0), "cap 100 + 200")
 	check(near(e.resources.get_cap("gold"), 300.0), "for every resource")
 	e.resources.stock["wood"] = 60.0
@@ -105,13 +105,13 @@ func test_remove_and_refund() -> void:
 	check(e.model.count_by_type("storehouse") == 0 and e.model.building_at(Vector2i(10, 10)) == GridModel.NO_BUILDING, "all 16 tiles are free again")
 	check(near(e.storage_capacity(), 100.0), "cap back to 100")
 	check(near(e.resources.get_amount("wood"), before), "stock above the lower cap is kept (the refund does not grow it)")
-	e.resources.stock["wood"] = 10.0
-	check(place(e, "storehouse", Vector2i(10, 10)) == "Need 5W" and near(e.resources.get_amount("wood"), 10.0), "10 Wood is not enough: refused, nothing paid")
+	e.resources.stock["wood"] = 5.0
+	check(place(e, "storehouse", Vector2i(10, 10)) == "Need 5W" and near(e.resources.get_amount("wood"), 5.0), "5 Wood is not enough: refused, nothing paid")
 	e.resources.stock["wood"] = 30.0
 	place(e, "storehouse", Vector2i(10, 10))
-	check(near(e.resources.get_amount("wood"), 15.0), "paid 15")
+	check(near(e.resources.get_amount("wood"), 20.0), "paid 10")
 	e.try_remove(Vector2i(10, 10))
-	check(near(e.resources.get_amount("wood"), 22.0), "refund 7 Wood (half of 15, rounded down)")
+	check(near(e.resources.get_amount("wood"), 25.0), "refund 5 Wood (half of 10)")
 
 
 func test_woodcutter_near() -> void:
@@ -220,7 +220,7 @@ func test_texts() -> void:
 	var lines := Array(e.type_details(t("woodcutter")))
 	check(lines.has("Must be within 6 tiles of a Storehouse"), "Woodcutter details: '%s'" % str(lines))
 	var sl := Array(e.type_details(t("storehouse")))
-	check(sl.has("Storehouse  4x4") and sl.has("Storage +200 each") and sl.has("Cost: 15W"), "Storehouse details: %s" % str(sl))
+	check(sl.has("Storehouse  4x4") and sl.has("Storage +200 each") and sl.has("Cost: 10W"), "Storehouse details: %s" % str(sl))
 	check(e.type_summary(t("woodcutter")).contains("near Storehouse") and not e.type_summary(t("woodcutter")).contains("by Storehouse"), "summary: '%s'" % e.type_summary(t("woodcutter")))
 	check(e.type_summary(t("storehouse")).contains("+200 store"), "Storehouse summary: '%s'" % e.type_summary(t("storehouse")))
 	check(e.need_text(t("woodcutter")) == "a Storehouse within 6 tiles" and e.need_text(t("farm")) == "", "need_text")

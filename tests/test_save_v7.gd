@@ -142,7 +142,7 @@ func _test_catalog() -> void:
 	var main: Node = await prep()
 	var t: Dictionary = main.catalog.get_type("storehouse")
 	check(t.size == Vector2i(4, 4), "Storehouse is 4x4 in village mode")
-	check(t.cost == {"wood": 15}, "cost 15 Wood (%s)" % str(t.cost))
+	check(t.cost == {"wood": 10}, "cost 10 Wood (%s)" % str(t.cost))
 	check(int(t.storage) == 200 and int(t.hp) == 80 and is_equal_approx(float(t.impress), 1.0), "storage 200, HP 80, impress 1.0")
 	var old: Dictionary = main.catalog.get_type("small_storehouse")
 	check(old.size == Vector2i(1, 1) and int(old.storage) == 50 and int(old.hp) == 30 and old.cost == {"wood": 10}, "legacy Small storehouse: 1x1, +50, HP 30, 10W")

@@ -24,7 +24,7 @@
       "village": { "carries": "sack" } },
     { "id": "storehouse", "impress": 0.5, "hp": 30, "name": "Storehouse", "size": [1, 1], "color": "#8b5a2b",
       "cost": { "wood": 10 }, "storage": 50,
-      "village": { "size": [4, 4], "cost": { "wood": 15 }, "storage": 200, "hp": 80, "impress": 1.0,
+      "village": { "size": [4, 4], "cost": { "wood": 10 }, "storage": 200, "hp": 80, "impress": 1.0,
                    "sprite": "storehouse_yard", "icon": "storehouse_yard", "yard": true, "depot": true } },
     { "id": "woodcutter", "impress": 0.5, "hp": 20, "name": "Woodcutter", "size": [1, 1], "color": "#2e7d32",
       "cost": { "wood": 10, "food": 5 }, "workers": 1, "job": "woodcutter", "produces": { "wood": 0.3 },
