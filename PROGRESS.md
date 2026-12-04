@@ -2173,3 +2173,25 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 
 ### Commits (branch `claude/corner-kingdoms-auto-issues-mlksb9`, not merged; no PR)
 9b3d543, e04713e, 2dd2a8a, e074dbc, ed6e35e, 390fb91, 571e2c1, c2fc4e8 (PROGRESS final), plus this one (issue table sorted by severity).
+
+## Local build + checks (Jamie's PC, 2026-12-04)
+Work is done in the worktree `.claude\worktrees\corner-kingdoms-windows-verify-d272cd`. The main clone had 5 untracked files (4 Godot export logs in `build\`, `screenshots\web_live.jpg`) and its local `main` was 27 commits behind; Jamie said to use the worktree, so the main clone is not touched.
+Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves and settings are not read or written by them.
+
+### Jamie's decisions (answers to "Questions for Jamie")
+- Hold-back ON: **yes**.
+- Shortcut key G: **yes**.
+- Phone redesign: **(c) portrait layout**. It has no spec and breaks the 256x256 window rule, so a design proposal comes after steps 1-6; nothing is built before Jamie approves it. (a) and (b) were not chosen.
+- N8: **yes**. N6: **yes**. Issue 9: **no**. N5 (icon targets, part of (a)): not chosen.
+
+### Step 1: branch (done)
+- `claude/corner-kingdoms-auto-issues-mlksb9` at 0a9c499; `--import` exit 0; tree clean afterwards (no new .uid files).
+
+### Step 2: Windows exe (done)
+- Export with the mono editor ("Windows Desktop" preset): exit 0.
+- `build\CornerKingdoms.exe`: 110,736,000 bytes, SHA-256 `EFECB94F06AD2614BDB86D01556CBA32519938CA60139E5250F022021787E70A`.
+- Smoke test (copy in `%TEMP%\ck_exe_test_auto`, `--quit-after 600`): exit 0, nothing on stderr.
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`
+  - `catalog: loaded 17 building types from res://data/buildings.json: ...`
+  - `map: Green Meadow (Meadow, 3 caves)`
+  - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
