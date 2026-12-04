@@ -1985,30 +1985,30 @@ Jamie's list of 10 known issues with the new Auto button + Always latch, plus wh
 - Sims: balance_sim 4:21 / 1 lost; `--village` 2:20 / 2 lost (also `--village --latch`); impress_sim first level 5:58 (also `--latch` and `--pure`); raid, map (20 maps), settlement, dungeon, north_raid PASS. Outputs kept to diff against at the end.
 - Baseline web export: `index.pck` 1,218,112 bytes, the same size as the live site's build (bcf83b0).
 
-### Step 2: the issue list (ranked; status filled in as the work goes)
+### Step 2: the issue list (ranked; final status)
 Severity: **High** = can ruin a game; **Medium** = real harm to play or a real risk; **Low** = annoying or cosmetic; **Info** = a fact to know.
 Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 390 x 844 css, dpr 3, touch): the whole flow works by touch (Keep, shop, Farm, House, Storehouse, Woodcutter, People, Auto -> "Auto: 1 Farmer, 1 Woodcutter", Always ON, Quarry, both newcomers become Miners by themselves), console: 0 errors.
 
 | # | Issue | Severity | Status |
 |---|---|---|---|
-| 2 | Auto never takes anyone off a job, so a village can starve (impress_sim --pure: Market's 2 Trader slots take the 2 idle at 4:07, the 2nd Farm at 4:23 finds nobody idle, Food 0 at ~7:30, villagers 7 -> 4, level lost at 8:18). Note: the earlier PROGRESS line said "14 -> 4"; the --pure log peaks at 7 (14 is the default run's count) | Medium-High | ask (flag built, OFF) |
-| 1 | People panel touch targets tiny: Auto 22x12, Always 48x12 (46x12 when ON), x 11x12, - / + 14x12 logical px. **Measured on the phone emulation: the game is drawn at 1.33x on a 3x iPhone, not 1.52x** (integer stretch: 1170 device px / 256 = 4 device px per game px = 1.33 css px), so Auto is 29x16 pt, x 15x16 pt (guides: 44-48) | Medium | fix |
-| N1 | (new, phone) The 256 px game uses only 341 x 341 of a 390 x 844 phone screen (integer stretch, 60 % black). Scale depends on the phone: 1.33x on dpr 3 (iPhone), 1.5x on dpr 2, 1.52x on a Pixel 7 (dpr 2.625) | Medium | ask (with the phone redesign) |
-| 5 | Untested paths: latch while the pause menu is open, a Settlement's latch + news prefix through the real scene, Auto when the viewed city is a Settlement, Auto with the dungeon view shown | Medium (risk) | fix (tests) |
-| 6 | Real farm + villagers flow never driven in the web build on a phone | Medium (risk) | fix (browser) |
-| 4 | The "goal building" ignores the shop's quest unlocks (Market before 2 Farms, Research before Barracks + Market...), so Auto can save up for a building the shop has not unlocked. (Correction to the earlier note: building TECH locks were already respected: research.gd sets `economy.tech_lock` for every city and `goal_of` checks it.) | Low-Medium | fix |
-| 3 | After a press the result keeps the panel info line for 3 s: hovering (or tapping) another button shows the result, not its tip. Seen on the phone too: after tapping Always the line still says "Auto: 1 Farmer, 1 Woodcutter" | Low | fix |
-| N2 | (new) Hover tips stick: leaving Auto/Always for an empty spot keeps that button's tip; the x button has no tip, so it shows whatever was hovered before | Low | fix (with 3) |
-| N3 | (new) The Always button is 48 px as "Always OFF" and 46 px as "Always ON", so the title row reflows and Auto jumps 2 px on every toggle | Low | fix (with 1) |
-| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 3 s (TOAST_SECONDS); same for the Research panel (ends y 204) | Low | fix |
-| N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | fix (wording) |
-| N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | ask |
-| N7 | (new, found by the phone edge taps; desktop too) **Stuck hold-repeat:** "-" on the last Farmer (or "+" on the last free slot) greys that button out during its own press, Godot then ignores the release, and the repeat keeps running while the panel is open: every Farmer that Auto / Always adds is taken off again within 0.12 s ("Auto: 1 Farmer" shown, Farmer 0/1 on screen); with Always ON it churns every 3 s | Medium | fix |
-| N8 | (new, found by the Settlement test) A Settlement's latch news has its city name in front ("Whispering: Auto: ..."): the longest possible line, "Whispering: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader", is 234 px, the status line 202 px, so the end is clipped (typical lines like "Whispering: Auto: 1 Farmer" fit) | Low | describe |
-| N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | describe |
-| 8 | No shortcut key (A is the camera's left key) | Info | ask |
-| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files); seen here also: test_save_v6 (shares test_savegame.json) and test_achievements (shares test_achievements.json with 5 suites) | Low (dev only) | ask (test_auto_jobs's own share removed, step 5) |
-| 10 | Windows exe rebuild, real phone + Safari, hand play | - | not possible from the cloud |
+| 2 | Auto never takes anyone off a job, so a village can starve (impress_sim --pure: Market's 2 Trader slots take the 2 idle at 4:07, the 2nd Farm at 4:23 finds nobody idle, Food 0 at ~7:30, villagers 7 -> 4, level lost at 8:18). Note: the earlier PROGRESS line said "14 -> 4"; the --pure log peaks at 7 (14 is the default run's count) | Medium-High | **asked**: flag `hold_back_when_food_short` built + tested, OFF; recommend ON (step 5) |
+| 1 | People panel touch targets tiny: Auto 22x12, Always 48x12 (46x12 when ON), x 11x12, - / + 14x12 logical px. **Measured on the phone emulation: the game is drawn at 1.33x on a 3x iPhone, not 1.52x** (integer stretch: 1170 device px / 256 = 4 device px per game px = 1.33 css px), so Auto is 29x16 pt, x 15x16 pt (guides: 44-48) | Medium | **fixed** (step 3: 16 x 16+ hit areas, test seen failing; phone 45/45 edge taps on iPhone 13 and Pixel 7, step 6b); a bigger phone redesign: **asked** |
+| N1 | (new, phone) The 256 px game uses only 341 x 341 of a 390 x 844 phone screen (integer stretch, 60 % black). Scale depends on the phone: 1.33x on dpr 3 (iPhone), 1.5x on dpr 2, 1.52x on a Pixel 7 (dpr 2.625) | Medium | **asked** (phone redesign, step 7 questions) |
+| 5 | Untested paths: latch while the pause menu is open, a Settlement's latch + news prefix through the real scene, Auto when the viewed city is a Settlement, Auto with the dungeon view shown | Medium (risk) | **fixed** (tests, step 4; each one shown to have teeth by a mutation) |
+| 6 | Real farm + villagers flow never driven in the web build on a phone | Medium (risk) | **fixed** (browser, step 6b: 20-step touch flow, 0 console errors) |
+| 4 | The "goal building" ignores the shop's quest unlocks (Market before 2 Farms, Research before Barracks + Market...), so Auto can save up for a building the shop has not unlocked. (Correction to the earlier note: building TECH locks were already respected: research.gd sets `economy.tech_lock` for every city and `goal_of` checks it.) | Low-Medium | **fixed** (step 4: `goal_filter` from the shop; 5 checks failed first) |
+| 3 | After a press the result keeps the panel info line for 3 s: hovering (or tapping) another button shows the result, not its tip. Seen on the phone too: after tapping Always the line still says "Auto: 1 Farmer, 1 Woodcutter" | Low | **fixed** (step 4; on the phone: step 6b frame 14) |
+| N2 | (new) Hover tips stick: leaving Auto/Always for an empty spot keeps that button's tip; the x button has no tip, so it shows whatever was hovered before | Low | **fixed** (step 4) |
+| N3 | (new) The Always button is 48 px as "Always OFF" and 46 px as "Always ON", so the title row reflows and Auto jumps 2 px on every toggle | Low | **fixed** (step 3) |
+| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 3 s (TOAST_SECONDS); same for the Research panel (ends y 204) | Low | **fixed** (step 6a; 5 checks failed first) |
+| N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | **fixed** (step 4: "Tap or hover a job...") |
+| N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | **asked** (step 7 questions) |
+| N7 | (new, found by the phone edge taps; desktop too) **Stuck hold-repeat:** "-" on the last Farmer (or "+" on the last free slot) greys that button out during its own press, Godot then ignores the release, and the repeat keeps running while the panel is open: every Farmer that Auto / Always adds is taken off again within 0.12 s ("Auto: 1 Farmer" shown, Farmer 0/1 on screen); with Always ON it churns every 3 s | Medium | **fixed** (step 3; 4 checks failed first) |
+| N8 | (new, found by the Settlement test) A Settlement's latch news has its city name in front ("Whispering: Auto: ..."): the longest possible line, "Whispering: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader", is 234 px, the status line 202 px, so the end is clipped (typical lines like "Whispering: Auto: 1 Farmer" fit) | Low | **asked** (described, step 7) |
+| N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | **asked** (described, step 7) |
+| 8 | No shortcut key (A is the camera's left key) | Info | **asked** (G recommended, not added; step 7) |
+| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files); seen here also: test_save_v6 (shares test_savegame.json) and test_achievements (shares test_achievements.json with 5 suites) | Low (dev only) | **asked** (fix described in step 7; test_auto_jobs's own share fixed in step 5) |
+| 10 | Windows exe rebuild, real phone + Safari, hand play | - | **not possible** from the cloud |
 
 ### Step 3: issue 1, touch targets (done) + N3 + N7
 - **Change** (`scripts/people_panel.gd`): every button is drawn at its OLD size inside a bigger invisible hit area. A tiny `SkinBox` StyleBox (inner class) draws the old button texture at a fixed size, centred in whole pixels, whatever the button's real rect is; the Button itself (its rect = the hit area) takes the input. Title row buttons sit with 0 separation (their hit areas touch; the drawn buttons keep the old 4 px gaps); - / + likewise (drawn 2 px apart as before).
@@ -2059,4 +2059,117 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 - New screenshots: `screenshots/auto_panel_hit_areas.png` (hit areas outlined in magenta by the screenshot script only) and `screenshots/auto_panel_tip_after_press.png` (right after an Auto press the pointer is on Always: its tip shows at once). The 4 older Auto shots re-rendered.
 - auto_jobs **318**.
 
-**Next:** issue 6 (web flow on the phone with the final build, edge taps again); final run.
+### Step 6b: issue 6, the real flow in the web build on a phone (done)
+- **Build:** web export of the final code (571e2c1, after a last null-safety refactor of the N7 fix), `index.pck` 1,222,192 bytes (main: 1,218,112), served from my scratchpad only: nothing went to the site or Vercel.
+- **Flow by touch** (Playwright Chromium, iPhone 13 preset at 390 x 844 css, dpr 3, `touchscreen.tap` only, 20 steps):
+  - Keep, then the Shop button, then Farm, House, Storehouse, Woodcutter, then People, Auto, Always, x.
+  - The Quarry, which the shop unlocks after the "Storehouse + Woodcutter" goal; then People again and a 45 s wait.
+- **Seen on the frames:**
+  - the Food hint "Food short: put someone on the Farm" with 2 idle;
+  - the Auto tap gives "Auto: 1 Farmer, 1 Woodcutter" (info line and status line);
+  - the Always tap gives a gold "Always ON" and **its own tip at once** (issue 3, on the phone);
+  - x closes the panel;
+  - the "Stonecutter" achievement toast shows while the panel is closed (issue 7);
+  - after the Quarry the latch alone makes both newcomers Miners: 1/2 after 25 s, 2/2 after 45 s.
+- **Console: 11 lines, 0 errors, 0 page errors.** The only warnings are Chromium's "GPU stall due to ReadPixels", caused by the screenshots.
+- **Edge taps on this build:**
+  - **iPhone 13 (1.33x): 45 checks, 0 failed. Pixel 7 (dpr 2.625, 1.52x): 45 checks, 0 failed.** Console: 0 errors on both.
+  - Each tap lands 1 game px inside an edge of a hit area:
+    - Always: 4 corners plus the centre;
+    - - and +: 4 corners each, on 3 rows;
+    - Auto: 4 corners;
+    - x: 4 corners.
+  - Each tap is checked by comparing pixels before and after.
+- **Phone notes:**
+  - (a) N6 is still there: after a tap on the map or the toolbar the status line says "Tiles blocked" and a red ghost marks the last tap.
+  - (b) While the panel is open it covers most of the HUD People button; x, V or Esc close it.
+  - (c) The game uses only 341 x 341 css px of the iPhone screen (N1).
+  - (d) At 1.33x the panel text was readable in the emulation, and nothing was clipped.
+
+### Step 7: final run (done)
+- **Suites:** 42 suites, **2583 checks, 0 failed, in one parallel run (4 at a time), with no rerun needed**.
+  - Every count equals the baseline except auto_jobs: **196 -> 318** (+122).
+  - achievements 30, army 73, auto_defend 11, **auto_jobs 318**, building_hp 45, camera 44, caves 29, desires 117, difficulty 49, dungeon 155;
+  - economy 81, finish_walls 16, grid_model 33, growth 41, hostiles 18, impress 103, influence 48, jobs 95, live_production 15, maps 38;
+  - menu 60, nav 16, neutral_camps 56, people_panel 51, pin 38, raids 42, research 56, review 46, save 60, save_v2 42;
+  - save_v6 54, scene 38, settings 19, settlements 85, sfx 158, shop 75, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52.
+- **Sims:** all 11 runs are **line-for-line identical to the baseline**. The comparison ignores only the exit-leak warnings and the speed line.
+
+| Sim | main 72b7da9 (before) | this branch (after) |
+|---|---|---|
+| balance_sim | Mossy Hollow cleared 4:21, 1 of 6 lost, PASS | identical |
+| balance_sim --village / --village --latch | 2:20, 2 of 6 lost, PASS | identical |
+| impress_sim / --latch / --pure | first level 5:58, PASS (--pure then starves: issue 2) | identical |
+| raid_sim | 3 raiders killed, 1 soldier lost, PASS | identical |
+| map_sim | 20 maps PASS | identical |
+| settlement_sim, dungeon_sim | PASS | identical |
+| north_raid_sim | 4 raids, 14 raiders killed, 0 lost, lowest Keep HP 142, PASS | identical |
+
+- The flag-ON numbers (`--hold`, a sim option only) are in the step 5 table.
+- **Mutations:** 7 of 7 caught. I ran the N7 one again on the final helper (`_stop_hold_at_limit`): 4 checks fail, and the tree is clean afterwards.
+- **Screenshots, desktop, viewed at 3x:**
+  - `auto_panel_off`, `_pressed`, `_latch_on`, `_food_hint`, `_hit_areas`, `_tip_after_press`.
+  - The buttons are drawn at their old sizes. The title row is 4 px taller.
+  - The panel is still 177 px (y 16-193), ending above the hint banner and the toolbar (208).
+  - Nothing is clipped. In the magenta hit areas (drawn only by the screenshot script), neighbouring buttons touch (Auto, Always and x; each - and +), and every hit area stays inside the panel.
+  - A re-render from the final code: 2 shots are pixel-identical. The other 4 differ only in time-dependent details: desire icons not shown yet, the hint banner not updated yet, the water animation, and Food 11 vs 12. So I kept the committed ones.
+- **Screenshots, phone:**
+  - The 20 flow frames (iPhone 13) and the 68 frames of each edge-tap run (iPhone 13, Pixel 7), notes in step 6b.
+  - They stay in my scratchpad and are not committed: they would only repeat the desktop shots at another scale.
+
+### Old tests changed in this chat (no existing check changed or removed)
+- `tests/test_auto_jobs.gd`:
+  - Extended with 122 new checks: touch targets, the hold stop, the goal filter (logic and scene), hold-back, the flash, the toast, the pause menu, the dungeon view and the Settlement.
+  - The set-up no longer deletes the shared `user://test_achievements.json`. It writes its own file instead (`user://test_auto_jobs_achievements.json` through the new `Achievements.file_override`). That delete made test_achievements fail in parallel runs.
+- `tests/balance_sim.gd`, `tests/impress_sim.gd`:
+  - A `--hold` option.
+  - The `policy:` line adds " + hold" only with it.
+  - The default output is identical to the baseline.
+- `tests/auto_shot.gd`: 2 new shots. The 4 older shots were re-rendered because the panel changed.
+- Every other suite and sim: untouched (`test_people_panel` included, still 51).
+
+### What is NOT verified
+- Windows exe rebuild, Jamie's real phone, Safari/WebKit, hand play. The phone checks are Chromium's emulation only (iPhone 13 and Pixel 7 presets, touch through the DevTools protocol).
+- The web build was served from my scratchpad only. The live site and Vercel are untouched, as asked.
+- The Trader row's - / + taps on the phone: the flow has no Market. Same geometry, covered headless with mouse events.
+- On the phone: the hold-back flag ON, the Settlement, dungeon and pause-menu paths (headless tests only), and sound (no audio device).
+
+### Questions for Jamie (nothing below is done; each needs your word)
+1. **Hold-back ON?**
+   - Recommendation: **yes**. It is one line in `data/auto_jobs.json` (`"hold_back_when_food_short": true`).
+   - balance_sim does not move.
+   - impress_sim's default and `--latch` runs: Gold 112 -> 110 at 12:00, everything else equal.
+   - `--pure` stops starving: Imp 40.6 -> 78.2 at 12:00, 7 -> 14 villagers. **That moves impress_sim `--pure` by more than 10 % (in the good direction), so the flag stays OFF until you say so.**
+   - The tests already cover both settings.
+2. **Shortcut key?**
+   - G, F and Y are all free: no handler and no input-map entry. The keys in use are 1-9, WASD/arrows, Q, E, X, M, T, C, B, J, V, L, Tab and Esc.
+   - Recommendation: **G** ("give jobs"). It sits with the other village keys (V People, B shop, T town view) and does not touch WASD.
+     - F is right next to D (camera right), so a scrolling hand hits it by accident.
+     - Y sits in the bottom row on German keyboards.
+   - Proposed behaviour:
+     - works with the panel open or closed and shows the same result line;
+     - in the dungeon view says "Villagers live in the town: T for town view", like V;
+     - the tip becomes "Auto (G): ...".
+   - Not added.
+3. **A bigger phone redesign** (issue 1's "bigger" part, N1, N5). In order of cost:
+   - (a) The SkinBox hit areas for the status-line icons (shop 9x9, pin 9x9, menu 12x9 -> 16 x 16), plus tapping a whole job row to add a villager.
+   - (b) Fractional stretch on the web build, so an iPhone draws at 1.52x instead of 1.33x (14 % bigger, game pixels 4-5 device px wide instead of 4). Test it on your phone first.
+   - (c) A portrait phone layout that uses the black space under the game for big buttons. This breaks "keep the 256x256 window", so it is your call.
+   - Recommendation: (a) now, (b) as an experiment, (c) only if phones become a main platform.
+4. **N8:**
+   - A Settlement's longest possible latch line (234 px) is clipped by the 202 px status line.
+   - Recommendation: fall back to "Whispering: Auto: 5 got jobs" when the full line does not fit (measured with the font, like the hint width check).
+   - Rare (needs 4 different jobs in one latch tick), so only described.
+5. **N6** (pre-existing, outside Auto):
+   - After a touch tap the placement ghost stays at the last tap and the status line says "Tiles blocked".
+   - Recommendation: when a touch ends, clear the map hover and skip that message.
+6. **Issue 9** (parallel flakes).
+   - Recommendation: per-suite files.
+     - `SaveGame.path_for` and `Achievements.file_path` would build the test file name from the suite's own settings file (every suite sets `SettingsStore.default_path`; for example `user://test_save_v6.cfg` -> `user://test_save_v6_savegame.json`).
+     - test_save and test_sfx would get their own settings files (both use `user://test_settings.cfg` today).
+     - The game's own paths stay the same.
+   - That edits old tests wherever they name the shared files directly: test_save (5 lines), test_save_v2, test_save_v6, test_achievements (2), test_desires, test_impress, test_neutral_camps (2) and 3 shot scripts. That is why I ask first.
+   - Stop-gap without any test change: run that family (test_save, test_save_v2, test_save_v6, test_sfx, test_achievements, test_desires, test_impress, test_neutral_camps) one after another, and the rest in parallel.
+
+### Commits (branch `claude/corner-kingdoms-auto-issues-mlksb9`, not merged; no PR)
+9b3d543, e04713e, 2dd2a8a, e074dbc, ed6e35e, 390fb91, 571e2c1, plus this PROGRESS commit.
