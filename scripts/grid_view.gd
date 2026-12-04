@@ -72,6 +72,9 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
+## Village mode: func() -> {building id: {cap, share}} of THIS city (main.yard_shares),
+## the piles in the yard of every 4x4 Storehouse. Unset = no piles.
+var yard_shares: Callable = Callable()
 
 var hover_cell: Vector2i = NO_CELL
 var terrain: Node2D                 ## terrain_view.gd
@@ -144,6 +147,20 @@ func neighbour_mask(info: Dictionary) -> int:
 		if other != GridModel.NO_BUILDING and model.get_building(other).type == info.type:
 			mask |= b[1]
 	return mask
+
+
+## The piles standing in the yards right now (store_yards.gd): [{id, res, step, at}].
+func yard_piles() -> Array:
+	if not yard_shares.is_valid() or economy == null:
+		return []
+	var any := false
+	for info in model.buildings_view().values():
+		if catalog.get_type(str(info.type)).get("yard", false):
+			any = true
+			break
+	if not any:
+		return []
+	return StoreYards.piles(model, catalog, economy.resources.ids, yard_shares.call())
 
 
 func _texture_for(type_id: String) -> Texture2D:
@@ -388,6 +405,10 @@ func _draw() -> void:
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 	for o in overlays:
 		draw_texture(o[0], o[1])
+	for p in yard_piles():
+		var pt := Tex.tex(StoreYards.DIR + "%s_%d.png" % [p.res, p.step])
+		if pt:
+			draw_texture(pt, p.at)
 	if building_hp:
 		_draw_building_bars(buildings)
 

@@ -776,6 +776,11 @@ func collect_state() -> Dictionary:
 	return s
 
 
+## Share of the realm stock held by each storage building of city `i` (store_yards.gd), for its yard piles.
+func yard_shares(i: int) -> Dictionary:
+	return StoreYards.shares(towns).get(i, {})
+
+
 ## What the last load did to old 1x1 Storehouses (storehouse_upgrade.gd), all cities.
 var storehouse_report := {"upgraded": 0, "legacy": 0}
 

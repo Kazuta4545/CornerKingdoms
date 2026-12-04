@@ -108,6 +108,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.territory = territory
 	view.army = army
 	view.building_hp = building_hp
+	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
 	view.add_child(map_objects)
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
