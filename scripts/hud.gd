@@ -125,12 +125,15 @@ func add_people_button(on_press: Callable) -> Button:
 	return people_button
 
 
-func set_people_button(text: String, alert: bool) -> void:
+## `bad`: villagers are unhappy, a "!" in front and a red tint.
+func set_people_button(text: String, alert: bool, bad := false) -> void:
 	if people_button == null:
 		return
+	if bad:
+		text = "! " + text
 	if people_button.text != text:
 		people_button.text = text
-	var c := Color("f6e49a") if alert else Color.WHITE
+	var c := Color("ff8a6a") if bad else (Color("f6e49a") if alert else Color.WHITE)
 	if people_button.modulate != c:
 		people_button.modulate = c
 

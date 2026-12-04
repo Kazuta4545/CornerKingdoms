@@ -14,6 +14,7 @@ extends Node
 
 signal event(name: String, data: Dictionary)
 
+const BAD_MOOD := 40.0          ## a group below this puts a "!" on the People button
 const ShopScript := preload("res://scripts/shop.gd")
 const QuestsScript := preload("res://scripts/quests.gd")
 const QuestPanelScript := preload("res://scripts/quest_panel.gd")
@@ -239,7 +240,9 @@ func _process(_delta: float) -> void:
 		for id in j.ids():
 			if j.can_add(id) == "":
 				can_work = true
-		main.hud.set_people_button("%d idle" % j.idle() if j.idle() > 0 else "People", can_work)
+		var ds: Desires = main.town.desires
+		var bad := ds != null and ds.worst_mood(j) < BAD_MOOD
+		main.hud.set_people_button("%d idle" % j.idle() if j.idle() > 0 else "People", can_work, bad)
 
 
 ## main.show_town: the shop shows the new city's own unlocks.

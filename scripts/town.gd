@@ -53,6 +53,7 @@ var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
 var impress: Impress = null      ## impress.gd (village mode only)
+var desires: Desires = null      ## desires.gd (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -74,6 +75,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		impress = Impress.new(model, catalog)
 		economy.impress_lock = impress.building_lock
 		impress.level_changed.connect(_on_impress_level)
+		desires = Desires.new(economy.jobs.groups())
+		desires.fulfilled.connect(_on_desire_fulfilled)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
 	building_hp = BuildingHpScript.new(model, catalog)
@@ -132,6 +135,11 @@ func _on_impress_level(level: int, up: bool) -> void:
 		main.village.shop.refresh()
 
 
+func _on_desire_fulfilled(id: String) -> void:
+	impress.event("desire", economy.jobs.pool)
+	notify("Villagers are glad: %s" % desires.def_of(id).get("name", id), main.MESSAGE_SECONDS)
+
+
 func _on_villager_arrived() -> void:
 	notify("A villager arrives (%d)" % economy.jobs.pool, main.MESSAGE_SECONDS)
 
@@ -177,6 +185,8 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
+	if desires:
+		desires.tick(self, delta)
 	if impress:
 		impress.tick(delta, economy.jobs.pool, economy.jobs.mean_mood())
 		impress.apply(economy.jobs, territory)

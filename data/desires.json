@@ -1,0 +1,21 @@
+{
+  "info": "Villager desires (scripts/desires.gd, village mode). One mood (0-100) per job group (+ idle). Each desire has a weight; a group's target mood = 100 - the weights of its unmet, active desires x groups[group][desire] (default 1). Mood moves mood_speed points per second toward the target. Output of a job = 1 at mood >= output.full_at, else output.min + (1 - output.min) x mood / full_at. test = coded in desires.gd; active: nothing = always, 'raided' = a raid was seen in the last tests.raid_calm seconds; min_pool = only once that many villagers live here. A desire that was unmet for tests.cheer_after seconds and gets met gives an impressiveness 'desire' event.",
+  "mood_speed": 1.5,
+  "output": { "full_at": 60, "min": 0.5 },
+  "tests": { "food_min": 5, "wood_min": 5, "safe_soldiers": 2, "safe_walls": 8, "raid_calm": 90, "pond_per": 8, "cheer_after": 20 },
+  "desires": [
+    { "id": "shelter", "name": "a home",  "icon": "want_shelter", "weight": 30, "test": "housed", "hint": "build Houses" },
+    { "id": "food",    "name": "food",    "icon": "icon_food",    "weight": 40, "test": "fed",    "hint": "keep Food over 5" },
+    { "id": "wood",    "name": "firewood", "icon": "icon_wood",   "weight": 10, "test": "wood",   "hint": "keep Wood over 5" },
+    { "id": "safety",  "name": "safety",  "icon": "want_safety",  "weight": 20, "test": "safe",   "hint": "2 soldiers, a Watchtower or walls", "active": "raided" },
+    { "id": "market",  "name": "a Market", "icon": "shop",        "weight": 10, "test": "market", "hint": "build a Market", "min_pool": 3 },
+    { "id": "rest",    "name": "rest",    "icon": "want_rest",    "weight": 10, "test": "rest",   "hint": "build Ponds", "min_pool": 4 }
+  ],
+  "groups": {
+    "farmer":     { "rest": 1.5 },
+    "woodcutter": { "wood": 0 },
+    "miner":      { "safety": 1.5 },
+    "trader":     { "market": 2 },
+    "idle":       { }
+  }
+}

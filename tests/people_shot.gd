@@ -2,6 +2,8 @@ extends "res://tests/test_base.gd"
 ## Screenshots for the villager jobs chat (needs a real window, NOT headless):
 ##   screenshots/people_panel.png      People panel open (jobs, idle, impressiveness, desires)
 ##   screenshots/people_hud.png        town with the People button and the impressiveness meter
+##   screenshots/people_desires.png    unmet desires: icons per job group, hover text
+##   screenshots/people_hud_unhappy.png  the People button with "!" (unhappy villagers)
 ##   godot --path . -s res://tests/people_shot.gd   (xvfb-run in the cloud)
 ## Uses user://test_people_shot.cfg, never the real files.
 
@@ -43,6 +45,26 @@ func _initialize() -> void:
 	main.village.toggle_people()
 	await frames(4)
 	await shot("people_panel.png", Vector2(250, 250))
+	# Unmet desires: no firewood, no food, a raid seen, no Market or Pond.
+	main.economy.resources.stock["wood"] = 0.0
+	main.economy.resources.stock["food"] = 0.0
+	main.economy.resources.caps["food"] = 0.0
+	main.town.desires.raid_left = 60.0
+	await create_timer(1.0).timeout
+	for g in main.town.desires.group_ids:
+		main.town.desires.mood[g] = 38.0
+	main.economy.resources.stock["wood"] = 0.0
+	await create_timer(5.0).timeout   # (the achievement pop-up covers the info line)
+	main.village.achievements._queue.clear()
+	main.village.achievements.toast.visible = false
+	await frames(3)
+	var farmer: Control = main.village.people_panel.rows["farmer"].row
+	await shot("people_desires.png", farmer.get_global_rect().get_center() + Vector2(-30, 0))
+	main.village.toggle_people()
+	await frames(3)
+	main.village.achievements._queue.clear()
+	main.village.achievements.toast.visible = false
+	await shot("people_hud_unhappy.png", Vector2(128, 120))
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	quit(0)

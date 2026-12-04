@@ -23,6 +23,8 @@ const HOLD_EVERY := 0.12
 const COL_TITLE := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_BAD := Color("d9714a")
+const COL_WARN := Color("e6bf3e")
+const WANT_TINT := Color("ff8a6a")   ## unmet desire icons glow red-orange
 
 var main: Node
 var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row dict
@@ -34,6 +36,7 @@ var impress_label: Label
 var impress_bar: Control
 var _imp_frac := 0.0
 var _hover := ""
+var _wants: Dictionary = {}        ## group -> "ids" of the desire icons shown now
 var _hold: Dictionary = {}         ## {"job", "dir", "t"} while a button is held
 
 
@@ -262,6 +265,7 @@ func refresh() -> void:
 		var path: String = ICON_DIR + (str(jobs.job_def(g).get("icon", "")) if g != "idle" else "job_idle") + ".png"
 		if icon.texture == null and ResourceLoader.exists(path):
 			icon.texture = load(path)
+		_show_wants(g, r)
 		if g == "idle":
 			nm.text = "Idle  %d" % jobs.idle()
 			makes.text = "waiting for work" if jobs.idle() > 0 else ""
@@ -283,6 +287,45 @@ func refresh() -> void:
 			_imp_frac = f
 			impress_bar.queue_redraw()
 	info.text = _info_text(jobs, e)
+
+
+func _desires() -> Desires:
+	return main.town.desires if main and main.town else null
+
+
+## Icons of what group `g` wants and lacks (red-orange), the group's name takes
+## the mood colour. Rebuilt only when the set of unmet desires changes.
+func _show_wants(g: String, r: Dictionary) -> void:
+	var ds := _desires()
+	var nm: Label = r.name
+	var box: HBoxContainer = r.want_box
+	var ids: Array = ds.unmet(g) if ds else []
+	var key := ",".join(PackedStringArray(ids))
+	if _wants.get(g, "") != key or (key == "" and box.get_child_count() > 0):
+		_wants[g] = key
+		for c in box.get_children():
+			c.queue_free()
+			box.remove_child(c)
+		for id in ids:
+			var t := TextureRect.new()
+			t.custom_minimum_size = Vector2(8, 8)
+			t.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			t.modulate = WANT_TINT
+			var icon := str(ds.def_of(id).get("icon", ""))
+			for dir in [UI_DIR, ICON_DIR]:
+				if ResourceLoader.exists(dir + icon + ".png"):
+					t.texture = load(dir + icon + ".png")
+					break
+			box.add_child(t)
+	var m := float(ds.mood.get(g, 100.0)) if ds else 100.0
+	var col: Color = UiKit.TEXT_COLOR
+	if m < 30.0:
+		col = COL_BAD
+	elif m < 60.0:
+		col = COL_WARN
+	if nm.get_theme_color("font_color") != col:
+		nm.add_theme_color_override("font_color", col)
 
 
 ## "+0.5F/s", "no slots: build a Farm", "1 idle building".
@@ -320,6 +363,11 @@ func _info_text(jobs: Jobs, e: Economy) -> String:
 		return "Up to %s villagers, x%s newcomers%s" % [str(cap) if cap > 0 else "any number", String.num(float(d.get("speed", 1.0)), 1),
 			", +%d land" % int(d.radius) if int(d.get("radius", 0)) > 0 else ""]
 	var g := _hover
+	var ds := _desires()
+	if ds and not ds.unmet(g).is_empty() and (rows[g].plus == null or not (rows[g].plus.is_hovered() or rows[g].minus.is_hovered())):
+		var first: String = ds.unmet(g)[0]
+		var who: String = "Idle villagers" if g == "idle" else jobs.job_name(g) + "s"
+		return "%s want %s (mood %d)" % [who, ds.want_text(first), roundi(float(ds.mood.get(g, 100.0)))]
 	var plus: Button = rows[g].plus
 	var why := jobs.can_add(g)
 	if plus.is_hovered() and why != "":
