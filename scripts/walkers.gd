@@ -24,6 +24,7 @@ var model: GridModel
 var catalog: BuildingCatalog
 var animate := true          ## false = freeze (screenshots / pixel tests)
 var walkers: Array[Dictionary] = []
+var jobs: Jobs = null        ## village mode: villagers = filled job slots
 var astar := AStarGrid2D.new()
 var _frames: Array = []      ## [variant][frame] -> Texture2D
 
@@ -137,6 +138,12 @@ func door_of(id: int, toward: Vector2) -> Vector2i:
 ## Re-plan everyone (called whenever a building is placed or removed).
 func rebuild() -> void:
 	_rebuild_grid()
+	replan()
+
+
+## The villager list only (the paths stay): after the assignment changed.
+## Village mode: one walker per FILLED slot (jobs.gd), not per slot.
+func replan() -> void:
 	walkers.clear()
 	var all := model.get_all_buildings()
 	var homes: Array = []   # [id, free beds]
@@ -146,6 +153,8 @@ func rebuild() -> void:
 			homes.append([id, pop])
 	for id in all:
 		var workers := int(catalog.get_type(all[id].type).get("workers", 0))
+		if jobs:
+			workers = mini(workers, jobs.filled(id))
 		for k in workers:
 			if walkers.size() >= MAX_WALKERS:
 				return

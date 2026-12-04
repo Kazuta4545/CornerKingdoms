@@ -22,6 +22,7 @@ const DungeonsScript := preload("res://scripts/dungeons.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
 const RaidsScript := preload("res://scripts/raids.gd")
 const MapObjectsScript := preload("res://scripts/map_objects.gd")
+const VillageScript := preload("res://scripts/village.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
@@ -65,6 +66,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	model = GridModelScript.new(catalog.grid_size.x, catalog.grid_size.y)
 	load_map(p_map_id)
 	economy = EconomyScript.new(model, catalog, shared)
+	if VillageScript.on():   # village mode: a villager pool with jobs (jobs.gd)
+		economy.jobs = Jobs.new(model, catalog)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
 	building_hp = BuildingHpScript.new(model, catalog)
@@ -98,6 +101,10 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.building_hp = building_hp
 	view.add_child(caves)
 	view.add_child(map_objects)
+	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
+		view.walkers.jobs = economy.jobs
+		view.walkers.replan()
+		economy.jobs.changed.connect(view.walkers.replan)
 	parent.add_child(view)
 	parent.add_child(army)
 	impacts = ImpactsScript.new()

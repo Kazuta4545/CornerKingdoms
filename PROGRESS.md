@@ -1752,3 +1752,14 @@ Every suite passes, 4 in parallel: achievements 30, army 73, auto_defend 11, bui
 - Walkers: one per FILLED slot (still max 16), plus idle villagers standing at House doors.
 
 **Tests (each fails on the old code first).** `tests/test_jobs.gd` (pool, slots, equal-to-legacy production, clamping, growth, shrink), `tests/test_impress.gd`, `tests/test_desires.gd`, `tests/test_people_panel.gd` (fit, click, touch hold, disabled states, Esc); test_save / test_save_v2 updated for version 6 plus an upgrade test; `tests/impress_sim.gd` prints impressiveness over a normal opening; balance_sim gets a `--village` flag that plays the same opening with auto-assignment so the old and new tables can be compared.
+
+### Jamie's answers (one batch): a1 b2 c1 d1 e3
+- (a) desires per JOB GROUP (+ Idle). (b) **unhappy people can leave**: a group whose mood stays below 15 for 60 s loses one person, then one more every 30 s while it stays below (they never refuse work; low mood also slows output). (c) soldiers stay trained at the Barracks. (d) one pool per city, shared stockpile. (e) **Wonder (Monument) plus the usual buildings contribute, B&W2 style**: every building type has its own `impress` value in `buildings.json` (bigger / grander buildings count more, decorations count a little, the n-th building of one type counts less: each extra one x0.8), plus a variety bonus per distinct type, and the Monument is worth a lot. This replaces the flat "+0.5 per building" of the design above.
+
+### Step 2: job pool replaces fixed workers (done)
+- New `scripts/jobs.gd` (class `Jobs`, one per city in village mode, `economy.jobs`), `data/jobs.json`, and `"job"` next to `"workers"` on Farm (farmer), Woodcutter (woodcutter), Quarry (miner), Market (trader). `workers` stays in the data (= slot count).
+- `economy.gd`: with `jobs` set, `pop_used = pool + soldiers + reserved`, `eaters = pool + soldiers`, a building makes `produces x filled/slots x mood`, placing a building no longer asks for free population, a House can be demolished (people leave slowly, step 3). With `jobs == null` every line is the old one.
+- `walkers.gd`: `replan()` (villager list only) and one walker per FILLED slot when `jobs` is set; `town.gd` creates the Jobs only when `Village.on()`.
+- New `tests/test_jobs.gd`: 95 checks, incl. "same stock after 60 s as the old fixed-worker economy on the same buildings" (identical to 1e-6) and "same Pop / workers / eaters". The suite cannot run on the old code (no `Jobs` class), like earlier new suites.
+- Check after the step: test_economy 81, test_walkers 14, test_live_production 15, test_scene 38, test_shop 75 pass; balance_sim PASS, Mossy Hollow still 4:21, 1 lost.
+- Note: a new `class_name` needs `godot --headless --path . --import` once before headless runs find it.

@@ -17,6 +17,11 @@ extends RefCounted
 ##   per building "unique": true       only one per town (Research)
 ##   rate_mult {resource: x}           tech bonus on production (Better Farms);
 ##                                     empty = untouched numbers
+## Villager jobs (village mode; jobs.gd): `jobs` is null in plain economy tests
+## and every old suite, which keep the fixed "workers" of each building. With a
+## Jobs object the people are a pool the player assigns: a building makes
+## produces x filled slots / slots, upkeep is eaten by the whole pool, and
+## placing a building needs no free population.
 ## Army hooks (set by main.gd / barracks.gd; 0 in plain economy tests):
 ##   soldiers   living soldiers: count as population and eat like workers
 ##   reserved   population held for parties waiting in a Barracks queue
@@ -46,6 +51,12 @@ var tech_lock: Callable
 ## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
 ## this city's own storage_capacity(), as with a single town.
 var cap_source: Callable = Callable()
+## Village mode: the villager pool (jobs.gd). null = old fixed workers.
+var jobs: Jobs = null:
+	set(v):
+		jobs = v
+		if jobs:
+			jobs.active_fn = is_active
 
 
 ## `shared`: a Settlement passes the home town's stockpile (one for the realm).
@@ -87,6 +98,8 @@ func population_capacity() -> int:
 
 
 func workers_used() -> int:
+	if jobs:
+		return jobs.employed()
 	var used := 0
 	for info in model.buildings_view().values():
 		used += int(catalog.get_type(info.type).get("workers", 0))
@@ -95,11 +108,15 @@ func workers_used() -> int:
 
 ## Workers + soldiers + places held for parties in training.
 func pop_used() -> int:
+	if jobs:
+		return jobs.pool + soldiers + reserved
 	return workers_used() + soldiers + reserved
 
 
 ## Mouths to feed: workers and soldiers.
 func eaters() -> int:
+	if jobs:
+		return jobs.pool + soldiers   # idle villagers eat too
 	return workers_used() + soldiers
 
 
@@ -146,7 +163,7 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 		if why != "":
 			return why
 	var w := int(type.get("workers", 0))
-	if w > 0 and pop_used() + w > population_capacity():
+	if w > 0 and jobs == null and pop_used() + w > population_capacity():
 		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
 	var cost := cost_of(type)
 	if not resources.can_afford(cost):
@@ -184,7 +201,7 @@ func check_remove(cell: Vector2i) -> String:
 	if not type.get("removable", true):
 		return "Can't demolish the %s" % type.get("name", "building")
 	var pop := int(type.get("population", 0))
-	if pop > 0 and population_capacity() - pop < pop_used():
+	if pop > 0 and jobs == null and population_capacity() - pop < pop_used():
 		return "House in use: remove workers first"
 	return ""
 
@@ -274,9 +291,14 @@ func production_rates() -> Dictionary:
 		if not is_working(id):
 			continue
 		var produces: Dictionary = catalog.get_type(all[id].type).get("produces", {})
+		var f := 1.0
+		if jobs:
+			f = jobs.fraction(id) * jobs.mood_mult(id)   # filled slots, mood
+			if f <= 0.0:
+				continue
 		for r in produces:
 			if rates.has(r):
-				rates[r] += float(produces[r])
+				rates[r] += float(produces[r]) * f
 	for r in rate_mult:
 		if rates.has(r):
 			rates[r] *= float(rate_mult[r])
@@ -290,6 +312,8 @@ func tick(delta: float) -> void:
 	for id in rates:
 		var net: float = rates[id] - float(upkeep.get(id, 0.0))
 		resources.add(id, net * delta)   # never below 0, gains stop at the cap
+	if jobs:
+		jobs.tick(self, delta)
 
 
 func _touches_type(info: Dictionary, type_id: String) -> bool:
@@ -330,7 +354,10 @@ func type_summary(type: Dictionary) -> String:
 	if type.has("needs_adjacent"):
 		s += " (by %s)" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent)
 	if int(type.get("workers", 0)) > 0:
-		s += "  %dwk" % int(type.workers)
+		if jobs and jobs.job_of(type) != "":
+			s += "  %d %s" % [int(type.workers), jobs.job_name(jobs.job_of(type)).to_lower()]
+		else:
+			s += "  %dwk" % int(type.workers)
 	if int(type.get("population", 0)) > 0:
 		s += "  +%d pop" % int(type.population)
 	if int(type.get("storage", 0)) > 0:
@@ -349,7 +376,9 @@ func type_details(type: Dictionary) -> PackedStringArray:
 	if type.has("needs_adjacent"):
 		lines.append("Must touch a %s" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent))
 	var w := int(type.get("workers", 0))
-	if w > 0:
+	if w > 0 and jobs and jobs.job_of(type) != "":
+		lines.append("Jobs: %d %s slot%s" % [w, jobs.job_name(jobs.job_of(type)).to_lower(), "" if w == 1 else "s"])
+	elif w > 0:
 		var eat := ""
 		for r in upkeep_per_worker:
 			eat += " eats %s%s/s" % [str(float(upkeep_per_worker[r]) * w), short_names.get(r, r)]

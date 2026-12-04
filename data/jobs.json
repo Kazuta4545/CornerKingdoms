@@ -1,0 +1,16 @@
+{
+  "info": "Villager jobs (scripts/jobs.gd, village mode only). A building with a \"job\" and \"workers\" offers that many slots of the job; the player decides how many villagers do each job. start_villagers arrive with the Keep / Outpost. immigration.seconds = time for one villager to arrive at speed 1 (needs House room, Food surplus for one more mouth, impressiveness >= welcome). leaving: overcrowd_seconds = one villager leaves per this many seconds while Houses are short; starve_after / starve_seconds = hunger (Food 0 with no surplus); unhappy_below / unhappy_after / unhappy_seconds = a job group whose mood stays below that loses one person after unhappy_after s, then one per unhappy_seconds.",
+  "jobs": [
+    { "id": "farmer",     "name": "Farmer",     "icon": "job_farmer" },
+    { "id": "woodcutter", "name": "Woodcutter", "icon": "job_woodcutter" },
+    { "id": "miner",      "name": "Miner",      "icon": "job_miner" },
+    { "id": "trader",     "name": "Trader",     "icon": "job_trader" }
+  ],
+  "start_villagers": 2,
+  "immigration": { "seconds": 20, "min_food": 10 },
+  "leaving": {
+    "overcrowd_seconds": 20,
+    "starve_after": 10, "starve_seconds": 15,
+    "unhappy_below": 15, "unhappy_after": 60, "unhappy_seconds": 30
+  }
+}
