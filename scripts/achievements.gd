@@ -34,7 +34,14 @@ var _queue: Array = []           ## achievements waiting for the toast
 var _left := 0.0
 
 
+## Test hook: a suite that must not share user://test_achievements.json with
+## suites running at the same time sets its own file here ("" = the rule below).
+static var file_override := ""
+
+
 static func file_path() -> String:
+	if file_override != "":
+		return file_override
 	var test := SettingsStore.default_path != "user://settings.cfg"
 	return "user://%sachievements.json" % ("test_" if test else "")
 
@@ -83,12 +90,25 @@ func _process(delta: float) -> void:
 	if _left <= 0.0:
 		_left = CHECK_EVERY
 		check()
+	# The toast sits where the People / Research panel's bottom lines are: while
+	# one of them is open it waits (hidden, its time standing still) and shows
+	# when the panel closes.
+	var covered := _panel_open()
 	if _toast_left > 0.0:
-		_toast_left -= delta
-		if _toast_left <= 0.0:
-			toast.visible = false
-	if _toast_left <= 0.0 and not _queue.is_empty():
+		toast.visible = not covered
+		if not covered:
+			_toast_left -= delta
+			if _toast_left <= 0.0:
+				toast.visible = false
+	if _toast_left <= 0.0 and not covered and not _queue.is_empty():
 		_show_toast(_queue.pop_front())
+
+
+## A centre panel (People, Research) is open: the toast would cover its bottom.
+func _panel_open() -> bool:
+	if village and village.get("people_panel") and village.people_panel.is_open():
+		return true
+	return main.get("research_panel") != null and main.research_panel.is_open()
 
 
 func check() -> void:

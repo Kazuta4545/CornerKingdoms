@@ -95,6 +95,7 @@ func wire_town(t: RefCounted) -> void:
 	if t.economy.jobs:
 		t.economy.jobs.changed.connect(main._refresh_stock)   # Pop on the stock bar
 		t.economy.jobs.auto_assigned.connect(_on_auto_assigned.bind(i))
+		t.economy.jobs.auto.goal_filter = _goal_allowed.bind(i)   # (the city index, not the town: no reference cycle)
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.army.unit_died.connect(_on_unit_died.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
@@ -104,6 +105,11 @@ func wire_town(t: RefCounted) -> void:
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
 	shop.evaluate(t, true)
+
+
+## Auto's goal filter for city `i`: only buildings this city's shop offers.
+func _goal_allowed(type: Dictionary, i: int) -> bool:
+	return i < main.towns.size() and shop.is_unlocked(main.towns[i], str(type.get("id", "")))
 
 
 ## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer".

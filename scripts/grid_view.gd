@@ -32,6 +32,7 @@ const FX_DIR := "res://assets/sprites/fx/"
 const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
 const WalkersScript := preload("res://scripts/walkers.gd")
+const CarriersScript := preload("res://scripts/carriers.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
 const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
@@ -72,15 +73,22 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
+## Village mode: func() -> {building id: {cap, share}} of THIS city (main.yard_shares),
+## the piles in the yard of every 4x4 Storehouse. Unset = no piles.
+var yard_shares: Callable = Callable()
 
 var hover_cell: Vector2i = NO_CELL
 var terrain: Node2D                 ## terrain_view.gd
 var walkers: Node2D                 ## walkers.gd, drawn above the buildings
+var carriers: Node2D                ## carriers.gd (village mode only: items to the Storehouse)
 var animate := true:                ## false = freeze smoke, crops, water, walkers
 	set(v):
 		animate = v
 		if walkers:
 			walkers.animate = v
+		if carriers:
+			carriers.animate = v
+			carriers.set_process(v and not carriers.carriers.is_empty())
 		if terrain:
 			terrain.animate = v
 var anim_time := 0.0
@@ -102,6 +110,10 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, biome := "") -> void:
 	walkers = WalkersScript.new()
 	walkers.setup(model, catalog)
 	add_child(walkers)
+	if preload("res://scripts/village.gd").on():
+		carriers = CarriersScript.new()
+		carriers.setup(walkers, model, catalog)
+		add_child(carriers)   # above the walkers
 
 
 func _process(delta: float) -> void:
@@ -126,9 +138,10 @@ func _frames_for(type_id: String) -> Array[Texture2D]:
 		var first := _texture_for(type_id)
 		if first:
 			list.append(first)
+			var art := catalog.sprite_of(type_id)
 			var n := 1
-			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [type_id, n]):
-				list.append(load(BUILDING_DIR + "%s_%d.png" % [type_id, n]))
+			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [art, n]):
+				list.append(load(BUILDING_DIR + "%s_%d.png" % [art, n]))
 				n += 1
 		_frame_lists[key] = list
 	return _frame_lists[key]
@@ -145,8 +158,22 @@ func neighbour_mask(info: Dictionary) -> int:
 	return mask
 
 
+## The piles standing in the yards right now (store_yards.gd): [{id, res, step, at}].
+func yard_piles() -> Array:
+	if not yard_shares.is_valid() or economy == null:
+		return []
+	var any := false
+	for info in model.buildings_view().values():
+		if catalog.get_type(str(info.type)).get("yard", false):
+			any = true
+			break
+	if not any:
+		return []
+	return StoreYards.piles(model, catalog, economy.resources.ids, yard_shares.call())
+
+
 func _texture_for(type_id: String) -> Texture2D:
-	return Tex.tex(BUILDING_DIR + type_id + ".png")
+	return Tex.tex(BUILDING_DIR + catalog.sprite_of(type_id) + ".png")
 
 
 # --- Tools ------------------------------------------------------------------
@@ -372,7 +399,7 @@ func _draw() -> void:
 			if ftex:
 				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % info.type)
+			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % catalog.sprite_of(str(info.type)))
 			if w:
 				tex = w
 		if tex:
@@ -387,6 +414,10 @@ func _draw() -> void:
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 	for o in overlays:
 		draw_texture(o[0], o[1])
+	for p in yard_piles():
+		var pt := Tex.tex(StoreYards.DIR + "%s_%d.png" % [p.res, p.step])
+		if pt:
+			draw_texture(pt, p.at)
 	if building_hp:
 		_draw_building_bars(buildings)
 

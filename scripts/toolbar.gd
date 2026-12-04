@@ -669,7 +669,7 @@ func _style_button(b: Button, color: Color) -> void:
 
 ## icons/<id>.png if it exists, else a 16x16 box in the data colour.
 func _icon_for(t: Dictionary) -> Texture2D:
-	var path := ICON_DIR + str(t.id) + ".png"
+	var path := ICON_DIR + str(t.get("icon", t.id)) + ".png"
 	if ResourceLoader.exists(path):
 		return load(path)
 	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)

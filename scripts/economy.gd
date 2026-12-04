@@ -5,7 +5,11 @@ extends RefCounted
 ## Every number comes from data/buildings.json:
 ##   economy.resources / starting_stockpile / base_population
 ##   per building: cost, population, workers, produces {id: per second},
-##   needs_adjacent (type id that must touch it edge to edge to produce).
+##   needs_adjacent (type id that must touch it edge to edge to produce),
+##   needs_near {"types": [ids], "tiles": n} (a building of one of those types
+##   within n tiles: the gap from this tile to its nearest tile is at most n, any
+##   direction, diagonals included; village mode's Woodcutter), needs_source
+##   (a name for the optional `source_check` hook below).
 ## Optional (all default to "off" when missing, so older data still works):
 ##   economy.base_storage       cap for every resource (missing = no cap)
 ##   per building "storage"     adds to every resource cap (Storehouse)
@@ -53,6 +57,13 @@ var impress_lock: Callable
 ## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
 ## this city's own storage_capacity(), as with a single town.
 var cap_source: Callable = Callable()
+## Optional hook for "a building needs a source" (trees for a Woodcutter, later):
+## func(info) -> bool, `info` = the building's model info ({type, origin, size}).
+## Asked only for buildings whose type has a "needs_source" key; unset (every
+## game today) = always true.
+var source_check: Callable = Callable()
+
+
 ## Village mode: the villager pool (jobs.gd). null = old fixed workers.
 var jobs: Jobs = null:
 	set(v):
@@ -238,11 +249,35 @@ func refund_for(type: Dictionary) -> Dictionary:
 
 # --- Production -------------------------------------------------------------
 
-## False when the building's needs_adjacent rule is not met (it produces nothing).
+## False when the building's needs_adjacent / needs_near rule or the optional
+## source check is not met (it produces nothing).
 func is_active(id: int) -> bool:
 	var info := model.get_building(id)
-	var need := str(catalog.get_type(info.type).get("needs_adjacent", ""))
-	return need == "" or _touches_type(info, need)
+	var type := catalog.get_type(info.type)
+	var need := str(type.get("needs_adjacent", ""))
+	if need != "" and not _touches_type(info, need):
+		return false
+	var near = type.get("needs_near", null)
+	if near is Dictionary and not _near_type(info, near):
+		return false
+	if source_check.is_valid() and str(type.get("needs_source", "")) != "" and not source_check.call(info):
+		return false
+	return true
+
+
+## "a Storehouse next to it" / "a Storehouse within 6 tiles" / "" (the rule a building waits on).
+func need_text(type: Dictionary) -> String:
+	if type.has("needs_adjacent"):
+		return "a %s next to it" % catalog.get_type(str(type.needs_adjacent)).get("name", type.needs_adjacent)
+	var near = type.get("needs_near", null)
+	if near is Dictionary:
+		return "a %s within %d tiles" % [_near_name(near), int(near.get("tiles", 0))]
+	return ""
+
+
+func _near_name(near: Dictionary) -> String:
+	var ids: Array = near.get("types", [])
+	return str(catalog.get_type(str(ids[0])).get("name", ids[0])) if ids.size() > 0 else "building"
 
 
 ## True while an upkeep resource (Food) is at 0: only its producers work.
@@ -350,6 +385,22 @@ func _touches_type(info: Dictionary, type_id: String) -> bool:
 	return false
 
 
+## True when a building of one of `near.types` is within `near.tiles` tiles of
+## `info`: the gap (tiles, Chebyshev) between the two footprints is at most that.
+func _near_type(info: Dictionary, near: Dictionary) -> bool:
+	var types: Array = near.get("types", [])
+	var reach := int(near.get("tiles", 0))
+	var a := Rect2i(info.origin, info.size)
+	for other in model.buildings_view().values():
+		if not types.has(other.type):
+			continue
+		var gap := maxi(maxi(other.origin.x - (a.position.x + a.size.x - 1), a.position.x - (other.origin.x + other.size.x - 1)),
+				maxi(other.origin.y - (a.position.y + a.size.y - 1), a.position.y - (other.origin.y + other.size.y - 1)))
+		if maxi(gap, 0) <= reach:
+			return true
+	return false
+
+
 # --- Text -------------------------------------------------------------------
 
 ## "F20 W50 S0 G0  Pop 0/0"
@@ -377,6 +428,8 @@ func type_summary(type: Dictionary) -> String:
 		s += "  +%s%s/s" % [str(produces[r]), short_names.get(r, r)]
 	if type.has("needs_adjacent"):
 		s += " (by %s)" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent)
+	elif type.get("needs_near") is Dictionary:
+		s += " (near %s)" % _near_name(type.needs_near)
 	if int(type.get("workers", 0)) > 0:
 		if jobs and jobs.job_of(type) != "":
 			s += "  %d %s" % [int(type.workers), jobs.job_name(jobs.job_of(type)).to_lower()]
@@ -399,6 +452,8 @@ func type_details(type: Dictionary) -> PackedStringArray:
 		lines.append("Makes %s%s/s" % [str(produces[r]), short_names.get(r, r)])
 	if type.has("needs_adjacent"):
 		lines.append("Must touch a %s" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent))
+	elif type.get("needs_near") is Dictionary:
+		lines.append("Must be within %d tiles of a %s" % [int(type.needs_near.get("tiles", 0)), _near_name(type.needs_near)])
 	var w := int(type.get("workers", 0))
 	if w > 0 and jobs and jobs.job_of(type) != "":
 		lines.append("Jobs: %d %s slot%s" % [w, jobs.job_name(jobs.job_of(type)).to_lower(), "" if w == 1 else "s"])

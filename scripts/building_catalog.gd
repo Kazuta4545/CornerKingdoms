@@ -11,6 +11,12 @@ extends RefCounted
 ## plus any extra keys from the file (population, workers, produces, ...) left as-is
 ## for the economy code. An entry with "village_only": true is skipped unless
 ## village mode is on (Village.on()), so old suites and sims never see it.
+## An entry may carry a "village": {...} block: while village mode is on its
+## keys are laid over the entry (a null value removes the key), so old suites
+## and sims keep the old numbers (the 4x4 Storehouse is one: the plain entry is
+## the old 1x1). "legacy": [...] lists types saves can still hold but the
+## player can no longer build (get_type finds them, `types` does not).
+## An entry's "sprite" names its art file (default: the id), "icon" its toolbar icon.
 
 const DEFAULT_PATH := "res://data/buildings.json"
 const DEFAULT_GRID := Vector2i(16, 16)
@@ -37,7 +43,7 @@ static func load_from(path: String) -> BuildingCatalog:
 		var g = data.get("grid", {})
 		if g is Dictionary and g.has("width") and g.has("height"):
 			catalog.grid_size = Vector2i(int(g.width), int(g.height))
-		for key in ["outposts", "camps"]:   # camps: the Camp Hall (village mode)
+		for key in ["outposts", "camps", "legacy"]:   # camps: the Camp Hall (village mode); legacy: old saves
 			var extra = data.get(key, [])
 			if extra is Array:
 				for i in extra.size():
@@ -64,10 +70,27 @@ static func load_from(path: String) -> BuildingCatalog:
 	return catalog
 
 
+## The entry with its "village" block laid over it (village mode), or as it is.
+static func _with_village(entry: Dictionary) -> Dictionary:
+	var block = entry.get("village")
+	if not block is Dictionary:
+		return entry
+	var out: Dictionary = entry.duplicate(true)
+	out.erase("village")
+	if preload("res://scripts/village.gd").on():
+		for k in block:
+			if block[k] == null:
+				out.erase(k)
+			else:
+				out[k] = block[k]
+	return out
+
+
 static func _parse_entry(entry, index: int) -> Dictionary:
 	if not entry is Dictionary:
 		push_warning("BuildingCatalog: entry %d is not an object, skipped" % index)
 		return {}
+	entry = _with_village(entry)
 	var id = entry.get("id")
 	var size = entry.get("size")
 	if not id is String or id.is_empty():
@@ -93,4 +116,20 @@ static func _parse_entry(entry, index: int) -> Dictionary:
 
 func get_type(id: String) -> Dictionary:
 	return _by_id.get(id, {})
+
+
+## Buildings of type `id` standing in `model`, plus those of a legacy type that
+## declares "counts_as": id (the old Small storehouse counts as a Storehouse for
+## the quests and the shop goals).
+func count_built(model: GridModel, id: String) -> int:
+	var n := model.count_by_type(id)
+	for t in extra_types:
+		if str(t.get("counts_as", "")) == id:
+			n += model.count_by_type(str(t.id))
+	return n
+
+
+## Name of the art file (buildings/<name>.png) of type `id`: its "sprite" key, else the id.
+func sprite_of(id: String) -> String:
+	return str(get_type(id).get("sprite", id))
 

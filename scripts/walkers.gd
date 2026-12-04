@@ -12,6 +12,8 @@ extends Node2D
 ## Each one walks home -> work, stays inside WORK_SECONDS, walks back, stays
 ## inside HOME_SECONDS, and repeats.
 
+signal replanned                 ## the villager list was rebuilt (carriers.gd plans after it)
+
 const TILE := 16
 const WALK_SPEED := 12.0     ## px per second on grass
 const WORK_SECONDS := 3.0
@@ -144,6 +146,11 @@ func rebuild() -> void:
 ## The villager list only (the paths stay): after the assignment changed.
 ## Village mode: one walker per FILLED slot (jobs.gd), not per slot.
 func replan() -> void:
+	_plan()
+	replanned.emit()
+
+
+func _plan() -> void:
 	walkers.clear()
 	var all := model.get_all_buildings()
 	var homes: Array = []   # [id, free beds]

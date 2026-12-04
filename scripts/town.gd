@@ -108,12 +108,15 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.territory = territory
 	view.army = army
 	view.building_hp = building_hp
+	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
 	view.add_child(map_objects)
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
 		view.walkers.jobs = economy.jobs
 		view.walkers.replan()
 		economy.jobs.changed.connect(view.walkers.replan)
+	if view.carriers:   # village mode: items on the way to the Storehouse
+		view.carriers.economy = economy
 	parent.add_child(view)
 	parent.add_child(army)
 	impacts = ImpactsScript.new()
@@ -214,6 +217,8 @@ func set_viewed(on: bool) -> void:
 	view.set_process(on)
 	if view.walkers:
 		view.walkers.set_process(on)
+	if view.carriers:
+		view.carriers.set_process(on and not view.carriers.carriers.is_empty())
 	if view.terrain:
 		view.terrain.set_process(on)
 	if dungeons:
@@ -294,6 +299,10 @@ func load_village(s: Dictionary) -> void:
 ## main.apply_save for the home town). The dungeon view is not restored here.
 func load_state(s: Dictionary) -> void:
 	impacts.loading = true
+	var upgrade := {}
+	if main.village != null and s.get("storehouse_upgrade", false):   # older than save version 7
+		upgrade = StorehouseUpgrade.run(s.buildings, model, catalog, s.get("building_hp", {}))
+		main.add_storehouse_report(upgrade)
 	for b in s.get("buildings", []):
 		var t := catalog.get_type(str(b.type))
 		if t.is_empty():
@@ -302,6 +311,8 @@ func load_state(s: Dictionary) -> void:
 		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
 	model.set_next_id(int(s.get("next_building", model.next_id())))
 	impacts.loading = false
+	for r in upgrade.get("refund", {}):   # after the placing: the new 4x4s raise the realm cap
+		economy.resources.add(r, float(upgrade.refund[r]))
 	building_hp.load_state(s.get("building_hp", {}))
 	economy.reserved = int(s.get("reserved", 0))
 	barracks.queues.clear()

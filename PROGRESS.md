@@ -1974,3 +1974,423 @@ New files: `scripts/auto_jobs.gd`, `data/auto_jobs.json`, `tests/test_auto_jobs.
 - **Smoke test** (headless Chromium, phone viewport 390 x 844, touch on, local server): console shows Godot 4.7.2, WebGL 2.0, single-threaded, `window: web build`, catalog with 17 types incl. the Monument (village mode ON), the map and dungeons lines; no errors, one harmless "AudioContext not allowed to start" warning (no user gesture yet). A touch tap placed the Keep (quest "Place your Keep!" done), V opened the People panel ("Food short: build a Farm" hint shown), tapping Auto gave "No free slot: build a Farm", tapping Always switched it to ON. A real farm + villagers flow was not driven in the browser (the shop has to unlock buildings first).
 - **Site repo:** `public/game/` replaced by the new build (only `index.pck` and one number in `index.html`'s `GODOT_CONFIG` changed; line endings kept CRLF to keep the diff small), commit `bcf83b0`, pushed to `main` (`8cf8744..bcf83b0`). Vercel status for that commit: see the chat for the final state.
 - Still NOT done: the Windows exe + zip (needs Jamie's PC with the Mono console export), hand play on the live site, real phone check.
+
+## Auto: issues review (2026-12-04, branch `claude/corner-kingdoms-auto-issues-mlksb9` from main 72b7da9)
+Jamie's list of 10 known issues with the new Auto button + Always latch, plus what I found (most of it on the phone). "fix" = fixed here with a test or measurement seen failing first; "ask" = only described, with a recommendation; nothing goes to main, the site or Vercel.
+
+### Step 1: baseline (done)
+- `git fetch`: origin/main = 72b7da9 (no newer commit). The branch started at 72b7da9.
+- Godot 4.7.2 Linux build from godotengine/godot-builds (SHA-512 matched `SHA512-SUMS.txt`), linked as `godot`, `--import` exit 0, no file changed. Web export templates (1.28 GB, SHA-512 `ca4d71c4...ca84079` matched); only `web_nothreads_release.zip` + `version.txt` installed, the archive deleted from my scratchpad afterwards.
+- **42 suites, 2461 checks, 0 failures, 4 in parallel, no rerun needed; every count exactly as in the task list** (auto_jobs 196).
+- Sims: balance_sim 4:21 / 1 lost; `--village` 2:20 / 2 lost (also `--village --latch`); impress_sim first level 5:58 (also `--latch` and `--pure`); raid, map (20 maps), settlement, dungeon, north_raid PASS. Outputs kept to diff against at the end.
+- Baseline web export: `index.pck` 1,218,112 bytes, the same size as the live site's build (bcf83b0).
+
+### Step 2: the issue list (ranked; final status)
+Severity: **High** = can ruin a game; **Medium** = real harm to play or a real risk; **Low** = annoying or cosmetic; **Info** = a fact to know.
+Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 390 x 844 css, dpr 3, touch): the whole flow works by touch (Keep, shop, Farm, House, Storehouse, Woodcutter, People, Auto -> "Auto: 1 Farmer, 1 Woodcutter", Always ON, Quarry, both newcomers become Miners by themselves), console: 0 errors.
+
+| # | Issue | Severity | Status |
+|---|---|---|---|
+| 2 | Auto never takes anyone off a job, so a village can starve (impress_sim --pure: Market's 2 Trader slots take the 2 idle at 4:07, the 2nd Farm at 4:23 finds nobody idle, Food 0 at ~7:30, villagers 7 -> 4, level lost at 8:18). Note: the earlier PROGRESS line said "14 -> 4"; the --pure log peaks at 7 (14 is the default run's count) | Medium-High | **asked**: flag `hold_back_when_food_short` built + tested, OFF; recommend ON (step 5) |
+| 1 | People panel touch targets tiny: Auto 22x12, Always 48x12 (46x12 when ON), x 11x12, - / + 14x12 logical px. **Measured on the phone emulation: the game is drawn at 1.33x on a 3x iPhone, not 1.52x** (integer stretch: 1170 device px / 256 = 4 device px per game px = 1.33 css px), so Auto is 29x16 pt, x 15x16 pt (guides: 44-48) | Medium | **fixed** (step 3: 16 x 16+ hit areas, test seen failing; phone 45/45 edge taps on iPhone 13 and Pixel 7, step 6b); a bigger phone redesign: **asked** |
+| N7 | (new, found by the phone edge taps; desktop too) **Stuck hold-repeat:** "-" on the last Farmer (or "+" on the last free slot) greys that button out during its own press, Godot then ignores the release, and the repeat keeps running while the panel is open: every Farmer that Auto / Always adds is taken off again within 0.12 s ("Auto: 1 Farmer" shown, Farmer 0/1 on screen); with Always ON it churns every 3 s | Medium | **fixed** (step 3; 4 checks failed first) |
+| N1 | (new, phone) The 256 px game uses only 341 x 341 of a 390 x 844 phone screen (integer stretch, 60 % black). Scale depends on the phone: 1.33x on dpr 3 (iPhone), 1.5x on dpr 2, 1.52x on a Pixel 7 (dpr 2.625) | Medium | **asked** (phone redesign, step 7 questions) |
+| 5 | Untested paths: latch while the pause menu is open, a Settlement's latch + news prefix through the real scene, Auto when the viewed city is a Settlement, Auto with the dungeon view shown | Medium (risk) | **fixed** (tests, step 4; each one shown to have teeth by a mutation) |
+| 6 | Real farm + villagers flow never driven in the web build on a phone | Medium (risk) | **fixed** (browser, step 6b: 20-step touch flow, 0 console errors) |
+| 4 | The "goal building" ignores the shop's quest unlocks (Market before 2 Farms, Research before Barracks + Market...), so Auto can save up for a building the shop has not unlocked. (Correction to the earlier note: building TECH locks were already respected: research.gd sets `economy.tech_lock` for every city and `goal_of` checks it.) | Low-Medium | **fixed** (step 4: `goal_filter` from the shop; 5 checks failed first) |
+| N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | **asked** (step 7 questions) |
+| 3 | After a press the result keeps the panel info line for 3 s: hovering (or tapping) another button shows the result, not its tip. Seen on the phone too: after tapping Always the line still says "Auto: 1 Farmer, 1 Woodcutter" | Low | **fixed** (step 4; on the phone: step 6b frame 14) |
+| N2 | (new) Hover tips stick: leaving Auto/Always for an empty spot keeps that button's tip; the x button has no tip, so it shows whatever was hovered before | Low | **fixed** (step 4) |
+| N3 | (new) The Always button is 48 px as "Always OFF" and 46 px as "Always ON", so the title row reflows and Auto jumps 2 px on every toggle | Low | **fixed** (step 3) |
+| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 3 s (TOAST_SECONDS); same for the Research panel (ends y 204) | Low | **fixed** (step 6a; 5 checks failed first) |
+| N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | **fixed** (step 4: "Tap or hover a job...") |
+| N8 | (new, found by the Settlement test) A Settlement's latch news has its city name in front ("Whispering: Auto: ..."): the longest possible line, "Whispering: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader", is 234 px, the status line 202 px, so the end is clipped (typical lines like "Whispering: Auto: 1 Farmer" fit) | Low | **asked** (described, step 7) |
+| N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | **asked** (described, step 7) |
+| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files); seen here also: test_save_v6 (shares test_savegame.json) and test_achievements (shares test_achievements.json with 5 suites) | Low (dev only) | **asked** (fix described in step 7; test_auto_jobs's own share fixed in step 5) |
+| 8 | No shortcut key (A is the camera's left key) | Info | **asked** (G recommended, not added; step 7) |
+| 10 | Windows exe rebuild, real phone + Safari, hand play | - | **not possible** from the cloud |
+
+### Step 3: issue 1, touch targets (done) + N3 + N7
+- **Change** (`scripts/people_panel.gd`): every button is drawn at its OLD size inside a bigger invisible hit area. A tiny `SkinBox` StyleBox (inner class) draws the old button texture at a fixed size, centred in whole pixels, whatever the button's real rect is; the Button itself (its rect = the hit area) takes the input. Title row buttons sit with 0 separation (their hit areas touch; the drawn buttons keep the old 4 px gaps); - / + likewise (drawn 2 px apart as before).
+- **Measured** (logical px; pt on the iPhone 13 at the real 1.33x):
+
+| Button | Before: hit = drawn | After: hit area | After: drawn |
+|---|---|---|---|
+| Auto | 22 x 12 (29 x 16 pt) | **26 x 16** (35 x 21 pt) | 22 x 12 |
+| Always | 48 x 12 OFF / 46 x 12 ON (64 x 16 pt) | **52 x 16** both (69 x 21 pt) | 48 x 12 both (N3 fixed: Auto no longer moves) |
+| x | 11 x 12 (15 x 16 pt) | **16 x 16** (21 x 21 pt) | 12 x 12 (1 px wider so the "x" centres on whole pixels) |
+| - and + (8 buttons) | 14 x 12 (19 x 16 pt) | **16 x 22** (21 x 29 pt, the full job-row height) | 14 x 12 |
+| Panel | 212 x 177, y 16-193 | **212 x 177, y 16-193 (unchanged)**; limit 190 tall, toolbar at 208 | title row 12 -> 16 px, the panel's column spacing 1 -> 0 (see step 6) |
+- **Desktop look** (screenshots at 3x, before/after side by side): identical buttons; the title row is 4 px taller, the x and the - / + column sit 2 px further left, "People" is vertically centred on the buttons. Nothing clipped. The row text loses 2 px of width (no text got clipped in the shots).
+- **Tests first** (`test_auto_jobs.gd`, new `test_touch_targets`, 28 checks failed on the old code: sizes 22x12 ... , drawn sizes, the 4 corners of a 16 x 16 square around every button reaching it, corner presses, Always ON resizing the row), then green.
+- **N7 stuck repeat** (found here): new `test_hold_stops_when_disabled` failed 4 checks on the old code ("Auto right after: the Farmer it adds stays (0 after 0.5 s)"); fix: a press that greys out its own button starts no repeat, and a repeat stops when its button turns grey. test_people_panel's own hold test still passes (51).
+- **Phone proof** (Playwright, iPhone 13 preset, 390 x 844 css, dpr 3, touch taps, 1 game px inside every edge of each hit area): flow Keep -> shop -> Farm, House, Storehouse, Woodcutter, Quarry -> People -> Auto -> Always ON -> 2 newcomers become Miners by themselves; then **45 checks, 0 failed**: Always at its 4 corners (OFF/ON/OFF/ON) + centre, - and + at all 4 corners on the Farmer, Woodcutter and Miner rows (each tap changes / restores the row, pixel-compared), Auto at its 4 corners (refills the Farmer taken off), x at its 4 corners (closes; the People button reopens). Console: 0 errors. (The first run had 5 failures: 4 were N7 above, 1 my too strict pixel threshold.) The Trader row was not tapped on the phone (no Market without 2 Farms); its buttons have the same geometry, covered headless.
+- Suites after this step: auto_jobs 246 (196 + 50), people_panel 51.
+
+### Step 4: issues 3, 4, 5 + N2, N4 (done)
+- **Issue 3 + N2** (`people_panel.gd`): every hover goes through `_set_hover`: the Auto result stays only while the pointer (or finger) is on Auto; entering any other control (Always, x, a row, a - / +, the impress row) ends it at once and shows that control's text. Leaving Auto / Always / x for an empty spot drops their tip (the result itself keeps its 3 s). The x got a tip: "Close (V or Esc)". A press sets the hover to Auto itself (a tap can arrive without a hover).
+- **N4**: default line "Tap or hover a job. Hold + / - to repeat." (fits: checked by width).
+- **Issue 4** (`auto_jobs.gd` + `village.gd`): `AutoJobs.goal_filter` (optional Callable, type -> bool); `goal_of` skips buildings it refuses. `village.wire_town` sets it for every city (home + Settlements) to `shop.is_unlocked(that city, id)`, bound to the city INDEX (no reference cycle). AutoJobs still holds no node and knows nothing about the shop. Tech and impressiveness locks were already checked (Economy's `tech_lock` / `impress_lock`).
+- **Issue 5** (tests only, through the real scene): (a) Always ON + 2 idle + the pause menu open for 3.6 s: nobody assigned, the tree is paused; menu closed: assigned within 0.5 s. (b) a Settlement founded off screen with an Outpost, Farm, Storehouse, Woodcutter: its own latch fills its own villagers, the news line reads "Whispering: Auto: 1 Farmer, 1 Woodcutter", the home city is untouched, and it has its own shop filter. (c) the Settlement on screen: the panel shows its people, Auto fills ITS pool (home idle unchanged), the message has no prefix, Always switches only its latch, back home the button shows the home switch (OFF). (d) dungeon view: the panel closes itself, a click where Auto was assigns nobody, V says "Villagers live in the town: T for town view", back in the town Auto works.
+- **Seen failing first:** on the old code 11 checks failed: goal filter (3 logic + 2 scene), flash on Always / on a row's + / on x (3), tip after leaving Auto (1), "tap" wording (1), Settlement shop filter (1). The issue-5 tests test behaviour that already worked, so they passed on the old code; to show they have teeth I broke the code on purpose, one thing at a time, ran the suite, restored with git (tree clean afterwards): latch ticking in real time while paused (1 check fails), latch news without the prefix (1), panel always on the home pool (2), panel left open in the dungeon view (3), goal filter ignored (3), flash not ended (3), N7 repeat not stopped (4). Every mutation was caught.
+- **Suites:** all 42 pass, only auto_jobs grew: **294** (196 + 98). **Sims:** all 11 runs line-for-line identical to the baseline (only exit-leak warnings and the settlement_sim speed line vary between runs), incl. impress_sim 5:58 and balance_sim --village 2:20 with the shop filter on.
+
+### Step 5: issue 2, hold-back behind a flag (built, OFF; Jamie decides)
+- **Flag:** `"hold_back_when_food_short": false` in `data/auto_jobs.json` (+ its line in "info"); `AutoJobs.hold_back` reads it. **Not turned on.**
+- **Rule** (`AutoJobs.hold_count`): only while Food is short (the same Food-first test) AND no Farmer slot is free, Auto keeps back as many idle villagers as one Farm has slots (1): it stops assigning when only that many are idle. When a Farmer slot is free, Food first fills it (nothing held); with more idle villagers than open slots nothing extra is held; it never removes anyone. Result: `held` + reason `"hold"`; text "Auto: 1 Trader (1 kept for a Farm)" or, when only holding, "Food short: 1 kept idle for a new Farm". The latch holds the same way and stays silent when it only holds.
+- **Tests first** (`test_hold_back`, 8 checks failed on the old code, then green): data key false, OFF by default; the --pure situation in small (7 villagers, Farm staffed, Food 2 -> 11 in 60 s, a Market's 2 Trader slots, 2 idle): flag OFF both become Traders (as before), flag ON 1 Trader + 1 kept, pressed again still kept, a 2nd Farm -> the kept villager farms; Food fine -> nobody held; a free Farmer slot -> filled first, then nobody held; more idle than slots -> nothing extra held; latch ON -> same hold, nobody removed, silent.
+- **Sims** (`--hold` option added to balance_sim and impress_sim; it sets the flag for that run only):
+
+| Sim | Flag OFF (as shipped) | Flag ON (`--hold`) |
+|---|---|---|
+| balance_sim --village (also --latch) | Mossy Hollow 2:20, 2 lost | **identical, every line** |
+| impress_sim (Auto + the player's hunger fix) | first level 5:58; 14 villagers at 7:30; Imp 78.2 Noticed at 12:00; F99 W150 S127 **G112** | 5:58; 14 at 7:30; Imp 78.2 Noticed; F99 W150 S127 **G110** (one villager waits idle 4:07-4:23 instead of trading; nothing else changes) |
+| impress_sim --latch | same as above | same, G110 |
+| impress_sim --pure (Auto alone, nobody moved by hand) | 5:58, then **starves**: at 4:07 both idle take the Market, the 2nd Farm (4:23) finds nobody, Food 0 at 7:30, villagers 7 -> 4 (8:00), level lost at 8:18, Imp 40.6 Unknown and 7 villagers at 12:00 | 5:58, **no starvation**: 1 Trader + 1 kept at 4:07, the kept one farms at 4:23, Food +0.45/s from 4:30, 14 villagers at 7:30, Noticed held, Imp 78.2 at 12:00 (= the default run, minus 2 Gold) |
+- Every flag-OFF sim stays line-for-line identical to the baseline (all 11 runs).
+- **Recommendation:** turn it ON. It costs one villager's output for the time between "Food short" and the next Farm (2 Gold in impress_sim), and it turns the one real starvation case of Auto into the same result a player gets by moving someone by hand. It does not touch balance_sim at all. Your call: it stays OFF until you say so.
+- **Parallel-run note:** the first full run after this step had test_achievements fail 6 checks (alone: 30/30). Cause: test_auto_jobs's scenes unlock achievements in the shared `user://test_achievements.json` (and its old set-up even deleted that file), which test_achievements expects fresh; my longer scene tests made the window bigger. Fix for MY suite only: `achievements.gd` got a test hook `file_override` (default "" = unchanged behaviour), test_auto_jobs uses `user://test_auto_jobs_achievements.json`. The other suites sharing it are issue 9. Two more full runs: 41/42 each, failing only test_save (known flake) once and test_save_v6 once (alone 54/54; it writes the same shared `user://test_savegame.json` as test_save / test_save_v2, so it belongs to issue 9's family).
+- Suites: auto_jobs **311**; all others unchanged.
+
+### Step 6a: issue 7, the toast (done) + a layout touch-up
+- **Fix** (`achievements.gd`): while the People or Research panel is open, a toast waits: hidden, its 3 s standing still, the queue held; it shows when the panel closes. A toast already showing when a panel opens hides and comes back afterwards with the time it had left. Nothing is lost.
+- **Test first** (`test_toast_waits_for_panel`, 5 checks failed on the old code: "toast true at (72, 176) 113 x 18, panel (22, 16) 212 x 181" etc.), then green. test_achievements still 30.
+- **Layout touch-up found in the 3x shots:** with the 16 px title row the panel ended at y 197 and its bottom frame covered the top border of the tutorial hint banner under it (text still readable). The panel's column spacing went 1 -> 0 (the title row has 2 px of its own under the buttons): the panel is **177 px again, y 16-193, exactly as before**; the info line, the impress row and the banner are back where they were; the status line sits 3 px lower, the job rows 2 px.
+- New screenshots: `screenshots/auto_panel_hit_areas.png` (hit areas outlined in magenta by the screenshot script only) and `screenshots/auto_panel_tip_after_press.png` (right after an Auto press the pointer is on Always: its tip shows at once). The 4 older Auto shots re-rendered.
+- auto_jobs **318**.
+
+### Step 6b: issue 6, the real flow in the web build on a phone (done)
+- **Build:** web export of the final code (571e2c1, after a last null-safety refactor of the N7 fix), `index.pck` 1,222,192 bytes (main: 1,218,112), served from my scratchpad only: nothing went to the site or Vercel.
+- **Flow by touch** (Playwright Chromium, iPhone 13 preset at 390 x 844 css, dpr 3, `touchscreen.tap` only, 20 steps):
+  - Keep, then the Shop button, then Farm, House, Storehouse, Woodcutter, then People, Auto, Always, x.
+  - The Quarry, which the shop unlocks after the "Storehouse + Woodcutter" goal; then People again and a 45 s wait.
+- **Seen on the frames:**
+  - the Food hint "Food short: put someone on the Farm" with 2 idle;
+  - the Auto tap gives "Auto: 1 Farmer, 1 Woodcutter" (info line and status line);
+  - the Always tap gives a gold "Always ON" and **its own tip at once** (issue 3, on the phone);
+  - x closes the panel;
+  - the "Stonecutter" achievement toast shows while the panel is closed (issue 7);
+  - after the Quarry the latch alone makes both newcomers Miners: 1/2 after 25 s, 2/2 after 45 s.
+- **Console: 11 lines, 0 errors, 0 page errors.** The only warnings are Chromium's "GPU stall due to ReadPixels", caused by the screenshots.
+- **Edge taps on this build:**
+  - **iPhone 13 (1.33x): 45 checks, 0 failed. Pixel 7 (dpr 2.625, 1.52x): 45 checks, 0 failed.** Console: 0 errors on both.
+  - Each tap lands 1 game px inside an edge of a hit area:
+    - Always: 4 corners plus the centre;
+    - - and +: 4 corners each, on 3 rows;
+    - Auto: 4 corners;
+    - x: 4 corners.
+  - Each tap is checked by comparing pixels before and after.
+- **Phone notes:**
+  - (a) N6 is still there: after a tap on the map or the toolbar the status line says "Tiles blocked" and a red ghost marks the last tap.
+  - (b) While the panel is open it covers most of the HUD People button; x, V or Esc close it.
+  - (c) The game uses only 341 x 341 css px of the iPhone screen (N1).
+  - (d) At 1.33x the panel text was readable in the emulation, and nothing was clipped.
+
+### Step 7: final run (done)
+- **Suites:** 42 suites, **2583 checks, 0 failed, in one parallel run (4 at a time), with no rerun needed**.
+  - Every count equals the baseline except auto_jobs: **196 -> 318** (+122).
+  - achievements 30, army 73, auto_defend 11, **auto_jobs 318**, building_hp 45, camera 44, caves 29, desires 117, difficulty 49, dungeon 155;
+  - economy 81, finish_walls 16, grid_model 33, growth 41, hostiles 18, impress 103, influence 48, jobs 95, live_production 15, maps 38;
+  - menu 60, nav 16, neutral_camps 56, people_panel 51, pin 38, raids 42, research 56, review 46, save 60, save_v2 42;
+  - save_v6 54, scene 38, settings 19, settlements 85, sfx 158, shop 75, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52.
+- **Sims:** all 11 runs are **line-for-line identical to the baseline**. The comparison ignores only the exit-leak warnings and the speed line.
+
+| Sim | main 72b7da9 (before) | this branch (after) |
+|---|---|---|
+| balance_sim | Mossy Hollow cleared 4:21, 1 of 6 lost, PASS | identical |
+| balance_sim --village / --village --latch | 2:20, 2 of 6 lost, PASS | identical |
+| impress_sim / --latch / --pure | first level 5:58, PASS (--pure then starves: issue 2) | identical |
+| raid_sim | 3 raiders killed, 1 soldier lost, PASS | identical |
+| map_sim | 20 maps PASS | identical |
+| settlement_sim, dungeon_sim | PASS | identical |
+| north_raid_sim | 4 raids, 14 raiders killed, 0 lost, lowest Keep HP 142, PASS | identical |
+
+- The flag-ON numbers (`--hold`, a sim option only) are in the step 5 table.
+- **Mutations:** 7 of 7 caught. I ran the N7 one again on the final helper (`_stop_hold_at_limit`): 4 checks fail, and the tree is clean afterwards.
+- **Screenshots, desktop, viewed at 3x:**
+  - `auto_panel_off`, `_pressed`, `_latch_on`, `_food_hint`, `_hit_areas`, `_tip_after_press`.
+  - The buttons are drawn at their old sizes. The title row is 4 px taller.
+  - The panel is still 177 px (y 16-193), ending above the hint banner and the toolbar (208).
+  - Nothing is clipped. In the magenta hit areas (drawn only by the screenshot script), neighbouring buttons touch (Auto, Always and x; each - and +), and every hit area stays inside the panel.
+  - A re-render from the final code: 2 shots are pixel-identical. The other 4 differ only in time-dependent details: desire icons not shown yet, the hint banner not updated yet, the water animation, and Food 11 vs 12. So I kept the committed ones.
+- **Screenshots, phone:**
+  - The 20 flow frames (iPhone 13) and the 68 frames of each edge-tap run (iPhone 13, Pixel 7), notes in step 6b.
+  - They stay in my scratchpad and are not committed: they would only repeat the desktop shots at another scale.
+
+### Old tests changed in this chat (no existing check changed or removed)
+- `tests/test_auto_jobs.gd`:
+  - Extended with 122 new checks: touch targets, the hold stop, the goal filter (logic and scene), hold-back, the flash, the toast, the pause menu, the dungeon view and the Settlement.
+  - The set-up no longer deletes the shared `user://test_achievements.json`. It writes its own file instead (`user://test_auto_jobs_achievements.json` through the new `Achievements.file_override`). That delete made test_achievements fail in parallel runs.
+- `tests/balance_sim.gd`, `tests/impress_sim.gd`:
+  - A `--hold` option.
+  - The `policy:` line adds " + hold" only with it.
+  - The default output is identical to the baseline.
+- `tests/auto_shot.gd`: 2 new shots. The 4 older shots were re-rendered because the panel changed.
+- Every other suite and sim: untouched (`test_people_panel` included, still 51).
+
+### What is NOT verified
+- Windows exe rebuild, Jamie's real phone, Safari/WebKit, hand play. The phone checks are Chromium's emulation only (iPhone 13 and Pixel 7 presets, touch through the DevTools protocol).
+- The web build was served from my scratchpad only. The live site and Vercel are untouched, as asked.
+- The Trader row's - / + taps on the phone: the flow has no Market. Same geometry, covered headless with mouse events.
+- On the phone: the hold-back flag ON, the Settlement, dungeon and pause-menu paths (headless tests only), and sound (no audio device).
+
+### Questions for Jamie (nothing below is done; each needs your word)
+1. **Hold-back ON?**
+   - Recommendation: **yes**. It is one line in `data/auto_jobs.json` (`"hold_back_when_food_short": true`).
+   - balance_sim does not move.
+   - impress_sim's default and `--latch` runs: Gold 112 -> 110 at 12:00, everything else equal.
+   - `--pure` stops starving: Imp 40.6 -> 78.2 at 12:00, 7 -> 14 villagers. **That moves impress_sim `--pure` by more than 10 % (in the good direction), so the flag stays OFF until you say so.**
+   - The tests already cover both settings.
+2. **Shortcut key?**
+   - G, F and Y are all free: no handler and no input-map entry. The keys in use are 1-9, WASD/arrows, Q, E, X, M, T, C, B, J, V, L, Tab and Esc.
+   - Recommendation: **G** ("give jobs"). It sits with the other village keys (V People, B shop, T town view) and does not touch WASD.
+     - F is right next to D (camera right), so a scrolling hand hits it by accident.
+     - Y sits in the bottom row on German keyboards.
+   - Proposed behaviour:
+     - works with the panel open or closed and shows the same result line;
+     - in the dungeon view says "Villagers live in the town: T for town view", like V;
+     - the tip becomes "Auto (G): ...".
+   - Not added.
+3. **A bigger phone redesign** (issue 1's "bigger" part, N1, N5). In order of cost:
+   - (a) The SkinBox hit areas for the status-line icons (shop 9x9, pin 9x9, menu 12x9 -> 16 x 16), plus tapping a whole job row to add a villager.
+   - (b) Fractional stretch on the web build, so an iPhone draws at 1.52x instead of 1.33x (14 % bigger, game pixels 4-5 device px wide instead of 4). Test it on your phone first.
+   - (c) A portrait phone layout that uses the black space under the game for big buttons. This breaks "keep the 256x256 window", so it is your call.
+   - Recommendation: (a) now, (b) as an experiment, (c) only if phones become a main platform.
+4. **N8:**
+   - A Settlement's longest possible latch line (234 px) is clipped by the 202 px status line.
+   - Recommendation: fall back to "Whispering: Auto: 5 got jobs" when the full line does not fit (measured with the font, like the hint width check).
+   - Rare (needs 4 different jobs in one latch tick), so only described.
+5. **N6** (pre-existing, outside Auto):
+   - After a touch tap the placement ghost stays at the last tap and the status line says "Tiles blocked".
+   - Recommendation: when a touch ends, clear the map hover and skip that message.
+6. **Issue 9** (parallel flakes).
+   - Recommendation: per-suite files.
+     - `SaveGame.path_for` and `Achievements.file_path` would build the test file name from the suite's own settings file (every suite sets `SettingsStore.default_path`; for example `user://test_save_v6.cfg` -> `user://test_save_v6_savegame.json`).
+     - test_save and test_sfx would get their own settings files (both use `user://test_settings.cfg` today).
+     - The game's own paths stay the same.
+   - That edits old tests wherever they name the shared files directly: test_save (5 lines), test_save_v2, test_save_v6, test_achievements (2), test_desires, test_impress, test_neutral_camps (2) and 3 shot scripts. That is why I ask first.
+   - Stop-gap without any test change: run that family (test_save, test_save_v2, test_save_v6, test_sfx, test_achievements, test_desires, test_impress, test_neutral_camps) one after another, and the rest in parallel.
+
+### Commits (branch `claude/corner-kingdoms-auto-issues-mlksb9`, not merged; no PR)
+9b3d543, e04713e, 2dd2a8a, e074dbc, ed6e35e, 390fb91, 571e2c1, c2fc4e8 (PROGRESS final), plus this one (issue table sorted by severity).
+
+## Local build + checks (Jamie's PC, 2026-12-04)
+Work is done in the worktree `.claude\worktrees\corner-kingdoms-windows-verify-d272cd`. The main clone had 5 untracked files (4 Godot export logs in `build\`, `screenshots\web_live.jpg`) and its local `main` was 27 commits behind; Jamie said to use the worktree, so the main clone is not touched.
+Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves and settings are not read or written by them.
+
+### Jamie's decisions (answers to "Questions for Jamie")
+- Hold-back ON: **yes**.
+- Shortcut key G: **yes**.
+- Phone redesign: **(c) portrait layout**. It has no spec and breaks the 256x256 window rule, so a design proposal comes after steps 1-6; nothing is built before Jamie approves it. (a) and (b) were not chosen.
+- N8: **yes**. N6: **yes**. Issue 9: **no**. N5 (icon targets, part of (a)): not chosen.
+
+### Step 1: branch (done)
+- `claude/corner-kingdoms-auto-issues-mlksb9` at 0a9c499; `--import` exit 0; tree clean afterwards (no new .uid files).
+
+### Step 2: Windows exe (done)
+- Export with the mono editor ("Windows Desktop" preset): exit 0.
+- `build\CornerKingdoms.exe`: 110,736,000 bytes, SHA-256 `EFECB94F06AD2614BDB86D01556CBA32519938CA60139E5250F022021787E70A`.
+- Smoke test (copy in `%TEMP%\ck_exe_test_auto`, `--quit-after 600`): exit 0, nothing on stderr.
+  - `window: screen=0 of 1 usable=(1920, 1032) at (0, 0) scale=1x size=(256, 256) pos=(1664, 776)`
+  - `catalog: loaded 17 building types from res://data/buildings.json: ...`
+  - `map: Green Meadow (Meadow, 3 caves)`
+  - `dungeons: loaded 3 dungeons from res://data/dungeons.json: Hollow Crypt, Rootdeep Barrow, Ember Vault`
+
+### Step 3: Windows tests (done)
+- All 42 suites, one at a time: **2583 passed, 0 failed**, every exit code 0, no script errors, no reruns.
+  - achievements 30, army 73, auto_defend 11, auto_jobs 318, building_hp 45, camera 44, caves 29, desires 117, difficulty 49, dungeon 155
+  - economy 81, finish_walls 16, grid_model 33, growth 41, hostiles 18, impress 103, influence 48, jobs 95, live_production 15, maps 38
+  - menu 60, nav 16, neutral_camps 56, people_panel 51, pin 38, raids 42, research 56, review 46, save 60, save_v2 42
+  - save_v6 54, scene 38, settings 19, settlements 85, sfx 158, shop 75, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52
+- Required sims match: `balance_sim --village` Mossy Hollow cleared 2:20, 2 of 6 lost, PASS; `impress_sim` first level 5:58, PASS.
+- Windows baseline of all 11 sims (before any code change), all PASS and equal to the cloud's numbers: balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim and `--latch` 5:58, Gold 112 at 12:00; `--pure` 5:58, Imp 40.6 and 7 villagers at 12:00; raid_sim 3 killed / 1 lost; map_sim, settlement_sim, dungeon_sim PASS; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142.
+- Next: step 4, real-mouse drag checks.
+
+### Step 4: real-mouse drag checks (done)
+- `tests\window_drag_driver.ps1` (mode os): in-game check **10 passed, 0 failed**. Outside reading: window 1664,776 -> 1364,576 after drag 1. After drag 2 the driver printed "(no window)" and a blank exit code because it reads after the check has already quit (blank exit code: the script never touches `$p.Handle`); the in-game lines show drag 2 clamped at 1664,776 and Reset working.
+- `tests\exe_drag_check.ps1` on the new exe: window moved -300,-200 (1664,776 -> 1364,576), the game saved `window_pos=Vector2i(1364, 576)`, the four boot lines, no ERROR line. Exit code blank (same PowerShell quirk).
+- Both ran with a throwaway `APPDATA`, so the settings.cfg in play was a fresh one, not Jamie's.
+- Next: step 5, phone.
+
+### Step 5: phone (blocked over plain http; options given to Jamie)
+- Web export from the branch: exit 0, `build\web\index.pck` 1,222,192 bytes (same size as the cloud's build).
+- Served on the LAN (`python -m http.server`, `192.168.1.147:8000`) and opened on this PC in the built-in browser: the game does **not start**: "Error The following features required to run Godot projects on the Web are missing: Secure Context - Check web server configuration (use HTTPS)". `localhost` would work, a phone cannot use it. Server stopped again.
+- Network facts: the PC is on Ethernet, Windows calls the network **Public**, and Python already has an inbound Allow rule for Public networks, so no firewall prompt appears (nothing was changed).
+- Options: (1) https on the home network with a self-made certificate (no install, nothing on the internet, the phone warns once), (2) a temporary free https tunnel, (3) test on the live site after "push".
+- Jamie's answer: **skip the phone for now**. Jamie's phone: iPhone with Firefox. The real-phone check stays not done.
+- Next: step 6, Jamie's play test with the exe (own save folder backup first, then the checklist).
+
+## 4x4 Storehouse (2026-12-04, branch `claude/adoring-goldberg-3y6tvf`)
+Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that follow its own share of the stock), villagers carry goods to the nearest Storehouse, it holds more, the Woodcutter rule gets ready for "trees later". Nothing goes to main, the site or Vercel; no PR until Jamie says "push".
+
+### Status (updated after every step)
+- [x] Step 1: baseline + inspection
+- [x] Step 2: design written; Jamie answered (below)
+- [x] Step 3: save migration (tests first), done
+- [x] Step 4: 4x4 Storehouse + Woodcutter rule + `source_check` hook, done
+- [x] Step 5: sprite + piles, done
+- [x] Step 6: carriers
+- [x] Step 7: sims before/after, done (Jamie approved cost 10 Wood and accepted `--pure` FAIL)
+- [x] Step 8: phone + web, done
+- [x] Step 9: final run, commit, push, report
+
+### Step 1: baseline and inspection (done)
+- **Start commit:** origin/main (72b7da9) does NOT contain 0a9c499, so the branch was fast-forwarded to `claude/corner-kingdoms-auto-issues-mlksb9` = fb4c3c0 (0a9c499 plus Jamie's Windows notes). The feature branch `claude/adoring-goldberg-3y6tvf` was at main 72b7da9, so this is a plain fast-forward.
+- Godot 4.7.2 stable Linux build from godotengine/godot-builds (SHA-512 matched `SHA512-SUMS.txt`), linked as `godot`, `--import` exit 0, tree clean. (Web export templates are installed in step 8.)
+- **Suites (baseline, 4 in parallel): 42 suites, 2583 passed, 0 failed, every exit code 0, no script errors. auto_jobs 318, equal to the task's baseline, every other suite count equals the baseline list in the PROGRESS "Auto: issues review" section.** (`tests/test_base.gd` is the shared helper, not a suite; it idles forever if run.)
+- **Sims (baseline):** balance_sim Mossy Hollow cleared 4:21, 1 of 6 lost; `--village` 2:20, 2 of 6 lost; `--village --latch` 2:20, 2 of 6 lost; impress_sim first level 5:58 (also `--latch`, `--pure`; Gold 112 at 12:00; `--pure` Imp 40.6, 7 villagers at 12:00); raid_sim 3 killed / 1 lost; map_sim PASS (20 maps, 3:52 army, 4:15-4:23 cleared); settlement_sim PASS (4:21 / 4:19); dungeon_sim PASS; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142. All equal to the task's table.
+
+#### Where the Storehouse and "needs_adjacent" are used
+| Area | Where | What it does today |
+|---|---|---|
+| Data | `data/buildings.json` | `storehouse` 1x1, cost 10W, hp 30, impress 0.5, storage 50; `woodcutter` has `needs_adjacent: "storehouse"`; `economy.base_storage` 100 |
+| Economy | `economy.gd` `storage_capacity()` (base + sum of `storage` x `storage_mult`), `is_active()` / `_touches_type()` (needs_adjacent), `type_summary`/`type_details` texts ("(by Storehouse)", "Must touch a Storehouse", "+50 store") | |
+| Settlements | `settlements.gd` `total_storage()` (realm cap = base once + every city's own storage), `economy.cap_source`; the Outpost also has `storage: 50` | one stock for the realm |
+| Auto | `auto_jobs.gd` (`needs_adjacent` text: "Woodcutter needs a Storehouse next to it", `_storage_name`, "Storage full: build a Storehouse", `goal_buildings` list), `data/auto_jobs.json` | |
+| Tutorial / quests | `data/quests.json` quest `wood` "Storehouse + Woodcutter" (`build storehouse` + `build woodcutter`, counted by `model.count_by_type`), `data/hints.json` hint "Woodcutters must touch a Storehouse", test_tutorial_quests | |
+| Shop | no unlock rule for the Storehouse (always available); `shop.gd` counts types by id | |
+| Territory | `data/village.json` `influence_by_size` has keys "1", "2", "3" only: **a 4x4 would get radius 0 in village mode** (needs a "4" key) | |
+| Research | `techs.json` Granary: `storage_mult` 1.5 ("Storehouses hold +50% more") | |
+| Sprites | `tools/make_sprites.py` `make_storehouse` (16x16), `DESTRUCTIBLE` (flash `_w`), toolbar icon list; `tools/sprite_hashes.json` | |
+| Saves | `save_game.gd` VERSION 6; a building is saved as `{id, type, origin}` only (size comes from the catalog on load); `grid_model.place_with_id` **silently drops** a building whose tiles are taken, so a 1x1 save loaded as 4x4 would lose buildings | |
+| Tests using "storehouse" | economy 12, auto_jobs 33, nav 6, jobs 5, building_hp 5, tutorial_quests 4, influence 3, shop 2, tech_tree 2, army 2, live_production, settlements, raids, hostiles, touch, menu, grid_model (own type) | most run with village OFF (see below) |
+| Sims / shots with fixed Storehouse tiles | balance_sim, impress_sim, raid_sim, north_raid_sim, map_sim, settlement_sim (all at (21,22) or similar), plus shot scripts (art_shot, art_preview, rts_shot, people_shot, auto_shot, menu_shot, settlement_shot, biome_shot, resize_check) | |
+
+**How "behind Village.on()" can work (checked in code):** `Village.on()` is ON in the real game and OFF whenever a script is the main loop (every old suite and sim) unless `Village.forced = 1`. `building_catalog.gd` is already the place where village mode changes the catalog (`village_only`). So the plan is one new optional key per building entry, `"village": {...}`, merged over the entry when `Village.on()` (a `null` value removes a key). Non-village suites and sims then see EXACTLY today's 1x1 Storehouse with `needs_adjacent`, and their numbers cannot move. Suites that force village mode (auto_jobs panel part, shop, tutorial_quests, tech_tree, save_v6, impress, desires, ...) and the village sims (`balance_sim --village`, impress_sim) are the ones that see the 4x4, and only those get changed tiles. This looks possible, so I am not asking about it.
+
+### Jamie's answers (2026-12-04)
+- **Numbers:** the recommended set: **cost 15 Wood (no stone), storage +200, HP 80, impress 1.0, influence radius 5** (`influence_by_size` gets key "4": 5).
+- **Woodcutter rule:** **within 6 tiles of a Storehouse** (straight tile distance; counts the legacy small Storehouse too).
+- **Old saves:** **replace each old 1x1 Storehouse with a free 4x4 where it fits** (not my default). Fallback where nothing fits: the legacy `small_storehouse`.
+- **Migration mechanics I chose for that answer** (all of it only for saves older than version 7, only in village mode):
+  1. Old Storehouses are handled in building-id order. For each, look for a free 4x4 whose nearest tile is at most 3 tiles from the old tile (all 16 tiles on the map, no terrain, no other saved building; the old tile itself counts as free). Best = the nearest one (a 4x4 that contains the old tile first), ties by centre distance, then by y, x. A tile already taken by an earlier replacement counts as taken.
+  2. Found: the building keeps its id, becomes `storehouse` at the new origin, its saved HP entry is dropped (full HP of the new type), and the player gets the refund a demolition would give (5 Wood, up to the storage cap), so the free upgrade costs the player nothing and gives nothing but the 4x4.
+  3. Not found: it becomes `small_storehouse` (1x1, +50, HP 30, impress 0.5, removable with a 5W refund) and does not move.
+  4. A Woodcutter that touched the old tile is at most 1 + 3 = 4 tiles from the new 4x4 (6 allowed), so every old Woodcutter keeps working.
+  5. A one-line news message tells what happened ("2 Storehouses grew into 4x4 yards"); the numbers go to a test.
+- **Sprite file names** (decision, changes nothing in the task): the new art is `buildings/storehouse_yard.png` + `storehouse_yard_w.png` + `icons/storehouse_yard.png`; the old 16x16 `storehouse.png` is not touched (the legacy type and the non-village game keep it). A building entry may name its art with a `"sprite"` key; the village block of the Storehouse sets it.
+
+### Step 2: design (proposal; Jamie answers below)
+**a. Numbers (Jamie decides).** Today: cost 10W, +50 storage, HP 30, impress 0.5, influence by size (1x1 = 2).
+- **Finding that changes the example numbers:** the start stock is Food 20, Wood 50, Stone 0. The opening is House 15W + Storehouse + Woodcutter 10W/5F + Farm 10W. Wood only comes from Woodcutters, and a Woodcutter needs the Storehouse. With the example cost 30 Wood + 10 Stone the start can NOT afford the opening: the Storehouse needs stone, stone needs a Quarry (25W + 10F, locked until House + Farm are built), and House 15 + Farm 10 + Quarry 25 = 50W leaves nothing, with no way to earn wood again (only quest rewards could rescue it). Any Storehouse over 15W also delays the Farm (15 + X + 10 + 10 <= 50 means X <= 15).
+- **Recommendation: cost 15 Wood (no stone), storage +200, HP 80, impress 1.0, influence radius 5 (new key "4": 5 in `influence_by_size`).** 15 W keeps the whole opening affordable at the start (exactly 50W). +200 is 4x today, so one Storehouse takes the cap from 100 to 300. HP 80 sits between Manor 70 and Monument 120. Impress 1.0 (Barracks 1.5, Research 2): a showpiece yard; the effect on impress_sim should be about +0.5 of ~23 standing, I will measure it. Influence continues the size ladder 2 / 3 / 4 / 5.
+
+**b. Woodcutter rule (Jamie decides).** Edge-touching a 4x4 would allow 16 Woodcutters in a tight ring.
+- **Recommendation: "within 6 tiles of a Storehouse" by straight tile distance** (the gap between the Woodcutter's tile and the nearest Storehouse tile is at most 6, so up to 5 free tiles between), counting the legacy small Storehouse too (so an old Woodcutter that touched one keeps working). Data keys: `"needs_near": {"types": ["storehouse", "small_storehouse"], "tiles": 6}`. Not walking distance: the economy would need the path grid, and production would then depend on roads and walls, which carriers must not do.
+- **Trees hook:** `Economy.source_check: Callable` (`source_check(info) -> bool`), unset = always true; the Woodcutter gets `"needs_source": "tree"`; only a building with that key asks the hook. Test: a check returning false stops a Woodcutter. No trees, no map change.
+- Old tests/sims: in village mode the Woodcutters' fixed tiles move only where the new 4x4 footprint covers them.
+
+**c. Old saves (Jamie decides; default as in the task).** Version 6 and older: on load every `storehouse` becomes the legacy type **`small_storehouse`** (1x1, +50 storage, HP 30, impress 0.5, cost 10W so the refund is 5W, own old sprite, not in the toolbar or shop, can still be removed). Version 7 saves never contain a 1x1 `storehouse`, so a `storehouse` there always means the 4x4. Done in `SaveGame._upgrade` only for saves older than 7 and only in village mode. Why this and not "keep the id and store sizes": the catalog would then give an old 1x1 the new +200, HP and sprite. Notes: the legacy type counts for the Woodcutter rule; for the quest `wood` the legacy Storehouse should count as a Storehouse (so an old save mid-chain is not stuck); impress "variety" sees it as one more type (a tiny bump only in an old save that also builds a new Storehouse). Settlement saves go through the same upgrade (per-city buildings).
+
+**d. Share order and pile steps (I decide).**
+- **Share order:** the realm stock fills `base_storage` first, then every building with `storage` in build order (home city by building id, then Settlement 1, 2, ... each by building id). A building's capacity is `storage x storage_mult` (Granary). Its share of a resource = clamp(stock - capacity of everything before it, 0, its capacity). Stock above the total cap (after a removal) shows as all full. The Outpost's +50 takes its place in the order but has no yard; the legacy small Storehouse takes its place and shows no piles (1x1).
+- **Pile steps:** empty + 5 steps per resource. step = 0 when share < 1, else `clamp(ceil(share / capacity * 5), 1, 5)` (a single unit already shows step 1; 5 = completely full). 20 pile sprites (4 resources x steps 1-5, 16 px wide) over 4 painted pads in the yard; piles are overlays drawn from the data, so nothing is stored in the save.
+- **Sprite layout (64x64):** hall in the top 38 rows (plank roof, stone wall, big double door), a low fence and a cobbled yard below with 4 pads at x = 0, 16, 32, 48. `_w` flash made by the existing flash helper. The legacy art is re-created as `small_storehouse.png` (pixel-identical to today's) so the old save and the non-village game keep it.
+
+**e. Carriers (I decide).** New sibling `scripts/carriers.gd` (own cap `MAX_CARRIERS = 8`, on top of the 16 walkers), village mode only; uses the walkers' path grid (roads cost less and are faster). One carrier per working, staffed producer (data key `"carries": "log" | "stone" | "sack" | "coin"` on Woodcutter, Quarry, Farm, Market), producers in building-id order until the cap. Route: producer door -> nearest reachable Storehouse door (cheapest path cost, ties by id) -> drop -> back empty -> wait -> again. No reachable Storehouse = no carrier. Re-planned on place / remove / jobs change; carriers vanish with their producer or Storehouse. Looks only: they never touch `Economy`.
+
+**f. Things I will also check:** the toolbar hover text ("Storage +200 each", "Must be within 6 tiles of a Storehouse"), the tutorial hint text ("Woodcutters must stand near a Storehouse"), the Auto reason text, `_storage_name`, and that the 4x4 fits the ring around the Keep in the real opening (sim tiles).
+
+### Step 3: save migration (done)
+- **Tests first:** new suite `tests/test_save_v7.gd` (58 checks, own save file, no clash with the suites that share `test_savegame.json`). Against a do-nothing stub of the migration and the old data it failed **28 checks**; after the code it passes 58/58. It covers: without village mode nothing is replaced (a version 6 file with a 1x1 Storehouse loads as before); village catalog values (4x4, 15W, +200, HP 80, impress 1.0; legacy type 1x1, +50, HP 30, 10W, not on the toolbar); a version 7 round trip (4x4 and legacy both come back unchanged, no refund, no second migration); a version 6 save with a Storehouse in open ground (same building id, 4x4, covers the old tile, within 3 tiles, nothing dropped, nothing overlaps, +5 Wood, HP reset to the full 80 even though 10 was saved, cap 100 + 200, a second save is a clean version 7); a Storehouse wedged by a 9x9 block of Walls (legacy, same tile, no refund, +50 cap, removable with the 5W refund); two old Storehouses side by side plus a third (all three 4x4, no overlap, +15W); a Settlement entry (replaced too, refund goes to the realm stock); and the rule on small grids (map corner, a 3x3 map, a ring of water, other buildings as obstacles, deterministic).
+- **Code:**
+  - `data/buildings.json`: the Storehouse entry keeps the old numbers and gets a `"village"` block (size [4,4], cost 15W, storage 200, HP 80, impress 1.0, `sprite`/`icon` "storehouse_yard", `yard`); a new `"legacy"` list holds `small_storehouse` (old numbers, art "storehouse"). `data/village.json`: `influence_by_size` "4": 5.
+  - `building_catalog.gd`: `"village": {...}` blocks are laid over an entry only while `Village.on()` (null removes a key); `"legacy"` types are found by `get_type` but not on the toolbar; `sprite_of(id)`. `grid_view.gd` and `toolbar.gd` read `"sprite"` / `"icon"` (the Storehouse art arrives in step 5; until then the 4x4 draws as a coloured box).
+  - `save_game.gd`: VERSION 7; `_upgrade` marks a save older than 7 (`storehouse_upgrade`, also on every Settlement entry). `scripts/storehouse_upgrade.gd` does the replacement on the saved building list before it is placed (`main.apply_save` for the home town, `town.load_state` for a Settlement); the refund is added after the buildings are placed (the new 4x4 raises the cap first). The load message says "Loaded: 2 Storehouses grew to 4x4" (or "stay small").
+- **Old tests changed in this step (and why):** `test_save_v6`: three checks said "version 6" (`VERSION == 6`, two `r.version == 6`), now 7 / the current version (the save version moved). `test_shop` "1x1 buildings: 2" used the Storehouse as its 1x1 example; it now uses `small_storehouse` and a new check says the 4x4 Storehouse has radius 5 (the Storehouse's size is the reason).
+- **Suites after this step:** 43 suites (the new one), every suite passes; `test_save_v2` failed once in the parallel run and passed alone (the known shared-file flake).
+
+### Step 4: the Woodcutter rule and the trees hook (done)
+- **Tests first:** new suite `tests/test_storehouse.gd` (81 checks). Against stubs (the `source_check` variable and `need_text` existing but doing nothing, old data) it failed **23 checks**; after the code 73/73, then 81 with the quest and Woodcutter continuity checks. It covers: placing the 4x4 (16 tiles, paid 15W, no overlap or partial overlap, not over the map edge, "Need 1W" at 14 Wood, cap 100 / 300 / 500, Granary x1.5 on the Storehouses only = 700, gains stop at the cap); removal through any of its 16 tiles (cap back to 100, stock above the lower cap kept, refund 7 Wood); the rule at gap 1, 6 and 7 in all four directions and on the diagonal (6 works, 7 is idle), a staffed Woodcutter makes its wood 5 tiles away and stops when the Storehouse is removed and works again with a new one, and a wall between does not stop production; the legacy Small storehouse counts (touching, 6, 7 tiles) and adds +50; the hook (unset = works; false = idle and no wood; the Farm has no `needs_source` and is unaffected; only Woodcutters are asked; the answer is read live; both rules apply together); the same hook with the plain catalog; the texts; the plain catalog is exactly the old Storehouse and the touching rule; quests and the shop count a legacy Small storehouse as a Storehouse.
+- **Rule as built:** `needs_near: {"types": ["storehouse", "small_storehouse"], "tiles": 6}` on the Woodcutter's `"village"` block (which removes `needs_adjacent`). A building is near when the gap between the two footprints is at most 6 tiles in both directions (Chebyshev, so diagonals count): touching = gap 1, 5 free tiles between = gap 6. `Economy.is_active` checks `needs_adjacent`, then `needs_near`, then the hook. Distance only, not walking: roads and walls never change production.
+- **Hook:** `Economy.source_check: Callable` (`source_check(info) -> bool`, `info` = the building's model info), unset = always true, asked only by types with a `needs_source` key. The Woodcutter has `"needs_source": "tree"` in BOTH catalogs (inert while the hook is unset). Nothing sets the hook in the game; no trees, no map change.
+- **Texts:** `Economy.need_text` ("a Storehouse next to it" / "a Storehouse within 6 tiles"), used by Auto ("Woodcutter needs a Storehouse within 6 tiles"; the old text stays in the plain catalog), toolbar summary ("(near Storehouse)") and hover details ("Must be within 6 tiles of a Storehouse"). The tutorial hint now reads "Woodcutters must stand near a Storehouse" (8 words, village only).
+- **Legacy type and quests:** the legacy `small_storehouse` has `counts_as: "storehouse"`; `BuildingCatalog.count_built` is used by the quest `build` goals and the shop goals, so an old save that could not be upgraded is not stuck at "Storehouse + Woodcutter".
+- **Old Woodcutters after a migration** (added to `test_save_v7`): a Woodcutter that touched an old Storehouse still works after the replacement (it is at most 4 tiles from the new 4x4), and one next to a legacy Small storehouse still works.
+- **Old tests changed in this step (and why):** `test_tutorial_quests`: the hint string "Woodcutters must touch a Storehouse" is now "Woodcutters must stand near a Storehouse" (the Woodcutter rule is the reason). Nothing else: every non-village suite sees the unchanged 1x1 Storehouse and the touching rule.
+- **Suites after this step:** 44 suites, 2717 passed; the only failure of the parallel run was `test_save_v2` (4 checks, a script error from the shared `test_savegame.json`), which passes alone (42/42): the known flake.
+
+### Step 5: sprite and piles (done)
+- **Art** (all original, drawn pixel by pixel in `tools/make_sprites.py`, same 32-colour palette): `buildings/storehouse_yard.png` 64x64 (a plank-roofed stone hall with a loading hatch, a gold crest, a double door, crates and a barrel, and in front a cobbled yard behind a low fence with four wooden pallets, one per resource), its flash `storehouse_yard_w.png`, the toolbar icon `icons/storehouse_yard.png`, 20 piles `piles/<food|wood|stone|gold>_<1-5>.png` (15x17: grain sacks, a log stack that grows taller, a rock heap, a coin heap with glints) and 4 carrier items `fx/carry_<log|stone|sack|coin>.png`. **`python tools/make_sprites.py` ends with `palette check: PASS`** (every new file listed "ok", none off-palette or semi-transparent). The run re-encoded old PNGs byte-wise; I then `git checkout`ed every old file (and `tools/sprite_hashes.json`) and kept only the 27 new PNGs plus their 27 `sprite_hashes.json` entries. The old 16x16 `storehouse.png` is untouched.
+- **Code:** `scripts/store_yards.gd` (the share rule, `step_of`, the pile list with the slot positions), `grid_view.gd` draws the piles over the yard (`yard_piles()`, from `main.yard_shares` bound per city in `town.gd`), only for types with `"yard": true`. Looks only: nothing there changes a number, nothing is saved (the piles come from the live stock and the buildings).
+- **Share rule as built:** stock fills `base_storage` first; then every building with storage in build order (home city by building id, then Settlement 1, 2, ...; capacity = storage x Granary multiplier); a building's share of one resource = clamp(stock - what comes before it, 0, its capacity); stock above the whole cap shows as all full. The Outpost (+50) and the legacy Small storehouse (+50) take their place in the order but draw no piles. Removing the first Storehouse moves the second one up; a rebuilt one is last (new id).
+- **Steps:** empty + 5. step 0 when the share is under 1 unit, else `ceil(share / capacity x 5)` limited to 1..5 (so 1-40 of 200 = step 1, 100 = step 3, 160.1+ = step 5).
+- **Tests:** new suite `tests/test_yards.gd` (78 checks): the step table, one Storehouse (the base fills first: stock 100 = empty, 101 = 1 unit, 300 = full, 380 still full), two Storehouses (250: 150 / 0, 300: 200 / 0, 400: 200 / 100, 500: both full; base + shares add up), removal and rebuild order, Granary x1.5, the legacy and Outpost buildings, home city before Settlements, the pile list (slots left to right Food, Wood, Stone, Gold; empty piles left out; every pile sprite inside the 64x64 building), the 20 + 4 + 3 art files and their sizes, the real scene (no Storehouse = no piles; stock changes add and remove piles; a second Storehouse fills after the first; removing the first moves the second up; the view draws), and the plain catalog (no yard, no piles). **Teeth** (the code was written before this suite, so I broke it on purpose, one thing at a time, ran it, restored it): base not filled first -> 28 checks fail; newest-first order -> 10; step rounds down -> 9; Settlements before home -> 1.
+- **Screenshots** (`tests/yard_shot.gd`, a real window under `xvfb-run`, the 256x256 view saved at 3x = 768x768): `screenshots/yard_empty.png` (stock 20/50/0/0: four empty pallets), `yard_half.png` (every resource 100 over the base: every pile step 3), `yard_full.png` (all 300: every pile step 5), `yard_two.png` (two Storehouses side by side, stock Food 500 / Wood 400 / Stone 330 / Gold 250: the first holds Food, Wood, Stone full and Gold at step 3; the second Food full, Wood step 3, Stone step 1, Gold empty).
+- **Suites:** 45 suites, **2804 passed, 0 failed** in one parallel run.
+
+### Step 6: carriers (done)
+- **What you see:** a villager walks from a staffed Farm (sack), Woodcutter (log), Quarry (stone) or Market (coin) to the nearest reachable Storehouse with the item over their head, goes in, drops it, and walks back empty. Nothing is drawn while they are inside (loading 1.5 s, dropping 1.0 s). **Looks only:** `carriers.gd` never reads or writes the stock, the rates or the jobs.
+- **Data:** a `"carries"` key (`sack` / `log` / `stone` / `coin`) in the `"village"` block of Farm, Woodcutter, Quarry and Market, and `"depot": true` on the 4x4 Storehouse (village block) and the legacy Small storehouse. The plain catalog has neither key, so nothing changes outside village mode. The Outpost is not a depot.
+- **Code:** new `scripts/carriers.gd`, made by `grid_view.setup` only when `Village.on()`; it is a sibling above the walkers and reuses their path grid (`door_of`, `path_between`, `speed_at`: roads cheaper and 2x faster, buildings solid). `walkers.gd` got one signal, `replanned`, emitted after every re-plan, so the carriers re-plan after buildings or jobs change. `town.gd` gives the carriers the city's economy and pauses them with the walkers when the city is not viewed.
+- **Rules:** one carrier per producer that has a villager working in it (`jobs.filled > 0`, so an inactive Woodcutter has none), at most `MAX_CARRIERS = 8` (the walkers' cap is 16). The route goes to the depot with the **cheapest walkable path** (not the nearest as the crow flies; a depot walled in is skipped; no reachable depot = no carrier). At every pickup the carrier asks `economy.is_working(producer)`: a hungry town, a Woodcutter outside the 6-tile rule or the future `source_check` saying "no tree" keeps the carrier inside.
+- **Tests:** new suite `tests/test_carriers.gd` (74 checks): the data keys and item art; the right item for each producer, door-to-door routes over walkable tiles; nearest reachable (walled-in depot skipped, both walled in = none, a gap = back, a near depot behind a long wall loses to a farther one in the open); the cap (14 staffed farms = 8 carriers); removal (producer, Storehouse, the last Storehouse, rebuilt, removed mid-walk); no worker = no carrier; a full trip (item only on the way out, drops, turns at the door, never on a solid tile); road speed 2x; not-working and `source_check` hold the carrier inside; **60 s of carrying leaves the stock and `production_rates` identical to a twin without carriers**; the real scene (node exists, wired, drawn above walkers, freezes with the view); the plain game (no node, no keys). **Teeth:** first depot wins (1 check fails), no cap (1), leaves when not working (1), item also on the way back (2).
+- **Cost:** 8 carriers = 9.7 us of logic per frame natively (headless, 2000 frames); drawing is at most 8 small textures. Web frame time is measured in step 8.
+- **Screenshot:** `screenshots/yard_carriers.png` (`tests/carriers_shot.gd`, xvfb, 3x): a villager with a log, one with a stone and one with a coin heading for the yard; the piles are in the Storehouse's yard.
+- **Suites:** 46 suites, **2878 passed, 0 failed**.
+
+### Step 7: sims before / after (done)
+**Jamie's decision on the table below: cost 10 Wood (not 15), and accept that `impress --pure` FAILs.** The village Storehouse now costs 10 Wood (refund 5), data and tests updated; the first column below is the first run (15 Wood), the final table follows it.
+**What I changed in the sims:** the plain sims use the 1x1 Storehouse and are untouched. The village sims (`balance_sim --village`, all three `impress_sim`) put buildings at fixed tiles; the 4x4 Storehouse covers x 21-24, y 22-25, so the first Woodcutter, the Research building, the Market and the Manor moved to free tiles beside it (`balance_sim.gd`: Woodcutter 1 (22,22) -> (25,22) in village mode only; `impress_sim.gd`: Woodcutter (25,22), Research (25,24), Market (24,26), Manor (19,25)). Without that move the village sims built nothing for 15 minutes (the first run: balance FAIL, impress FAIL).
+
+Baseline = start of this branch (step 1); after = HEAD with carriers, same seeds, 11 sims, same runner.
+
+| Sim | Before | After | Move |
+|---|---|---|---|
+| balance (plain) | PASS | identical log | 0 |
+| map, north_raid, raid, dungeon, settlement (plain) | PASS | identical (only the leak warnings at exit and the us/tick timing line differ) | 0 |
+| balance --village: barracks built | 0:43 | 0:52 | **+21%** |
+| balance --village: army ready (6 soldiers) | 1:49 | 1:58 | +8% |
+| balance --village: arrives at Mossy Hollow | 2:07 | 2:16 | +7% |
+| balance --village: survivors after the cave | 4 | 5 | PASS both |
+| balance --village --latch | same as above | same as above | PASS both |
+| impress / impress --latch: first level | 5:58 | 6:07 | +2.5% (window 5:00-8:00, PASS) |
+| impress: Imp at 6:00 | 50.4 | 44.7 | **-11%** (the level came 9 s later) |
+| impress: Imp at 12:00 | 78.2 | 75.2 | -4% |
+| impress: standing at 12:00 | 23.0 | 23.5 | +0.5 (Storehouse impress 0.5 -> 1.0) |
+| impress --pure (Auto only, no hunger fix) | PASS at 5:58 | **FAIL, never** | over 10% |
+
+**Why:** (1) the 4x4 costs 15 Wood instead of 10: the opening is 5 Wood slower, so the Barracks comes 9 s later and everything after shifts. (2) The impress standing is +0.5. (3) `--pure` is a knife-edge scenario by design (it shows what "never removes a villager" costs): in the baseline it ends at Food 5 and -0.05/s. After the change the Hollow fight leaves one more soldier alive (Pop 12 instead of 11), so food is -0.10/s, runs out around 5 minutes, the town starves and never reaches level 1.
+
+**Variants tried (data changed for the test only, then restored):**
+| Variant | balance --village barracks / arrival | impress first level | impress --pure |
+|---|---|---|---|
+| as built (15 Wood, impress 1.0) | 0:52 / 2:16 | 6:07 | FAIL |
+| 10 Wood, impress 1.0 | 0:43 / 2:07 (identical to before) | 5:58 | FAIL |
+| 15 Wood, impress 0.5 | 0:52 / 2:16 | 6:07 | FAIL |
+| 10 Wood, impress 0.5 | 0:43 / 2:07 (identical) | 5:58 | FAIL |
+So the Wood cost alone explains the timing shifts; `--pure` fails in every variant (the extra survivor comes from the changed layout and paths, not from the numbers).
+
+**Final after the decision (cost 10 Wood, impress 1.0, everything else as built):**
+
+| Sim | Before | Final | Move |
+|---|---|---|---|
+| balance, map, north_raid, raid, dungeon, settlement (plain) | PASS | identical logs | 0 |
+| balance --village and --latch: barracks / army ready / arrival | 0:43 / 1:49 / 2:07 | 0:43 / 1:49 / 2:07 | 0 |
+| balance --village: survivors | 4 (HP 10/12, 8/12, 12/12, 8/8) | 5 (6/12, 12/12, 8/12, 4/8, 8/8) | +1 (different fight geometry), PASS |
+| impress / --latch: first level | 5:58 | 5:58 | 0, PASS |
+| impress: Imp at 6:00 / 12:00 | 50.4 / 78.2 | 50.8 / 75.8 | +1% / -3% |
+| impress --pure | PASS at 5:58 | **FAIL (never)** | accepted by Jamie |
+
+**Old tests changed for the 10 Wood decision (cost is the reason):** `test_storehouse` (cost 15 -> 10 in the data check, the Wood after paying 45 -> 50, the "not enough" stocks 14 -> 9 and 10 -> 5, paid 15 -> 10, refund 7 -> 5, the shop text "Cost: 10W") and `test_save_v7` (the cost check). Suites after this: 46 suites, 2878 passed, 0 failed.
+
+### Step 8: phone and web (done)
+- **Build:** the web templates came from the official 4.7.2 archive (SHA-512 `ca4d71c4...ccb84079` matched `SHA512-SUMS.txt`; only the `web_*` files and `version.txt` were extracted). `godot --headless --path . --export-release "Web" build/web/index.html` exit 0 for the branch (`index.pck` 1,256,448 bytes) and for the start commit fb4c3c0 (1,222,192 bytes, from a temporary worktree in my scratchpad, removed afterwards). `build/web` is git-ignored; nothing went to the site repo or Vercel. The existing "Web" preset is single-threaded, no preset file changed.
+- **Phone check** (`tests/phone_yard.js` + `tests/phone_lib.js`, Playwright Chromium, iPhone 13 preset 390 x 844 css, dpr 3, touch only: `touchscreen.tap`, local server on 127.0.0.1): Keep -> shop -> House, Farm, **4x4 Storehouse** (placed with one tap, the red ghost afterwards is just the hover over the new building), Woodcutter beside it -> People -> `+` Farmer and `+` Woodcutter -> close with x. The villagers walk to the Farm and the Woodcutter, **carriers appear** with a sack and a log, and after about 3 minutes the Wood stock (151) passes the base cap of 100 so the **Wood pile** rises on its pallet (Food at 99 is still empty, as it should be). Console: **0 errors** (4 browser "GPU stall due to ReadPixels" warnings from software WebGL, same count in the old build). Shots: `screenshots/yard_phone_built.png` (just built, carriers walking), `yard_phone_carrier_pile.png` (carrier with a sack, Wood pile in the yard), `yard_phone_people.png` (the People panel, ends at y = 192 of 256).
+- **UI above y = 208:** the quest panel ends at y 55, the minimap block at y 88, the People panel at y 192 (the lowest piece, read from the shot); only the bottom toolbar sits from y 208. The 4x4 adds no UI. The headless layout suites stay green.
+- **Frame time** (rAF intervals in the page, software WebGL in the cloud so absolute numbers are slow, 3 phases, same taps; the build before has the 1x1 Storehouse and no carriers or piles):
+
+| Phase | Before (start commit) mean / p50 / p95 | After (this branch) mean / p50 / p95 |
+|---|---|---|
+| Empty map, 8 s | 58.3 / 50.1 / 66.8 ms | 65.0 / 66.6 / 83.3 ms (no carriers exist yet: startup noise) |
+| Built, villagers working, 15 s | 67.0 / 66.7 / 83.4 ms | 70.6 / 66.7 / 83.4 ms |
+| Late (about 5 min), 10 s | 62.9 / 66.6 / 83.4 ms | 63.7 / 66.6 / 83.3 ms |
+
+The page is capped at about 15 fps by the software renderer (66.7 ms steps), and both builds sit on that step in every phase: no measurable slowdown from carriers and piles. Native logic cost of 8 carriers: 9.7 us per frame (`test_carriers`). A real phone is NOT measured.
+
+### Step 9: final run
+- **Suites:** 46 suites, **2878 passed, 0 failed** (baseline 42 suites, 2583; new: `test_save_v7` 60, `test_storehouse` 81, `test_yards` 78, `test_carriers` 74). In the very last parallel run `test_save_v2` and `test_save_v6` failed 5 checks: both use the same `user://test_savegame.json` (and `test_save` too), so running them in parallel races. Run alone: `test_save_v2` 42/0, `test_save_v6` 54/0, `test_save` 60/0. The same race showed in an earlier run; it is old (shared file), not caused by this work. Run those three one after another.
+- **Sims:** the final table is in step 7 (plain sims identical; village sims identical in timing at 10 Wood; `impress --pure` FAIL, accepted by Jamie).
+- **Old tests / sims changed:** `test_save_v6` (3 version checks), `test_shop` (1x1 example + a new radius check), `test_tutorial_quests` (the Woodcutter hint text), `balance_sim` and `impress_sim` (village layout tiles only). `test_storehouse` and `test_save_v7` are new suites, adjusted for the 10 Wood decision.
+- **NOT verified:** the Windows exe (not exported or run), a real phone and Safari (only Playwright Chromium with the iPhone 13 preset, software WebGL), hand play of the new Storehouse, carriers on real roads in a busy town, sound, and the real Windows save folder.
+- **Open questions for Jamie:** (1) `impress --pure` now FAILs (accepted): do you want that sim's expectation changed, or left as a known knife-edge? (2) The Woodcutter rule is "within 6 tiles" by distance only, not by walking: should a Woodcutter walled off from its Storehouse still work? (3) Carriers show only for producers with a villager at work, one per producer, at most 8: more or fewer? (4) Pile steps are 5 per resource; the Outpost and the legacy Small storehouse draw no piles.

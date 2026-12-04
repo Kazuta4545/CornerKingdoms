@@ -16,6 +16,8 @@ const EconomyScript := preload("res://scripts/economy.gd")
 const Village := preload("res://scripts/village.gd")
 const PATH := "user://test_auto_jobs.cfg"
 const SAVE_PATH := "user://test_auto_jobs_save.json"   ## own file: the shared test_savegame.json is used by other suites running in parallel
+const ACH_PATH := "user://test_auto_jobs_achievements.json"   ## own file too: test_achievements expects a fresh shared one
+const AchievementsScript := preload("res://scripts/achievements.gd")
 
 ## Fixed spots (1x1 / 2x2 buildings, far enough apart not to touch by accident).
 const SPOTS := {"farm": Vector2i(2, 2), "farm2": Vector2i(2, 6), "storehouse": Vector2i(9, 2), "woodcutter": Vector2i(8, 2),
@@ -28,7 +30,8 @@ var main: Node
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
+	AchievementsScript.file_override = ACH_PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACH_PATH))
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	test_data()
 	test_food_first()
@@ -45,21 +48,33 @@ func _initialize() -> void:
 	test_trader_needs_market()
 	test_inactive_slots()
 	test_goal()
+	test_goal_filter()
 	test_latch()
+	test_hold_back()
 	test_latch_save_logic()
 	await test_off_without_village()
 	Village.forced = 1
 	main = await new_main()
 	await test_panel_fit_and_buttons()
+	await test_touch_targets()
+	await test_hold_stops_when_disabled()
 	await test_click_auto()
 	await test_latch_button()
 	await test_map_ignores_button()
 	await test_no_key()
+	await test_flash_gives_way()
+	await test_toast_waits_for_panel()
+	await test_goal_filter_scene()
+	await test_latch_paused()
+	await test_auto_dungeon_view()
+	await test_settlement_auto()
 	main.free()
 	await test_save_round_trip()
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(ACH_PATH))
+	AchievementsScript.file_override = ""
 	finish("auto jobs tests")
 
 
@@ -468,6 +483,25 @@ func test_goal() -> void:
 	check(a.goal_of(e).is_empty(), "everything affordable: no goal")
 
 
+## Issue 4: an optional filter (set by village.gd from the shop) keeps buildings
+## the shop has not unlocked out of the goal. AutoJobs stays plain logic: it
+## only calls the Callable it was given.
+func test_goal_filter() -> void:
+	print("goal filter (shop unlocks)")
+	var e := city(["farm", "storehouse", "woodcutter", "quarry", "market"], 2, 80.0, 200.0, 15.0, 80.0)
+	var a: AutoJobs = e.jobs.auto
+	check(a.goal_of(e).get("id", "") == "manor", "no filter: the Manor is the goal (%s)" % str(a.goal_of(e)))
+	var f := func(type: Dictionary) -> bool: return str(type.get("id", "")) != "manor"
+	a.set("goal_filter", f)
+	var g := a.goal_of(e)
+	check(g.get("id", "") != "manor" and not g.is_empty(), "a filter that refuses the Manor: another goal (%s)" % str(g.get("id", "")))
+	a.set("goal_filter", func(_type: Dictionary) -> bool: return false)
+	check(a.goal_of(e).is_empty(), "a filter that refuses everything: no goal (nothing missing counts double)")
+	a.set("goal_filter", Callable())
+	check(a.goal_of(e).get("id", "") == "manor", "filter cleared: as before")
+	check("goal_filter" in a and not (a as Object).is_class("Node"), "AutoJobs has the filter and is still plain logic")
+
+
 func test_latch() -> void:
 	print("latch")
 	var e := city(["farm", "farm2", "storehouse", "woodcutter", "quarry", "market"], 0, 80.0, 50.0, 50.0, 50.0)
@@ -525,6 +559,72 @@ func test_latch() -> void:
 	check(got.size() == 1 and str(got[0]).begins_with("Auto: "), "Economy.tick runs the latch and emits auto_assigned: %s" % str(got))
 	e3.tick(0.1)
 	check(got.size() == 1, "...and stays quiet when there is nothing to do")
+
+
+## Issue 2 (behind a data flag, OFF by default): while Food is short and no
+## Farmer slot is free, Auto keeps one Farm's worth of idle villagers back, so
+## the next Farm gets them (Auto never takes anyone off a job, so without this
+## the 2nd Farm of impress_sim --pure finds nobody idle and the village starves).
+func test_hold_back() -> void:
+	print("hold back while Food is short (flag)")
+	var d = JSON.parse_string(FileAccess.get_file_as_string(AutoJobs.DEFAULT_PATH))
+	check(d is Dictionary and d.get("hold_back_when_food_short", null) == false, "data: hold_back_when_food_short is there and false")
+	check(AutoJobs.new().get("hold_back") == false, "OFF by default")
+	# The --pure situation in small: every slot but the Market's is staffed, the
+	# Farm's too; Food is low (2, +0.15/s: 11 in 60 s, under the 15 line); a
+	# Market opens 2 Trader slots; 2 villagers are idle.
+	var e := hungry_city(false)
+	var a: AutoJobs = e.jobs.auto
+	check(a.food_short(e) and a.free_slots(e, "farmer") == 0 and a.free_slots(e, "trader") == 2 and e.jobs.idle() == 2, "(set-up) Food short, no free Farmer slot, 2 Trader slots, 2 idle")
+	a.run(e)
+	check(e.jobs.count("trader") == 2 and e.jobs.idle() == 0, "flag OFF: both take the Trader slots (as before) (%s)" % str(e.jobs.assigned))
+	e = hungry_city(true)
+	a = e.jobs.auto
+	var res := a.run(e)
+	check(e.jobs.count("trader") == 1 and e.jobs.idle() == 1, "flag ON: one Trader, one kept idle for the next Farm (%s)" % str(e.jobs.assigned))
+	check(str(res.text).contains("kept") and str(res.text).begins_with("Auto: 1 Trader"), "the line says so: '%s'" % str(res.text))
+	check(int(res.get("held", 0)) == 1 and str(res.reason) == "hold", "result: held 1, reason hold (%s)" % str(res))
+	var again := a.run(e)
+	check(e.jobs.idle() == 1 and int(again.total) == 0 and str(again.text).begins_with("Food short:") and str(again.text).contains("kept"), "pressed again: still kept: '%s'" % str(again.text))
+	check(e.try_place(t("farm"), SPOTS["farm2"]) == "", "(set-up) a 2nd Farm opens a Farmer slot")
+	a.run(e)
+	check(e.jobs.count("farmer") == 2 and e.jobs.idle() == 0, "the held villager takes it (%s)" % str(e.jobs.assigned))
+	# Food fine: nobody is held.
+	var e2 := hungry_city(true)
+	e2.resources.stock["food"] = 90.0
+	check(not e2.jobs.auto.food_short(e2), "(set-up) 90 Food: not short")
+	e2.jobs.auto.run(e2)
+	check(e2.jobs.count("trader") == 2 and e2.jobs.idle() == 0, "flag ON, Food fine: nobody held (%s)" % str(e2.jobs.assigned))
+	# A free Farmer slot: Food first fills it; with Food fixed nobody is held.
+	var e3 := city(["farm", "farm2", "storehouse", "woodcutter", "quarry", "market"], 8, 2.0, 50.0, 50.0, 50.0)
+	for jc in [["farmer", 1], ["woodcutter", 1], ["miner", 2]]:
+		e3.jobs.set_count(jc[0], jc[1])
+	var a3: AutoJobs = e3.jobs.auto
+	a3.set("hold_back", true)
+	check(a3.food_short(e3) and a3.free_slots(e3, "farmer") == 1, "(set-up) Food short and a Farmer slot free")
+	a3.run(e3)
+	check(e3.jobs.count("farmer") == 2 and e3.jobs.count("trader") == 2 and e3.jobs.idle() == 1, "the free Farmer slot first, then Food is fine and nobody is held: both Trader slots filled, 1 left without a slot (%s)" % str(e3.jobs.assigned))
+	# At most one Farm's slots are held: 4 idle for 2 Trader slots -> both filled (2 stay idle anyway).
+	var e5 := hungry_city(true)
+	e5.jobs.pool = 9
+	e5.jobs.auto.run(e5)
+	check(e5.jobs.count("trader") == 2 and e5.jobs.idle() == 2, "with more idle than slots nothing extra is held (%s, idle %d)" % [str(e5.jobs.assigned), e5.jobs.idle()])
+	# Never removes, and the latch holds the same way (and stays quiet when it only holds).
+	var e4 := hungry_city(true)
+	var a4: AutoJobs = e4.jobs.auto
+	a4.set_latch(true)
+	a4.tick(e4, 0.1)
+	check(e4.jobs.count("trader") == 1 and e4.jobs.idle() == 1 and e4.jobs.count("farmer") == 1 and e4.jobs.count("miner") == 2, "latch ON: same hold, nobody removed (%s)" % str(e4.jobs.assigned))
+	check(a4.tick(e4, 5.0).is_empty(), "latch with only a held villager left: silent")
+
+
+## 7 villagers: Farmer 1/1, Woodcutter 2/2, Miner 2/2, Trader 0/2, 2 idle; 2 Food.
+func hungry_city(hold: bool) -> Economy:
+	var e := city(["farm", "storehouse", "woodcutter", "woodcutter2", "quarry", "market"], 7, 2.0, 50.0, 50.0, 50.0)
+	for jc in [["farmer", 1], ["woodcutter", 2], ["miner", 2]]:
+		e.jobs.set_count(jc[0], jc[1])
+	e.jobs.auto.set("hold_back", hold)
+	return e
 
 
 func test_latch_save_logic() -> void:
@@ -616,6 +716,157 @@ func test_panel_fit_and_buttons() -> void:
 	var tip2: String = panel.info.text
 	var w2 := font.get_string_size(tip2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	check(tip2.begins_with("Always") and w2 <= panel.info.size.x + 0.5, "hover text on the switch fits: '%s' (%d px)" % [tip2, int(w2)])
+
+
+## Every button of the People panel (Auto, Always, x, each - / +).
+func panel_buttons(panel) -> Array:
+	var out := [["Auto", panel.auto_button], ["Always", panel.latch_button], ["x", panel.close_button]]
+	for g in panel.rows:
+		if panel.rows[g].minus:
+			out.append(["%s -" % g, panel.rows[g].minus])
+			out.append(["%s +" % g, panel.rows[g].plus])
+	return out
+
+
+## Issue 1 (phones): every People panel button reacts to a touch anywhere in a
+## 16 x 16 px square around it (24 css px on a 1.5x phone, 21 on a 3x iPhone,
+## where the game is drawn 1.33x), while the drawn button keeps its old size
+## (desktop look). The panel stays <= 190 px tall and above the toolbar.
+func test_touch_targets() -> void:
+	print("touch targets: hit areas of at least 16 x 16 px")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.open()
+	await frames(3)
+	var btns := panel_buttons(panel)
+	var pr: Rect2 = panel.get_global_rect()
+	var tb: float = main.toolbar.get_global_rect().position.y
+	check(pr.size.y <= 190.0 and pr.end.y <= tb and tb >= 208.0, "panel %s: <= 190 px tall, ends above the toolbar (y %d)" % [str(pr), int(tb)])
+	var small := []
+	for it in btns:
+		var r: Rect2 = it[1].get_global_rect()
+		if r.size.x < 16.0 or r.size.y < 16.0:
+			small.append("%s %dx%d" % [it[0], int(r.size.x), int(r.size.y)])
+		check(pr.encloses(r), "%s: hit area inside the panel" % it[0])
+	check(small.is_empty(), "every button's hit area is at least 16 x 16 px (too small: %s)" % ", ".join(PackedStringArray(small)))
+	var overlap := []
+	for a in btns.size():
+		for b in range(a + 1, btns.size()):
+			var ra: Rect2 = btns[a][1].get_global_rect()
+			var rb: Rect2 = btns[b][1].get_global_rect()
+			if ra.intersection(rb).get_area() > 0.0:
+				overlap.append("%s/%s" % [btns[a][0], btns[b][0]])
+	check(overlap.is_empty(), "no two hit areas overlap (%s)" % ", ".join(PackedStringArray(overlap)))
+	# Desktop look: the drawn button keeps its old size inside the bigger hit area.
+	var want := {"Auto": Vector2(22, 12), "Always": Vector2(48, 12), "x": Vector2(12, 12), "-": Vector2(14, 12), "+": Vector2(14, 12)}
+	for it in btns:
+		var kind: String = it[0] if want.has(it[0]) else str(it[0]).right(1)
+		var skin = it[1].get_theme_stylebox("normal").get("skin")
+		check(skin != null and skin == want[kind], "%s is drawn %s as before (drawn: %s)" % [it[0], str(want[kind]), str(skin)])
+	# A touch at any corner of the 16 x 16 square around a button reaches that button.
+	for it in btns:
+		var c: Vector2 = it[1].get_global_rect().get_center()
+		var miss := []
+		for d in [Vector2(-7.5, -7.5), Vector2(7.5, -7.5), Vector2(-7.5, 7.5), Vector2(7.5, 7.5)]:
+			motion(c + d)
+			await frames(1)
+			if main.get_viewport().gui_get_hovered_control() != it[1]:
+				miss.append(str(d))
+		check(miss.is_empty(), "%s: every corner of the 16 x 16 square reaches it (missed %s)" % [it[0], ", ".join(PackedStringArray(miss))])
+	# "Always ON" is shorter than "Always OFF": the row must not reflow.
+	var auto_r: Rect2 = panel.auto_button.get_global_rect()
+	var latch_r: Rect2 = panel.latch_button.get_global_rect()
+	j.auto.set_latch(true)
+	await frames(2)
+	check(panel.latch_button.text == "Always ON" and panel.latch_button.get_global_rect() == latch_r and panel.auto_button.get_global_rect() == auto_r, "ON does not resize Always or move Auto (%s -> %s, Auto %s -> %s)" % [str(latch_r), str(panel.latch_button.get_global_rect()), str(auto_r), str(panel.auto_button.get_global_rect())])
+	j.auto.set_latch(false)
+	await frames(2)
+	# Real presses at the corners.
+	var lc := latch_r.get_center()
+	click(MOUSE_BUTTON_LEFT, lc + Vector2(-7.5, -7.5))
+	await frames(2)
+	check(j.auto.latch, "a press at the top-left corner of Always switches it ON")
+	click(MOUSE_BUTTON_LEFT, lc + Vector2(7.5, 7.5))
+	await frames(2)
+	check(not j.auto.latch, "a press at the bottom-right corner switches it OFF")
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 2
+	await frames(2)
+	var fr: Dictionary = panel.rows["farmer"]
+	click(MOUSE_BUTTON_LEFT, fr.plus.get_global_rect().get_center() + Vector2(7.5, -7.5))
+	await frames(2)
+	check(j.count("farmer") == 1, "+ pressed at its top-right corner adds a Farmer (%d)" % j.count("farmer"))
+	click(MOUSE_BUTTON_LEFT, fr.minus.get_global_rect().get_center() + Vector2(-7.5, 7.5))
+	await frames(2)
+	check(j.count("farmer") == 0, "- pressed at its bottom-left corner takes the Farmer off (%d)" % j.count("farmer"))
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 10.0   # (caps came back with the buildings: below them, nothing is full)
+	click(MOUSE_BUTTON_LEFT, panel.auto_button.get_global_rect().get_center() + Vector2(-7.5, 7.5))
+	await frames(2)
+	check(j.idle() < 2, "Auto pressed at its bottom-left corner gives the idle work (idle %d, %s, %s)" % [j.idle(), main.toolbar._status.text, str(j.assigned)])
+	click(MOUSE_BUTTON_LEFT, panel.close_button.get_global_rect().get_center() + Vector2(7.5, 7.5))
+	await frames(2)
+	check(not panel.is_open(), "x pressed at its bottom-right corner closes the panel")
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+	motion(Vector2(128, 120))
+	panel.open()
+	await frames(2)
+
+
+## Found with the phone check: "-" on the last Farmer disables that button in
+## the middle of the press, so its release never arrives and the hold-repeat
+## kept running: every Farmer that Auto (or Always) then added was taken off
+## again within 0.12 s while the panel stayed open. Same with "+" on a full job.
+func test_hold_stops_when_disabled() -> void:
+	print("hold-repeat stops when its button turns off")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.open()
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 2
+	j.set_count("farmer", 1)
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 10.0
+	await frames(2)
+	var fr: Dictionary = panel.rows["farmer"]
+	click_control(fr.minus)
+	await frames(2)
+	check(j.count("farmer") == 0 and fr.minus.disabled, "- took the last Farmer off and is greyed out")
+	check(panel._hold.is_empty(), "...and nothing keeps repeating (%s)" % str(panel._hold))
+	click_control(panel.auto_button)
+	await create_timer(0.5).timeout
+	check(j.count("farmer") == 1, "Auto right after: the Farmer it adds stays (%d after 0.5 s)" % j.count("farmer"))
+	# "+" filling the last slot: the next "-" from elsewhere (Auto never removes; a - click does) is not undone.
+	j.set_count("farmer", 0)
+	await frames(2)
+	click_control(fr.plus)
+	await frames(2)
+	check(j.count("farmer") == 1 and fr.plus.disabled and panel._hold.is_empty(), "+ filled the slot: greyed out, no repeat left (%s)" % str(panel._hold))
+	j.remove("farmer")
+	await create_timer(0.5).timeout
+	check(j.count("farmer") == 0, "a Farmer taken off elsewhere is not put back by a stale repeat (%d)" % j.count("farmer"))
+	# Holding still repeats while the button stays usable.
+	j.pool = 4
+	j.set_count("farmer", 0)
+	j.set_count("miner", 0)
+	await frames(2)
+	var mp: Button = panel.rows["miner"].plus
+	var c := mp.get_global_rect().get_center()
+	motion(c)
+	button(MOUSE_BUTTON_LEFT, c, true)
+	await create_timer(0.8).timeout
+	check(j.count("miner") == 2, "holding + still repeats up to the slots (%d)" % j.count("miner"))
+	check(panel._hold.is_empty(), "...and stops by itself when + turns grey")
+	button(MOUSE_BUTTON_LEFT, c, false)
+	await frames(1)
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+	await frames(1)
 
 
 func test_click_auto() -> void:
@@ -713,6 +964,307 @@ func test_no_key() -> void:
 	check(j.idle() == 3, "A does not assign anybody (it scrolls the map)")
 	check(camera_left_keys_include_a(), "camera_rig still uses A for 'left'")
 	panel.close()
+
+
+## Issue 3 (+ N2, N4): after a press the result stays on the info line while the
+## pointer stays on Auto, and gives way at once to the tip of any other control
+## the pointer (or a finger) moves to. Leaving a button for an empty spot drops
+## its tip. The x has a tip. The default line works for touch too.
+func test_flash_gives_way() -> void:
+	print("the Auto result gives way to the next control's tip")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.open()
+	var font: Font = panel.info.get_theme_font("font")
+	var fs: int = panel.info.get_theme_font_size("font_size")
+	for target in ["latch", "plus", "close"]:
+		for job in j.ids():
+			j.assigned[job] = 0
+		j.pool = 2
+		for r in ["food", "wood", "stone", "gold"]:
+			main.economy.resources.stock[r] = 10.0
+		await frames(2)
+		var ac: Vector2 = panel.auto_button.get_global_rect().get_center()
+		click(MOUSE_BUTTON_LEFT, ac)
+		await frames(2)
+		check(panel.info.text.begins_with("Auto: "), "after the press the info line shows the result ('%s')" % panel.info.text)
+		motion(ac + Vector2(4, 3))
+		await frames(2)
+		check(panel.info.text.begins_with("Auto: "), "moving on the Auto button keeps it ('%s')" % panel.info.text)
+		var c: Control = {"latch": panel.latch_button, "plus": panel.rows["miner"].plus, "close": panel.close_button}[target]
+		motion(c.get_global_rect().get_center())
+		await frames(2)
+		var want := ""
+		match target:
+			"latch":
+				want = panel.LATCH_TIP_OFF
+			"close":
+				want = str(panel.get("CLOSE_TIP"))
+		if want != "":
+			check(panel.info.text == want, "on %s at once: its tip '%s' (got '%s')" % [target, want, panel.info.text])
+		else:
+			check(not panel.info.text.begins_with("Auto: ") and panel.info.text != "", "on a row's +: the row's text at once ('%s')" % panel.info.text)
+		check(font.get_string_size(panel.info.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= panel.info.size.x + 0.5, "...and it fits ('%s')" % panel.info.text)
+	# N2: leaving a button for an empty spot of the panel drops its tip.
+	motion(panel.auto_button.get_global_rect().get_center())
+	await create_timer(0.1).timeout
+	await frames(2)
+	panel._flash_left = 0.0
+	await frames(1)
+	check(panel.info.text == panel.AUTO_TIP, "hover on Auto: its tip")
+	motion(Vector2(panel.status.get_global_rect().get_center().x, panel.status.get_global_rect().get_center().y))
+	await frames(2)
+	check(panel.info.text != panel.AUTO_TIP, "moved off Auto to an empty spot: the tip goes ('%s')" % panel.info.text)
+	# N4: the default line does not ask a phone to hover.
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 0
+	main.economy.resources.stock["food"] = 90.0
+	panel._hover = ""
+	await frames(2)
+	var dflt: String = panel.info.text
+	check(dflt.to_lower().contains("tap"), "default line mentions tap, not only hover ('%s')" % dflt)
+	check(font.get_string_size(dflt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= panel.info.size.x + 0.5, "...and fits (%d px)" % int(font.get_string_size(dflt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x))
+	j.pool = 3
+	motion(Vector2(128, 120))
+	await frames(1)
+
+
+## Issue 7: the achievement toast (y 176-194, drawn above the UI) used to cover
+## the People panel's info line for 4 s. While the People (or Research) panel
+## is open a toast now waits, its time standing still, and shows when the
+## panel closes; nothing is lost.
+func test_toast_waits_for_panel() -> void:
+	print("achievement toast vs the People panel")
+	var panel = main.village.people_panel
+	var ach = main.village.achievements
+	ach._queue.clear()
+	ach._toast_left = 0.0
+	ach.toast.visible = false
+	panel.open()
+	await frames(2)
+	ach._queue.append({"id": "test_toast", "name": "Test Toast"})
+	await frames(3)
+	var pr: Rect2 = panel.get_global_rect()
+	var covers: bool = ach.toast.visible and ach.toast.get_global_rect().intersects(pr)
+	check(not covers, "panel open: no toast over it (toast %s at %s, panel %s)" % [ach.toast.visible, str(ach.toast.get_global_rect()), str(pr)])
+	await create_timer(0.5).timeout
+	check(not (ach.toast.visible and ach.toast.get_global_rect().intersects(pr)), "...still none half a second later")
+	panel.close()
+	await frames(3)
+	check(ach.toast_text() == "Achievement: Test Toast", "panel closed: the waiting toast shows ('%s')" % ach.toast_text())
+	check(ach._toast_left > ach.TOAST_SECONDS - 0.2, "...for (nearly) its full time (%.1f of %.1f s left)" % [ach._toast_left, ach.TOAST_SECONDS])
+	# Opening the panel while a toast shows: it hides and comes back afterwards.
+	panel.open()
+	await frames(3)
+	check(not (ach.toast.visible and ach.toast.get_global_rect().intersects(panel.get_global_rect())), "a toast showing when the panel opens gets out of the way")
+	var left: float = ach._toast_left
+	await create_timer(0.5).timeout
+	check(absf(ach._toast_left - left) < 0.05, "...and its time stands still meanwhile (%.2f -> %.2f)" % [left, ach._toast_left])
+	panel.close()
+	await frames(2)
+	check(ach.toast_text() == "Achievement: Test Toast", "panel closed again: it is back")
+	ach._toast_left = 0.0
+	ach.toast.visible = false
+	await frames(1)
+
+
+## Issue 4 through the real scene: village.gd gives every city's AutoJobs a
+## filter from the shop, so a building the shop has not unlocked is no goal.
+func test_goal_filter_scene() -> void:
+	print("goal filter in the real scene")
+	var a: AutoJobs = main.economy.jobs.auto
+	var shop = main.village.shop
+	check(a.get("goal_filter") is Callable and a.get("goal_filter").is_valid(), "the home city's AutoJobs has a shop filter")
+	check(main.economy.tech_lock.is_valid(), "(tech locks reach Economy too, as goal_of already checks them)")
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.caps.erase(r)
+	main.economy.resources.stock["food"] = 200.0
+	main.economy.resources.stock["wood"] = 200.0
+	main.economy.resources.stock["gold"] = 200.0
+	main.economy.resources.stock["stone"] = 5.0
+	var locked: Dictionary = shop.locked_ids(main.town)
+	var f = a.get("goal_filter")
+	a.set("goal_filter", Callable())
+	var raw := a.goal_of(main.economy)
+	a.set("goal_filter", f)
+	var g := a.goal_of(main.economy)
+	print("  locked: %s  goal without filter: %s  with: %s" % [str(locked.keys()), str(raw.get("id", "")), str(g.get("id", ""))])
+	check(locked.has(str(raw.get("id", ""))), "(set-up) without the filter the goal is a locked building: %s" % str(raw.get("id", "")))
+	check(g.is_empty() or (not locked.has(str(g.get("id", ""))) and shop.is_unlocked(main.town, str(g.get("id", "")))), "with it no locked building is the goal (here every unaffordable one is locked: none) ('%s')" % str(g.get("id", "")))
+	# An unlocked building can still be the goal.
+	main.economy.resources.stock["wood"] = 12.0
+	check(a.goal_of(main.economy).get("id", "") == "house", "12 Wood: the House (unlocked) is the goal (%s)" % str(a.goal_of(main.economy).get("id", "")))
+	main.economy.resources.stock["wood"] = 200.0
+	# The filter follows the shop: a second House unlocks the Barracks, which then is the goal.
+	var built := false
+	for at in [Vector2i(28, 17), Vector2i(19, 14), Vector2i(28, 20), Vector2i(16, 17), Vector2i(24, 22)]:
+		if main.economy.try_place(main.catalog.get_type("house"), at) == "":
+			built = true
+			break
+	await frames(2)
+	check(built and shop.is_unlocked(main.town, "barracks"), "(set-up) a 2nd House: the shop unlocks the Barracks")
+	check(a.goal_of(main.economy).get("id", "") == "barracks", "...and now the Barracks is the goal (%s)" % str(a.goal_of(main.economy).get("id", "")))
+	main.economy.resources.stock["stone"] = 500.0
+
+
+## Issue 5a: the Always switch runs in game time: with the pause menu open the
+## game stands still and nobody is assigned; closing the menu lets it run.
+func test_latch_paused() -> void:
+	print("latch while the pause menu is open")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.close()
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 0
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 10.0
+	j.auto.set_latch(true)
+	await frames(2)
+	main.menu.open()
+	await frames(1)
+	check(main.get_tree().paused and main.menu.is_open(), "pause menu open: the tree is paused")
+	j.pool = 2
+	var before := j.assigned.duplicate()
+	await create_timer(3.6, true).timeout
+	check(j.assigned == before and j.idle() == 2, "3.6 s with the menu open: nobody assigned (%s)" % str(j.assigned))
+	main.menu.close()
+	await create_timer(0.5).timeout
+	check(not main.get_tree().paused and j.idle() < 2, "menu closed: the latch assigns at once (idle %d)" % j.idle())
+	j.auto.set_latch(false)
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+	await frames(1)
+
+
+## Issue 5d: the dungeon view closes the panel; V there says why, and a click
+## where Auto was gives nobody a job.
+func test_auto_dungeon_view() -> void:
+	print("Auto and the dungeon view")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 2
+	panel.open()
+	await frames(2)
+	var ac: Vector2 = panel.auto_button.get_global_rect().get_center()
+	var cave_id := ""
+	for c in main.caves.caves:
+		if not main.dungeons.def_for(str(c.id)).is_empty():
+			cave_id = str(c.id)
+			break
+	var w: Node2D = main.dungeons.world(cave_id)
+	check(w != null, "(set-up) a dungeon under cave '%s'" % cave_id)
+	if w == null:
+		return
+	w.start_run()
+	main.dungeons.show_view(cave_id)
+	await frames(2)
+	check(main.dungeons.viewing == cave_id and not panel.is_open(), "dungeon view: the People panel closed itself")
+	click(MOUSE_BUTTON_LEFT, ac)
+	await frames(2)
+	check(j.idle() == 2, "a click where Auto was does nothing to the villagers (idle %d)" % j.idle())
+	key(KEY_V)
+	await frames(2)
+	check(not panel.is_open() and main.toolbar._status.text.begins_with("Villagers live in the town"), "V in the dungeon: '%s'" % main.toolbar._status.text)
+	main.dungeons.show_view("")
+	await frames(2)
+	main.village.toggle_people()
+	await frames(2)
+	click(MOUSE_BUTTON_LEFT, panel.auto_button.get_global_rect().get_center())
+	await frames(2)
+	check(panel.is_open() and j.idle() < 2, "back in the town: Auto works again (idle %d)" % j.idle())
+	panel.close()
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+
+
+## Issue 5b + 5c: a Settlement's own latch fills its own villagers with the city
+## name in front of the news line when it is off screen; with the Settlement on
+## screen the panel and Auto work on ITS pool, not the home city's.
+func test_settlement_auto() -> void:
+	print("a Settlement's Auto and Always")
+	var home: Jobs = main.economy.jobs
+	for job in home.ids():
+		home.assigned[job] = 0
+	home.pool = 0
+	var t = main.found_settlement(false)
+	check(t != null and main.towns.size() == 2 and main.town == main.towns[0], "a Settlement founded off screen")
+	if t == null:
+		return
+	var sj: Jobs = t.economy.jobs
+	check(sj != null and sj != home and sj.auto != home.auto, "it has its own villager pool and its own AutoJobs")
+	check(sj.auto.get("goal_filter") is Callable and sj.auto.get("goal_filter").is_valid(), "...with its own shop filter")
+	for r in ["food", "wood", "stone", "gold"]:
+		t.economy.resources.caps.erase(r)
+		t.economy.resources.stock[r] = 300.0
+	var spots := []
+	for p in [[settle_keep(t), Vector2i(0, 0)], ["farm", Vector2i(4, 0)], ["storehouse", Vector2i(-2, 3)], ["woodcutter", Vector2i(-1, 3)]]:
+		spots.append(p)
+	var base: Vector2i = Vector2i(t.model.width / 2, t.model.height / 2)
+	var placed := 0
+	for p in spots:
+		var ok := ""
+		for dx in range(0, 8):
+			ok = t.economy.try_place(main.catalog.get_type(p[0]), base + p[1] + Vector2i(dx, 0))
+			if ok == "":
+				placed += 1
+				break
+	check(placed == spots.size(), "the Settlement has an Outpost, a Farm, a Storehouse and a Woodcutter (%d of %d)" % [placed, spots.size()])
+	for r in ["food", "wood", "stone", "gold"]:
+		t.economy.resources.stock[r] = 10.0
+	for job in sj.ids():
+		sj.assigned[job] = 0
+	sj.pool = 2
+	sj.auto.set_latch(true)
+	main.show_message("", 0.0)
+	var got := ""
+	for _i in 60:
+		await frames(1)
+		if main.toolbar._status.text.contains("Auto: "):
+			got = main.toolbar._status.text
+			break
+	check(sj.idle() < 2, "the Settlement's latch filled its own villagers (idle %d, %s)" % [sj.idle(), str(sj.assigned)])
+	check(got.begins_with("%s: Auto: " % t.short_name), "news line from off screen has the city prefix: '%s'" % got)
+	var font: Font = main.toolbar._status.get_theme_font("font")
+	var fs: int = main.toolbar._status.get_theme_font_size("font_size")
+	var longest := "%s: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader" % t.short_name
+	print("  status line %d px; longest prefixed line %d px ('%s')" % [int(main.toolbar._status.size.x), int(font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x), longest])
+	check(home.employed() == 0, "the home city's villagers were not touched")
+	sj.auto.set_latch(false)
+	# 5c: the Settlement on screen: the panel and Auto use its pool.
+	main.show_town(1)
+	await frames(2)
+	for job in sj.ids():
+		sj.assigned[job] = 0
+	sj.pool = 2
+	home.pool = 2
+	var panel = main.village.people_panel
+	main.village.toggle_people()
+	await frames(2)
+	check(panel.is_open() and panel.status.text.begins_with("Pop") and panel.rows["idle"].name.text == "Idle  2", "panel shows the Settlement's people ('%s')" % panel.rows["idle"].name.text)
+	click(MOUSE_BUTTON_LEFT, panel.auto_button.get_global_rect().get_center())
+	await frames(2)
+	check(sj.idle() < 2 and home.idle() == 2, "Auto on the Settlement's screen fills ITS villagers (Settlement idle %d, home idle %d)" % [sj.idle(), home.idle()])
+	check(main.toolbar._status.text.begins_with("Auto: "), "on screen: no prefix ('%s')" % main.toolbar._status.text)
+	click(MOUSE_BUTTON_LEFT, panel.latch_button.get_global_rect().get_center())
+	await frames(2)
+	check(sj.auto.latch and not home.auto.latch, "Always on the Settlement's screen switches only ITS latch")
+	main.show_town(0)
+	await frames(2)
+	main.village.toggle_people()
+	await frames(2)
+	check(panel.latch_button.text == "Always OFF", "back home: the button shows the home city's switch (OFF)")
+	panel.close()
+	sj.auto.set_latch(false)
+
+
+func settle_keep(t) -> String:
+	return str(t.territory.keep_type().get("id", "keep"))
 
 
 func camera_left_keys_include_a() -> bool:

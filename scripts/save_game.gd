@@ -38,12 +38,19 @@ extends RefCounted
 ## without "jobs" (version 5 and older, or a game without village mode) loads
 ## with as many villagers as the old fixed workers, every slot filled, bonus 0
 ## and every mood 100, which plays exactly like the old economy.
+## 7 (4x4 Storehouse chat) changes what the building type "storehouse" means in
+## village mode: 4x4, +200 storage. A save is only {id, type, origin} per
+## building, so older saves are marked ("storehouse_upgrade": true, on the home
+## town and on every Settlement entry) and village mode then replaces each old
+## 1x1 Storehouse on load (storehouse_upgrade.gd): a free 4x4 near it, else the
+## legacy type "small_storehouse". A version 7 file is never touched.
 
 const GAME := "Corner Kingdoms"
 ## Version 5 adds optional training counts, queued waypoints, hostile faction
 ## progression and overrun state for neutral camps. Version 6 adds the villager
-## pool, impressiveness and desires of each city (village mode).
-const VERSION := 6
+## pool, impressiveness and desires of each city (village mode). Version 7: the
+## Storehouse is 4x4 in village mode (see _upgrade).
+const VERSION := 7
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -170,6 +177,12 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 		# No "jobs" / "impress" / "desires": village.after_load gives every city
 		# the old fixed workers as villagers, no bonus and content moods.
 		pass
+	if from_version < 7:
+		# 1x1 Storehouses: replaced when the buildings are placed (village mode only).
+		state["storehouse_upgrade"] = true
+		for st in state.get("settlements", []):
+			if st is Dictionary:
+				st["storehouse_upgrade"] = true
 	return state
 
 
