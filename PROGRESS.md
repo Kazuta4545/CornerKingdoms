@@ -2225,7 +2225,7 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 
 ### Status (updated after every step)
 - [x] Step 1: baseline + inspection
-- [x] Step 2: design written; **waiting for Jamie's answers (one batch)** before any code
+- [x] Step 2: design written; Jamie answered (below)
 - [ ] Step 3: save migration (tests first)
 - [ ] Step 4: 4x4 Storehouse + Woodcutter rule + `source_check` hook
 - [ ] Step 5: sprite + piles
@@ -2257,6 +2257,18 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 | Sims / shots with fixed Storehouse tiles | balance_sim, impress_sim, raid_sim, north_raid_sim, map_sim, settlement_sim (all at (21,22) or similar), plus shot scripts (art_shot, art_preview, rts_shot, people_shot, auto_shot, menu_shot, settlement_shot, biome_shot, resize_check) | |
 
 **How "behind Village.on()" can work (checked in code):** `Village.on()` is ON in the real game and OFF whenever a script is the main loop (every old suite and sim) unless `Village.forced = 1`. `building_catalog.gd` is already the place where village mode changes the catalog (`village_only`). So the plan is one new optional key per building entry, `"village": {...}`, merged over the entry when `Village.on()` (a `null` value removes a key). Non-village suites and sims then see EXACTLY today's 1x1 Storehouse with `needs_adjacent`, and their numbers cannot move. Suites that force village mode (auto_jobs panel part, shop, tutorial_quests, tech_tree, save_v6, impress, desires, ...) and the village sims (`balance_sim --village`, impress_sim) are the ones that see the 4x4, and only those get changed tiles. This looks possible, so I am not asking about it.
+
+### Jamie's answers (2026-12-04)
+- **Numbers:** the recommended set: **cost 15 Wood (no stone), storage +200, HP 80, impress 1.0, influence radius 5** (`influence_by_size` gets key "4": 5).
+- **Woodcutter rule:** **within 6 tiles of a Storehouse** (straight tile distance; counts the legacy small Storehouse too).
+- **Old saves:** **replace each old 1x1 Storehouse with a free 4x4 where it fits** (not my default). Fallback where nothing fits: the legacy `small_storehouse`.
+- **Migration mechanics I chose for that answer** (all of it only for saves older than version 7, only in village mode):
+  1. Old Storehouses are handled in building-id order. For each, look for a free 4x4 whose nearest tile is at most 3 tiles from the old tile (all 16 tiles on the map, no terrain, no other saved building; the old tile itself counts as free). Best = the nearest one (a 4x4 that contains the old tile first), ties by centre distance, then by y, x. A tile already taken by an earlier replacement counts as taken.
+  2. Found: the building keeps its id, becomes `storehouse` at the new origin, its saved HP entry is dropped (full HP of the new type), and the player gets the refund a demolition would give (5 Wood, up to the storage cap), so the free upgrade costs the player nothing and gives nothing but the 4x4.
+  3. Not found: it becomes `small_storehouse` (1x1, +50, HP 30, impress 0.5, removable with a 5W refund) and does not move.
+  4. A Woodcutter that touched the old tile is at most 1 + 3 = 4 tiles from the new 4x4 (6 allowed), so every old Woodcutter keeps working.
+  5. A one-line news message tells what happened ("2 Storehouses grew into 4x4 yards"); the numbers go to a test.
+- **Sprite file names** (decision, changes nothing in the task): the new art is `buildings/storehouse_yard.png` + `storehouse_yard_w.png` + `icons/storehouse_yard.png`; the old 16x16 `storehouse.png` is not touched (the legacy type and the non-village game keep it). A building entry may name its art with a `"sprite"` key; the village block of the Storehouse sets it.
 
 ### Step 2: design (proposal; Jamie answers below)
 **a. Numbers (Jamie decides).** Today: cost 10W, +50 storage, HP 30, impress 0.5, influence by size (1x1 = 2).
