@@ -30,11 +30,20 @@ extends RefCounted
 ## shop unlocks latched from the buildings, fresh camps that avoid the
 ## buildings already there. All three are optional (a game without village
 ## mode, e.g. in old tests, writes none of them).
+## 5 adds optional training counts, queued waypoints and faction/camp state.
+## 6 (villager jobs chat, village mode) adds, per city (home at the top, every
+## Settlement entry), "jobs" ({pool, assigned: {job: n}, arrive, overcrowd,
+## starve, founded}), "impress" ({bonus, grace, level}) and "desires"
+## ({mood: {group: 0..100}, raid_left}). All three are optional: a file
+## without "jobs" (version 5 and older, or a game without village mode) loads
+## with as many villagers as the old fixed workers, every slot filled, bonus 0
+## and every mood 100, which plays exactly like the old economy.
 
 const GAME := "Corner Kingdoms"
 ## Version 5 adds optional training counts, queued waypoints, hostile faction
-## progression and overrun state for neutral camps.
-const VERSION := 5
+## progression and overrun state for neutral camps. Version 6 adds the villager
+## pool, impressiveness and desires of each city (village mode).
+const VERSION := 6
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -157,6 +166,10 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	if from_version < 5:
 		# Per-town systems fill their new fields with safe defaults on load.
 		pass
+	if from_version < 6:
+		# No "jobs" / "impress" / "desires": village.after_load gives every city
+		# the old fixed workers as villagers, no bonus and content moods.
+		pass
 	return state
 
 
@@ -215,7 +228,29 @@ static func _town_check(state: Dictionary) -> String:
 		return "Save file is broken"
 	if not (_shop_ok(state.get("shop", [])) and _camps_ok(state.get("camps", []))):
 		return "Save file is broken"
+	if not (_jobs_ok(state.get("jobs", {})) and _impress_ok(state.get("impress", {}))
+			and _desires_ok(state.get("desires", {}))):
+		return "Save file is broken"
 	return ""
+
+
+## Village mode (version 6): {pool, assigned: {job: n}, arrive, overcrowd, starve, founded}
+static func _jobs_ok(j) -> bool:
+	if not (j is Dictionary and _num(j.get("pool", 0)) and _num(j.get("arrive", 0)) and _num(j.get("overcrowd", 0))
+			and _num(j.get("starve", 0)) and j.get("founded", true) is bool and j.get("assigned", {}) is Dictionary):
+		return false
+	return j.get("assigned", {}).values().all(func(v): return _num(v))
+
+
+## Village mode (version 6): {bonus, grace, level}
+static func _impress_ok(i) -> bool:
+	return i is Dictionary and _num(i.get("bonus", 0)) and _num(i.get("grace", 0)) and _num(i.get("level", 0))
+
+
+## Village mode (version 6): {mood: {group: number}, raid_left}
+static func _desires_ok(d) -> bool:
+	return d is Dictionary and d.get("mood", {}) is Dictionary and d.get("mood", {}).values().all(func(v): return _num(v)) \
+		and _num(d.get("raid_left", 0))
 
 
 ## Village mode (version 4): ["market", ...]

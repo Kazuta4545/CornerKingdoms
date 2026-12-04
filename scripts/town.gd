@@ -265,9 +265,29 @@ func save_state() -> Dictionary:
 
 ## Village mode keys of this city (save version 4); {} without village mode.
 func _village_state() -> Dictionary:
-	if camps == null or main.village == null:
-		return {}
-	return {"shop": main.village.shop.save_state(self), "camps": camps.save_state()}
+	var out := {}
+	if camps != null and main.village != null:
+		out = {"shop": main.village.shop.save_state(self), "camps": camps.save_state()}
+	if economy.jobs != null:   # save version 6
+		out["jobs"] = economy.jobs.save_state()
+		out["impress"] = impress.save_state()
+		out["desires"] = desires.save_state()
+	return out
+
+
+## Village mode (save version 6): the villager pool, impressiveness and moods
+## of a saved city. `s` = that city's saved keys; without "jobs" (an older
+## save) the pool is the old fixed workers and everything else starts neutral.
+func load_village(s: Dictionary) -> void:
+	if economy.jobs == null:
+		return
+	if s.has("jobs"):
+		economy.jobs.load_state(s.jobs)
+	else:
+		economy.jobs.load_default()
+	impress.load_state(s.get("impress", {}))
+	desires.load_state(s.get("desires", {}))
+	impress.apply(economy.jobs, territory)
 
 
 ## Rebuild a saved Settlement into this freshly built city (same order as

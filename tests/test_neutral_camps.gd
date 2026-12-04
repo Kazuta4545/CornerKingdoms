@@ -243,7 +243,7 @@ func _test_save_won() -> void:
 	var path := "user://test_camps_save.json"
 	check(SaveGame.write(path, st, 1.0) == "", "written")
 	var r: Dictionary = SaveGame.read(path)
-	check(r.ok and r.version == 5 and SaveGame.VERSION == 5, "reads back as version 5")
+	check(r.ok and r.version == SaveGame.VERSION and SaveGame.VERSION >= 5, "reads back as the current version (5 or newer; version 6 added the villager keys)")
 	var keep_main := main
 	main = await new_main()
 	main.apply_save(r.state)

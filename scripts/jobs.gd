@@ -409,10 +409,11 @@ func load_state(s: Dictionary) -> void:
 
 
 ## An older save (no "jobs"): as many villagers as the old fixed workers and
-## every slot filled, which is what the old economy did.
+## every slot filled, which is what the old economy did (at least the two start
+## villagers once a Keep stands, so a village with no workplace yet can still
+## staff its first Farm).
 func load_default() -> void:
-	pool = total_slots()
-	founded = true
+	pool = maxi(total_slots(), start_villagers if founded else 0)   # (founded: the Keep stands)
 	arrive = 0.0
 	overcrowd = 0.0
 	starve = 0.0

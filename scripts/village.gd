@@ -188,6 +188,7 @@ func after_load(s: Dictionary) -> void:
 		shop.evaluate(t, true)
 		if t.camps:
 			t.camps.load_state(st.get("camps", null))
+		t.load_village(st)
 	quests.load_state(s.get("quests", {}))
 	shop.refresh()
 	if main.territory.has_keep():
