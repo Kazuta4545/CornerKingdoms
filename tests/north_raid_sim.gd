@@ -1,12 +1,12 @@
 extends "res://tests/test_base.gd"
 ## Northbarrow Clan raids on a defended town (simulated time, real rules): the
 ## raid_sim opening (Keep, houses, farm, woodcutters, quarry, Barracks) with
-## 3 Shieldmen + 3 Archers standing by the Keep. Like the player, the sim sends
-## them at the nearest raider once one is within DEFEND tiles of the Keep
-## (`--no-defence`: they stay put and only fight what walks into their aggro
-## range). Runs 700 s from the Keep and prints every raid. PASS = every
+## 3 Shieldmen + 3 Archers standing by the Keep with NO orders: since the
+## "soldiers defend" change idle soldiers fight raiders near their post on their
+## own (army.gd `defend_radius`). `--orders` also sends them at the nearest raider
+## once one is within DEFEND tiles of the Keep, like a player would. Runs 700 s from the Keep and prints every raid. PASS = every
 ## building survived and at least 4 raids were sent.
-##   godot --headless --path . -s res://tests/north_raid_sim.gd [-- --soldiers=0] [--no-defence]
+##   godot --headless --path . -s res://tests/north_raid_sim.gd [-- --soldiers=0] [--orders]
 
 const DT := 0.1
 const LIMIT := 700.0   ## first 4 raids (240, 390, 540, 690 s after the Keep); 6 never-replaced soldiers lose the Keep around 900 s
@@ -39,12 +39,12 @@ func _initialize() -> void:
 	main.raids.set_process(false)
 	main.dungeons.set_process(false)
 	var n_soldiers := 6
-	var defend := true
+	var defend := false
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--soldiers="):
 			n_soldiers = int(a.substr(11))
-		if a == "--no-defence":
-			defend = false
+		if a == "--orders":
+			defend = true
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	for r in ["food", "wood", "stone", "gold"]:

@@ -2,6 +2,7 @@
   "queue_max": 3,
   "regen_after": 4.0,
   "regen_every": 2.0,
+  "defend_radius": 10,
   "units": {
     "melee": { "name": "Shieldman", "side": "player", "hp": 12, "damage": 3, "range": 1.5,
       "cooldown": 1.0, "speed": 24, "aggro": 4.0, "sprite": "melee" },

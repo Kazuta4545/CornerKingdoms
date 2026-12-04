@@ -103,6 +103,9 @@ var defs: Dictionary = {}          ## unit id -> definition (units.json "units")
 var parties: Array = []            ## units.json "parties"
 var queue_max := 3
 var regen_after := 4.0
+## Idle player soldiers fight a raider that comes within this many tiles of their
+## post, or that is marching on a building that close (0 = off). units.json.
+var defend_radius := 10.0
 var regen_every := 2.0
 var units: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
@@ -146,6 +149,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH)
 		parties = data.get("parties", [])
 		queue_max = int(data.get("queue_max", 3))
 		regen_after = float(data.get("regen_after", 4.0))
+		defend_radius = float(data.get("defend_radius", 10.0))
 		regen_every = float(data.get("regen_every", 2.0))
 	else:
 		push_error("army: could not read %s" % path)
@@ -1198,10 +1202,23 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 					u.guard_elevated = bool(u.get("goal_elevated", false))
 		"attack":
 			var t := get_unit(u.target)
+			var defending: bool = u.auto and bool(u.get("defending", false))
 			if t.is_empty():
+				if defending:
+					# Next raider in reach, else back to the post.
+					var next := _raider_to_defend(u)
+					if not next.is_empty():
+						u.target = next.uid
+						u.repath = 0.0
+						return
+					u.defending = false
+					_return_to_guard(u)
+					return
 				_go_idle(u)
 				return
-			if u.auto and t.pos.distance_to(center_of(u.guard)) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+			var leash := (defend_radius + 3.0) if defending else (float(d.get("aggro", 4)) + 3.0)
+			if u.auto and t.pos.distance_to(center_of(u.guard)) > leash * TILE:
+				u.defending = false
 				_return_to_guard(u)   # don't chase forever
 				return
 			_engage(u, t, delta)
@@ -1210,11 +1227,40 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 			if u.scan <= 0.0:
 				u.scan = SCAN
 				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE)
+				var defending := false
+				if t.is_empty() and defend_radius > 0.0:
+					t = _raider_to_defend(u)
+					defending = not t.is_empty()
 				if not t.is_empty():
 					u.order = "attack"
 					u.target = t.uid
 					u.auto = true
+					u.defending = defending
 					u.repath = 0.0
+
+
+## The nearest raider (not one that is leaving) that is within defend_radius of
+## this idle soldier's post, or marching on a building that close to it.
+func _raider_to_defend(u: Dictionary) -> Dictionary:
+	if defend_radius <= 0.0:
+		return {}
+	var post := center_of(u.guard)
+	var reach := defend_radius * TILE
+	var best := {}
+	var best_d := INF
+	for o in units:
+		if o.side != "enemy" or not o.has("raid_state") or o.raid_state == "leave":
+			continue
+		var d: float = o.pos.distance_to(post)
+		var near := d <= reach
+		if not near and int(o.get("raid", -1)) > 0 and model != null:
+			var b: Dictionary = model.get_building(int(o.raid))
+			if not b.is_empty():
+				near = ((Vector2(b.origin) + Vector2(b.size) / 2.0) * TILE).distance_to(post) <= reach
+		if near and d < best_d:
+			best_d = d
+			best = o
+	return best
 
 
 func _go_idle(u: Dictionary) -> void:
