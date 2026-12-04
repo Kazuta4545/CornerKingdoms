@@ -263,8 +263,7 @@ func _draw_impress_bar() -> void:
 func _press(job: String, dir: int) -> void:
 	_act(job, dir)
 	_hold = {"job": job, "dir": dir, "t": HOLD_DELAY}
-	if _held_button().disabled:
-		_hold = {}
+	_stop_hold_at_limit()
 
 
 ## The - or + button being held ({} hold: null).
@@ -272,6 +271,13 @@ func _held_button() -> Button:
 	if _hold.is_empty() or not rows.has(_hold.job):
 		return null
 	return rows[_hold.job].plus if int(_hold.dir) > 0 else rows[_hold.job].minus
+
+
+## Ends the repeat once the held button is greyed out (or gone).
+func _stop_hold_at_limit() -> void:
+	var b := _held_button()
+	if b == null or b.disabled:
+		_hold = {}
 
 
 func _release() -> void:
@@ -359,8 +365,7 @@ func _process(delta: float) -> void:
 		while not _hold.is_empty() and _hold.t <= 0.0:
 			_hold.t += HOLD_EVERY
 			_act(_hold.job, _hold.dir)
-			if _held_button() == null or _held_button().disabled:   # reached the limit: stop (see _press)
-				_hold = {}
+			_stop_hold_at_limit()   # reached the limit: stop (see _press)
 	refresh()
 
 
