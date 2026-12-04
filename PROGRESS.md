@@ -2231,7 +2231,7 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - [x] Step 5: sprite + piles, done
 - [x] Step 6: carriers
 - [x] Step 7: sims before/after, done (Jamie approved cost 10 Wood and accepted `--pure` FAIL)
-- [ ] Step 8: phone + web
+- [x] Step 8: phone + web, done
 - [ ] Step 9: final run, commit, push, report
 
 ### Step 1: baseline and inspection (done)
@@ -2373,3 +2373,17 @@ So the Wood cost alone explains the timing shifts; `--pure` fails in every varia
 | impress --pure | PASS at 5:58 | **FAIL (never)** | accepted by Jamie |
 
 **Old tests changed for the 10 Wood decision (cost is the reason):** `test_storehouse` (cost 15 -> 10 in the data check, the Wood after paying 45 -> 50, the "not enough" stocks 14 -> 9 and 10 -> 5, paid 15 -> 10, refund 7 -> 5, the shop text "Cost: 10W") and `test_save_v7` (the cost check). Suites after this: 46 suites, 2878 passed, 0 failed.
+
+### Step 8: phone and web (done)
+- **Build:** the web templates came from the official 4.7.2 archive (SHA-512 `ca4d71c4...ccb84079` matched `SHA512-SUMS.txt`; only the `web_*` files and `version.txt` were extracted). `godot --headless --path . --export-release "Web" build/web/index.html` exit 0 for the branch (`index.pck` 1,256,448 bytes) and for the start commit fb4c3c0 (1,222,192 bytes, from a temporary worktree in my scratchpad, removed afterwards). `build/web` is git-ignored; nothing went to the site repo or Vercel. The existing "Web" preset is single-threaded, no preset file changed.
+- **Phone check** (`tests/phone_yard.js` + `tests/phone_lib.js`, Playwright Chromium, iPhone 13 preset 390 x 844 css, dpr 3, touch only: `touchscreen.tap`, local server on 127.0.0.1): Keep -> shop -> House, Farm, **4x4 Storehouse** (placed with one tap, the red ghost afterwards is just the hover over the new building), Woodcutter beside it -> People -> `+` Farmer and `+` Woodcutter -> close with x. The villagers walk to the Farm and the Woodcutter, **carriers appear** with a sack and a log, and after about 3 minutes the Wood stock (151) passes the base cap of 100 so the **Wood pile** rises on its pallet (Food at 99 is still empty, as it should be). Console: **0 errors** (4 browser "GPU stall due to ReadPixels" warnings from software WebGL, same count in the old build). Shots: `screenshots/yard_phone_built.png` (just built, carriers walking), `yard_phone_carrier_pile.png` (carrier with a sack, Wood pile in the yard), `yard_phone_people.png` (the People panel, ends at y = 192 of 256).
+- **UI above y = 208:** the quest panel ends at y 55, the minimap block at y 88, the People panel at y 192 (the lowest piece, read from the shot); only the bottom toolbar sits from y 208. The 4x4 adds no UI. The headless layout suites stay green.
+- **Frame time** (rAF intervals in the page, software WebGL in the cloud so absolute numbers are slow, 3 phases, same taps; the build before has the 1x1 Storehouse and no carriers or piles):
+
+| Phase | Before (start commit) mean / p50 / p95 | After (this branch) mean / p50 / p95 |
+|---|---|---|
+| Empty map, 8 s | 58.3 / 50.1 / 66.8 ms | 65.0 / 66.6 / 83.3 ms (no carriers exist yet: startup noise) |
+| Built, villagers working, 15 s | 67.0 / 66.7 / 83.4 ms | 70.6 / 66.7 / 83.4 ms |
+| Late (about 5 min), 10 s | 62.9 / 66.6 / 83.4 ms | 63.7 / 66.6 / 83.3 ms |
+
+The page is capped at about 15 fps by the software renderer (66.7 ms steps), and both builds sit on that step in every phase: no measurable slowdown from carriers and piles. Native logic cost of 8 carriers: 9.7 us per frame (`test_carriers`). A real phone is NOT measured.
