@@ -1974,3 +1974,38 @@ New files: `scripts/auto_jobs.gd`, `data/auto_jobs.json`, `tests/test_auto_jobs.
 - **Smoke test** (headless Chromium, phone viewport 390 x 844, touch on, local server): console shows Godot 4.7.2, WebGL 2.0, single-threaded, `window: web build`, catalog with 17 types incl. the Monument (village mode ON), the map and dungeons lines; no errors, one harmless "AudioContext not allowed to start" warning (no user gesture yet). A touch tap placed the Keep (quest "Place your Keep!" done), V opened the People panel ("Food short: build a Farm" hint shown), tapping Auto gave "No free slot: build a Farm", tapping Always switched it to ON. A real farm + villagers flow was not driven in the browser (the shop has to unlock buildings first).
 - **Site repo:** `public/game/` replaced by the new build (only `index.pck` and one number in `index.html`'s `GODOT_CONFIG` changed; line endings kept CRLF to keep the diff small), commit `bcf83b0`, pushed to `main` (`8cf8744..bcf83b0`). Vercel status for that commit: see the chat for the final state.
 - Still NOT done: the Windows exe + zip (needs Jamie's PC with the Mono console export), hand play on the live site, real phone check.
+
+## Auto: issues review (2026-12-04, branch `claude/corner-kingdoms-auto-issues-mlksb9` from main 72b7da9)
+Jamie's list of 10 known issues with the new Auto button + Always latch, plus what I found (most of it on the phone). "fix" = fixed here with a test or measurement seen failing first; "ask" = only described, with a recommendation; nothing goes to main, the site or Vercel.
+
+### Step 1: baseline (done)
+- `git fetch`: origin/main = 72b7da9 (no newer commit). The branch started at 72b7da9.
+- Godot 4.7.2 Linux build from godotengine/godot-builds (SHA-512 matched `SHA512-SUMS.txt`), linked as `godot`, `--import` exit 0, no file changed. Web export templates (1.28 GB, SHA-512 `ca4d71c4...ca84079` matched); only `web_nothreads_release.zip` + `version.txt` installed, the archive deleted from my scratchpad afterwards.
+- **42 suites, 2461 checks, 0 failures, 4 in parallel, no rerun needed; every count exactly as in the task list** (auto_jobs 196).
+- Sims: balance_sim 4:21 / 1 lost; `--village` 2:20 / 2 lost (also `--village --latch`); impress_sim first level 5:58 (also `--latch` and `--pure`); raid, map (20 maps), settlement, dungeon, north_raid PASS. Outputs kept to diff against at the end.
+- Baseline web export: `index.pck` 1,218,112 bytes, the same size as the live site's build (bcf83b0).
+
+### Step 2: the issue list (ranked; status filled in as the work goes)
+Severity: **High** = can ruin a game; **Medium** = real harm to play or a real risk; **Low** = annoying or cosmetic; **Info** = a fact to know.
+Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 390 x 844 css, dpr 3, touch): the whole flow works by touch (Keep, shop, Farm, House, Storehouse, Woodcutter, People, Auto -> "Auto: 1 Farmer, 1 Woodcutter", Always ON, Quarry, both newcomers become Miners by themselves), console: 0 errors.
+
+| # | Issue | Severity | Status |
+|---|---|---|---|
+| 2 | Auto never takes anyone off a job, so a village can starve (impress_sim --pure: Market's 2 Trader slots take the 2 idle at 4:07, the 2nd Farm at 4:23 finds nobody idle, Food 0 at ~7:30, villagers 7 -> 4, level lost at 8:18). Note: the earlier PROGRESS line said "14 -> 4"; the --pure log peaks at 7 (14 is the default run's count) | Medium-High | ask (flag built, OFF) |
+| 1 | People panel touch targets tiny: Auto 22x12, Always 48x12 (46x12 when ON), x 11x12, - / + 14x12 logical px. **Measured on the phone emulation: the game is drawn at 1.33x on a 3x iPhone, not 1.52x** (integer stretch: 1170 device px / 256 = 4 device px per game px = 1.33 css px), so Auto is 29x16 pt, x 15x16 pt (guides: 44-48) | Medium | fix |
+| N1 | (new, phone) The 256 px game uses only 341 x 341 of a 390 x 844 phone screen (integer stretch, 60 % black). Scale depends on the phone: 1.33x on dpr 3 (iPhone), 1.5x on dpr 2, 1.52x on a Pixel 7 (dpr 2.625) | Medium | ask (with the phone redesign) |
+| 5 | Untested paths: latch while the pause menu is open, a Settlement's latch + news prefix through the real scene, Auto when the viewed city is a Settlement, Auto with the dungeon view shown | Medium (risk) | fix (tests) |
+| 6 | Real farm + villagers flow never driven in the web build on a phone | Medium (risk) | fix (browser) |
+| 4 | The "goal building" ignores the shop's quest unlocks (Market before 2 Farms, Research before Barracks + Market...), so Auto can save up for a building the shop has not unlocked. (Correction to the earlier note: building TECH locks were already respected: research.gd sets `economy.tech_lock` for every city and `goal_of` checks it.) | Low-Medium | fix |
+| 3 | After a press the result keeps the panel info line for 3 s: hovering (or tapping) another button shows the result, not its tip. Seen on the phone too: after tapping Always the line still says "Auto: 1 Farmer, 1 Woodcutter" | Low | fix |
+| N2 | (new) Hover tips stick: leaving Auto/Always for an empty spot keeps that button's tip; the x button has no tip, so it shows whatever was hovered before | Low | fix (with 3) |
+| N3 | (new) The Always button is 48 px as "Always OFF" and 46 px as "Always ON", so the title row reflows and Auto jumps 2 px on every toggle | Low | fix (with 1) |
+| 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 4 s; same for the Research panel (ends y 204) | Low | fix |
+| N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | fix (wording) |
+| N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | ask |
+| N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | describe |
+| 8 | No shortcut key (A is the camera's left key) | Info | ask |
+| 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files) | Low (dev only) | ask |
+| 10 | Windows exe rebuild, real phone + Safari, hand play | - | not possible from the cloud |
+
+**Next:** issue 1 (hit areas), then 3/4/5, 2, 6/7, final run.
