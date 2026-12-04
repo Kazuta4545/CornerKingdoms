@@ -9,7 +9,8 @@ extends PanelContainer
 ##   one row per job:  icon | Farmer 1/2 / makes... | - | +
 ##   Idle row, impressiveness bar, hover info line
 ## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
-## button to repeat (touch). `Auto` gives every idle villager a job at once and
+## button to repeat (touch). Every button reacts in a bigger square than it is
+## drawn (at least 16 x 16 px, `SkinBox`), so a finger on a phone finds it. `Auto` gives every idle villager a job at once and
 ## `Always` keeps doing that for newcomers (auto_jobs.gd; no shortcut key: A is
 ## the camera's left key). The Farm, Quarry ... only offer slots; this panel
 ## is where people are assigned. The game keeps running while it is open.
@@ -19,7 +20,16 @@ const ICON_DIR := "res://assets/sprites/icons/"
 const UI_DIR := "res://assets/sprites/ui/"
 const WIDTH := 212
 const ROW_H := 18
-const BTN := Vector2(14, 11)
+## Touch: each button is drawn at its old size (SKIN) inside a bigger invisible
+## hit area (HIT, at least 16 x 16 px = 21-24 css px on a phone).
+const AUTO_SKIN := Vector2(22, 12)
+const AUTO_HIT := Vector2(26, 16)
+const LATCH_SKIN := Vector2(48, 12)   ## fixed: "Always ON" must not reflow the row
+const LATCH_HIT := Vector2(52, 16)
+const CLOSE_SKIN := Vector2(12, 12)
+const CLOSE_HIT := Vector2(16, 16)
+const PM_SKIN := Vector2(14, 12)      ## - and +
+const PM_HIT := Vector2(16, 22)       ## as tall as a job row allows
 const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
 const FLASH_SECONDS := 3.0
@@ -61,26 +71,25 @@ func build(p_main: Node, top: float) -> void:
 	v.add_theme_constant_override("separation", 1)
 	add_child(v)
 	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 0)   # the hit areas touch; the drawn buttons keep 4 px gaps
 	v.add_child(head)
 	var title := UiKit.label("People")
 	title.add_theme_color_override("font_color", COL_TITLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	head.add_child(title)
-	auto_button = small_button("Auto")
-	auto_button.custom_minimum_size = Vector2(22, 10)
+	auto_button = small_button("Auto", AUTO_SKIN, AUTO_HIT)
 	auto_button.pressed.connect(_on_auto)
 	auto_button.mouse_entered.connect(func(): _hover = "auto")
 	head.add_child(auto_button)
-	latch_button = small_button("Always OFF")
+	latch_button = small_button("Always OFF", LATCH_SKIN, LATCH_HIT)
 	latch_button.toggle_mode = true
-	latch_button.custom_minimum_size = Vector2(12, 10)
 	latch_button.add_theme_color_override("font_pressed_color", COL_TITLE)
 	latch_button.add_theme_color_override("font_hover_pressed_color", COL_TITLE)
 	latch_button.toggled.connect(_on_latch)
 	latch_button.mouse_entered.connect(func(): _hover = "latch")
 	head.add_child(latch_button)
-	close_button = small_button("x")
-	close_button.custom_minimum_size = Vector2(11, 10)
+	close_button = small_button("x", CLOSE_SKIN, CLOSE_HIT)
 	close_button.pressed.connect(close)
 	head.add_child(close_button)
 	status = UiKit.label("")
@@ -163,13 +172,11 @@ func _row(group: String, with_buttons: bool) -> Control:
 	var r := {"row": h, "icon": icon, "name": nm, "makes": makes, "want_box": want_box,
 		"minus": null, "plus": null}
 	if with_buttons:
-		var minus := small_button("-")
-		minus.custom_minimum_size = BTN
+		var minus := small_button("-", PM_SKIN, PM_HIT)
 		minus.button_down.connect(_press.bind(group, -1))
 		minus.button_up.connect(_release)
 		minus.mouse_entered.connect(func(): _hover = group)
-		var plus := small_button("+")
-		plus.custom_minimum_size = BTN
+		var plus := small_button("+", PM_SKIN, PM_HIT)
 		plus.button_down.connect(_press.bind(group, 1))
 		plus.button_up.connect(_release)
 		plus.mouse_entered.connect(func(): _hover = group)
@@ -177,7 +184,7 @@ func _row(group: String, with_buttons: bool) -> Control:
 		box.mouse_filter = Control.MOUSE_FILTER_PASS
 		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 2)
+		hb.add_theme_constant_override("separation", 0)   # hit areas touch; drawn 2 px apart as before
 		hb.add_child(minus)
 		hb.add_child(plus)
 		box.add_child(hb)
@@ -188,7 +195,9 @@ func _row(group: String, with_buttons: bool) -> Control:
 	return h
 
 
-func small_button(text: String) -> Button:
+## A small text button. With `skin` it is drawn at that size, centred in a
+## hit area of size `hit` (SkinBox); without, it is drawn over its whole rect.
+func small_button(text: String, skin := Vector2.ZERO, hit := Vector2.ZERO) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
@@ -197,12 +206,35 @@ func small_button(text: String) -> Button:
 		b.add_theme_color_override(k, Color("f4efe2"))
 	b.add_theme_color_override("font_disabled_color", COL_DIM)
 	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
-			["disabled", "button.png"]]:
+			["hover_pressed", "button_pressed.png"], ["disabled", "button.png"]]:
 		var sb := UiKit.tex_box(k[1], 3, 2, 0)
 		sb.content_margin_top = 0
 		sb.content_margin_bottom = 0
-		b.add_theme_stylebox_override(k[0], sb)
+		b.add_theme_stylebox_override(k[0], sb if skin == Vector2.ZERO else SkinBox.new(sb, skin))
+	if hit != Vector2.ZERO:
+		b.custom_minimum_size = hit
 	return b
+
+
+## Draws `inner` at a fixed `skin` size, centred (whole pixels) in whatever
+## rect the button has: the button reacts in its whole rect, so the hit area is
+## bigger than what you see. Content margins = the inner box's (text centring).
+class SkinBox extends StyleBox:
+	var inner: StyleBox
+	var skin: Vector2
+
+	func _init(p_inner: StyleBox = null, p_skin := Vector2.ZERO) -> void:
+		inner = p_inner
+		skin = p_skin
+		if inner:
+			for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+				set_content_margin(side, inner.get_content_margin(side))
+
+	func _draw(to_canvas_item: RID, rect: Rect2) -> void:
+		if inner == null:
+			return
+		var s := Vector2(minf(skin.x, rect.size.x), minf(skin.y, rect.size.y))
+		inner.draw(to_canvas_item, Rect2(rect.position + ((rect.size - s) / 2.0).floor(), s))
 
 
 func _draw_impress_bar() -> void:
@@ -216,10 +248,23 @@ func _draw_impress_bar() -> void:
 
 # --- Buttons -----------------------------------------------------------------
 
-## Mouse/touch down on - or +: act once now, repeat while held.
+## Mouse/touch down on - or +: act once now, repeat while held. A button that
+## its own press greys out (the last Farmer taken off, the last slot filled)
+## never gets the release (Godot ignores input on a disabled button), so it
+## does not start a repeat: a left-over repeat would undo the next change to
+## that job (Auto, Always, a click elsewhere) while the panel stays open.
 func _press(job: String, dir: int) -> void:
 	_act(job, dir)
 	_hold = {"job": job, "dir": dir, "t": HOLD_DELAY}
+	if _held_button().disabled:
+		_hold = {}
+
+
+## The - or + button being held ({} hold: null).
+func _held_button() -> Button:
+	if _hold.is_empty() or not rows.has(_hold.job):
+		return null
+	return rows[_hold.job].plus if int(_hold.dir) > 0 else rows[_hold.job].minus
 
 
 func _release() -> void:
@@ -289,6 +334,8 @@ func _process(delta: float) -> void:
 		while not _hold.is_empty() and _hold.t <= 0.0:
 			_hold.t += HOLD_EVERY
 			_act(_hold.job, _hold.dir)
+			if _held_button() == null or _held_button().disabled:   # reached the limit: stop (see _press)
+				_hold = {}
 	refresh()
 
 

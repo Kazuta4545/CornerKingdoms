@@ -51,6 +51,8 @@ func _initialize() -> void:
 	Village.forced = 1
 	main = await new_main()
 	await test_panel_fit_and_buttons()
+	await test_touch_targets()
+	await test_hold_stops_when_disabled()
 	await test_click_auto()
 	await test_latch_button()
 	await test_map_ignores_button()
@@ -616,6 +618,157 @@ func test_panel_fit_and_buttons() -> void:
 	var tip2: String = panel.info.text
 	var w2 := font.get_string_size(tip2, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	check(tip2.begins_with("Always") and w2 <= panel.info.size.x + 0.5, "hover text on the switch fits: '%s' (%d px)" % [tip2, int(w2)])
+
+
+## Every button of the People panel (Auto, Always, x, each - / +).
+func panel_buttons(panel) -> Array:
+	var out := [["Auto", panel.auto_button], ["Always", panel.latch_button], ["x", panel.close_button]]
+	for g in panel.rows:
+		if panel.rows[g].minus:
+			out.append(["%s -" % g, panel.rows[g].minus])
+			out.append(["%s +" % g, panel.rows[g].plus])
+	return out
+
+
+## Issue 1 (phones): every People panel button reacts to a touch anywhere in a
+## 16 x 16 px square around it (24 css px on a 1.5x phone, 21 on a 3x iPhone,
+## where the game is drawn 1.33x), while the drawn button keeps its old size
+## (desktop look). The panel stays <= 190 px tall and above the toolbar.
+func test_touch_targets() -> void:
+	print("touch targets: hit areas of at least 16 x 16 px")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.open()
+	await frames(3)
+	var btns := panel_buttons(panel)
+	var pr: Rect2 = panel.get_global_rect()
+	var tb: float = main.toolbar.get_global_rect().position.y
+	check(pr.size.y <= 190.0 and pr.end.y <= tb and tb >= 208.0, "panel %s: <= 190 px tall, ends above the toolbar (y %d)" % [str(pr), int(tb)])
+	var small := []
+	for it in btns:
+		var r: Rect2 = it[1].get_global_rect()
+		if r.size.x < 16.0 or r.size.y < 16.0:
+			small.append("%s %dx%d" % [it[0], int(r.size.x), int(r.size.y)])
+		check(pr.encloses(r), "%s: hit area inside the panel" % it[0])
+	check(small.is_empty(), "every button's hit area is at least 16 x 16 px (too small: %s)" % ", ".join(PackedStringArray(small)))
+	var overlap := []
+	for a in btns.size():
+		for b in range(a + 1, btns.size()):
+			var ra: Rect2 = btns[a][1].get_global_rect()
+			var rb: Rect2 = btns[b][1].get_global_rect()
+			if ra.intersection(rb).get_area() > 0.0:
+				overlap.append("%s/%s" % [btns[a][0], btns[b][0]])
+	check(overlap.is_empty(), "no two hit areas overlap (%s)" % ", ".join(PackedStringArray(overlap)))
+	# Desktop look: the drawn button keeps its old size inside the bigger hit area.
+	var want := {"Auto": Vector2(22, 12), "Always": Vector2(48, 12), "x": Vector2(12, 12), "-": Vector2(14, 12), "+": Vector2(14, 12)}
+	for it in btns:
+		var kind: String = it[0] if want.has(it[0]) else str(it[0]).right(1)
+		var skin = it[1].get_theme_stylebox("normal").get("skin")
+		check(skin != null and skin == want[kind], "%s is drawn %s as before (drawn: %s)" % [it[0], str(want[kind]), str(skin)])
+	# A touch at any corner of the 16 x 16 square around a button reaches that button.
+	for it in btns:
+		var c: Vector2 = it[1].get_global_rect().get_center()
+		var miss := []
+		for d in [Vector2(-7.5, -7.5), Vector2(7.5, -7.5), Vector2(-7.5, 7.5), Vector2(7.5, 7.5)]:
+			motion(c + d)
+			await frames(1)
+			if main.get_viewport().gui_get_hovered_control() != it[1]:
+				miss.append(str(d))
+		check(miss.is_empty(), "%s: every corner of the 16 x 16 square reaches it (missed %s)" % [it[0], ", ".join(PackedStringArray(miss))])
+	# "Always ON" is shorter than "Always OFF": the row must not reflow.
+	var auto_r: Rect2 = panel.auto_button.get_global_rect()
+	var latch_r: Rect2 = panel.latch_button.get_global_rect()
+	j.auto.set_latch(true)
+	await frames(2)
+	check(panel.latch_button.text == "Always ON" and panel.latch_button.get_global_rect() == latch_r and panel.auto_button.get_global_rect() == auto_r, "ON does not resize Always or move Auto (%s -> %s, Auto %s -> %s)" % [str(latch_r), str(panel.latch_button.get_global_rect()), str(auto_r), str(panel.auto_button.get_global_rect())])
+	j.auto.set_latch(false)
+	await frames(2)
+	# Real presses at the corners.
+	var lc := latch_r.get_center()
+	click(MOUSE_BUTTON_LEFT, lc + Vector2(-7.5, -7.5))
+	await frames(2)
+	check(j.auto.latch, "a press at the top-left corner of Always switches it ON")
+	click(MOUSE_BUTTON_LEFT, lc + Vector2(7.5, 7.5))
+	await frames(2)
+	check(not j.auto.latch, "a press at the bottom-right corner switches it OFF")
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 2
+	await frames(2)
+	var fr: Dictionary = panel.rows["farmer"]
+	click(MOUSE_BUTTON_LEFT, fr.plus.get_global_rect().get_center() + Vector2(7.5, -7.5))
+	await frames(2)
+	check(j.count("farmer") == 1, "+ pressed at its top-right corner adds a Farmer (%d)" % j.count("farmer"))
+	click(MOUSE_BUTTON_LEFT, fr.minus.get_global_rect().get_center() + Vector2(-7.5, 7.5))
+	await frames(2)
+	check(j.count("farmer") == 0, "- pressed at its bottom-left corner takes the Farmer off (%d)" % j.count("farmer"))
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 10.0   # (caps came back with the buildings: below them, nothing is full)
+	click(MOUSE_BUTTON_LEFT, panel.auto_button.get_global_rect().get_center() + Vector2(-7.5, 7.5))
+	await frames(2)
+	check(j.idle() < 2, "Auto pressed at its bottom-left corner gives the idle work (idle %d, %s, %s)" % [j.idle(), main.toolbar._status.text, str(j.assigned)])
+	click(MOUSE_BUTTON_LEFT, panel.close_button.get_global_rect().get_center() + Vector2(7.5, 7.5))
+	await frames(2)
+	check(not panel.is_open(), "x pressed at its bottom-right corner closes the panel")
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+	motion(Vector2(128, 120))
+	panel.open()
+	await frames(2)
+
+
+## Found with the phone check: "-" on the last Farmer disables that button in
+## the middle of the press, so its release never arrives and the hold-repeat
+## kept running: every Farmer that Auto (or Always) then added was taken off
+## again within 0.12 s while the panel stayed open. Same with "+" on a full job.
+func test_hold_stops_when_disabled() -> void:
+	print("hold-repeat stops when its button turns off")
+	var panel = main.village.people_panel
+	var j: Jobs = main.economy.jobs
+	panel.open()
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 2
+	j.set_count("farmer", 1)
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 10.0
+	await frames(2)
+	var fr: Dictionary = panel.rows["farmer"]
+	click_control(fr.minus)
+	await frames(2)
+	check(j.count("farmer") == 0 and fr.minus.disabled, "- took the last Farmer off and is greyed out")
+	check(panel._hold.is_empty(), "...and nothing keeps repeating (%s)" % str(panel._hold))
+	click_control(panel.auto_button)
+	await create_timer(0.5).timeout
+	check(j.count("farmer") == 1, "Auto right after: the Farmer it adds stays (%d after 0.5 s)" % j.count("farmer"))
+	# "+" filling the last slot: the next "-" from elsewhere (Auto never removes; a - click does) is not undone.
+	j.set_count("farmer", 0)
+	await frames(2)
+	click_control(fr.plus)
+	await frames(2)
+	check(j.count("farmer") == 1 and fr.plus.disabled and panel._hold.is_empty(), "+ filled the slot: greyed out, no repeat left (%s)" % str(panel._hold))
+	j.remove("farmer")
+	await create_timer(0.5).timeout
+	check(j.count("farmer") == 0, "a Farmer taken off elsewhere is not put back by a stale repeat (%d)" % j.count("farmer"))
+	# Holding still repeats while the button stays usable.
+	j.pool = 4
+	j.set_count("farmer", 0)
+	j.set_count("miner", 0)
+	await frames(2)
+	var mp: Button = panel.rows["miner"].plus
+	var c := mp.get_global_rect().get_center()
+	motion(c)
+	button(MOUSE_BUTTON_LEFT, c, true)
+	await create_timer(0.8).timeout
+	check(j.count("miner") == 2, "holding + still repeats up to the slots (%d)" % j.count("miner"))
+	check(panel._hold.is_empty(), "...and stops by itself when + turns grey")
+	button(MOUSE_BUTTON_LEFT, c, false)
+	await frames(1)
+	for job in j.ids():
+		j.assigned[job] = 0
+	j.pool = 3
+	await frames(1)
 
 
 func test_click_auto() -> void:

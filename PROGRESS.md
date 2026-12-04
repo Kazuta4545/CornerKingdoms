@@ -2003,9 +2003,27 @@ Phone check of the CURRENT live build (Playwright Chromium, iPhone 13 preset = 3
 | 7 | The achievement toast (y 176-194, z 5) covers the People panel's info line (y 178-190) and its bottom edge for 4 s; same for the Research panel (ends y 204) | Low | fix |
 | N4 | (new, phone) The panel's default line says "Hover a job...": a phone has no hover (a tap does the same) | Low | fix (wording) |
 | N5 | (new, phone, outside the panel) Other tiny targets: status-line icons shop 9x9, pin 9x9, menu 12x9 px (8x9 grip hidden on web); toolbar buttons 20x20 | Low-Medium | ask |
+| N7 | (new, found by the phone edge taps; desktop too) **Stuck hold-repeat:** "-" on the last Farmer (or "+" on the last free slot) greys that button out during its own press, Godot then ignores the release, and the repeat keeps running while the panel is open: every Farmer that Auto / Always adds is taken off again within 0.12 s ("Auto: 1 Farmer" shown, Farmer 0/1 on screen); with Always ON it churns every 3 s | Medium | fix |
 | N6 | (new, phone, pre-existing) After a tap on the map or on a building button the status line says "Tiles blocked" and a red ghost shows where the finger was (touch leaves the "mouse" at the last tap) | Low | describe |
 | 8 | No shortcut key (A is the camera's left key) | Info | ask |
 | 9 | test_save / test_save_v2 / test_sfx flake in parallel (shared user:// files) | Low (dev only) | ask |
 | 10 | Windows exe rebuild, real phone + Safari, hand play | - | not possible from the cloud |
 
-**Next:** issue 1 (hit areas), then 3/4/5, 2, 6/7, final run.
+### Step 3: issue 1, touch targets (done) + N3 + N7
+- **Change** (`scripts/people_panel.gd`): every button is drawn at its OLD size inside a bigger invisible hit area. A tiny `SkinBox` StyleBox (inner class) draws the old button texture at a fixed size, centred in whole pixels, whatever the button's real rect is; the Button itself (its rect = the hit area) takes the input. Title row buttons sit with 0 separation (their hit areas touch; the drawn buttons keep the old 4 px gaps); - / + likewise (drawn 2 px apart as before).
+- **Measured** (logical px; pt on the iPhone 13 at the real 1.33x):
+
+| Button | Before: hit = drawn | After: hit area | After: drawn |
+|---|---|---|---|
+| Auto | 22 x 12 (29 x 16 pt) | **26 x 16** (35 x 21 pt) | 22 x 12 |
+| Always | 48 x 12 OFF / 46 x 12 ON (64 x 16 pt) | **52 x 16** both (69 x 21 pt) | 48 x 12 both (N3 fixed: Auto no longer moves) |
+| x | 11 x 12 (15 x 16 pt) | **16 x 16** (21 x 21 pt) | 12 x 12 (1 px wider so the "x" centres on whole pixels) |
+| - and + (8 buttons) | 14 x 12 (19 x 16 pt) | **16 x 22** (21 x 29 pt, the full job-row height) | 14 x 12 |
+| Panel | 212 x 177, y 16-193 | **212 x 181, y 16-197** (limit 190 tall, toolbar at 208) | title row 12 -> 16 px |
+- **Desktop look** (screenshots at 3x, before/after side by side): identical buttons; the title row is 4 px taller, the x and the - / + column sit 2 px further left, "People" is vertically centred on the buttons. Nothing clipped. The row text loses 2 px of width (no text got clipped in the shots).
+- **Tests first** (`test_auto_jobs.gd`, new `test_touch_targets`, 28 checks failed on the old code: sizes 22x12 ... , drawn sizes, the 4 corners of a 16 x 16 square around every button reaching it, corner presses, Always ON resizing the row), then green.
+- **N7 stuck repeat** (found here): new `test_hold_stops_when_disabled` failed 4 checks on the old code ("Auto right after: the Farmer it adds stays (0 after 0.5 s)"); fix: a press that greys out its own button starts no repeat, and a repeat stops when its button turns grey. test_people_panel's own hold test still passes (51).
+- **Phone proof** (Playwright, iPhone 13 preset, 390 x 844 css, dpr 3, touch taps, 1 game px inside every edge of each hit area): flow Keep -> shop -> Farm, House, Storehouse, Woodcutter, Quarry -> People -> Auto -> Always ON -> 2 newcomers become Miners by themselves; then **45 checks, 0 failed**: Always at its 4 corners (OFF/ON/OFF/ON) + centre, - and + at all 4 corners on the Farmer, Woodcutter and Miner rows (each tap changes / restores the row, pixel-compared), Auto at its 4 corners (refills the Farmer taken off), x at its 4 corners (closes; the People button reopens). Console: 0 errors. (The first run had 5 failures: 4 were N7 above, 1 my too strict pixel threshold.) The Trader row was not tapped on the phone (no Market without 2 Farms); its buttons have the same geometry, covered headless.
+- Suites after this step: auto_jobs 246 (196 + 50), people_panel 51.
+
+**Next:** issues 3, 4, 5 (tests first), then 2, 6/7, final run.
