@@ -2217,3 +2217,5 @@ Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves 
 - Served on the LAN (`python -m http.server`, `192.168.1.147:8000`) and opened on this PC in the built-in browser: the game does **not start**: "Error The following features required to run Godot projects on the Web are missing: Secure Context - Check web server configuration (use HTTPS)". `localhost` would work, a phone cannot use it. Server stopped again.
 - Network facts: the PC is on Ethernet, Windows calls the network **Public**, and Python already has an inbound Allow rule for Public networks, so no firewall prompt appears (nothing was changed).
 - Options: (1) https on the home network with a self-made certificate (no install, nothing on the internet, the phone warns once), (2) a temporary free https tunnel, (3) test on the live site after "push".
+- Jamie's answer: **skip the phone for now**. Jamie's phone: iPhone with Firefox. The real-phone check stays not done.
+- Next: step 6, Jamie's play test with the exe (own save folder backup first, then the checklist).
