@@ -178,6 +178,7 @@ func _test_open_ground() -> void:
 	var st: Dictionary = await base_state(100.0)
 	var at := Vector2i(21, 22)
 	var id := add_old(st, at)
+	var wc := add_old(st, at + Vector2i(-1, 0), "woodcutter")   # touches the old Storehouse on its left
 	st.building_hp[id] = [10, 5.0, 0.0]   # an old, damaged Storehouse
 	var count: int = st.buildings.size()
 	var r := roundtrip(st, 6)
@@ -194,6 +195,7 @@ func _test_open_ground() -> void:
 	check(near, "it stands within 3 tiles of the old tile (%s)" % str(b.origin))
 	check(m.model.building_at(at) == id, "the old tile is covered by it (a 4x4 that contains the tile is preferred)")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 105.0), "refund: 5 Wood (%s)" % m.economy.resources.get_amount("wood"))
+	check(m.model.get_building(wc).type == "woodcutter" and m.economy.is_active(wc), "the Woodcutter that touched the old Storehouse still works (within 6 tiles of the new one)")
 	check(m.building_hp.state[id].hp == m.building_hp.state[id].max and int(m.building_hp.state[id].max) == 80, "full HP of the new type (80)")
 	check(is_equal_approx(m.economy.storage_capacity(), 100.0 + 200.0), "storage 100 + 200")
 	# Saved again, it is a version 7 file that loads the same way.
@@ -230,8 +232,9 @@ func _test_wedged() -> void:
 	for dy in 9:   # a block of 1x1 Walls, 9x9 around the tile: no 4x4 fits within 3 tiles
 		for dx in 9:
 			var c := area + Vector2i(dx, dy)
-			if c != at:
+			if c != at and c != at + Vector2i(1, 0):
 				add_old(st, c, "wall")
+	var wc := add_old(st, at + Vector2i(1, 0), "woodcutter")   # in the block, touching the old Storehouse
 	var id := add_old(st, at)
 	var count: int = st.buildings.size()
 	var r := roundtrip(st, 6)
@@ -243,6 +246,7 @@ func _test_wedged() -> void:
 	check(no_overlap(m.model, m.catalog), "nothing overlaps")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 60.0), "no refund when nothing was replaced")
 	check(is_equal_approx(m.economy.storage_capacity(), 100.0 + 50.0), "it still adds +50 storage")
+	check(m.economy.is_active(wc), "the Woodcutter next to it still works (the rule counts the legacy type)")
 	check(m.economy.try_remove(at) == "" and m.model.building_at(at) == GridModel.NO_BUILDING, "it can still be removed")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 65.0), "with a 5 Wood refund")
 	m.free()

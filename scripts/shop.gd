@@ -132,7 +132,7 @@ func goal_count(t: RefCounted, g: Dictionary) -> int:
 		return n
 	match str(g.get("type", "")):
 		"build":
-			return t.model.count_by_type(str(g.get("building", "")))
+			return main.catalog.count_built(t.model, str(g.get("building", "")))
 		"cave":
 			return t.caves.cleared_count()
 		"camp":

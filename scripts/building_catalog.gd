@@ -118,6 +118,17 @@ func get_type(id: String) -> Dictionary:
 	return _by_id.get(id, {})
 
 
+## Buildings of type `id` standing in `model`, plus those of a legacy type that
+## declares "counts_as": id (the old Small storehouse counts as a Storehouse for
+## the quests and the shop goals).
+func count_built(model: GridModel, id: String) -> int:
+	var n := model.count_by_type(id)
+	for t in extra_types:
+		if str(t.get("counts_as", "")) == id:
+			n += model.count_by_type(str(t.id))
+	return n
+
+
 ## Name of the art file (buildings/<name>.png) of type `id`: its "sprite" key, else the id.
 func sprite_of(id: String) -> String:
 	return str(get_type(id).get("sprite", id))

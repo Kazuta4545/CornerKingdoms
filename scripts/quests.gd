@@ -99,7 +99,7 @@ func goal_count(g: Dictionary) -> int:
 			return 1 if main.towns[0].territory.has_keep() else 0
 		"build":
 			for t in main.towns:
-				n += t.model.count_by_type(str(g.get("building", "")))
+				n += main.catalog.count_built(t.model, str(g.get("building", "")))
 		"train":
 			var alive := 0
 			for t in main.towns:

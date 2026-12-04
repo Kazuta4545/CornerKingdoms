@@ -102,7 +102,7 @@ func food_id(e: Economy) -> String:
 	return "food"
 
 
-## Slots of job `job` in buildings that really work (needs_adjacent met).
+## Slots of job `job` in buildings that really work (needs_adjacent / needs_near met).
 func active_slots(e: Economy, job: String) -> int:
 	var n := 0
 	var all := e.model.buildings_view()
@@ -350,9 +350,8 @@ func _stuck(e: Economy) -> Dictionary:
 		best = j.ids()[0]
 	if j.slots(best) > j.count(best):   # slots exist but their building does not work
 		for t in e.catalog.types:
-			if j.job_of(t) == best and str(t.get("needs_adjacent", "")) != "":
-				return {"reason": "inactive", "text": "%s needs a %s next to it" % [j.job_name(best),
-					str(e.catalog.get_type(str(t.needs_adjacent)).get("name", t.needs_adjacent))]}
+			if j.job_of(t) == best and e.need_text(t) != "":
+				return {"reason": "inactive", "text": "%s needs %s" % [j.job_name(best), e.need_text(t)]}
 	return {"reason": "no_slot", "text": "No free slot: build a %s" % building_name(e, best)}
 
 
