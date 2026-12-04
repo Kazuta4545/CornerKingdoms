@@ -334,6 +334,9 @@ func refresh() -> void:
 			_imp_frac = f
 			impress_bar.queue_redraw()
 	info.text = _info_text(jobs, e)
+	var info_col := COL_WARN if info.text.begins_with("Food short") else COL_DIM   # a warning is not dim
+	if info.get_theme_color("font_color") != info_col:
+		info.add_theme_color_override("font_color", info_col)
 
 
 func _desires() -> Desires:

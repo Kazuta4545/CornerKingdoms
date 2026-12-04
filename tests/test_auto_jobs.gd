@@ -15,6 +15,7 @@ const GridModelScript := preload("res://scripts/grid_model.gd")
 const EconomyScript := preload("res://scripts/economy.gd")
 const Village := preload("res://scripts/village.gd")
 const PATH := "user://test_auto_jobs.cfg"
+const SAVE_PATH := "user://test_auto_jobs_save.json"   ## own file: the shared test_savegame.json is used by other suites running in parallel
 
 ## Fixed spots (1x1 / 2x2 buildings, far enough apart not to touch by accident).
 const SPOTS := {"farm": Vector2i(2, 2), "farm2": Vector2i(2, 6), "storehouse": Vector2i(9, 2), "woodcutter": Vector2i(8, 2),
@@ -28,7 +29,6 @@ func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	test_data()
 	test_food_first()
@@ -58,7 +58,7 @@ func _initialize() -> void:
 	main.free()
 	await test_save_round_trip()
 	Village.forced = -1
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("auto jobs tests")
 
@@ -608,6 +608,7 @@ func test_panel_fit_and_buttons() -> void:
 	panel._hover = ""
 	await frames(2)
 	check(panel.info.text.begins_with("Food short:"), "nothing hovered, Food short: the info line says so ('%s')" % panel.info.text)
+	check(panel.info.get_theme_color("font_color") == panel.COL_WARN, "...in the warning colour, not dim grey")
 	var w3 := font.get_string_size(panel.info.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	check(w3 <= panel.info.size.x + 0.5, "...and it fits (%d px)" % int(w3))
 	motion(panel.latch_button.get_global_rect().get_center())
@@ -764,7 +765,7 @@ func test_save_round_trip() -> void:
 
 
 func roundtrip(st: Dictionary, version := SaveGame.VERSION) -> Dictionary:
-	var path := SaveGame.path_for(SaveGame.MANUAL)
+	var path := SAVE_PATH
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"game": "Corner Kingdoms", "version": version, "saved_at": "2026-12-04 12:00:00",
 		"play_time": 5.0, "state": JSON.from_native(st)}))

@@ -1931,3 +1931,39 @@ Merge `claude/villager-jobs-5f82is` into main (fast-forward), push main; export 
 | `impress_sim --pure` (Auto only, nobody ever moved by hand) | - | first level still 5:58 (PASS), but **the village starves afterwards**: Food 0 from 7:00, villagers 14 -> 4, level lost at 8:18 (Unknown), 7 villagers at 12:00 | - | see below |
 - **Finding (real, tell Jamie):** at 4:07 the Market opens 2 Trader slots and the 2 idle villagers take them (Food was short but there was no Farmer slot, so Auto correctly used the open slots). At 4:23 the second Farm opens a Farmer slot, but nobody is idle, and Auto never takes anyone off a job, so the slot stays empty, Food net stays -0.05/s, stock hits 0, villagers leave. This is a consequence of the "never removes" rule, not a scoring bug: a human moves one Trader to the Farm (that is the "hunger fix" in the sim, and with it Auto = the old policy exactly). I did NOT change the economy or drop the rule. What I added instead: **a Food hint** (`AutoJobs.food_warning`): while Food is short and Auto cannot fix it, the panel's default info line says "Food short: put someone on the Farm" (a Farmer slot is free) or "Food short: build a Farm". Open choice for Jamie: let Auto HOLD villagers back (keep them idle) while Food is short and no Farmer slot exists, so the next Farm gets them; costs a little output while waiting. Not built.
 - The stop rule ("worse by more than 10 %") is not triggered: both headline numbers are 0 % different. Raid, map, settlement, dungeon and north_raid sims do not use village mode; compared in the final run.
+
+### Step 6: full run, screenshots, README (done)
+**Suites** (Linux, Godot 4.7.2 headless, 4 in parallel; `test_save_v2` failed once only because it ran in parallel and passed alone, the known flake). **42 suites, 2461 checks, 0 failures.**
+| Suite | Baseline (f13b400) | Now |
+|---|---|---|
+| achievements 30, army 73, auto_defend 11, building_hp 45, camera 44, caves 29, difficulty 49, dungeon 155, economy 81, finish_walls 16, grid_model 33, hostiles 18, influence 48, live_production 15, maps 38, menu 60, nav 16, neutral_camps 56, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, scene 38, settings 19, settlements 85, sfx 158, shop 75, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52 | same | **same (35 suites, no count changed)** |
+| jobs 95, growth 41, people_panel 51, impress 103, desires 117, save_v6 54 | same | **same** |
+| **auto_jobs** | new | **196** |
+
+**Sims** (old non-village sims compared line by line with the baseline run; timing lines ignored):
+| Sim | Before | Now |
+|---|---|---|
+| balance_sim | Mossy Hollow 4:21, 1 lost | identical |
+| raid_sim, map_sim (20 maps), settlement_sim, dungeon_sim, north_raid_sim | PASS | identical output, PASS |
+| balance_sim --village | 2:20, 2 lost (hand policy) | 2:20, 2 lost (real Auto, and real Always switch) = 0 % |
+| impress_sim | first level 5:58 (hand policy) | 5:58 (real Auto; and real Always switch) = 0 %, PASS (5:00-8:00) |
+| impress_sim --pure (Auto alone, nobody fixes hunger by hand) | - | first level 5:58, then the village starves (see step 5) |
+
+**Screenshots** (`tests/auto_shot.gd`, xvfb, 256 x 256, looked at at 3x): `screenshots/auto_panel_off.png`, `auto_panel_pressed.png`, `auto_panel_latch_on.png`, `auto_panel_food_hint.png`.
+- Looks right: title row `People [Auto] [Always OFF] [x]` is neat; Always ON is clearly different (gold border + gold text, pressed look); nothing clipped; the longest result line "Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader" fits both the panel info line and the message line (it ends about 20 px before the toolbar icons); the "Food short: put someone on the Farm" hint is amber, readable.
+- Things to know: (1) after a press the result line keeps the panel info line for 3 s, so hovering a button in that time shows the result, not the button's tip (the tips themselves were read in the earlier shots); (2) the tutorial hint ("Press B to open the shop") and the status text are the existing ones, untouched; (3) with 0 free slots and idle people the panel keeps showing "Idle n / waiting for work" (existing).
+- README: one bullet added in the villagers section. No art was needed (text-only buttons), so `tools/make_sprites.py` and `sprite_hashes.json` are untouched.
+
+### Old tests changed in this chat
+None of the 35 old suites was edited. Changed old files, all sims: `tests/balance_sim.gd` (village policy = real Auto, `--latch`, `--hand`, job counts in the village log line; default non-village run untouched, output identical) and `tests/impress_sim.gd` (same options + `--pure`; the player's hunger fix is now explicit). `scripts/people_panel.gd`'s `_building_of` now calls `AutoJobs.building_name` (same text); test_people_panel still 51.
+New files: `scripts/auto_jobs.gd`, `data/auto_jobs.json`, `tests/test_auto_jobs.gd`, `tests/auto_shot.gd`, 4 screenshots.
+
+### What is NOT verified
+- **Hand play.** Nobody has played with Auto in a real session. Headless tests, sims and 4 xvfb screenshots only. Whether the Auto choice FEELS right to a human (weights 1.0 / 0.8 / 0.6, k 20, 60 s lookahead, goal bonus x2, Food line 15) is untested; they are in `data/auto_jobs.json`.
+- **Never removes** is what you asked for, and the sims show its cost (step 5): if a Farm opens while everybody works elsewhere, Food can spiral unless the player moves someone. A hint covers it; "hold villagers back while Food is short" is not built.
+- The goal building ignores the shop's unlocks and techs (see step 2-4 notes).
+- Phones, Safari, real touch: not tried; clicks tested with mouse events only (Godot's touch-to-mouse). Buttons are 22 x 12, 48 x 12 and 11 x 12 px at 1x.
+- The latch ticks in game time (`Jobs.tick`); with the game paused (menu open) it does nothing; not separately tested in the real pause path.
+- A Settlement's own latch works through the same code and the news line gets the city prefix when off screen; only the home city's latch is tested through the scene.
+- The Windows exe and the web build are NOT rebuilt (waiting for "push"); the site repo is untouched.
+- Upstream: `claude/villager-jobs-5f82is` is still UNMERGED. This branch contains it (f13b400) plus this work; merging this branch into main would bring both.
