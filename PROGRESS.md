@@ -2219,3 +2219,62 @@ Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves 
 - Options: (1) https on the home network with a self-made certificate (no install, nothing on the internet, the phone warns once), (2) a temporary free https tunnel, (3) test on the live site after "push".
 - Jamie's answer: **skip the phone for now**. Jamie's phone: iPhone with Firefox. The real-phone check stays not done.
 - Next: step 6, Jamie's play test with the exe (own save folder backup first, then the checklist).
+
+## 4x4 Storehouse (2026-12-04, branch `claude/adoring-goldberg-3y6tvf`)
+Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that follow its own share of the stock), villagers carry goods to the nearest Storehouse, it holds more, the Woodcutter rule gets ready for "trees later". Nothing goes to main, the site or Vercel; no PR until Jamie says "push".
+
+### Status (updated after every step)
+- [x] Step 1: baseline + inspection
+- [x] Step 2: design written; **waiting for Jamie's answers (one batch)** before any code
+- [ ] Step 3: save migration (tests first)
+- [ ] Step 4: 4x4 Storehouse + Woodcutter rule + `source_check` hook
+- [ ] Step 5: sprite + piles
+- [ ] Step 6: carriers
+- [ ] Step 7: sims before/after
+- [ ] Step 8: phone + web
+- [ ] Step 9: final run, commit, push, report
+
+### Step 1: baseline and inspection (done)
+- **Start commit:** origin/main (72b7da9) does NOT contain 0a9c499, so the branch was fast-forwarded to `claude/corner-kingdoms-auto-issues-mlksb9` = fb4c3c0 (0a9c499 plus Jamie's Windows notes). The feature branch `claude/adoring-goldberg-3y6tvf` was at main 72b7da9, so this is a plain fast-forward.
+- Godot 4.7.2 stable Linux build from godotengine/godot-builds (SHA-512 matched `SHA512-SUMS.txt`), linked as `godot`, `--import` exit 0, tree clean. (Web export templates are installed in step 8.)
+- **Suites (baseline, 4 in parallel): 42 suites, 2583 passed, 0 failed, every exit code 0, no script errors. auto_jobs 318, equal to the task's baseline, every other suite count equals the baseline list in the PROGRESS "Auto: issues review" section.** (`tests/test_base.gd` is the shared helper, not a suite; it idles forever if run.)
+- **Sims (baseline):** balance_sim Mossy Hollow cleared 4:21, 1 of 6 lost; `--village` 2:20, 2 of 6 lost; `--village --latch` 2:20, 2 of 6 lost; impress_sim first level 5:58 (also `--latch`, `--pure`; Gold 112 at 12:00; `--pure` Imp 40.6, 7 villagers at 12:00); raid_sim 3 killed / 1 lost; map_sim PASS (20 maps, 3:52 army, 4:15-4:23 cleared); settlement_sim PASS (4:21 / 4:19); dungeon_sim PASS; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142. All equal to the task's table.
+
+#### Where the Storehouse and "needs_adjacent" are used
+| Area | Where | What it does today |
+|---|---|---|
+| Data | `data/buildings.json` | `storehouse` 1x1, cost 10W, hp 30, impress 0.5, storage 50; `woodcutter` has `needs_adjacent: "storehouse"`; `economy.base_storage` 100 |
+| Economy | `economy.gd` `storage_capacity()` (base + sum of `storage` x `storage_mult`), `is_active()` / `_touches_type()` (needs_adjacent), `type_summary`/`type_details` texts ("(by Storehouse)", "Must touch a Storehouse", "+50 store") | |
+| Settlements | `settlements.gd` `total_storage()` (realm cap = base once + every city's own storage), `economy.cap_source`; the Outpost also has `storage: 50` | one stock for the realm |
+| Auto | `auto_jobs.gd` (`needs_adjacent` text: "Woodcutter needs a Storehouse next to it", `_storage_name`, "Storage full: build a Storehouse", `goal_buildings` list), `data/auto_jobs.json` | |
+| Tutorial / quests | `data/quests.json` quest `wood` "Storehouse + Woodcutter" (`build storehouse` + `build woodcutter`, counted by `model.count_by_type`), `data/hints.json` hint "Woodcutters must touch a Storehouse", test_tutorial_quests | |
+| Shop | no unlock rule for the Storehouse (always available); `shop.gd` counts types by id | |
+| Territory | `data/village.json` `influence_by_size` has keys "1", "2", "3" only: **a 4x4 would get radius 0 in village mode** (needs a "4" key) | |
+| Research | `techs.json` Granary: `storage_mult` 1.5 ("Storehouses hold +50% more") | |
+| Sprites | `tools/make_sprites.py` `make_storehouse` (16x16), `DESTRUCTIBLE` (flash `_w`), toolbar icon list; `tools/sprite_hashes.json` | |
+| Saves | `save_game.gd` VERSION 6; a building is saved as `{id, type, origin}` only (size comes from the catalog on load); `grid_model.place_with_id` **silently drops** a building whose tiles are taken, so a 1x1 save loaded as 4x4 would lose buildings | |
+| Tests using "storehouse" | economy 12, auto_jobs 33, nav 6, jobs 5, building_hp 5, tutorial_quests 4, influence 3, shop 2, tech_tree 2, army 2, live_production, settlements, raids, hostiles, touch, menu, grid_model (own type) | most run with village OFF (see below) |
+| Sims / shots with fixed Storehouse tiles | balance_sim, impress_sim, raid_sim, north_raid_sim, map_sim, settlement_sim (all at (21,22) or similar), plus shot scripts (art_shot, art_preview, rts_shot, people_shot, auto_shot, menu_shot, settlement_shot, biome_shot, resize_check) | |
+
+**How "behind Village.on()" can work (checked in code):** `Village.on()` is ON in the real game and OFF whenever a script is the main loop (every old suite and sim) unless `Village.forced = 1`. `building_catalog.gd` is already the place where village mode changes the catalog (`village_only`). So the plan is one new optional key per building entry, `"village": {...}`, merged over the entry when `Village.on()` (a `null` value removes a key). Non-village suites and sims then see EXACTLY today's 1x1 Storehouse with `needs_adjacent`, and their numbers cannot move. Suites that force village mode (auto_jobs panel part, shop, tutorial_quests, tech_tree, save_v6, impress, desires, ...) and the village sims (`balance_sim --village`, impress_sim) are the ones that see the 4x4, and only those get changed tiles. This looks possible, so I am not asking about it.
+
+### Step 2: design (proposal; Jamie answers below)
+**a. Numbers (Jamie decides).** Today: cost 10W, +50 storage, HP 30, impress 0.5, influence by size (1x1 = 2).
+- **Finding that changes the example numbers:** the start stock is Food 20, Wood 50, Stone 0. The opening is House 15W + Storehouse + Woodcutter 10W/5F + Farm 10W. Wood only comes from Woodcutters, and a Woodcutter needs the Storehouse. With the example cost 30 Wood + 10 Stone the start can NOT afford the opening: the Storehouse needs stone, stone needs a Quarry (25W + 10F, locked until House + Farm are built), and House 15 + Farm 10 + Quarry 25 = 50W leaves nothing, with no way to earn wood again (only quest rewards could rescue it). Any Storehouse over 15W also delays the Farm (15 + X + 10 + 10 <= 50 means X <= 15).
+- **Recommendation: cost 15 Wood (no stone), storage +200, HP 80, impress 1.0, influence radius 5 (new key "4": 5 in `influence_by_size`).** 15 W keeps the whole opening affordable at the start (exactly 50W). +200 is 4x today, so one Storehouse takes the cap from 100 to 300. HP 80 sits between Manor 70 and Monument 120. Impress 1.0 (Barracks 1.5, Research 2): a showpiece yard; the effect on impress_sim should be about +0.5 of ~23 standing, I will measure it. Influence continues the size ladder 2 / 3 / 4 / 5.
+
+**b. Woodcutter rule (Jamie decides).** Edge-touching a 4x4 would allow 16 Woodcutters in a tight ring.
+- **Recommendation: "within 6 tiles of a Storehouse" by straight tile distance** (the gap between the Woodcutter's tile and the nearest Storehouse tile is at most 6, so up to 5 free tiles between), counting the legacy small Storehouse too (so an old Woodcutter that touched one keeps working). Data keys: `"needs_near": {"types": ["storehouse", "small_storehouse"], "tiles": 6}`. Not walking distance: the economy would need the path grid, and production would then depend on roads and walls, which carriers must not do.
+- **Trees hook:** `Economy.source_check: Callable` (`source_check(info) -> bool`), unset = always true; the Woodcutter gets `"needs_source": "tree"`; only a building with that key asks the hook. Test: a check returning false stops a Woodcutter. No trees, no map change.
+- Old tests/sims: in village mode the Woodcutters' fixed tiles move only where the new 4x4 footprint covers them.
+
+**c. Old saves (Jamie decides; default as in the task).** Version 6 and older: on load every `storehouse` becomes the legacy type **`small_storehouse`** (1x1, +50 storage, HP 30, impress 0.5, cost 10W so the refund is 5W, own old sprite, not in the toolbar or shop, can still be removed). Version 7 saves never contain a 1x1 `storehouse`, so a `storehouse` there always means the 4x4. Done in `SaveGame._upgrade` only for saves older than 7 and only in village mode. Why this and not "keep the id and store sizes": the catalog would then give an old 1x1 the new +200, HP and sprite. Notes: the legacy type counts for the Woodcutter rule; for the quest `wood` the legacy Storehouse should count as a Storehouse (so an old save mid-chain is not stuck); impress "variety" sees it as one more type (a tiny bump only in an old save that also builds a new Storehouse). Settlement saves go through the same upgrade (per-city buildings).
+
+**d. Share order and pile steps (I decide).**
+- **Share order:** the realm stock fills `base_storage` first, then every building with `storage` in build order (home city by building id, then Settlement 1, 2, ... each by building id). A building's capacity is `storage x storage_mult` (Granary). Its share of a resource = clamp(stock - capacity of everything before it, 0, its capacity). Stock above the total cap (after a removal) shows as all full. The Outpost's +50 takes its place in the order but has no yard; the legacy small Storehouse takes its place and shows no piles (1x1).
+- **Pile steps:** empty + 5 steps per resource. step = 0 when share < 1, else `clamp(ceil(share / capacity * 5), 1, 5)` (a single unit already shows step 1; 5 = completely full). 20 pile sprites (4 resources x steps 1-5, 16 px wide) over 4 painted pads in the yard; piles are overlays drawn from the data, so nothing is stored in the save.
+- **Sprite layout (64x64):** hall in the top 38 rows (plank roof, stone wall, big double door), a low fence and a cobbled yard below with 4 pads at x = 0, 16, 32, 48. `_w` flash made by the existing flash helper. The legacy art is re-created as `small_storehouse.png` (pixel-identical to today's) so the old save and the non-village game keep it.
+
+**e. Carriers (I decide).** New sibling `scripts/carriers.gd` (own cap `MAX_CARRIERS = 8`, on top of the 16 walkers), village mode only; uses the walkers' path grid (roads cost less and are faster). One carrier per working, staffed producer (data key `"carries": "log" | "stone" | "sack" | "coin"` on Woodcutter, Quarry, Farm, Market), producers in building-id order until the cap. Route: producer door -> nearest reachable Storehouse door (cheapest path cost, ties by id) -> drop -> back empty -> wait -> again. No reachable Storehouse = no carrier. Re-planned on place / remove / jobs change; carriers vanish with their producer or Storehouse. Looks only: they never touch `Economy`.
+
+**f. Things I will also check:** the toolbar hover text ("Storage +200 each", "Must be within 6 tiles of a Storehouse"), the tutorial hint text ("Woodcutters must stand near a Storehouse"), the Auto reason text, `_storage_name`, and that the 4x4 fits the ring around the Keep in the real opening (sim tiles).
