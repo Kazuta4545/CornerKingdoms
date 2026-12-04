@@ -1,18 +1,36 @@
 {
-  "info": "Research (scripts/research.gd). One at a time; cost paid at the start; seconds of game time; only counts while a Research building stands (destroyed = paused, progress kept). needs = techs that must be done first. effect keys: building_hp_mult, regen_mult, lookouts, food_mult, train_speed, range_bonus {unit: tiles}.",
+  "info": "Research (scripts/research.gd). One at a time; cost paid at the start; seconds of game time; only counts while a Research building stands (destroyed = paused, progress kept). needs = techs that must be done first (tier 2 and 3 need two). tier + pos [column, row] place a tech in the tree screen. effect keys: building_hp_mult, regen_mult, lookouts, food_mult, train_speed, range_bonus {unit: tiles}, unlock [building ids] (those buildings carry needs_tech), storage_mult (Storehouse storage x), unit_hp_bonus {unit: HP}, soldier_regen_mult, dungeon_reward_mult, cost_mult (building costs x), influence_bonus (tiles).",
   "building": "research",
   "techs": [
-    { "id": "masonry", "name": "Masonry", "icon": "tech_masonry", "cost": { "wood": 30, "stone": 30 }, "seconds": 45,
+    { "id": "masonry", "name": "Masonry", "icon": "tech_masonry", "tier": 1, "pos": [0, 0], "cost": { "wood": 30, "stone": 30 }, "seconds": 45,
       "needs": [], "effect": { "building_hp_mult": 1.25 }, "info": "Buildings +25% HP" },
-    { "id": "repair_crews", "name": "Repair Crews", "icon": "tech_repair", "cost": { "wood": 20, "stone": 20, "gold": 10 }, "seconds": 40,
+    { "id": "repair_crews", "name": "Repair Crews", "icon": "tech_repair", "tier": 1, "pos": [0, 1], "cost": { "wood": 20, "stone": 20, "gold": 10 }, "seconds": 40,
       "needs": ["masonry"], "effect": { "regen_mult": 2.0 }, "info": "Buildings heal twice as fast" },
-    { "id": "lookouts", "name": "Lookouts", "icon": "tech_lookouts", "cost": { "wood": 25, "gold": 10 }, "seconds": 30,
+    { "id": "lookouts", "name": "Lookouts", "icon": "tech_lookouts", "tier": 1, "pos": [0, 2], "cost": { "wood": 25, "gold": 10 }, "seconds": 30,
       "needs": [], "effect": { "lookouts": true }, "info": "Raid warning when a run fails" },
-    { "id": "better_farms", "name": "Better Farms", "icon": "tech_farms", "cost": { "wood": 20, "food": 20, "stone": 10 }, "seconds": 40,
+    { "id": "better_farms", "name": "Better Farms", "icon": "tech_farms", "tier": 1, "pos": [0, 3], "cost": { "wood": 20, "food": 20, "stone": 10 }, "seconds": 40,
       "needs": [], "effect": { "food_mult": 1.2 }, "info": "Farms make +20% Food" },
-    { "id": "drill_yard", "name": "Drill Yard", "icon": "tech_drill", "cost": { "wood": 30, "stone": 20 }, "seconds": 45,
+    { "id": "drill_yard", "name": "Drill Yard", "icon": "tech_drill", "tier": 1, "pos": [0, 4], "cost": { "wood": 30, "stone": 20 }, "seconds": 45,
       "needs": [], "effect": { "train_speed": 1.25 }, "info": "Soldiers train 25% faster" },
-    { "id": "longbows", "name": "Longbows", "icon": "tech_longbows", "cost": { "wood": 20, "gold": 20 }, "seconds": 50,
-      "needs": ["drill_yard"], "effect": { "range_bonus": { "ranged": 1.0 } }, "info": "Archers +1 range" }
+    { "id": "longbows", "name": "Longbows", "icon": "tech_longbows", "tier": 1, "pos": [0, 5], "cost": { "wood": 20, "gold": 20 }, "seconds": 50,
+      "needs": ["drill_yard"], "effect": { "range_bonus": { "ranged": 1.0 } }, "info": "Archers +1 range" },
+
+    { "id": "stone_walls", "name": "Stone Walls", "icon": "tech_stone_walls", "tier": 2, "pos": [1, 0], "cost": { "wood": 30, "stone": 50 }, "seconds": 60,
+      "needs": ["masonry", "repair_crews"], "effect": { "unlock": ["stone_wall", "gate"] }, "info": "Unlocks Stone Wall + Gate" },
+    { "id": "granary", "name": "Granary", "icon": "tech_granary", "tier": 2, "pos": [1, 1], "cost": { "wood": 40, "food": 30, "stone": 20 }, "seconds": 55,
+      "needs": ["better_farms", "masonry"], "effect": { "storage_mult": 1.5 }, "info": "Storehouses hold +50% more" },
+    { "id": "watchtowers", "name": "Watchtowers", "icon": "tech_watchtowers", "tier": 2, "pos": [1, 2], "cost": { "wood": 40, "stone": 30, "gold": 15 }, "seconds": 60,
+      "needs": ["lookouts", "longbows"], "effect": { "unlock": ["watchtower"] }, "info": "Unlocks the Watchtower (shoots raiders)" },
+    { "id": "veterans", "name": "Veterans", "icon": "tech_veterans", "tier": 2, "pos": [1, 3], "cost": { "food": 40, "wood": 20, "gold": 25 }, "seconds": 60,
+      "needs": ["longbows", "repair_crews"], "effect": { "unit_hp_bonus": { "melee": 2, "ranged": 2 } }, "info": "Soldiers +2 max HP" },
+    { "id": "field_medics", "name": "Field Medics", "icon": "tech_medics", "tier": 2, "pos": [1, 4], "cost": { "food": 40, "wood": 25, "gold": 20 }, "seconds": 55,
+      "needs": ["better_farms", "lookouts"], "effect": { "soldier_regen_mult": 2.0 }, "info": "Soldiers heal twice as fast" },
+
+    { "id": "delving", "name": "Delving", "icon": "tech_delving", "tier": 3, "pos": [2, 0], "cost": { "wood": 50, "stone": 50, "gold": 40 }, "seconds": 90,
+      "needs": ["veterans", "stone_walls"], "effect": { "dungeon_reward_mult": 1.25 }, "info": "Dungeon rewards +25%" },
+    { "id": "bulk_orders", "name": "Bulk Orders", "icon": "tech_discounts", "tier": 3, "pos": [2, 1], "cost": { "wood": 60, "stone": 40, "gold": 40 }, "seconds": 90,
+      "needs": ["granary", "watchtowers"], "effect": { "cost_mult": 0.85 }, "info": "Buildings cost 15% less" },
+    { "id": "wide_banners", "name": "Wide Banners", "icon": "tech_banners", "tier": 3, "pos": [2, 2], "cost": { "wood": 50, "food": 50, "gold": 50 }, "seconds": 90,
+      "needs": ["granary", "field_medics"], "effect": { "influence_bonus": 1.0 }, "info": "Influence radius +1 tile" }
   ]
 }

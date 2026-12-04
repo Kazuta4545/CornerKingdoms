@@ -1,8 +1,11 @@
 extends PanelContainer
 ## Research panel (raids + biomes chat): opens when the Research building is
 ## clicked (no tool in hand). Fits the 256 px window between the stock bar
-## and the toolbar. One row per tech (data/techs.json):
-##   icon | name / cost + time | Start button, progress bar, "Done" or "Locked"
+## and the toolbar. Three tabs, Tier 1 / 2 / 3 (tech tree chat; a tier 2 or 3
+## tech needs two techs of the tiers before it). One row per tech
+## (data/techs.json):
+##   icon | name / cost + time (or what it needs while locked) | Start button,
+##   progress bar, "Done" or "Locked"
 ## plus a status line (what is being studied, or why it is paused) and an info
 ## line showing what the hovered tech does. Close: the x button, Esc, or
 ## clicking the Research building again. The game keeps running while it is
@@ -25,7 +28,9 @@ const COL_TITLE := Color("e6bf3e")
 
 var research: Node              ## research.gd
 var economy: Economy
-var rows: Dictionary = {}       ## tech id -> {"start": Button, "bar": Control, "state": Label, "cost": Label}
+var rows: Dictionary = {}       ## tech id -> {"start": Button, "bar": Control, "state": Label, "cost": Label, "row": Control, "tier": int}
+var tab := 1                    ## tier shown
+var tab_buttons: Dictionary = {}   ## tier -> Button
 var status: Label
 var info: Label
 var close_button: Button
@@ -49,6 +54,13 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 	title.add_theme_color_override("font_color", COL_TITLE)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	# Tier tabs share the title row (the panel is already ~190 px tall).
+	for tier in tiers():
+		var tb := _small_button("")
+		tb.custom_minimum_size = Vector2(36, 10)
+		tb.pressed.connect(show_tier.bind(tier))
+		head.add_child(tb)
+		tab_buttons[tier] = tb
 	close_button = _small_button("x")
 	close_button.custom_minimum_size = Vector2(11, 10)
 	close_button.pressed.connect(close)
@@ -56,13 +68,41 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 	status = UiKit.label("")
 	status.clip_text = true
 	v.add_child(status)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 1)
+	var most := 0
+	for tier in tiers():
+		most = maxi(most, _techs_of(tier).size())
+	list.custom_minimum_size = Vector2(0, most * (ROW_H + 1) - 1)
+	v.add_child(list)
 	for t in research.techs:
-		v.add_child(_row(t))
+		list.add_child(_row(t))
 	info = UiKit.label("")
 	info.add_theme_color_override("font_color", COL_DIM)
 	info.clip_text = true
 	v.add_child(info)
 	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+	refresh()
+
+
+## Tiers that have techs, ascending ([1, 2, 3]).
+func tiers() -> Array:
+	var out: Array = []
+	for t in research.techs:
+		var tier := int(t.get("tier", 1))
+		if not out.has(tier):
+			out.append(tier)
+	out.sort()
+	return out
+
+
+func _techs_of(tier: int) -> Array:
+	return research.techs.filter(func(t): return int(t.get("tier", 1)) == tier)
+
+
+func show_tier(tier: int) -> void:
+	tab = tier
+	_hover = ""
 	refresh()
 
 
@@ -112,7 +152,8 @@ func _row(t: Dictionary) -> Control:
 	state.custom_minimum_size = Vector2(RIGHT_W - 6, 0)
 	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	right.add_child(state)
-	rows[id] = {"start": start, "bar": bar, "state": state, "cost": cost, "name": nm}
+	rows[id] = {"start": start, "bar": bar, "state": state, "cost": cost, "name": nm, "row": h,
+		"tier": int(t.get("tier", 1))}
 	return h
 
 
@@ -142,8 +183,18 @@ func _small_button(text: String) -> Button:
 	return b
 
 
+## "Needs Masonry + Repair Crews" (every needed tech not finished yet).
+func _needs_text(id: String) -> String:
+	var names: PackedStringArray = []
+	for n in research.tech(id).get("needs", []):
+		names.append(str(research.tech(str(n)).get("name", n)))
+	return "Needs " + " + ".join(names)
+
+
 func open() -> void:
 	visible = true
+	if research.current != "":
+		tab = int(research.tech(research.current).get("tier", 1))
 	refresh()
 
 
@@ -174,6 +225,10 @@ func refresh() -> void:
 		var done: bool = research.is_done(id)
 		var studying: bool = research.current == id
 		var locked: bool = not research.missing_needs(id).is_empty()
+		r.row.visible = r.tier == tab
+		var cost: Label = r.cost
+		var need_text := _needs_text(id) if locked else ""
+		cost.text = need_text if locked else "%s  %ds" % [economy.amounts_text(research.tech(id).cost), int(research.tech(id).get("seconds", 30))]
 		# Keep these assignments idempotent: hiding then showing Start on every
 		# frame cancels a mouse press before its release can emit `pressed`.
 		start.visible = not done and not studying and not locked
@@ -190,6 +245,11 @@ func refresh() -> void:
 			state.add_theme_color_override("font_color", COL_DIM)
 		else:
 			start.disabled = why != ""
+	for tier in tab_buttons:
+		var tb: Button = tab_buttons[tier]
+		var n_done := _techs_of(tier).filter(func(t): return research.is_done(str(t.id))).size()
+		tb.text = "%d: %d/%d" % [tier, n_done, _techs_of(tier).size()]
+		tb.add_theme_color_override("font_color", COL_TITLE if tier == tab else Color("f4efe2"))
 	var cur: Dictionary = research.tech(research.current)
 	if cur.is_empty():
 		status.text = "Pick a tech to study" if research.has_building() else "Build a Research first"

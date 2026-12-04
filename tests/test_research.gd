@@ -40,7 +40,7 @@ func place(type: String, at: Vector2i) -> int:
 func _test_data() -> void:
 	var r = main.research
 	var ids: Array = r.techs.map(func(t): return t.id)
-	check(ids == ["masonry", "repair_crews", "lookouts", "better_farms", "drill_yard", "longbows"], "6 starter techs %s" % str(ids))
+	check(ids.slice(0, 6) == ["masonry", "repair_crews", "lookouts", "better_farms", "drill_yard", "longbows"], "6 tier-1 techs come first %s" % str(ids))
 	check(r.tech("repair_crews").needs == ["masonry"] and r.tech("longbows").needs == ["drill_yard"],
 		"Repair Crews needs Masonry, Longbows needs Drill Yard")
 	var ok := true
@@ -68,7 +68,7 @@ func _test_toolbar_and_panel() -> void:
 	place("keep", Vector2i(22, 18))
 	await frames(2)
 	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
-	check(tb.shown_indices().size() == 12 and not tb.compact and tb.page_count() == 2, "12 buttons (Wall added): paged toolbar, no compact mode")
+	check(tb.shown_indices().size() == 15 and not tb.compact and tb.page_count() == 2, "15 buttons (Wall, Stone Wall, Gate, Watchtower added): paged toolbar, no compact mode")
 	var all_in := true
 	for i in tb.shown_indices():
 		if tb.page_of(i) == tb.page and not (tb._buttons[i].is_visible_in_tree() and win.encloses(tb._buttons[i].get_global_rect())):
@@ -84,7 +84,7 @@ func _test_toolbar_and_panel() -> void:
 	check(panel.is_open(), "clicking the Research building opens the panel")
 	var pr: Rect2 = panel.get_global_rect()
 	check(win.encloses(pr) and pr.end.y <= tb.get_global_rect().position.y, "panel fits 256 px above the toolbar %s" % str(pr))
-	check(panel.rows.size() == 6, "a row per tech")
+	check(panel.rows.size() == 14, "a row per tech (tier tabs show 6 + 5 + 3)")
 	var r0: Dictionary = panel.rows["masonry"]
 	check(r0.start.visible and not r0.start.disabled, "Masonry: Start button")
 	check(panel.rows["repair_crews"].state.text == "Locked", "Repair Crews: Locked (needs Masonry)")

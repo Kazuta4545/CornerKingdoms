@@ -103,6 +103,9 @@ func world(cave_id: String) -> Node2D:
 	w.setup(data, d, cave_index(cave_id), main.catalog, town.economy, main.sfx, cave_id)
 	w.army.enemy_scale = town.army.enemy_scale   # difficulty, before any enemy spawns
 	w.army.range_bonus = town.army.range_bonus.duplicate()   # Longbows tech
+	w.army.set_soldier_bonuses(town.army.hp_bonus, town.army.soldier_regen_mult)   # Veterans, Field Medics
+	if main.research:
+		w.reward_mult = float(main.research.dungeon_reward_mult())   # Delving
 	w.visible = false
 	w.impacts.camera = main.camera
 	w.impacts.settings = main.settings

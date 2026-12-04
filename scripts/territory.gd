@@ -24,6 +24,8 @@ var keep_clearance := 2.0
 ## Extra radius added to every source (tests only: lets grid-input tests use
 ## the whole map, like they give themselves 99999 Wood).
 var bonus := 0.0
+## Wide Banners tech: tiles added to every influence radius (research.gd).
+var radius_bonus := 0.0
 ## Settlements: the id of their keep type ("outpost"); "" = the home Keep.
 var keep_override := ""
 ## Village mode: building size (largest side, as a string "1", "2"...) ->
@@ -48,6 +50,11 @@ func _on_change(_id: int) -> void:
 
 
 func _on_removed(_id: int, _info: Dictionary) -> void:
+	_dirty = true
+
+
+func set_radius_bonus(tiles: float) -> void:
+	radius_bonus = tiles
 	_dirty = true
 
 
@@ -79,7 +86,7 @@ func sources() -> Array:
 	for id in all:
 		var r := radius_of(catalog.get_type(all[id].type))
 		if r > 0.0:
-			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus])
+			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus + radius_bonus])
 	return out
 
 

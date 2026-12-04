@@ -35,6 +35,7 @@ Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoi
 ### Soldiers, walls and raids
 - **Training**: click the Barracks, then train one soldier at a time: a Shieldman (7 Food, 5 Wood) or an Archer (7 Food, 9 Wood), 4 seconds each.
 - **Walls**: the Wall (5 Wood, on the toolbar after the Road) blocks walking, but your soldiers can climb a wall and walk along connected sections, one soldier per section. Archers get +1 range on a wall.
+- **Tech tree**: build a Research hall and study techs (click it; tabs Tier 1 / 2 / 3). Tier 2 and 3 techs each need two earlier techs. **Stone Walls** unlocks the Stone Wall (2 Stone, 70 HP) and the **Gate**: soldiers and villagers walk through a Gate, raiders can't, so they break a wall or the gate instead. **Watchtowers** unlocks the Watchtower (shoots raiders within 5 tiles). Also: Granary (Storehouses +50%), Veterans (soldiers +2 HP), Field Medics (soldiers heal twice as fast), Delving (dungeon rewards +25%), Bulk Orders (buildings cost 15% less), Wide Banners (influence +1 tile).
 - **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About four minutes after you place your Keep it starts sending raiding parties (2 raiders, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select them and right click to send them somewhere else.
 
 ## Build from source

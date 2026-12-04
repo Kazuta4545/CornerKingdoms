@@ -38,6 +38,11 @@ var reserved := 0
 var territory: Territory
 var unit_blocker: Callable
 var rate_mult: Dictionary = {}     ## resource id -> production multiplier (techs)
+## Granary tech: Storehouse storage x; Bulk Orders tech: building cost x.
+var storage_mult := 1.0
+var cost_mult := 1.0
+## func(type) -> "" or why the building is locked by a tech (research.gd).
+var tech_lock: Callable
 ## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
 ## this city's own storage_capacity(), as with a single town.
 var cap_source: Callable = Callable()
@@ -107,7 +112,7 @@ func storage_capacity() -> float:
 		return INF
 	var cap := base_storage
 	for info in model.buildings_view().values():
-		cap += float(catalog.get_type(info.type).get("storage", 0))
+		cap += float(catalog.get_type(info.type).get("storage", 0)) * storage_mult
 	return cap
 
 
@@ -126,6 +131,10 @@ func update_caps() -> void:
 func check_place(type: Dictionary, origin: Vector2i) -> String:
 	if not model.can_place(origin, type.size):
 		return "Tiles blocked"
+	if tech_lock.is_valid():
+		var locked: String = tech_lock.call(type)
+		if locked != "":
+			return locked
 	if type.get("unique", false) and model.count_by_type(type.id) > 0:
 		return "Only one %s" % type.name
 	if territory:
@@ -139,9 +148,21 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 	var w := int(type.get("workers", 0))
 	if w > 0 and pop_used() + w > population_capacity():
 		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
-	if not resources.can_afford(type.cost):
-		return "Need " + amounts_text(resources.missing(type.cost))
+	var cost := cost_of(type)
+	if not resources.can_afford(cost):
+		return "Need " + amounts_text(resources.missing(cost))
 	return ""
+
+
+## What building `type` costs now (Bulk Orders: x cost_mult, rounded up, at
+## least 1 of each resource it costs). Exactly type.cost with no discount.
+func cost_of(type: Dictionary) -> Dictionary:
+	if cost_mult == 1.0:
+		return type.get("cost", {})
+	var out := {}
+	for r in type.get("cost", {}):
+		out[r] = maxi(1, ceili(float(type.cost[r]) * cost_mult - 0.0001))
+	return out
 
 
 ## Pays and places, or changes nothing. Returns "" on success, else the reason.
@@ -149,7 +170,7 @@ func try_place(type: Dictionary, origin: Vector2i) -> String:
 	var reason := check_place(type, origin)
 	if reason != "":
 		return reason
-	resources.spend(type.cost)
+	resources.spend(cost_of(type))
 	model.place(type.id, origin, type.size)
 	return ""
 
@@ -184,8 +205,9 @@ func try_remove(cell: Vector2i) -> String:
 ## {wood: 7} = what removing a building of `type` gives back.
 func refund_for(type: Dictionary) -> Dictionary:
 	var out := {}
-	for id in type.get("cost", {}):
-		var amount := floori(float(type.cost[id]) * refund_fraction)
+	var cost := cost_of(type)
+	for id in cost:
+		var amount := floori(float(cost[id]) * refund_fraction)
 		if amount > 0:
 			out[id] = amount
 	return out
@@ -301,7 +323,7 @@ func amounts_text(amounts: Dictionary) -> String:
 
 ## Status-line summary for the toolbar: "Farm 10W  +0.5F/s  1 worker"
 func type_summary(type: Dictionary) -> String:
-	var s := "%s %s" % [type.name, amounts_text(type.cost)]
+	var s := "%s %s" % [type.name, amounts_text(cost_of(type))]
 	var produces: Dictionary = type.get("produces", {})
 	for r in produces:
 		s += "  +%s%s/s" % [str(produces[r]), short_names.get(r, r)]
@@ -320,7 +342,7 @@ func type_summary(type: Dictionary) -> String:
 func type_details(type: Dictionary) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	lines.append("%s  %dx%d" % [type.name, type.size.x, type.size.y])
-	lines.append("Cost: " + amounts_text(type.cost))
+	lines.append("Cost: " + amounts_text(cost_of(type)))
 	var produces: Dictionary = type.get("produces", {})
 	for r in produces:
 		lines.append("Makes %s%s/s" % [str(produces[r]), short_names.get(r, r)])
