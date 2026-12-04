@@ -242,7 +242,8 @@ func _ready() -> void:
 		var p: Dictionary = SaveGame.pending
 		SaveGame.pending = {}
 		apply_save(p.state)
-		show_message(str(p.get("label", "Game loaded")), NEWS_SECONDS)
+		var note := storehouse_note()
+		show_message(note if note != "" else str(p.get("label", "Game loaded")), NEWS_SECONDS)
 
 
 ## Point main's aliases (model, army, ...) at city `t`.
@@ -775,13 +776,39 @@ func collect_state() -> Dictionary:
 	return s
 
 
+## What the last load did to old 1x1 Storehouses (storehouse_upgrade.gd), all cities.
+var storehouse_report := {"upgraded": 0, "legacy": 0}
+
+
+func add_storehouse_report(r: Dictionary) -> void:
+	storehouse_report.upgraded += int(r.get("upgraded", 0))
+	storehouse_report.legacy += int(r.get("legacy", 0))
+
+
+## "Loaded: 2 Storehouses grew to 4x4" (or "" when the load touched none).
+func storehouse_note() -> String:
+	var up := int(storehouse_report.upgraded)
+	var small := int(storehouse_report.legacy)
+	if up == 0 and small == 0:
+		return ""
+	if small == 0:
+		return "Loaded: %d Storehouse%s grew to 4x4" % [up, "" if up == 1 else "s"]
+	if up == 0:
+		return "Loaded: %d Storehouse%s stay%s small" % [small, "" if small == 1 else "s", "s" if small == 1 else ""]
+	return "Loaded: %d grew to 4x4, %d stay%s small" % [up, small, "s" if small == 1 else ""]
+
+
 ## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
 ## after a Load reloaded the scene; tests call it the same way.
 func apply_save(s: Dictionary) -> void:
 	applying_save = true
+	storehouse_report = {"upgraded": 0, "legacy": 0}
 	if village:
 		village.before_load()
 	impacts.loading = true
+	var upgrade := {}
+	if village and s.get("storehouse_upgrade", false):   # a save older than version 7: 1x1 Storehouses
+		upgrade = StorehouseUpgrade.run(s.buildings, model, catalog, s.get("building_hp", {}))
 	for b in s.buildings:
 		var t := catalog.get_type(str(b.type))
 		if t.is_empty():
@@ -795,6 +822,9 @@ func apply_save(s: Dictionary) -> void:
 	for id in s.stock:
 		if economy.resources.stock.has(id):
 			economy.resources.stock[id] = float(s.stock[id])
+	add_storehouse_report(upgrade)
+	for r in upgrade.get("refund", {}):
+		economy.resources.add(r, float(upgrade.refund[r]))   # the refund of the replaced 1x1 Storehouses
 	economy.reserved = int(s.reserved)
 	barracks.queues.clear()
 	for id in s.queues:

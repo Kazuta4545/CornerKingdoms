@@ -126,9 +126,10 @@ func _frames_for(type_id: String) -> Array[Texture2D]:
 		var first := _texture_for(type_id)
 		if first:
 			list.append(first)
+			var art := catalog.sprite_of(type_id)
 			var n := 1
-			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [type_id, n]):
-				list.append(load(BUILDING_DIR + "%s_%d.png" % [type_id, n]))
+			while ResourceLoader.exists(BUILDING_DIR + "%s_%d.png" % [art, n]):
+				list.append(load(BUILDING_DIR + "%s_%d.png" % [art, n]))
 				n += 1
 		_frame_lists[key] = list
 	return _frame_lists[key]
@@ -146,7 +147,7 @@ func neighbour_mask(info: Dictionary) -> int:
 
 
 func _texture_for(type_id: String) -> Texture2D:
-	return Tex.tex(BUILDING_DIR + type_id + ".png")
+	return Tex.tex(BUILDING_DIR + catalog.sprite_of(type_id) + ".png")
 
 
 # --- Tools ------------------------------------------------------------------
@@ -372,7 +373,7 @@ func _draw() -> void:
 			if ftex:
 				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % info.type)
+			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % catalog.sprite_of(str(info.type)))
 			if w:
 				tex = w
 		if tex:

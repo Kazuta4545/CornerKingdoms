@@ -294,6 +294,10 @@ func load_village(s: Dictionary) -> void:
 ## main.apply_save for the home town). The dungeon view is not restored here.
 func load_state(s: Dictionary) -> void:
 	impacts.loading = true
+	var upgrade := {}
+	if main.village != null and s.get("storehouse_upgrade", false):   # older than save version 7
+		upgrade = StorehouseUpgrade.run(s.buildings, model, catalog, s.get("building_hp", {}))
+		main.add_storehouse_report(upgrade)
 	for b in s.get("buildings", []):
 		var t := catalog.get_type(str(b.type))
 		if t.is_empty():
@@ -302,6 +306,8 @@ func load_state(s: Dictionary) -> void:
 		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
 	model.set_next_id(int(s.get("next_building", model.next_id())))
 	impacts.loading = false
+	for r in upgrade.get("refund", {}):   # after the placing: the new 4x4s raise the realm cap
+		economy.resources.add(r, float(upgrade.refund[r]))
 	building_hp.load_state(s.get("building_hp", {}))
 	economy.reserved = int(s.get("reserved", 0))
 	barracks.queues.clear()
