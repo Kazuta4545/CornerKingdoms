@@ -115,6 +115,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		view.walkers.jobs = economy.jobs
 		view.walkers.replan()
 		economy.jobs.changed.connect(view.walkers.replan)
+	if view.carriers:   # village mode: items on the way to the Storehouse
+		view.carriers.economy = economy
 	parent.add_child(view)
 	parent.add_child(army)
 	impacts = ImpactsScript.new()
@@ -215,6 +217,8 @@ func set_viewed(on: bool) -> void:
 	view.set_process(on)
 	if view.walkers:
 		view.walkers.set_process(on)
+	if view.carriers:
+		view.carriers.set_process(on and not view.carriers.carriers.is_empty())
 	if view.terrain:
 		view.terrain.set_process(on)
 	if dungeons:

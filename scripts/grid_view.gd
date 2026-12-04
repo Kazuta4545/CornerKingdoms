@@ -32,6 +32,7 @@ const FX_DIR := "res://assets/sprites/fx/"
 const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
 const WalkersScript := preload("res://scripts/walkers.gd")
+const CarriersScript := preload("res://scripts/carriers.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
 const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
@@ -79,11 +80,15 @@ var yard_shares: Callable = Callable()
 var hover_cell: Vector2i = NO_CELL
 var terrain: Node2D                 ## terrain_view.gd
 var walkers: Node2D                 ## walkers.gd, drawn above the buildings
+var carriers: Node2D                ## carriers.gd (village mode only: items to the Storehouse)
 var animate := true:                ## false = freeze smoke, crops, water, walkers
 	set(v):
 		animate = v
 		if walkers:
 			walkers.animate = v
+		if carriers:
+			carriers.animate = v
+			carriers.set_process(v and not carriers.carriers.is_empty())
 		if terrain:
 			terrain.animate = v
 var anim_time := 0.0
@@ -105,6 +110,10 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, biome := "") -> void:
 	walkers = WalkersScript.new()
 	walkers.setup(model, catalog)
 	add_child(walkers)
+	if preload("res://scripts/village.gd").on():
+		carriers = CarriersScript.new()
+		carriers.setup(walkers, model, catalog)
+		add_child(carriers)   # above the walkers
 
 
 func _process(delta: float) -> void:
