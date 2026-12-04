@@ -2394,3 +2394,119 @@ The page is capped at about 15 fps by the software renderer (66.7 ms steps), and
 - **Old tests / sims changed:** `test_save_v6` (3 version checks), `test_shop` (1x1 example + a new radius check), `test_tutorial_quests` (the Woodcutter hint text), `balance_sim` and `impress_sim` (village layout tiles only). `test_storehouse` and `test_save_v7` are new suites, adjusted for the 10 Wood decision.
 - **NOT verified:** the Windows exe (not exported or run), a real phone and Safari (only Playwright Chromium with the iPhone 13 preset, software WebGL), hand play of the new Storehouse, carriers on real roads in a busy town, sound, and the real Windows save folder.
 - **Open questions for Jamie:** (1) `impress --pure` now FAILs (accepted): do you want that sim's expectation changed, or left as a known knife-edge? (2) The Woodcutter rule is "within 6 tiles" by distance only, not by walking: should a Woodcutter walled off from its Storehouse still work? (3) Carriers show only for producers with a villager at work, one per producer, at most 8: more or fewer? (4) Pile steps are 5 per resource; the Outpost and the legacy Small storehouse draw no piles.
+
+## Growing map (2026-12-04, branch `claude/growing-map`, from origin/main 7e8c974)
+Jamie's task: ONE map per game that grows. Clearing every cave of the current land grows the map by one step, automatically, at most 5 times, with one short message. No Settlement unlock, no C prompt, no city button, no second city. Old saves (version 7 and older, with or without Settlements) keep loading without losing a building. Nothing goes to main, the site or Vercel; no PR until Jamie says "push".
+
+### Status (updated after every step)
+- [x] Step 1: baseline + inspection
+- [x] Step 2: design written below; **waiting for Jamie's answers to the five questions** (no game code changed yet)
+- [ ] Step 3: save migration (tests first)
+- [ ] Step 4: growth core + trigger
+- [ ] Step 5: new land content
+- [ ] Step 6: big-grid performance and UI (measure, fix)
+- [ ] Step 7: Settlement flow out of the player's game
+- [ ] Step 8: sims before / after
+- [ ] Step 9: phone + web
+- [ ] Step 10: final run, commit, push, report
+
+### Step 1: baseline and inspection (done)
+- **Start commit:** origin/main 7e8c974 is the merge of PR #4 (4x4 Storehouse, carriers, save v7), so the branch starts there. The repo was cloned read-only over https: attaching it with push access was refused by this session's permission check, so nothing is pushed yet (see the report).
+- Godot 4.7.2 stable Linux from godotengine/godot-builds, SHA-512 matched `SHA512-SUMS.txt`, linked as `godot`; `--import` exit 0, tree clean.
+- **Suites: 46 suites, 2878 passed, 0 failed**, every exit code 0, no script errors (2 at a time on this 2-core machine, each with its own `XDG_DATA_HOME`; test_save, test_save_v2, test_save_v6 one after another). Equal to the task's baseline. Counts: achievements 30, army 73, auto_defend 11, auto_jobs 318, building_hp 45, camera 44, carriers 74, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, grid_model 33, growth 41, hostiles 18, impress 104, influence 48, jobs 95, live_production 15, maps 38, menu 60, nav 16, neutral_camps 56, people_panel 51, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 54, save_v7 60, scene 38, settings 19, settlements 85, sfx 158, shop 76, storehouse 81, tech_tree 127, touch 17, tutorial_quests 70, walkers 14, walls 48, window 52, yards 78.
+- **Sims (all 11 on the same commit; the logs are kept for line-by-line diffs later):**
+
+| Sim | Baseline |
+|---|---|
+| balance (plain) | Mossy Hollow cleared 4:21, 1 of 6 lost, PASS |
+| balance --village (--latch: identical log) | barracks 0:43, army 1:49, arrival 2:07, cleared 2:19, 1 of 6 lost, PASS |
+| impress (--latch: same times) | first level 5:58, Imp 50.8 at 6:00, 75.8 at 12:00, PASS |
+| impress --pure | FAIL, never (known, accepted) |
+| raid | 3 raiders killed, 1 soldier lost, PASS |
+| map | 20 maps PASS (army 3:52, cleared 4:15-4:23) |
+| settlement | x1.2 cleared 4:21 (2 lost), x1.0 4:19 (1 lost), PASS |
+| dungeon | PASS (levels 1-3: 1:02 / 1:26 / 2:17) |
+| north_raid | 4 raids, 14 killed, 0 lost, lowest Keep HP 142, PASS |
+
+#### Where Settlements, cities, the C key and the city button are used
+| Where | What |
+|---|---|
+| `scripts/settlements.gd` | unlock (`check_unlock`: every cave of the newest city cleared), `unlock_text` "All caves cleared! Settle <map>: press C", `cycle` (C / button: switch, ask, found), `city_count`, `can_found`, `city_text`, `total_storage` (realm cap), `alert` (button blinks), save keys `settlements`, `view_town`, `unlocked` |
+| `scripts/main.gd` | `settlements` node (:199), `found_settlement` (:445), `show_town` (:480), cave cleared -> `check_unlock` / `unlock_text` (:569), `KEY_C` -> `cycle` (:685), save / load (:773, :844, :860), Outpost fell (:383), `set_difficulty` x `enemy_mult` (:757) |
+| `scripts/town.gd` | `index`, `short_name`, `enemy_mult`, `all_caves_cleared` (:185), per-Settlement `save_state` / `load_state` |
+| `scripts/hud.gd` | the city button (:87-108), hidden until a Settlement is unlocked |
+| `scripts/save_game.gd` | v3 keys, `_upgrade` 2 -> 3, `check_state` (`settlements` entries, `view_town` range, `unlocked`) |
+| quests, hints, achievements | `quests.gd` goals `all_caves`, `found`, `outpost`; `data/quests.json` 10 "Clear every cave", 11 "Found a Settlement", 12 "Place your Outpost"; `tutorial.gd` conditions `no_outpost`, `outpost`, `more_caves`, `unlocked`, `can_found`, `founded`; `data/hints.json` "outpost", "caves" ("Clear every cave to unlock a Settlement"), "found" ("Press C twice to found a Settlement"); `data/achievements.json` Clean Sweep (all_caves), New Horizons (found 1), Realm of Three (found 2) |
+| loops over `main.towns` | settlements.gd 11, tutorial.gd 10, village.gd 9, quests.gd 8, achievements.gd 3, research.gd 2, store_yards.gd 1 |
+| other | `territory.keep_override` ("Keep only at home" / "Outposts go in Settlements"), `economy.cap_source` + the shared stock, `toolbar.add_type` (Outpost button), `minimap.set_town`, `impacts.silent`, `raids.gd` (Outpost target, horn off screen), `dungeons.gd` (`town`), `building_catalog.gd` "outposts", `data/settlements.json`, `data/buildings.json` "outposts" |
+| `city_count` | settlements.gd only |
+| tests | `test_settlements` (85, non-village), `settlement_sim`, `settlement_shot`; village suites that call `main.found_settlement()` directly: auto_jobs, save_v6, save_v7, shop, tech_tree (yards uses Settlement towns too); `test_tutorial_quests` presses C, C and checks the Settlement hints and quest ids |
+
+#### Where the 48 x 40 grid size is baked in
+| Where | What |
+|---|---|
+| `data/buildings.json` "grid" -> `building_catalog.grid_size` -> `town.gd:65` | the model size |
+| `grid_model.gd` `in_bounds` | 0..width, 0..height |
+| `terrain_view.gd:112-135` | every tile in ONE `_draw`, redrawn 1.5 times a second for the water frame, plus the grid lines |
+| `minimap.gd` (:60-63, :82, :162, :171-179, :202) | 1 px per tile image of the whole map; its size sets the HUD width; every tile refreshed after any change |
+| `camera_rig.gd` `map_size`, clamp 0..max | `main.gd:136, :499` and `dungeons.gd:363` pass the model size |
+| `army.gd` | `rebuild_nav` over Rect2i(0, 0, w, h), every tile (:301); a removed building = full rebuild of every tile and every leash (:226); leash grids clipped to (0, 0, w, h) (:353); route ids `y * width + x` (:530-535, needs x >= 0); `NONE = (-1, -1)` (:78) |
+| `walkers.gd` | region (0, 0, w, h) (:65); full rebuild of every tile on EVERY place / remove / terrain change (:49-59, :82); door sentinel (-1, -1) (:124) |
+| `territory.gd:124-125` | influence clamped to 0..w / 0..h |
+| `grid_view.gd` | `NO_CELL = (-1, -1)` (:28), outline clamp (:445); 8 redraws a second walk every building and every influence tile (`_draw_ring`) |
+| `camps.gd:98-105` | placement scans every tile, 0-based edge checks; `rebuild_nav_full` per camp |
+| `caves.gd:97-102` | North Burrow searched in the top rows of the 48-wide map; (-1, -1) = no start tile / not found |
+| `raids.gd:117, :203` | `source_tile (-1, -1)` = no burrow (saved in v5+ files) |
+| `main.gd:141, :503`, `camps.gd:98` | start tile default = map centre |
+| `save_game.gd` | no size check (buildings, units and the camera are type-checked only) |
+| not affected | dungeons (own 24 x 20 grids), `map_catalog.preview_image` (the 48 x 40 New game picture), the 20 map files |
+| tests that assume 48 x 40 | test_camera :22 / :37, test_maps :94, test_dungeon :226 / :299, test_save :202 (`camera.map_size`): all non-village, so they never see a growth |
+
+**Tests, sims and shots with fixed tiles:** 67 files use literal tiles (most: storehouse 58, carriers 50, save_v7 44, economy 43, tech_tree 36; sims: impress 7, balance 6, raid 5, north_raid 4, settlement 2, map 1, dungeon 1). With rule (a) below the first map keeps its tiles, so none of them has to change because of the growth.
+
+### Step 2: design (proposal; five questions for Jamie at the end)
+
+**a. Coordinates (I decide): tiles never move.** The first map keeps its tiles (0..47, 0..39): the Keep stays at (22,18), every building, cave, camp, map object, dungeon and unit keeps its coordinates, and old saves need no coordinate change. Land added on the left or top gets negative tile numbers. `GridModel` gets `bounds: Rect2i` (default (0, 0, 48, 40)); `width` / `height` stay as the bounds size, so old code and tests keep working; `in_bounds` and every loop that ran 0..width use the bounds. Checked in Godot 4.7.2 (a scratch script): AStarGrid2D works with a region at negative tiles (paths, solid points, `is_in_boundsv`), and changing the region resets every point, so a growth rebuilds each grid once. The (-1, -1) sentinels (`grid_view.NO_CELL`, `army.NONE`, the walkers' door, the caves' "not found") become a tile far outside any map; `raids.source_tile (-1, -1)` stays as it is (it is in saved files) because the burrow always sits inside the first map. This works whatever the answer to question 3 is.
+
+**b. One growth (I decide the mechanics).** When the last cave of the home map is cleared (village mode only), at the end of that frame:
+1. the new land for step k is made (c. below), checked against the live game;
+2. `model.set_bounds()` to the next size; its lakes, rocks, map objects, caves and camps go on the map;
+3. every grid follows once: army nav + leashes, walkers (carriers use them), influence (marked dirty: rings now reach past the old edge), terrain chunks, minimap, camera limits;
+4. the new caves' first waves appear as on a fresh map; one status line "The land grows! (2/5)" with the research chime; quests, hints and achievements get a `grow` event.
+Nothing that exists moves. The 5th growth is the last: clearing that land's caves only shows the normal "cleared" line. Each step happens once (a level counter, saved).
+
+**c. New land content (I decide the rules; numbers go in a new `data/growth.json`).**
+- Look: the home map's biome (its ground, liquid, rock and decor art); no new sprites.
+- Caves: 3, 4, 4, 5, 5 per step, placed like the hand-made maps (2-3 tiles inside the new outer edge, corners first, then the middle of each side); 2x2 cave terrain, leash 7, spawn 3, dungeon layouts hollow / den / pit in turn, names from short word lists ("Far Hollow"). A cave's leash stays clear of every building and of the other caves' leashes, and it keeps the Keep rule (keep radius + leash + clearance). Its spawn ring stays outside the player's land when there is room; if the land already covers the whole new band, the cave still goes in the new band, never on a building.
+- Camps (village mode): 1 per step where one fits, with the camps.gd rules and the scan limited to the new band (hall in the new band, ring clear of buildings, the player's land, caves and other camps).
+- Lakes and rock blobs: 1-3 of each per step; map objects (rocks, crates, barrels) 2-4. All inside the new band and none within 3 tiles of the old edge, so the old border always stays walkable and the new land can never wall in a building. Check: every new cave mouth is reachable on foot from the Keep (objects count as breakable); if not, that step's terrain is rolled again with the next seed.
+- Seeds: map id + step, so the same layout gives the same land. The result is SAVED (d.), so a later change to the generator can never put a lake on a saved building.
+- Difficulty: question 5.
+
+**d. Save version 8 (I decide the mechanics; what happens to Settlements is question 4).**
+- New top-level key, written only once the map has grown: `"growth": {"level": k, "steps": [{"bounds": [x, y, w, h], "water": [[x, y, w, h], ...], "rock": [...], "objects": [{type, tile}], "caves": [full cave entries + "mult"]}, ...]}`. Camps of the new land go in the existing `camps` list (plus an optional `mult`); their guards and the caves' progress (waves, cleared, rewards paid) are saved where they always were (army units; the `caves` list by id); dungeons by cave id as before.
+- Load order: the town is built on the first map, THEN the saved steps are replayed (bounds, terrain, objects, caves; no waves and no camps yet), THEN the buildings are placed, so a building on new land always fits. `check_state` checks the key (level 0-5, as many steps as the level, each bounds containing the one before, numbers in every rect, the cave entries).
+- Versions 7 and older: no `growth` = level 0, the first map. **A save whose home caves are all cleared grows once right after loading** (size 2, with the message), because that is the trigger. Settlement saves: question 4. The 4x4 Storehouse upgrade of version 6 and older runs as before.
+- A game without village mode (every old suite and sim) writes no `growth` key and never grows; its saves only change the version number.
+
+**e. Behind `Village.on()`.** The trigger and the generator run only in village mode, i.e. in the real game. Non-village runs (every old suite and sim) keep the 48 x 40 map and the old Settlement flow, so their numbers cannot move. A saved `growth` is always applied on load, in any mode, so no building is ever dropped.
+
+**f. Settlement flow out of the player's game.** In village mode: no unlock, no "press C" line, no founding; quest, hint and achievement texts change (question 5). `main.found_settlement()` stays as the code that rebuilds a saved Settlement, so the village suites that call it directly keep working. Non-village keeps the old flow for `test_settlements` and `settlement_sim`.
+
+**g. Performance (I decide; step 6 measures before / after, native and web).** The paused Expanding world spike (old engine, 4 cores) measured at 48 x 40: nav rebuild 2.6 ms, walkers rebuild 2.4 ms (on every building placed), minimap refresh 5.4 ms (every change), terrain redraw 4.6 ms (1.5 times a second); at 192 x 160: 25 / 15 / 36 / 37 ms natively and 158 / 94 / 209 / 855 ms in the web build with the CPU throttled 4x (a phone stand-in). So whatever the final size, these are built before the measurement:
+1. terrain in 16 x 16-tile chunks, each drawn once; only chunks with water redraw for the water frame;
+2. minimap: the same 48 x 40 box (the HUD keeps its width), the whole map sampled into it (buildings and caves win over grass in a pixel), refreshed only around what changed; a full refresh only on growth, load and city switch;
+3. the walkers' grid and the army's grids updated per changed tile on place / remove / terrain (a full rebuild only on growth);
+4. camp placement scans only the new band;
+5. the influence ring drawn on its own layer, redrawn only when the land changes;
+6. units: at most one land's caves are alive at a time (the next growth needs all of them cleared); camps are the long-lived units, measured.
+
+**h. Tests (written first in each step and seen failing).** New suites: `test_save_v8.gd` (v7, v6 and v3 fixtures with and without Settlements, an all-caves-cleared save, v8 round trips at every level 0-5, broken `growth` refused), `test_map_grow.gd` (coordinates, buildings, Keep, influence, caves, camps and cleared dungeons unchanged by a growth; at most 5; each once; new land walkable and buildable only inside influence; the trigger; no "settle", no C prompt, no second town in village mode), `test_new_land.gd` (caves exist and can be cleared, leash / clearance rules to the Keep and each other, clearing them grows the map; camps, objects, biome, difficulty, reachability), `test_big_map.gd` (camera limits, minimap mapping, walker / carrier / army paths over negative tiles, terrain chunks, incremental grids equal to a full rebuild, raids, Storehouse piles and Auto at the biggest size). A new `grow_sim.gd` (an army per step: time and losses per land) for the difficulty table.
+**Old tests I expect to change** (each will be listed here when it happens): `test_save_v6:18` and `test_save_v7:26, 164, 203` (they say "version 7"; the version moves to 8); `test_tutorial_quests` (it presses C, C to found a Settlement and checks the Settlement hint and quest texts); perhaps `test_achievements` (if the achievement texts change, question 5). Nothing else should change: the non-village suites never grow, and the village suites keep the first map's tiles.
+
+### Questions for Jamie (one batch; my recommendation is (a) each time)
+1. **Sizes.** (a) 48x40 -> 68x56 -> 88x72 -> 108x88 -> 128x104 -> 148x120 (each growth adds 10 tiles left and right, 8 top and bottom; the last is 3x as wide and tall, 9.25x the tiles). (b) smaller, +8 / +6 per side: ... -> 128x100 (6.7x the tiles). (c) bigger, +12 / +10 per side: ... -> 168x140 (12.25x). Why (a): it is the "2-3x" you expected, each new band is wide enough for a cave and its leash, and with the fixes in g. the map size stops costing frame time; the number of units is the real cost and stays bounded.
+2. **Trigger.** (a) every cave of the current land cleared (the North Burrow raid cave does not count). (b) the next impressiveness level (there are only 3 levels above the first, so not 5 steps). (c) a building count (for example 15 / 30 / 50 / 75 / 100).
+3. **Where the land grows.** (a) all four sides: the city stays in the middle; the camera stays where it is and can scroll further; the minimap keeps its size and shows the whole map, a bit more zoomed out after each growth. (b) only east and south (the city ends up in the top-left corner). (c) all four sides, but the minimap shows only the area around the camera at 1 px per tile.
+4. **Old Settlement saves and the other maps.** (a) Settlements stay as legacy cities: they load with every building, villager, cave and camp, keep running and sharing the stock; C and the city button appear only in such a save and only switch city (never found one); the home map grows as usual. All 20 map files stay (New game picker, legacy cities); the new land uses the home map's biome; nothing is deleted. (b) merge: move each Settlement's buildings onto the home map's new land where they fit (a whole town rarely fits; whatever did not fit would have to stay a legacy city anyway). (c) remove the Settlement code and files (old Settlement cities would be lost; not recommended).
+5. **Difficulty and texts.** (a) enemies of step k's land x(1 + 0.2k) on top of the difficulty slider (x1.2 ... x2.0, the old Settlement step), waves +1 every 2 steps, rewards +25% per step, 1 camp per step. Quest 10 stays "Clear every cave" (= the current land), 11 becomes "Grow the land twice" (+30F 30W), 12 "Win over a camp" (moved up), 13 "Grow the land 5 times" (+50G). Hints: "Clear every cave to grow the land" replaces the Settlement hint, "Press C twice..." goes, a new hint after the first growth: "New caves wait at the edge". Achievements keep their ids: New Horizons = "Grow the land", Realm of Three becomes "Vast Realm: grow the land 5 times". (b) as (a) but x(1 + 0.3k). (c) your own texts.
