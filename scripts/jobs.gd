@@ -251,6 +251,17 @@ func _allocate() -> void:
 			left -= take
 
 
+## People of `job` that really work (their building is active).
+func working(job: String) -> int:
+	if _dirty:
+		_allocate()
+	var n := 0
+	for id in _filled:
+		if job_of(catalog.get_type(model.get_building(id).type)) == job:
+			n += int(_filled[id])
+	return n
+
+
 ## People of `group` ("idle" or a job id).
 func group_count(group: String) -> int:
 	return idle() if group == IDLE else count(group)

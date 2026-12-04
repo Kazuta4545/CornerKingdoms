@@ -108,9 +108,39 @@ func set_city_button(shown: bool, text: String) -> void:
 		_place()
 
 
+## People button (village mode): opens the People panel; shows how many
+## villagers are idle. Row under the minimap and the army buttons.
+var people_button: Button
+
+
+func add_people_button(on_press: Callable) -> Button:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(row)
+	people_button = _army_button("people.png", on_press, row)
+	people_button.text = "People"
+	people_button.clip_text = true
+	people_button.custom_minimum_size.x = minimap.custom_minimum_size.x
+	_place()
+	return people_button
+
+
+func set_people_button(text: String, alert: bool) -> void:
+	if people_button == null:
+		return
+	if people_button.text != text:
+		people_button.text = text
+	var c := Color("f6e49a") if alert else Color.WHITE
+	if people_button.modulate != c:
+		people_button.modulate = c
+
+
 ## Controls that should stop clicks reaching the map.
 func blockers() -> Array[Control]:
-	return [minimap, melee_button, ranged_button]
+	var out: Array[Control] = [minimap, melee_button, ranged_button]
+	if people_button:
+		out.append(people_button)
+	return out
 
 
 func _army_button(icon: String, on_press: Callable, row: HBoxContainer) -> Button:

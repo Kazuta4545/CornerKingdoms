@@ -1,0 +1,284 @@
+extends PanelContainer
+## People panel (village mode): the villager pool of the city on screen and how
+## many of them do each job. Opens with V or the HUD "People" button, closes
+## with Esc, the x button, V again or the People button. Same shape as the
+## research panel: 212 px wide, centred under the stock bar, well under 190 px
+## tall, so it always ends above the 48 px toolbar of the 256 px window.
+##   title row   People ........................ x
+##   status      Pop 8/10  Idle 2
+##   one row per job:  icon | Farmer 1/2 / makes... | - | +
+##   Idle row, impressiveness bar, hover info line
+## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
+## button to repeat (touch). The Farm, Quarry ... only offer slots; this panel
+## is where people are assigned. The game keeps running while it is open.
+
+const UiKit := preload("res://scripts/ui_kit.gd")
+const ICON_DIR := "res://assets/sprites/icons/"
+const UI_DIR := "res://assets/sprites/ui/"
+const WIDTH := 212
+const ROW_H := 18
+const BTN := Vector2(14, 11)
+const HOLD_DELAY := 0.45
+const HOLD_EVERY := 0.12
+const COL_TITLE := Color("e6bf3e")
+const COL_DIM := Color("81838c")
+const COL_BAD := Color("d9714a")
+
+var main: Node
+var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row dict
+var status: Label
+var info: Label
+var close_button: Button
+var impress_row: Control           ## step 5: stars + bar (null until built)
+var _hover := ""
+var _hold: Dictionary = {}         ## {"job", "dir", "t"} while a button is held
+
+
+func build(p_main: Node, top: float) -> void:
+	main = p_main
+	name = "PeoplePanel"
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
+	custom_minimum_size = Vector2(WIDTH, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := UiKit.label("People")
+	title.add_theme_color_override("font_color", COL_TITLE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	close_button = small_button("x")
+	close_button.custom_minimum_size = Vector2(11, 10)
+	close_button.pressed.connect(close)
+	head.add_child(close_button)
+	status = UiKit.label("")
+	status.clip_text = true
+	v.add_child(status)
+	var jobs: Jobs = _jobs()
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 1)
+	v.add_child(list)
+	var ids: Array = jobs.ids() if jobs else ["farmer", "woodcutter", "miner", "trader"]
+	for j in ids:
+		list.add_child(_row(str(j), true))
+	list.add_child(_row("idle", false))
+	info = UiKit.label("")
+	info.add_theme_color_override("font_color", COL_DIM)
+	info.clip_text = true
+	v.add_child(info)
+	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+	refresh()
+
+
+func _jobs() -> Jobs:
+	return main.economy.jobs if main and main.economy else null
+
+
+func _row(group: String, with_buttons: bool) -> Control:
+	var h := HBoxContainer.new()
+	h.custom_minimum_size = Vector2(0, ROW_H)
+	h.add_theme_constant_override("separation", 3)
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.mouse_entered.connect(func(): _hover = group)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(16, 16)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(icon)
+	var text := VBoxContainer.new()
+	text.add_theme_constant_override("separation", -1)
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var nm := UiKit.label("")
+	var detail := HBoxContainer.new()   # desire icons (step 6) + what the job makes
+	detail.add_theme_constant_override("separation", 1)
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var want_box := HBoxContainer.new()
+	want_box.add_theme_constant_override("separation", 1)
+	want_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	detail.add_child(want_box)
+	var makes := UiKit.label("")
+	makes.add_theme_color_override("font_color", COL_DIM)
+	makes.clip_text = true
+	makes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	detail.add_child(makes)
+	text.add_child(nm)
+	text.add_child(detail)
+	h.add_child(text)
+	var r := {"row": h, "icon": icon, "name": nm, "makes": makes, "want_box": want_box,
+		"minus": null, "plus": null}
+	if with_buttons:
+		var minus := small_button("-")
+		minus.custom_minimum_size = BTN
+		minus.button_down.connect(_press.bind(group, -1))
+		minus.button_up.connect(_release)
+		minus.mouse_entered.connect(func(): _hover = group)
+		var plus := small_button("+")
+		plus.custom_minimum_size = BTN
+		plus.button_down.connect(_press.bind(group, 1))
+		plus.button_up.connect(_release)
+		plus.mouse_entered.connect(func(): _hover = group)
+		var box := CenterContainer.new()
+		box.mouse_filter = Control.MOUSE_FILTER_PASS
+		box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 2)
+		hb.add_child(minus)
+		hb.add_child(plus)
+		box.add_child(hb)
+		h.add_child(box)
+		r.minus = minus
+		r.plus = plus
+	rows[group] = r
+	return h
+
+
+func small_button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 8)
+	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, Color("f4efe2"))
+	b.add_theme_color_override("font_disabled_color", COL_DIM)
+	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
+			["disabled", "button.png"]]:
+		var sb := UiKit.tex_box(k[1], 3, 2, 0)
+		sb.content_margin_top = 0
+		sb.content_margin_bottom = 0
+		b.add_theme_stylebox_override(k[0], sb)
+	return b
+
+
+# --- Buttons -----------------------------------------------------------------
+
+## Mouse/touch down on - or +: act once now, repeat while held.
+func _press(job: String, dir: int) -> void:
+	_act(job, dir)
+	_hold = {"job": job, "dir": dir, "t": HOLD_DELAY}
+
+
+func _release() -> void:
+	_hold = {}
+
+
+func _act(job: String, dir: int) -> void:
+	var jobs := _jobs()
+	if jobs == null:
+		return
+	if dir > 0:
+		jobs.add(job)
+	else:
+		jobs.remove(job)
+	refresh()
+
+
+func open() -> void:
+	visible = true
+	refresh()
+
+
+func close() -> void:
+	visible = false
+	_hold = {}
+	_hover = ""
+
+
+func toggle() -> void:
+	if visible:
+		close()
+	else:
+		open()
+
+
+func is_open() -> bool:
+	return visible
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	if not _hold.is_empty():
+		_hold.t -= delta
+		while not _hold.is_empty() and _hold.t <= 0.0:
+			_hold.t += HOLD_EVERY
+			_act(_hold.job, _hold.dir)
+	refresh()
+
+
+# --- Content -----------------------------------------------------------------
+
+func refresh() -> void:
+	var jobs := _jobs()
+	if jobs == null or main == null:
+		return
+	var e: Economy = main.economy
+	status.text = "Pop %d/%d  Idle %d%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
+		"  Hungry!" if e.is_hungry() else ""]
+	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
+	for g in rows:
+		var r: Dictionary = rows[g]
+		var nm: Label = r.name
+		var makes: Label = r.makes
+		var icon: TextureRect = r.icon
+		var path: String = ICON_DIR + (str(jobs.job_def(g).get("icon", "")) if g != "idle" else "job_idle") + ".png"
+		if icon.texture == null and ResourceLoader.exists(path):
+			icon.texture = load(path)
+		if g == "idle":
+			nm.text = "Idle  %d" % jobs.idle()
+			makes.text = "waiting for work" if jobs.idle() > 0 else ""
+			continue
+		var slots := jobs.slots(g)
+		nm.text = "%s  %d/%d" % [jobs.job_name(g), jobs.count(g), slots]
+		makes.text = _makes_text(e, g, slots)
+		var minus: Button = r.minus
+		var plus: Button = r.plus
+		minus.disabled = jobs.can_remove(g) != ""
+		plus.disabled = jobs.can_add(g) != ""
+	info.text = _info_text(jobs, e)
+
+
+## "+0.5F/s", "no slots: build a Farm", "1 idle building".
+func _makes_text(e: Economy, g: String, slots: int) -> String:
+	if slots == 0:
+		return "no slots: build a %s" % _building_of(g)
+	var rates := e.job_rates(g)
+	var parts: PackedStringArray = []
+	for r in rates:
+		parts.append("+%s%s/s" % [String.num(snappedf(float(rates[r]), 0.01)), e.short_names.get(r, r)])
+	var s := " ".join(parts)
+	var idle_slots: int = e.jobs.count(g) - e.jobs.working(g)
+	if idle_slots > 0:
+		s += (" " if s != "" else "") + "(%d not working)" % idle_slots
+	return s
+
+
+## Name of the first building type that offers job `g` ("Farm").
+func _building_of(g: String) -> String:
+	for t in main.catalog.types:
+		if main.economy.jobs.job_of(t) == g:
+			return str(t.name)
+	return "workplace"
+
+
+func _info_text(jobs: Jobs, e: Economy) -> String:
+	if _hover == "" or not rows.has(_hover):
+		return "Hover a job. Hold + / - to repeat."
+	if _hover == "idle":
+		return "Idle villagers eat but make nothing."
+	var g := _hover
+	var plus: Button = rows[g].plus
+	var why := jobs.can_add(g)
+	if plus.is_hovered() and why != "":
+		return why
+	var minus: Button = rows[g].minus
+	if minus.is_hovered() and jobs.can_remove(g) != "":
+		return jobs.can_remove(g)
+	var parts: PackedStringArray = ["%s: %d of %d slots" % [jobs.job_name(g), jobs.count(g), jobs.slots(g)]]
+	if e.is_hungry() and not e.job_rates(g).has("food"):
+		parts.append("paused: no Food")
+	return ", ".join(parts)

@@ -589,6 +589,8 @@ func _on_building_clicked(id: int) -> void:
 		if research_panel.is_open():
 			research_panel.close()
 		else:
+			if village:
+				village.close_people()
 			research_panel.open()
 		return
 	if barracks.is_barracks(id):
@@ -685,6 +687,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_J:
 			if village:
 				village.toggle_quests()
+		KEY_V:
+			if village:
+				village.toggle_people()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()
@@ -697,7 +702,9 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Barracks row, the soldier selection (in a dungeon only the selection); with
 ## nothing left it opens the pause menu.
 func _on_escape(in_dungeon: bool) -> void:
-	if research_panel and research_panel.is_open():
+	if village and village.people_panel.is_open():
+		village.people_panel.close()
+	elif research_panel and research_panel.is_open():
 		research_panel.close()
 	elif in_dungeon:
 		if not active_army().selected_units().is_empty():

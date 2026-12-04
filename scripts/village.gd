@@ -20,6 +20,7 @@ const QuestPanelScript := preload("res://scripts/quest_panel.gd")
 const TutorialScript := preload("res://scripts/tutorial.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const CampsScript := preload("res://scripts/camps.gd")
+const PeoplePanelScript := preload("res://scripts/people_panel.gd")
 const DATA_PATH := "res://data/village.json"
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
@@ -32,6 +33,8 @@ var quests: Node                 ## quests.gd: the quest chain
 var quest_panel: PanelContainer  ## quest_panel.gd: top left
 var tutorial: Node               ## tutorial.gd: one-line hints above the toolbar
 var achievements: Node           ## achievements.gd: toast + pause menu page
+var people_panel: PanelContainer ## people_panel.gd: jobs of the city on screen (V)
+var people_opened := false       ## opened at least once (tutorial hint)
 
 
 static func on() -> bool:
@@ -59,6 +62,11 @@ func setup(p_main: Node) -> void:
 	main.stock_label.get_parent().add_child(quest_panel)
 	quest_panel.build(quests, main.stock_label.get_combined_minimum_size().y + 1)
 	main.add_ui_blocker(quest_panel)
+	people_panel = PeoplePanelScript.new()
+	main.stock_label.get_parent().add_child(people_panel)
+	people_panel.build(main, main.stock_label.get_combined_minimum_size().y + 2)
+	main.add_ui_blocker(people_panel)
+	main.add_ui_blocker(main.hud.add_people_button(toggle_people))
 	tutorial = TutorialScript.new()
 	add_child(tutorial)
 	tutorial.setup(main, self)
@@ -75,6 +83,8 @@ func wire_town(t: RefCounted) -> void:
 	t.territory.default_radius = Dictionary(data.get("influence_by_size", {})).duplicate()
 	t.territory._dirty = true
 	t.model.building_placed.connect(_on_building_placed.bind(i))
+	if t.economy.jobs:
+		t.economy.jobs.changed.connect(main._refresh_stock)   # Pop on the stock bar
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
 	if t.camps == null:
@@ -163,9 +173,36 @@ func toggle_quests() -> void:
 	quest_panel.toggle()
 
 
+## V key / HUD People button.
+func toggle_people() -> void:
+	if people_panel.is_open():
+		people_panel.close()
+		return
+	if main.dungeons and main.dungeons.viewing != "":
+		main.show_message("Villagers live in the town: T for town view")
+		return
+	main.research_panel.close()
+	people_panel.open()
+	people_opened = true
+
+
+func close_people() -> void:
+	if people_panel:
+		people_panel.close()
+
+
 func _process(_delta: float) -> void:
 	if quest_panel:
-		quest_panel.visible = not main.research_panel.is_open()
+		quest_panel.visible = not main.research_panel.is_open() and not people_panel.is_open()
+	if people_panel and main.economy.jobs:
+		if people_panel.is_open() and main.dungeons and main.dungeons.viewing != "":
+			people_panel.close()
+		var j: Jobs = main.economy.jobs
+		var can_work := false
+		for id in j.ids():
+			if j.can_add(id) == "":
+				can_work = true
+		main.hud.set_people_button("%d idle" % j.idle() if j.idle() > 0 else "People", can_work)
 
 
 ## main.show_town: the shop shows the new city's own unlocks.

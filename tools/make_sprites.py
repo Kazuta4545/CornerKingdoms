@@ -2823,6 +2823,66 @@ VILLAGE_ICONS = {
 }
 
 
+# --------------------------------------------------------------------------
+# People (villager jobs chat): job icons for the People panel (16 x 16),
+# the HUD People button, the impressiveness star and the desire icons (8 x 8,
+# drawn in the top-left 7 x 7, the outline fills the rest).
+# --------------------------------------------------------------------------
+PEOPLE_ICONS = {
+    "ui/people": ([".hh.hh.", ".hh.hh.", "rrr.bbb", "rrr.bbb", "rrr.bbb", "kk..kk.", "......."],
+                  {"h": "brown5", "r": "red2", "b": "blue1", "k": "brown1"}),
+    "ui/icon_star": (["...Y...", "..yyy..", "yyyyyyy", ".yyyyy.", "..yyy..", ".yy.yy.", ".y...y."],
+                     {"y": "gold2", "Y": "gold3"}),
+    "ui/want_shelter": (["...r...", "..rrr..", ".rrrrr.", "rrrrrrr", ".bbwbb.", ".bbwbb.", ".bbbbb."],
+                        {"r": "red2", "b": "brown4", "w": "brown1"}),
+    "ui/want_safety": (["ggggggg", "gggcggg", "gggcggg", "gcccccg", ".gggcg.", ".ggcgg.", "..ggg.."],
+                       {"g": "grey3", "c": "blue1"}),
+    "ui/want_rest": (["..yyy..", ".yy....", "yy.....", "yy.....", "yy.....", ".yy..y.", "..yyy.."],
+                     {"y": "gold2"}),
+    "icons/job_farmer": ([
+        "................", "..g...g...g.....", "..g...g...g.....", "..g...g...g.....",
+        "..ggggggggg.....", "......b.........", "......b.........", "......b.........",
+        "......b.........", "......b.........", "......b.........", "......b.........",
+        "......b.........", "................", "................", "................"],
+        {"g": "grey3", "b": "brown3"}),
+    "icons/job_woodcutter": ([
+        "................", "......GGG.......", ".....bGggg......", ".....bgggggg....",
+        ".....bGgggg.....", ".....b.GGG......", ".....b..........", ".....b..........",
+        ".....b..........", ".....b..........", ".....b..........", ".....b..........",
+        ".....b..........", "................", "................", "................"],
+        {"g": "grey3", "G": "grey4", "b": "brown3"}),
+    "icons/job_miner": ([
+        "................", "...gggggggggg...", "..gGGggggggGgg..", ".gg....b.....gg.",
+        ".g.....b......g.", "g......b.......g", "g......b.......g", ".......b........",
+        ".......b........", ".......b........", ".......b........", ".......b........",
+        ".......b........", "................", "................", "................"],
+        {"g": "grey3", "G": "grey4", "b": "brown3"}),
+    "icons/job_trader": ([
+        "................", "......rr........", ".....rrrr.......", "......rr........",
+        "....bbbbbbbb....", "...bbbbbbbbbb...", "..bbbbbyyybbbb..", "..bbbbyYYybbbb..",
+        "..bbbbbyyybbbb..", "..bbbbbbbbbbbb..", "...bbbbbbbbbb...", "....bbbbbbbb....",
+        "................", "................", "................", "................"],
+        {"r": "red2", "b": "brown4", "y": "gold2", "Y": "gold3"}),
+    "icons/job_idle": ([
+        "................", "................", "....bbbbbbbb....", "....wwwwwwww....",
+        ".....wwwwww.....", "......wwww......", ".......ww.......", ".......yy.......",
+        "......wyyw......", ".....wyyyyw.....", "....wyyyyyyw....", "....bbbbbbbb....",
+        "................", "................", "................", "................"],
+        {"b": "brown3", "w": "blue2", "y": "gold2"}),
+}
+
+
+def make_people():
+    files = []
+    for rel, (rows, key) in PEOPLE_ICONS.items():
+        size = 16 if rel.startswith("icons/") else 8
+        cv = Canvas(size, size)
+        rows_to(cv, rows, key)
+        cv.outline()
+        files.append(cv.save(rel + ".png"))
+    return files
+
+
 def make_village_icons():
     files = []
     for rel, (rows, key) in VILLAGE_ICONS.items():
@@ -2935,6 +2995,7 @@ def main(argv):
         files += make_biomes()
         files += make_objects()
         files += make_tech_icons()
+        files += make_people()
     if only in ("all", "village"):
         files += make_village()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")

@@ -135,6 +135,11 @@ func _test_new_player() -> void:
 	check(hint() == "Farms make food: build one", "step 5 hint: build a Farm (after the ring hint was seen)")
 	check(build("farm") == "", "Farm built")
 	await settle()
+	# Villager jobs: the two start villagers are idle, so the People hint takes its turn
+	# (8 s) before the woodcutter hint. (Changed with the job system, see PROGRESS.md.)
+	check(hint() == "Press V: send idle villagers to work", "step 5b hint: press V to give the idle villagers jobs")
+	main.village.tutorial._process(9.0)
+	await settle()
 	check(hint() == "Woodcutters must touch a Storehouse" and quest_id() == "wood", "step 6: woodcutter hint, quest 4")
 	check(main.village.quest_panel.title.text == "Storehouse + Woodcutter  0/2", "two-part quest shows 0/2")
 	check(build("storehouse") == "", "Storehouse built")

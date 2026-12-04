@@ -305,6 +305,24 @@ func production_rates() -> Dictionary:
 	return rates
 
 
+## Village mode: resource id -> amount per second made by job `job` right now
+## (filled slots, mood, hunger pause, tech multipliers). For the People panel.
+func job_rates(job: String) -> Dictionary:
+	var out := {}
+	if jobs == null:
+		return out
+	var all := model.buildings_view()
+	for id in all:
+		var type := catalog.get_type(all[id].type)
+		if jobs.job_of(type) != job or not is_working(id):
+			continue
+		var f := jobs.fraction(id) * jobs.mood_mult(id)
+		var produces: Dictionary = type.get("produces", {})
+		for r in produces:
+			out[r] = float(out.get(r, 0.0)) + float(produces[r]) * f * float(rate_mult.get(r, 1.0))
+	return out
+
+
 ## Call every frame with the frame time.
 func tick(delta: float) -> void:
 	var rates := production_rates()

@@ -158,6 +158,14 @@ func cond(n: String) -> bool:
 		"has_house": return keep and _count("house") > 0
 		"no_farm": return keep and _count("farm") == 0
 		"farm": return _count("farm") > 0
+		"idle_slots":
+			var j: Jobs = main.economy.jobs
+			if not keep or j == null or j.idle() <= 0:
+				return false
+			for id in j.ids():
+				if j.can_add(id) == "":
+					return true
+			return false
 		"no_woodcutter": return keep and _count("woodcutter") == 0 and _count("farm") > 0
 		"woodcutter": return _count("woodcutter") > 0
 		"shop_has_locks": return keep and main.toolbar.shop_open and not village.shop.locked_ids(main.town).is_empty()
