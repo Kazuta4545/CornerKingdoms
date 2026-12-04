@@ -1711,7 +1711,8 @@ Goal: ONE world per game that starts small and grows when objectives are met; no
 
 ### Status (update as work goes on)
 - DONE: Step 1 (state + baseline), Step 2 (design note), Step 3 (performance spike, native + web), Step 4 (growth design).
-- NEXT: Jamie's answers to the one batch (see "Questions"), then Steps 5-11. No game code has been changed yet; only `tests/spike_world_perf.gd/.tscn` (throwaway) and this file were added.
+- PAUSED at Jamie's answer to question 4 (tech tree goes BEFORE this). No game code has been changed; only `tests/spike_world_perf.gd/.tscn` (throwaway) and this file were added.
+- NEXT when resumed: Steps 5-11 below, using Jamie's answers.
 
 ### Step 1: state check + baseline (before any change)
 - Game `origin/main` = ba6ff51 (d55df33 merged + PROGRESS note). Site `origin/main` = bd0c2d9. Both clones were fresh, clean, on the new branch. (The clones' local `main` branches are older than origin/main: ancestors, harmless.) `codex/research-start-fix` untouched.
@@ -1776,3 +1777,9 @@ Reading it:
 3. Growth style: the 7-step rectangle growth in all four directions around the centre, objectives as listed?
 4. Tech tree (`claude/tech-tree`) before or after this?
 (The old-save rule "fixed map, no growth, no crash" is the default from the prompt and is part of question 1's answer.)
+
+### Jamie's answers (2026-12-04)
+1. **Settlements / C key: DELETE the code** (not hide). So when resumed: remove `settlements.gd`, the HUD city button, the Outpost type and its toolbar/territory rules, `data/settlements.json`, the Settlement quests/hints/achievements, `test_settlements.gd`, `settlement_sim.gd`, `settlement_shot.gd`, the C key and README/PLAY text. Consequence to handle and tell Jamie: an old save that contains Settlements loads only its HOME city (extra cities are dropped; `settlements`/`view_town`/`unlocked` keys ignored). Old saves (version <= 5) keep the fixed 48 x 40 map, no growth. (This replaces the "hide" default in the design note above.)
+2. **Cap: build for 480 x 480, ship the largest size that passes the budget** in the web build at 4x CPU throttle; Jamie approves the final number before merge.
+3. **Growth style: as proposed** (centre core, all four sides, 7 steps, objectives in the listed order).
+4. **Tech tree FIRST** (branch `claude/tech-tree` from main d55df33/ba6ff51; plan in "Villages chat" > "NEXT SESSION plan" and "Catch-up + tech tree chat"). The expanding world waits. Note for the later merge: the tech tree touches `research.gd`, `research_panel.gd`, `data/techs.json`, `buildings.json`, `shop.gd`, `economy.gd`, `territory.gd`, `army.gd`; this branch will then need `git merge main` before Step 5, and `research.apply_effects()` must keep looping every town and dungeon world.
