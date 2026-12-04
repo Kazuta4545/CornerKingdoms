@@ -2205,3 +2205,9 @@ Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves 
 - Required sims match: `balance_sim --village` Mossy Hollow cleared 2:20, 2 of 6 lost, PASS; `impress_sim` first level 5:58, PASS.
 - Windows baseline of all 11 sims (before any code change), all PASS and equal to the cloud's numbers: balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim and `--latch` 5:58, Gold 112 at 12:00; `--pure` 5:58, Imp 40.6 and 7 villagers at 12:00; raid_sim 3 killed / 1 lost; map_sim, settlement_sim, dungeon_sim PASS; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142.
 - Next: step 4, real-mouse drag checks.
+
+### Step 4: real-mouse drag checks (done)
+- `tests\window_drag_driver.ps1` (mode os): in-game check **10 passed, 0 failed**. Outside reading: window 1664,776 -> 1364,576 after drag 1. After drag 2 the driver printed "(no window)" and a blank exit code because it reads after the check has already quit (blank exit code: the script never touches `$p.Handle`); the in-game lines show drag 2 clamped at 1664,776 and Reset working.
+- `tests\exe_drag_check.ps1` on the new exe: window moved -300,-200 (1664,776 -> 1364,576), the game saved `window_pos=Vector2i(1364, 576)`, the four boot lines, no ERROR line. Exit code blank (same PowerShell quirk).
+- Both ran with a throwaway `APPDATA`, so the settings.cfg in play was a fresh one, not Jamie's.
+- Next: step 5, phone.
