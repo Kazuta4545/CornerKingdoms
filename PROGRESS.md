@@ -1763,3 +1763,8 @@ Every suite passes, 4 in parallel: achievements 30, army 73, auto_defend 11, bui
 - New `tests/test_jobs.gd`: 95 checks, incl. "same stock after 60 s as the old fixed-worker economy on the same buildings" (identical to 1e-6) and "same Pop / workers / eaters". The suite cannot run on the old code (no `Jobs` class), like earlier new suites.
 - Check after the step: test_economy 81, test_walkers 14, test_live_production 15, test_scene 38, test_shop 75 pass; balance_sim PASS, Mossy Hollow still 4:21, 1 lost.
 - Note: a new `class_name` needs `godot --headless --path . --import` once before headless runs find it.
+
+### Step 3: growth and shrink (done)
+- Logic is in `jobs.gd` `tick()` (called from `economy.tick`, so every driver runs it): progress `arrive += dt x speed / 20 s` while House room >= 1, the villager cap of the level is not reached, `welcome` (impressiveness) is true, and the Food stock >= 10 with net Food >= one more mouth's upkeep (checked every 0.5 s). Newcomers are idle. Progress is kept while a gate is shut.
+- Leaving: over capacity one per 20 s (idle first, then the biggest job group); Food 0 and no income: after 10 s, then one per 15 s; a group below mood 15: after 60 s, then one per 30 s. Soldiers never leave. `town.gd` shows "A villager arrives (n)" / "A villager left: no House room / no Food / unhappy".
+- New `tests/test_growth.gd`: 41 checks (arrival timing, speed, every gate, kept progress, overcrowd, biggest-group rule, soldiers stay, hunger timing and recovery, unhappy timing and restart, never all at once).

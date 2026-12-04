@@ -68,6 +68,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	economy = EconomyScript.new(model, catalog, shared)
 	if VillageScript.on():   # village mode: a villager pool with jobs (jobs.gd)
 		economy.jobs = Jobs.new(model, catalog)
+		economy.jobs.arrived.connect(_on_villager_arrived)
+		economy.jobs.left.connect(_on_villager_left)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
 	building_hp = BuildingHpScript.new(model, catalog)
@@ -112,6 +114,15 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
 	building_hp.damaged.connect(impacts.on_building_hit)
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
+
+
+func _on_villager_arrived() -> void:
+	notify("A villager arrives (%d)" % economy.jobs.pool, main.MESSAGE_SECONDS)
+
+
+func _on_villager_left(reason: String) -> void:
+	var why := {"homeless": "no House room", "hungry": "no Food", "unhappy": "unhappy"}
+	notify("A villager left: %s" % why.get(reason, reason), main.NEWS_SECONDS)
 
 
 ## Map `id` (data/maps/<id>.json): lakes ("water") and obstacles ("rock")
