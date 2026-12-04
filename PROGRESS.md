@@ -2232,7 +2232,7 @@ Jamie's task: the Storehouse becomes a 4x4 building with a yard (4 piles that fo
 - [x] Step 6: carriers
 - [x] Step 7: sims before/after, done (Jamie approved cost 10 Wood and accepted `--pure` FAIL)
 - [x] Step 8: phone + web, done
-- [ ] Step 9: final run, commit, push, report
+- [x] Step 9: final run, commit, push, report
 
 ### Step 1: baseline and inspection (done)
 - **Start commit:** origin/main (72b7da9) does NOT contain 0a9c499, so the branch was fast-forwarded to `claude/corner-kingdoms-auto-issues-mlksb9` = fb4c3c0 (0a9c499 plus Jamie's Windows notes). The feature branch `claude/adoring-goldberg-3y6tvf` was at main 72b7da9, so this is a plain fast-forward.
@@ -2387,3 +2387,10 @@ So the Wood cost alone explains the timing shifts; `--pure` fails in every varia
 | Late (about 5 min), 10 s | 62.9 / 66.6 / 83.4 ms | 63.7 / 66.6 / 83.3 ms |
 
 The page is capped at about 15 fps by the software renderer (66.7 ms steps), and both builds sit on that step in every phase: no measurable slowdown from carriers and piles. Native logic cost of 8 carriers: 9.7 us per frame (`test_carriers`). A real phone is NOT measured.
+
+### Step 9: final run
+- **Suites:** 46 suites, **2878 passed, 0 failed** (baseline 42 suites, 2583; new: `test_save_v7` 60, `test_storehouse` 81, `test_yards` 78, `test_carriers` 74). In the very last parallel run `test_save_v2` and `test_save_v6` failed 5 checks: both use the same `user://test_savegame.json` (and `test_save` too), so running them in parallel races. Run alone: `test_save_v2` 42/0, `test_save_v6` 54/0, `test_save` 60/0. The same race showed in an earlier run; it is old (shared file), not caused by this work. Run those three one after another.
+- **Sims:** the final table is in step 7 (plain sims identical; village sims identical in timing at 10 Wood; `impress --pure` FAIL, accepted by Jamie).
+- **Old tests / sims changed:** `test_save_v6` (3 version checks), `test_shop` (1x1 example + a new radius check), `test_tutorial_quests` (the Woodcutter hint text), `balance_sim` and `impress_sim` (village layout tiles only). `test_storehouse` and `test_save_v7` are new suites, adjusted for the 10 Wood decision.
+- **NOT verified:** the Windows exe (not exported or run), a real phone and Safari (only Playwright Chromium with the iPhone 13 preset, software WebGL), hand play of the new Storehouse, carriers on real roads in a busy town, sound, and the real Windows save folder.
+- **Open questions for Jamie:** (1) `impress --pure` now FAILs (accepted): do you want that sim's expectation changed, or left as a known knife-edge? (2) The Woodcutter rule is "within 6 tiles" by distance only, not by walking: should a Woodcutter walled off from its Storehouse still work? (3) Carriers show only for producers with a villager at work, one per producer, at most 8: more or fewer? (4) Pile steps are 5 per resource; the Outpost and the legacy Small storehouse draw no piles.
