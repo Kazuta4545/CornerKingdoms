@@ -52,6 +52,12 @@ func locked_ids(t: RefCounted) -> Dictionary:
 	for r in rules:
 		if not is_unlocked(t, str(r.id)):
 			out[str(r.id)] = str(r.get("text", "Locked"))
+	# Buildings that need impressiveness ("needs_impress", impress.gd): the Monument.
+	if t.get("impress") != null:
+		for type in main.catalog.types:
+			var wow: String = t.impress.building_lock(type)
+			if wow != "":
+				out[str(type.id)] = wow
 	# Buildings that need a tech ("needs_tech", research.gd): Stone Walls etc.
 	if main.get("research") != null:
 		for type in main.catalog.types:

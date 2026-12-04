@@ -26,6 +26,8 @@ var keep_clearance := 2.0
 var bonus := 0.0
 ## Wide Banners tech: tiles added to every influence radius (research.gd).
 var radius_bonus := 0.0
+## Village mode: tiles added by the impressiveness level (impress.gd).
+var impress_bonus := 0.0
 ## Settlements: the id of their keep type ("outpost"); "" = the home Keep.
 var keep_override := ""
 ## Village mode: building size (largest side, as a string "1", "2"...) ->
@@ -58,6 +60,12 @@ func set_radius_bonus(tiles: float) -> void:
 	_dirty = true
 
 
+func set_impress_bonus(tiles: float) -> void:
+	if impress_bonus != tiles:
+		impress_bonus = tiles
+		_dirty = true
+
+
 func keep_type() -> Dictionary:
 	if keep_override != "":
 		return catalog.get_type(keep_override)
@@ -86,7 +94,7 @@ func sources() -> Array:
 	for id in all:
 		var r := radius_of(catalog.get_type(all[id].type))
 		if r > 0.0:
-			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus + radius_bonus])
+			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus + radius_bonus + impress_bonus])
 	return out
 
 

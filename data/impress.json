@@ -1,0 +1,18 @@
+{
+  "info": "Impressiveness (scripts/impress.gd, village mode, one number per city) = standing + bonus. standing: every building type has its own \"impress\" value in buildings.json; the n-th building of one type counts x repeat^(n-1); each distinct type worth at least variety_min adds `variety`. bonus: points from events (x witness: a town nobody lives in impresses nobody), plus happy villagers; it decays decay_per_second after `grace` seconds without an event. welcome: lowest value that attracts newcomers. levels: `at` = value needed; villager_cap (0 = none) = most villagers the city can hold, speed = immigration speed, radius = extra influence tiles.",
+  "repeat": 0.8,
+  "variety": 1.0,
+  "variety_min": 0.4,
+  "welcome": 4,
+  "witness": { "full_at": 4, "min": 0.25 },
+  "events": { "tech": 6, "cave": 10, "camp": 12, "raider": 1.5, "wonder": 10, "desire": 1.0 },
+  "happy": { "mood": 70, "per_villager_second": 0.01 },
+  "decay": { "grace": 45, "per_second": 0.05 },
+  "bonus_cap": 150,
+  "levels": [
+    { "name": "Unknown",   "at": 0,   "villager_cap": 8,  "speed": 1.0, "radius": 0 },
+    { "name": "Noticed",   "at": 45,  "villager_cap": 16, "speed": 1.5, "radius": 0 },
+    { "name": "Admired",   "at": 95,  "villager_cap": 32, "speed": 2.0, "radius": 1 },
+    { "name": "Legendary", "at": 170, "villager_cap": 0,  "speed": 3.0, "radius": 2 }
+  ]
+}

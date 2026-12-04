@@ -9,7 +9,8 @@ extends RefCounted
 ## After loading, each type is a Dictionary with:
 ##   id: String, name: String, size: Vector2i, cost: Dictionary, color: Color
 ## plus any extra keys from the file (population, workers, produces, ...) left as-is
-## for the economy code.
+## for the economy code. An entry with "village_only": true is skipped unless
+## village mode is on (Village.on()), so old suites and sims never see it.
 
 const DEFAULT_PATH := "res://data/buildings.json"
 const DEFAULT_GRID := Vector2i(16, 16)
@@ -48,10 +49,13 @@ static func load_from(path: String) -> BuildingCatalog:
 	if not data is Array:
 		push_error("BuildingCatalog: %s needs a JSON array or a \"buildings\" array" % path)
 		return catalog
+	var village_on: bool = preload("res://scripts/village.gd").on()
 	for i in data.size():
 		var parsed := _parse_entry(data[i], i)
 		if parsed.is_empty():
 			continue
+		if parsed.get("village_only", false) and not village_on:
+			continue   # the Monument exists only in village mode (old suites keep their button counts)
 		if catalog._by_id.has(parsed.id):
 			push_warning("BuildingCatalog: duplicate id '%s' skipped" % parsed.id)
 			continue

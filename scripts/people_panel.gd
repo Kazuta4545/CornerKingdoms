@@ -29,7 +29,10 @@ var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row di
 var status: Label
 var info: Label
 var close_button: Button
-var impress_row: Control           ## step 5: stars + bar (null until built)
+var impress_row: HBoxContainer     ## star + "Admired 74" + bar toward the next level
+var impress_label: Label
+var impress_bar: Control
+var _imp_frac := 0.0
 var _hover := ""
 var _hold: Dictionary = {}         ## {"job", "dir", "t"} while a button is held
 
@@ -65,6 +68,28 @@ func build(p_main: Node, top: float) -> void:
 	for j in ids:
 		list.add_child(_row(str(j), true))
 	list.add_child(_row("idle", false))
+	impress_row = HBoxContainer.new()
+	impress_row.add_theme_constant_override("separation", 3)
+	impress_row.custom_minimum_size = Vector2(0, 10)
+	impress_row.mouse_filter = Control.MOUSE_FILTER_PASS
+	impress_row.mouse_entered.connect(func(): _hover = "impress")
+	var star := TextureRect.new()
+	star.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	star.custom_minimum_size = Vector2(8, 8)
+	star.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if ResourceLoader.exists(UI_DIR + "icon_star.png"):
+		star.texture = load(UI_DIR + "icon_star.png")
+	impress_row.add_child(star)
+	impress_label = UiKit.label("")
+	impress_label.clip_text = true
+	impress_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	impress_row.add_child(impress_label)
+	impress_bar = Control.new()
+	impress_bar.custom_minimum_size = Vector2(70, 8)
+	impress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	impress_bar.draw.connect(_draw_impress_bar)
+	impress_row.add_child(impress_bar)
+	v.add_child(impress_row)
 	info = UiKit.label("")
 	info.add_theme_color_override("font_color", COL_DIM)
 	info.clip_text = true
@@ -154,6 +179,15 @@ func small_button(text: String) -> Button:
 	return b
 
 
+func _draw_impress_bar() -> void:
+	var r := Rect2(Vector2(0, 2), Vector2(impress_bar.size.x, 4))
+	impress_bar.draw_rect(r.grow(1), Color("1a1420"))
+	impress_bar.draw_rect(r, Color("393a48"))
+	var w := roundi(r.size.x * clampf(_imp_frac, 0.0, 1.0))
+	if w > 0:
+		impress_bar.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color("e6bf3e"))
+
+
 # --- Buttons -----------------------------------------------------------------
 
 ## Mouse/touch down on - or +: act once now, repeat while held.
@@ -239,6 +273,15 @@ func refresh() -> void:
 		var plus: Button = r.plus
 		minus.disabled = jobs.can_remove(g) != ""
 		plus.disabled = jobs.can_add(g) != ""
+	var im: Impress = main.town.impress
+	if im:
+		impress_label.text = im.text()
+		var lo := float(im.level_data().get("at", 0))
+		var hi := im.next_at()
+		var f := clampf((im.value() - lo) / (hi - lo), 0.0, 1.0) if hi > lo else 1.0
+		if not is_equal_approx(f, _imp_frac):
+			_imp_frac = f
+			impress_bar.queue_redraw()
 	info.text = _info_text(jobs, e)
 
 
@@ -266,10 +309,16 @@ func _building_of(g: String) -> String:
 
 
 func _info_text(jobs: Jobs, e: Economy) -> String:
-	if _hover == "" or not rows.has(_hover):
+	if _hover == "" or not (rows.has(_hover) or _hover == "impress"):
 		return "Hover a job. Hold + / - to repeat."
 	if _hover == "idle":
 		return "Idle villagers eat but make nothing."
+	if _hover == "impress":
+		var im: Impress = main.town.impress
+		var d := im.level_data()
+		var cap := int(d.get("villager_cap", 0))
+		return "Up to %s villagers, x%s newcomers%s" % [str(cap) if cap > 0 else "any number", String.num(float(d.get("speed", 1.0)), 1),
+			", +%d land" % int(d.radius) if int(d.get("radius", 0)) > 0 else ""]
 	var g := _hover
 	var plus: Button = rows[g].plus
 	var why := jobs.can_add(g)

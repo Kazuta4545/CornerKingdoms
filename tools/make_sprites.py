@@ -2557,6 +2557,54 @@ def make_research():
     return files
 
 
+def make_monument():
+    """buildings/monument.png, 48 x 48 (3x3 tiles): the Wonder. A white marble
+    obelisk with a golden tip on a three-step stone plinth, a lit brazier on
+    each side (villager jobs chat)."""
+    cv = Canvas(48, 48)
+    # plinth: three steps
+    cv.rect(3, 40, 44, 44, "grey1")
+    cv.rect(3, 40, 44, 40, "grey3")
+    cv.rect(7, 35, 40, 39, "grey2")
+    cv.rect(7, 35, 40, 35, "grey4")
+    cv.rect(12, 31, 35, 34, "grey3")
+    cv.rect(12, 31, 35, 31, "white")
+    for x in range(4, 44, 6):
+        cv.px(x, 42, "grey0")
+    for x in range(9, 40, 6):
+        cv.px(x, 37, "grey1")
+    # obelisk: tapering marble shaft, light left, shade right
+    for y in range(9, 31):
+        half = 4 if y > 18 else 3
+        cx = 23
+        cv.rect(cx - half, y, cx + half, y, "white")
+        cv.px(cx + half, y, "grey3")
+        cv.px(cx + half - 1, y, "grey4")
+        if y % 5 == 0:
+            cv.hline(cx - half, cx + half, y, "grey4")
+    # carved band
+    cv.hline(19, 27, 24, "gold1")
+    cv.hline(19, 27, 25, "gold2")
+    # pyramid tip in gold
+    for i, y in enumerate(range(3, 9)):
+        h = min(i, 3)
+        cv.hline(23 - h, 23 + h, y, "gold2")
+        cv.px(23 - h, y, "gold3")
+        cv.px(23 + h, y, "gold1")
+    cv.px(23, 2, "gold3")
+    # braziers left and right of the plinth top
+    for bx in (9, 38):
+        cv.rect(bx, 29, bx + 3, 30, "brown2")
+        cv.rect(bx + 1, 31, bx + 2, 34, "brown1")
+        cv.rect(bx, 26, bx + 3, 28, "red3")
+        cv.rect(bx + 1, 24, bx + 2, 26, "gold2")
+        cv.px(bx + 1, 23, "gold3")
+    cv.outline()
+    files = [cv.save("buildings/monument.png")]
+    files.append(flash_of(48, 48, cv.get).save("buildings/monument_w.png"))
+    return files
+
+
 def make_outpost():
     """buildings/outpost.png, 32 x 32 (2x2 tiles): a Settlement's small keep:
     one stone tower with a blue banner behind a low crenellated wall, wooden
@@ -2990,12 +3038,13 @@ def main(argv):
         files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "woodcutter", "quarry",
                                      "market", "manor", "road", "pond", "keep", "barracks", "research",
-                                     "outpost", "wall", "stone_wall", "gate", "watchtower"])
+                                     "outpost", "wall", "stone_wall", "gate", "watchtower", "monument"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()
         files += make_objects()
         files += make_tech_icons()
         files += make_people()
+        files += make_monument()
     if only in ("all", "village"):
         files += make_village()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")

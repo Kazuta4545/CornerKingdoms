@@ -52,6 +52,7 @@ var impacts: Node2D              ## impacts.gd
 var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
+var impress: Impress = null      ## impress.gd (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -70,6 +71,9 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		economy.jobs = Jobs.new(model, catalog)
 		economy.jobs.arrived.connect(_on_villager_arrived)
 		economy.jobs.left.connect(_on_villager_left)
+		impress = Impress.new(model, catalog)
+		economy.impress_lock = impress.building_lock
+		impress.level_changed.connect(_on_impress_level)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
 	building_hp = BuildingHpScript.new(model, catalog)
@@ -114,6 +118,18 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
 	building_hp.damaged.connect(impacts.on_building_hit)
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
+
+
+func _on_impress_level(level: int, up: bool) -> void:
+	if not up:
+		return
+	var extra := ""
+	var d := impress.level_data()
+	if int(d.get("radius", 0)) > 0:
+		extra = " +%d influence" % int(d.radius)
+	notify("%s! Impressiveness %d%s" % [impress.level_name(), floori(impress.value()), extra], main.NEWS_SECONDS)
+	if main.village:
+		main.village.shop.refresh()
 
 
 func _on_villager_arrived() -> void:
@@ -161,6 +177,9 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
+	if impress:
+		impress.tick(delta, economy.jobs.pool, economy.jobs.mean_mood())
+		impress.apply(economy.jobs, territory)
 	barracks.tick(delta)
 	building_hp.tick(delta)
 

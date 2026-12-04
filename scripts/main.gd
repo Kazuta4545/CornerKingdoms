@@ -545,6 +545,8 @@ func _on_research_finished(t: Dictionary) -> void:
 	show_message("%s researched! %s" % [t.name, t.get("info", "")], NEWS_SECONDS)
 	if village:
 		village.shop.refresh()   # Stone Walls / Watchtowers unlock their buildings
+		for i in towns.size():
+			village.impress_event(i, "tech")
 
 
 ## A rock / crate / barrel / door was broken (map_objects.gd).

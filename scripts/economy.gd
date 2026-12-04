@@ -48,6 +48,8 @@ var storage_mult := 1.0
 var cost_mult := 1.0
 ## func(type) -> "" or why the building is locked by a tech (research.gd).
 var tech_lock: Callable
+## Village mode: func(type) -> "" or why the building needs more impressiveness.
+var impress_lock: Callable
 ## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
 ## this city's own storage_capacity(), as with a single town.
 var cap_source: Callable = Callable()
@@ -152,6 +154,10 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 		var locked: String = tech_lock.call(type)
 		if locked != "":
 			return locked
+	if impress_lock.is_valid():
+		var wow: String = impress_lock.call(type)
+		if wow != "":
+			return wow
 	if type.get("unique", false) and model.count_by_type(type.id) > 0:
 		return "Only one %s" % type.name
 	if territory:

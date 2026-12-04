@@ -21,6 +21,7 @@ const TutorialScript := preload("res://scripts/tutorial.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const CampsScript := preload("res://scripts/camps.gd")
 const PeoplePanelScript := preload("res://scripts/people_panel.gd")
+const ImpressMeterScript := preload("res://scripts/impress_meter.gd")
 const DATA_PATH := "res://data/village.json"
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
@@ -35,6 +36,7 @@ var tutorial: Node               ## tutorial.gd: one-line hints above the toolba
 var achievements: Node           ## achievements.gd: toast + pause menu page
 var people_panel: PanelContainer ## people_panel.gd: jobs of the city on screen (V)
 var people_opened := false       ## opened at least once (tutorial hint)
+var meter: HBoxContainer         ## impress_meter.gd: star + bar + number in the stock bar
 
 
 static func on() -> bool:
@@ -62,6 +64,12 @@ func setup(p_main: Node) -> void:
 	main.stock_label.get_parent().add_child(quest_panel)
 	quest_panel.build(quests, main.stock_label.get_combined_minimum_size().y + 1)
 	main.add_ui_blocker(quest_panel)
+	meter = ImpressMeterScript.new()
+	meter.build()
+	main.stock_label.add_meter(meter)
+	meter.pressed.connect(toggle_people)
+	meter.hovered.connect(_show_impress)
+	main.add_ui_blocker(meter)
 	people_panel = PeoplePanelScript.new()
 	main.stock_label.get_parent().add_child(people_panel)
 	people_panel.build(main, main.stock_label.get_combined_minimum_size().y + 2)
@@ -86,6 +94,7 @@ func wire_town(t: RefCounted) -> void:
 	if t.economy.jobs:
 		t.economy.jobs.changed.connect(main._refresh_stock)   # Pop on the stock bar
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
+	t.army.unit_died.connect(_on_unit_died.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
 	if t.camps == null:
 		t.camps = CampsScript.new()
@@ -106,11 +115,26 @@ func _on_building_placed(id: int, i: int) -> void:
 	if type.get("keep", false) and t == main.town:
 		main.toolbar.close_shop()   # the first hint teaches B
 	shop.evaluate(t)
+	if float(type.get("impress", 0.0)) >= 10.0 and not main.applying_save:
+		impress_event(i, "wonder")
 	emit_event("build", {"town": i, "type": str(info.get("type", "")), "id": id})
+
+
+## An impressive thing happened in city `i` (impress.gd events).
+func impress_event(i: int, what: String) -> void:
+	var t: RefCounted = main.towns[i]
+	if t.impress and t.economy.jobs:
+		t.impress.event(what, t.economy.jobs.pool)
+
+
+func _on_unit_died(u: Dictionary, i: int) -> void:
+	if u.side == "enemy" and u.has("raid_state"):
+		impress_event(i, "raider")
 
 
 func _on_cave_cleared(cave: Dictionary, _paid: Dictionary, i: int) -> void:
 	shop.evaluate(main.towns[i])
+	impress_event(i, "cave")
 	emit_event("cave", {"town": i, "cave": str(cave.id)})
 
 
@@ -118,6 +142,7 @@ func _on_camp_won(camp: Dictionary, paid: Dictionary, i: int) -> void:
 	var t: RefCounted = main.towns[i]
 	var got: String = main.economy.amounts_text(paid)
 	t.notify("%s joins you!%s" % [camp.name, "" if got == "free" else " +" + got], main.NEWS_SECONDS)
+	impress_event(i, "camp")
 	shop.evaluate(t)
 	emit_event("camp", {"town": i, "camp": str(camp.id)})
 
@@ -186,6 +211,12 @@ func toggle_people() -> void:
 	people_opened = true
 
 
+func _show_impress() -> void:
+	var t: RefCounted = main.town
+	if t.impress:
+		main.show_message(t.impress.text(), 3.0)
+
+
 func close_people() -> void:
 	if people_panel:
 		people_panel.close()
@@ -194,6 +225,12 @@ func close_people() -> void:
 func _process(_delta: float) -> void:
 	if quest_panel:
 		quest_panel.visible = not main.research_panel.is_open() and not people_panel.is_open()
+	if meter and main.town.impress:
+		var im: Impress = main.town.impress
+		var lo := float(im.level_data().get("at", 0))
+		var hi := im.next_at()
+		meter.set_state(im.value(), clampf((im.value() - lo) / (hi - lo), 0.0, 1.0) if hi > lo else 1.0,
+			im.level, hi <= 0.0)
 	if people_panel and main.economy.jobs:
 		if people_panel.is_open() and main.dungeons and main.dungeons.viewing != "":
 			people_panel.close()

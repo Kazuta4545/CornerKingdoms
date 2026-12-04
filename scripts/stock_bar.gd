@@ -12,6 +12,7 @@ const HUNGRY_COLOR := Color("d9714a") # palette "red3": out of Food
 var text: String = ""
 var _amounts: Dictionary = {}  ## resource id -> Label
 var _pop: Label
+var _row: HBoxContainer
 
 
 func build(economy: Economy) -> void:
@@ -30,6 +31,7 @@ func build(economy: Economy) -> void:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 2)
 	add_child(row)
+	_row = row
 
 	for id in economy.resources.ids:
 		var icon_path := ICON_DIR + "icon_%s.png" % id
@@ -50,6 +52,12 @@ func build(economy: Economy) -> void:
 	row.add_child(spacer)
 	_pop = UiKit.label()
 	row.add_child(_pop)
+
+
+## Village mode: the impressiveness meter goes just left of Pop.
+func add_meter(meter: Control) -> void:
+	_row.add_child(meter)
+	_row.move_child(meter, _pop.get_index())
 
 
 func refresh(economy: Economy) -> void:

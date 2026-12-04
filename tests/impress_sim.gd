@@ -1,0 +1,123 @@
+extends SceneTree
+## Impressiveness over a normal opening, in village mode, in simulated time
+## (0.1 s steps, all real game rules): the balance_sim opening (Keep, Houses,
+## Storehouse, Woodcutters, Farm, Quarry, Barracks, six soldiers, the nearest
+## cave cleared) followed by what a player does next (Research hall, Masonry,
+## Market, more Houses, a second Farm), with every idle villager sent to the
+## first free slot. Prints a line every 30 s and when something happens:
+##   godot --headless --path . -s res://tests/impress_sim.gd
+## Fails unless the first level (Noticed) comes between 5:00 and 8:00 and the
+## villager pool grows past the level-0 cap only after that.
+
+const DT := 0.1
+const LIMIT := 720.0
+const FIRST_MIN := 300.0
+const FIRST_MAX := 480.0
+
+var main: Node
+var t := 0.0
+var next_line := 0.0
+var level_at: Array = []     ## time each level was first reached
+var last_level := 0
+var over_cap_early := false   ## pool bigger than the level-0 cap before level 1
+
+
+func line(text: String) -> void:
+	var im: Impress = main.town.impress
+	var j: Jobs = main.economy.jobs
+	print("%4d s  (%d:%02d)  Imp %5.1f = standing %5.1f + bonus %5.1f  %-9s  villagers %2d (idle %d, cap %s)  mood %3d  food %+.2f/s  [%s]  %s" % [
+		int(t), int(t) / 60, int(t) % 60, im.value(), im.standing(), im.bonus, im.level_name(), j.pool, j.idle(),
+		str(j.cap) if j.cap < 1000000 else "-", int(j.mean_mood()), float(main.economy.net_rates().get("food", 0.0)), main.economy.stock_text(), text])
+
+
+func tick() -> void:
+	main.town.tick(DT)
+	main.caves.tick(DT)
+	main.army.step(DT)
+	main.research.tick(DT)
+	var j: Jobs = main.economy.jobs
+	# Policy: food first (a player who sees "Hungry" moves someone to a Farm), then every idle villager takes the first free slot.
+	if float(main.economy.net_rates().get("food", 0.0)) < 0.0 and j.can_add("farmer") != "" and j.slots("farmer") > j.count("farmer"):
+		for g in ["trader", "miner", "woodcutter"]:
+			if j.remove(g):
+				break
+	if j.idle() > 0:
+		for id in j.ids():
+			while j.can_add(id) == "":
+				j.add(id)
+	t += DT
+	var im: Impress = main.town.impress
+	if level_at.is_empty() and j.pool > int(im.levels[0].villager_cap):
+		over_cap_early = true
+	if im.level != last_level:
+		if im.level > last_level:
+			level_at.append(t)
+		last_level = im.level
+		line("-> reached %s" % im.level_name())
+	if t >= next_line:
+		next_line += 30.0
+		line("")
+
+
+func _initialize() -> void:
+	load("res://scripts/village.gd").forced = 1
+	_run.call_deferred()
+
+
+func _run() -> void:
+	SettingsStore.default_path = "user://test_settings.cfg"
+	main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	var e: Economy = main.economy
+	var cat: BuildingCatalog = main.catalog
+	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
+		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
+		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
+		["house", Vector2i(28, 17)]]
+	for step in build:
+		while e.try_place(cat.get_type(step[0]), step[1]) != "" and t < LIMIT:
+			tick()
+	var bid: int = main.model.building_at(Vector2i(26, 21))
+	for p in ["melee", "melee", "melee", "ranged", "ranged", "ranged"]:
+		while main.barracks.enqueue(bid, p) != "" and t < LIMIT:
+			tick()
+	while main.army.soldier_count() < 6 and t < LIMIT:
+		tick()
+	line("army ready")
+	var keep_c := Vector2(23.5, 19.5)
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
+			best = c
+	var army = main.army
+	army.order_move(army.soldiers(), Vector2i((best.center + (keep_c - best.center).normalized() * 5.0).round()))
+	while army.soldiers().any(func(u): return army.is_moving(u)) and t < LIMIT:
+		tick()
+	while not best.cleared and army.soldier_count() > 0 and t < LIMIT:
+		for u in army.soldiers():
+			if u.order == "idle" and not army.enemies().filter(func(o): return o.cave == best.id).is_empty():
+				army.order_attack([u], army.enemies().filter(func(o): return o.cave == best.id)[0])
+		tick()
+	line("cave cleared: %s" % best.cleared)
+	# What a player does next.
+	var later := [["research", Vector2i(24, 22)], ["house", Vector2i(30, 17)], ["market", Vector2i(24, 25)],
+		["farm", Vector2i(24, 15)], ["house", Vector2i(28, 24)], ["manor", Vector2i(20, 25)]]
+	var researched := false
+	var step := 0
+	while t < LIMIT:
+		if step < later.size() and e.try_place(cat.get_type(later[step][0]), later[step][1]) == "":
+			line("built %s" % later[step][0])
+			step += 1
+		if not researched and main.research.has_building() and main.research.start("masonry") == "":
+			researched = true
+			line("studying Masonry")
+		tick()
+	var first: float = level_at[0] if level_at.size() > 0 else -1.0
+	print("level times: %s" % str(level_at.map(func(x): return "%d:%02d" % [int(x) / 60, int(x) % 60])))
+	var ok := first >= FIRST_MIN and first <= FIRST_MAX and not over_cap_early
+	print("impress sim: %s (first level at %s, wanted 5:00 to 8:00; pool over the level-0 cap before that: %s)" % ["PASS" if ok else "FAIL", "never" if first < 0 else "%d:%02d" % [int(first) / 60, int(first) % 60], over_cap_early])
+	quit(0 if ok else 1)

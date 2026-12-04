@@ -4,6 +4,10 @@ extends SceneTree
 ## Keep -> town -> Barracks -> parties -> walk to the nearest cave -> cleared.
 ##   godot --headless --path . -s res://tests/balance_sim.gd
 ## Fails if the first cave isn't cleared within LIMIT simulated seconds.
+## With `-- --village` the same opening is played in village mode (villager
+## pool, immigration, impressiveness, a policy that sends every idle villager
+## to the first free slot), to compare with the old table:
+##   godot --headless --path . -s res://tests/balance_sim.gd -- --village
 
 const DT := 0.1
 const LIMIT := 900.0
@@ -11,23 +15,44 @@ const LIMIT := 900.0
 var main: Node
 var t := 0.0
 var log_lines: PackedStringArray = []
+var village := false
 
 
 func note(text: String) -> void:
-	var line := "%4d s  (%d:%02d)  %s   [%s]" % [int(t), int(t) / 60, int(t) % 60, text, main.economy.stock_text()]
+	var extra := ""
+	if village:
+		extra = "  Imp %d (%s)  idle %d" % [floori(main.town.impress.value()), main.town.impress.level_name(), main.economy.jobs.idle()]
+	var line := "%4d s  (%d:%02d)  %s   [%s%s]" % [int(t), int(t) / 60, int(t) % 60, text, main.economy.stock_text(), extra]
 	log_lines.append(line)
 	print(line)
 
 
 func tick() -> void:
-	main.economy.tick(DT)
-	main.barracks.tick(DT)
+	if village:
+		main.town.tick(DT)        # economy + barracks + impressiveness
+		_auto_jobs()
+	else:
+		main.economy.tick(DT)
+		main.barracks.tick(DT)
 	main.caves.tick(DT)
 	main.army.step(DT)
 	t += DT
 
 
+## Village mode policy: every idle villager takes the first free slot.
+func _auto_jobs() -> void:
+	var j: Jobs = main.economy.jobs
+	if j.idle() <= 0:
+		return
+	for id in j.ids():
+		while j.can_add(id) == "":
+			j.add(id)
+
+
 func _initialize() -> void:
+	village = OS.get_cmdline_user_args().has("--village")
+	if village:
+		load("res://scripts/village.gd").forced = 1
 	_run.call_deferred()
 
 

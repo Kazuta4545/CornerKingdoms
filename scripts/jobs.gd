@@ -262,6 +262,16 @@ func working(job: String) -> int:
 	return n
 
 
+## Mean mood of all villagers (100 when there are none or no moods yet).
+func mean_mood() -> float:
+	if pool <= 0 or mood.is_empty():
+		return 100.0
+	var sum := 0.0
+	for g in groups():
+		sum += float(mood.get(g, 100.0)) * group_count(g)
+	return sum / float(pool)
+
+
 ## People of `group` ("idle" or a job id).
 func group_count(group: String) -> int:
 	return idle() if group == IDLE else count(group)
