@@ -2211,3 +2211,9 @@ Test, smoke and drag runs get their own `APPDATA` folder, so Jamie's real saves 
 - `tests\exe_drag_check.ps1` on the new exe: window moved -300,-200 (1664,776 -> 1364,576), the game saved `window_pos=Vector2i(1364, 576)`, the four boot lines, no ERROR line. Exit code blank (same PowerShell quirk).
 - Both ran with a throwaway `APPDATA`, so the settings.cfg in play was a fresh one, not Jamie's.
 - Next: step 5, phone.
+
+### Step 5: phone (blocked over plain http; options given to Jamie)
+- Web export from the branch: exit 0, `build\web\index.pck` 1,222,192 bytes (same size as the cloud's build).
+- Served on the LAN (`python -m http.server`, `192.168.1.147:8000`) and opened on this PC in the built-in browser: the game does **not start**: "Error The following features required to run Godot projects on the Web are missing: Secure Context - Check web server configuration (use HTTPS)". `localhost` would work, a phone cannot use it. Server stopped again.
+- Network facts: the PC is on Ethernet, Windows calls the network **Public**, and Python already has an inbound Allow rule for Public networks, so no firewall prompt appears (nothing was changed).
+- Options: (1) https on the home network with a self-made certificate (no install, nothing on the internet, the phone warns once), (2) a temporary free https tunnel, (3) test on the live site after "push".
