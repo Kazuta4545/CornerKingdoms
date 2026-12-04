@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_capped()
 	test_no_free_slot()
 	test_nobody_idle()
+	test_food_warning()
 	test_never_removes()
 	test_limits()
 	test_deterministic()
@@ -245,6 +246,26 @@ func test_no_free_slot() -> void:
 	e = city(["farm", "quarry"], 5, 80.0, 80.0, 80.0, 80.0)
 	r = e.jobs.auto.run(e)
 	check(int(r.total) == 3 and int(r.idle_left) == 2 and r.text == "Auto: 1 Farmer, 2 Miner (2 idle)", "3 slots, 5 villagers: '%s'" % r.text)
+
+
+func test_food_warning() -> void:
+	print("hint when Food is short and Auto cannot help")
+	# Everybody works, Food income short, a Farmer slot free: "put someone on the Farm".
+	var e := city(["farm", "quarry"], 2, 80.0, 80.0, 80.0, 80.0)
+	e.jobs.set_count("miner", 2)
+	check(e.jobs.auto.food_warning(e) == "Food short: put someone on the Farm", "free Farmer slot: '%s'" % e.jobs.auto.food_warning(e))
+	var r := e.jobs.auto.run(e)
+	check(r.text == "Nobody idle" and e.jobs.count("miner") == 2, "Auto still takes nobody off the Quarry")
+	# No Farmer slot at all: build a Farm.
+	var f := city(["quarry"], 2, 80.0, 80.0, 80.0, 80.0)
+	f.jobs.set_count("miner", 2)
+	check(f.jobs.auto.food_warning(f) == "Food short: build a Farm", "no Farm: '%s'" % f.jobs.auto.food_warning(f))
+	# Food fine, or nobody living here: no hint.
+	f.jobs.pool = 0
+	check(f.jobs.auto.food_warning(f) == "", "no villagers: no hint")
+	var g := city(["farm", "quarry"], 2, 80.0, 80.0, 80.0, 80.0)
+	g.jobs.set_count("farmer", 1)
+	check(g.jobs.auto.food_warning(g) == "", "Food fine: no hint")
 
 
 func test_nobody_idle() -> void:
@@ -584,6 +605,11 @@ func test_panel_fit_and_buttons() -> void:
 	var fs: int = panel.info.get_theme_font_size("font_size")
 	var w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	check(w <= panel.info.size.x + 0.5, "the hover text is not clipped (%d of %d px)" % [int(w), int(panel.info.size.x)])
+	panel._hover = ""
+	await frames(2)
+	check(panel.info.text.begins_with("Food short:"), "nothing hovered, Food short: the info line says so ('%s')" % panel.info.text)
+	var w3 := font.get_string_size(panel.info.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	check(w3 <= panel.info.size.x + 0.5, "...and it fits (%d px)" % int(w3))
 	motion(panel.latch_button.get_global_rect().get_center())
 	await frames(2)
 	var tip2: String = panel.info.text

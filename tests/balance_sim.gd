@@ -16,12 +16,15 @@ var main: Node
 var t := 0.0
 var log_lines: PackedStringArray = []
 var village := false
+var policy := "auto"        ## "auto", "latch" or "hand" (village mode only)
 
 
 func note(text: String) -> void:
 	var extra := ""
 	if village:
-		extra = "  Imp %d (%s)  idle %d" % [floori(main.town.impress.value()), main.town.impress.level_name(), main.economy.jobs.idle()]
+		var j: Jobs = main.economy.jobs
+		extra = "  Imp %d (%s)  idle %d  jobs %s" % [floori(main.town.impress.value()), main.town.impress.level_name(), j.idle(),
+			" ".join(j.ids().map(func(id): return "%s%d" % [id.left(1).to_upper(), j.count(id)]))]
 	var line := "%4d s  (%d:%02d)  %s   [%s%s]" % [int(t), int(t) / 60, int(t) % 60, text, main.economy.stock_text(), extra]
 	log_lines.append(line)
 	print(line)
@@ -39,10 +42,15 @@ func tick() -> void:
 	t += DT
 
 
-## Village mode policy: every idle villager takes the first free slot.
+## Village mode policy: the real Auto (auto_jobs.gd), or the old hand policy
+## (every idle villager takes the first free slot). "latch": the Always switch
+## runs inside town.tick, nothing to do here.
 func _auto_jobs() -> void:
 	var j: Jobs = main.economy.jobs
-	if j.idle() <= 0:
+	if j.idle() <= 0 or policy == "latch":
+		return
+	if policy == "auto":
+		j.auto.run(main.economy)
 		return
 	for id in j.ids():
 		while j.can_add(id) == "":
@@ -50,7 +58,9 @@ func _auto_jobs() -> void:
 
 
 func _initialize() -> void:
-	village = OS.get_cmdline_user_args().has("--village")
+	var args := OS.get_cmdline_user_args()
+	village = args.has("--village")
+	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else "auto")
 	if village:
 		load("res://scripts/village.gd").forced = 1
 	_run.call_deferred()
@@ -66,6 +76,8 @@ func _run() -> void:
 	main.caves.set_process(false)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
+	if village and policy == "latch":
+		e.jobs.auto.set_latch(true)
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
@@ -114,5 +126,7 @@ func _run() -> void:
 		note("NOT cleared (soldiers left %d)" % army.soldier_count())
 	var hp: Array = army.soldiers().map(func(u): return army.hp_text(u))
 	print("survivors HP: ", hp)
+	if village:
+		print("policy: %s" % policy)
 	print("balance: %s" % ("PASS" if best.cleared and t <= LIMIT else "FAIL"))
 	quit(0 if best.cleared else 1)

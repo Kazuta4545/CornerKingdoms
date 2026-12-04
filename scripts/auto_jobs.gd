@@ -158,6 +158,21 @@ func _built(e: Economy, type_id: String) -> bool:
 	return false
 
 
+## A hint for the panel when Food is short and Auto alone cannot fix it (Auto
+## never takes anybody off a job): "Food short: put someone on the Farm" (a
+## Farmer slot is free), "Food short: build a Farm". "" when Food is fine or
+## nobody lives here yet.
+func food_warning(e: Economy) -> String:
+	if e.jobs == null or e.jobs.pool <= 0 or not food_short(e):
+		return ""
+	for job in e.jobs.ids():
+		if resource_of(e, job) == food_id(e):
+			if free_slots(e, job) > 0:
+				return "Food short: put someone on the %s" % building_name(e, job)
+			return "Food short: build a %s" % building_name(e, job)
+	return ""
+
+
 # --- Scoring -------------------------------------------------------------------
 
 ## job id -> {"score": float, "free": free slots, "why": short text}, in jobs

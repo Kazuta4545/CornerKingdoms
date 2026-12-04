@@ -403,7 +403,8 @@ func _info_text(jobs: Jobs, e: Economy) -> String:
 	if _hover == "latch":
 		return LATCH_TIP_ON if jobs.auto.latch else LATCH_TIP_OFF
 	if _hover == "" or not (rows.has(_hover) or _hover == "impress"):
-		return "Hover a job. Hold + / - to repeat."
+		var warn := jobs.auto.food_warning(e)
+		return warn if warn != "" else "Hover a job. Hold + / - to repeat."
 	if _hover == "idle":
 		return "Idle villagers eat but make nothing."
 	if _hover == "impress":

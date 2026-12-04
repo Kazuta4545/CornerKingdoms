@@ -3,16 +3,26 @@ extends SceneTree
 ## (0.1 s steps, all real game rules): the balance_sim opening (Keep, Houses,
 ## Storehouse, Woodcutters, Farm, Quarry, Barracks, six soldiers, the nearest
 ## cave cleared) followed by what a player does next (Research hall, Masonry,
-## Market, more Houses, a second Farm), with every idle villager sent to the
-## first free slot. Prints a line every 30 s and when something happens:
+## Market, more Houses, a second Farm), idle villagers being given jobs (see
+## below). Prints a line every 30 s and when something happens:
 ##   godot --headless --path . -s res://tests/impress_sim.gd
 ## Fails unless the first level (Noticed) comes between 5:00 and 8:00 and the
 ## villager pool grows past the level-0 cap only after that.
+## Who gives the idle villagers jobs (the real Auto, scripts/auto_jobs.gd):
+##   (default)  Auto pressed every tick, and the player's hunger fix: when Food
+##              is short, a Farmer slot is free and nobody is idle, the player
+##              moves one villager to the Farm (Auto itself never takes anybody
+##              off a job)
+##   -- --pure   Auto only, no hunger fix (shows what "never removes" costs)
+##   -- --latch  the Always switch (at most one fill per 3 s) + the hunger fix
+##   -- --hand   the old policy (hunger fix, then every idle villager takes the first free slot)
 
 const DT := 0.1
 const LIMIT := 720.0
 const FIRST_MIN := 300.0
 const FIRST_MAX := 480.0
+
+var policy := "auto"
 
 var main: Node
 var t := 0.0
@@ -36,15 +46,19 @@ func tick() -> void:
 	main.army.step(DT)
 	main.research.tick(DT)
 	var j: Jobs = main.economy.jobs
-	# Policy: food first (a player who sees "Hungry" moves someone to a Farm), then every idle villager takes the first free slot.
-	if float(main.economy.net_rates().get("food", 0.0)) < 0.0 and j.can_add("farmer") != "" and j.slots("farmer") > j.count("farmer"):
-		for g in ["trader", "miner", "woodcutter"]:
-			if j.remove(g):
-				break
-	if j.idle() > 0:
-		for id in j.ids():
-			while j.can_add(id) == "":
-				j.add(id)
+	if policy != "pure":
+		# The player's hunger fix (a player who sees "Food short" moves someone to a Farm).
+		if float(main.economy.net_rates().get("food", 0.0)) < 0.0 and j.can_add("farmer") != "" and j.slots("farmer") > j.count("farmer"):
+			for g in ["trader", "miner", "woodcutter"]:
+				if j.remove(g):
+					break
+	if policy == "hand":
+		if j.idle() > 0:
+			for id in j.ids():
+				while j.can_add(id) == "":
+					j.add(id)
+	elif policy != "latch" and j.idle() > 0:
+		j.auto.run(main.economy)   # (policy "latch": the Always switch runs inside town.tick)
 	t += DT
 	var im: Impress = main.town.impress
 	if level_at.is_empty() and j.pool > int(im.levels[0].villager_cap):
@@ -60,6 +74,8 @@ func tick() -> void:
 
 
 func _initialize() -> void:
+	var args := OS.get_cmdline_user_args()
+	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else ("pure" if args.has("--pure") else "auto"))
 	load("res://scripts/village.gd").forced = 1
 	_run.call_deferred()
 
@@ -74,6 +90,8 @@ func _run() -> void:
 	main.caves.set_process(false)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
+	if policy == "latch":
+		e.jobs.auto.set_latch(true)
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
 		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
@@ -117,6 +135,7 @@ func _run() -> void:
 			line("studying Masonry")
 		tick()
 	var first: float = level_at[0] if level_at.size() > 0 else -1.0
+	print("policy: %s" % policy)
 	print("level times: %s" % str(level_at.map(func(x): return "%d:%02d" % [int(x) / 60, int(x) % 60])))
 	var ok := first >= FIRST_MIN and first <= FIRST_MAX and not over_cap_early
 	print("impress sim: %s (first level at %s, wanted 5:00 to 8:00; pool over the level-0 cap before that: %s)" % ["PASS" if ok else "FAIL", "never" if first < 0 else "%d:%02d" % [int(first) / 60, int(first) % 60], over_cap_early])
