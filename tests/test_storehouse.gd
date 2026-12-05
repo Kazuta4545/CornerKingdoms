@@ -68,17 +68,17 @@ func test_place_and_storage() -> void:
 	for r in e.resources.ids:
 		e.resources.stock[r] = 60.0
 	var s := t("storehouse")
-	check(s.size == Vector2i(4, 4) and s.cost == {"wood": 10} and int(s.storage) == 200 and int(s.hp) == 80, "data: 4x4, 10W, +200, HP 80")
+	check(s.size == Vector2i(2, 2) and s.cost == {"wood": 10} and int(s.storage) == 200 and int(s.hp) == 80, "data: 2x2, 10W, +200, HP 80")
 	check(near(float(s.impress), 1.0) and s.get("sprite", "") == "storehouse_yard", "impress 1.0, art storehouse_yard")
 	check(place(e, "storehouse", Vector2i(10, 10)) == "", "placed")
 	check(near(e.resources.get_amount("wood"), 50.0), "paid 10 Wood")
 	var id := e.model.building_at(Vector2i(10, 10))
 	var info := e.model.get_building(id)
-	check(info.size == Vector2i(4, 4) and e.model.building_at(Vector2i(13, 13)) == id and e.model.building_at(Vector2i(14, 13)) == GridModel.NO_BUILDING, "it covers exactly 10..13 x 10..13")
-	check(e.check_place(s, Vector2i(12, 12)) == "Tiles blocked", "no overlap with itself")
-	check(e.check_place(s, Vector2i(8, 8)) == "Tiles blocked", "no partial overlap at the corner")
+	check(info.size == Vector2i(2, 2) and e.model.building_at(Vector2i(11, 11)) == id and e.model.building_at(Vector2i(12, 10)) == GridModel.NO_BUILDING, "it covers exactly 10..11 x 10..11")
+	check(e.check_place(s, Vector2i(11, 11)) == "Tiles blocked", "no overlap with itself")
+	check(e.check_place(s, Vector2i(9, 9)) == "Tiles blocked", "no partial overlap at the corner")
 	check(e.check_place(s, Vector2i(14, 10)) == "", "right next to it is fine")
-	check(e.check_place(s, Vector2i(45, 38)) == "Tiles blocked", "not over the map edge")
+	check(e.check_place(s, Vector2i(47, 39)) == "Tiles blocked", "not over the map edge")
 	e.resources.stock["wood"] = 9.0
 	check(e.check_place(s, Vector2i(20, 20)) == "Need 1W", "9 Wood is not enough (%s)" % e.check_place(s, Vector2i(20, 20)))
 	check(near(e.storage_capacity(), 300.0), "cap 100 + 200")
@@ -100,9 +100,9 @@ func test_remove_and_refund() -> void:
 	place(e, "storehouse", Vector2i(10, 10))
 	e.resources.add("wood", 100.0)
 	var before := e.resources.get_amount("wood")
-	check(e.check_remove(Vector2i(12, 12)) == "", "any of its 16 tiles selects it")
-	check(e.try_remove(Vector2i(13, 13)) == "", "removed through a corner tile")
-	check(e.model.count_by_type("storehouse") == 0 and e.model.building_at(Vector2i(10, 10)) == GridModel.NO_BUILDING, "all 16 tiles are free again")
+	check(e.check_remove(Vector2i(11, 10)) == "", "any of its tiles selects it")
+	check(e.try_remove(Vector2i(11, 11)) == "", "removed through a corner tile")
+	check(e.model.count_by_type("storehouse") == 0 and e.model.building_at(Vector2i(10, 10)) == GridModel.NO_BUILDING, "all its tiles are free again")
 	check(near(e.storage_capacity(), 100.0), "cap back to 100")
 	check(near(e.resources.get_amount("wood"), before), "stock above the lower cap is kept (the refund does not grow it)")
 	e.resources.stock["wood"] = 5.0
@@ -120,11 +120,11 @@ func test_woodcutter_near() -> void:
 	check(not w.has("needs_adjacent") and w.needs_near.tiles == 6 and w.needs_near.types.has("storehouse"), "data: needs_near 6 tiles, no needs_adjacent")
 	check(w.get("needs_source", "") == "tree", "data: needs_source tree")
 	var cases := {
-		"touching (gap 1)": [Vector2i(14, 10), true], "gap 6, right": [Vector2i(19, 10), true], "gap 7, right": [Vector2i(20, 10), false],
-		"gap 6, left": [Vector2i(4, 12), true], "gap 7, left": [Vector2i(3, 12), false],
-		"gap 6, above": [Vector2i(11, 4), true], "gap 7, above": [Vector2i(11, 3), false],
-		"gap 6, below": [Vector2i(12, 19), true], "gap 7, below": [Vector2i(12, 20), false],
-		"gap 6, diagonal": [Vector2i(19, 19), true], "gap 7, diagonal": [Vector2i(20, 20), false],
+		"touching (gap 1)": [Vector2i(12, 10), true], "gap 6, right": [Vector2i(17, 10), true], "gap 7, right": [Vector2i(18, 10), false],
+		"gap 6, left": [Vector2i(4, 10), true], "gap 7, left": [Vector2i(3, 10), false],
+		"gap 6, above": [Vector2i(10, 4), true], "gap 7, above": [Vector2i(10, 3), false],
+		"gap 6, below": [Vector2i(10, 17), true], "gap 7, below": [Vector2i(10, 18), false],
+		"gap 6, diagonal": [Vector2i(17, 17), true], "gap 7, diagonal": [Vector2i(18, 18), false],
 		"far away": [Vector2i(40, 30), false],
 	}
 	for label in cases:
@@ -136,12 +136,12 @@ func test_woodcutter_near() -> void:
 		check(why == "" and e.is_active(id) == c[1], "%s: %s" % [label, "works" if c[1] else "idle"])
 	var e := fresh(true, 3)
 	place(e, "storehouse", Vector2i(10, 10))
-	place(e, "woodcutter", Vector2i(18, 10))
+	place(e, "woodcutter", Vector2i(16, 10))
 	e.jobs.set_count("woodcutter", 1)
 	check(near(e.production_rates().wood, float(w.produces.wood)), "a staffed Woodcutter 5 tiles away makes wood")
 	e.try_remove(Vector2i(10, 10))
 	check(near(e.production_rates().wood, 0.0), "without the Storehouse it stops")
-	place(e, "storehouse", Vector2i(24, 10))   # gap to (18,10): 24 - 18 = 6
+	place(e, "storehouse", Vector2i(22, 10))   # gap to (16,10): 22 - 16 = 6
 	check(near(e.production_rates().wood, float(w.produces.wood)), "a new Storehouse 6 tiles on the other side: it works again")
 	var one := fresh(true, 3)
 	place(one, "woodcutter", Vector2i(18, 10))
@@ -152,8 +152,8 @@ func test_woodcutter_near() -> void:
 	place(walled, "storehouse", Vector2i(10, 10))
 	for y in range(8, 17):
 		place(walled, "wall", Vector2i(16, y))
-	place(walled, "woodcutter", Vector2i(18, 10))
-	check(walled.is_active(walled.model.building_at(Vector2i(18, 10))), "a wall in between does not stop it (looks only: carriers need a way, production does not)")
+	place(walled, "woodcutter", Vector2i(17, 10))
+	check(walled.is_active(walled.model.building_at(Vector2i(17, 10))), "a wall in between does not stop it (looks only: carriers need a way, production does not)")
 
 
 func test_legacy_counts() -> void:
@@ -220,7 +220,7 @@ func test_texts() -> void:
 	var lines := Array(e.type_details(t("woodcutter")))
 	check(lines.has("Must be within 6 tiles of a Storehouse"), "Woodcutter details: '%s'" % str(lines))
 	var sl := Array(e.type_details(t("storehouse")))
-	check(sl.has("Storehouse  4x4") and sl.has("Storage +200 each") and sl.has("Cost: 10W"), "Storehouse details: %s" % str(sl))
+	check(sl.has("Storehouse  2x2") and sl.has("Storage +200 each") and sl.has("Cost: 10W"), "Storehouse details: %s" % str(sl))
 	check(e.type_summary(t("woodcutter")).contains("near Storehouse") and not e.type_summary(t("woodcutter")).contains("by Storehouse"), "summary: '%s'" % e.type_summary(t("woodcutter")))
 	check(e.type_summary(t("storehouse")).contains("+200 store"), "Storehouse summary: '%s'" % e.type_summary(t("storehouse")))
 	check(e.need_text(t("woodcutter")) == "a Storehouse within 6 tiles" and e.need_text(t("farm")) == "", "need_text")
@@ -275,7 +275,7 @@ func test_quest_counts_legacy() -> void:
 	check(main.economy.try_place(main.catalog.get_type("small_storehouse"), Vector2i(27, 22)) == "", "a legacy Small storehouse (as an old save can hold)")
 	check(main.village.quests.goal_count(g) == 1 and main.village.quests.goal_met(g), "it counts: 1")
 	check(main.village.shop.goal_count(main.towns[0], g) == 1, "and for the shop's goals")
-	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "a 4x4 as well")
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "a 2x2 as well")
 	check(main.village.quests.goal_count(g) == 2, "both count: 2")
 	check(main.catalog.count_built(main.model, "farm") == 0, "other types are not mixed in")
 	main.free()

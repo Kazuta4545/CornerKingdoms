@@ -1,8 +1,9 @@
 class_name StoreYards
 extends RefCounted
-## The piles in the yard of a 4x4 Storehouse (village mode): one pile per
-## resource (Food, Wood, Stone, Gold), each one following THAT Storehouse's own
-## share of the realm's stock. Looks only: nothing here changes a number.
+## The piles in the four corner pens of the 2x2 Storehouse (village mode): one
+## pile per resource (Food, Wood, Stone, Gold), each one following THAT
+## Storehouse's own share of the realm's stock. Looks only: nothing here changes
+## a number.
 ##
 ## Share rule: the stock fills `base_storage` first, then every building with
 ## "storage" in build order (by building id). A building holds `storage x
@@ -17,12 +18,13 @@ extends RefCounted
 
 const STEPS := 5
 const DIR := "res://assets/sprites/piles/"
-## The 4 pads sit in the 4 corners of the 64 x 64 yard (Food bottom-left, Wood
-## bottom-right, Stone top-left, Gold top-right). PAD_X = the pad's left edge,
-## PILE_Y = the pile sprite's top edge (tools/make_sprites.py has the same corners).
-const PAD_X := [2, 49, 2, 49]
-const PILE_DX := -1
-const PILE_Y := [43, 43, 35, 35]
+## The 4 pens sit in the 4 corners of the 32 x 32 Storehouse (Food bottom-left,
+## Wood bottom-right, Stone top-left, Gold top-right). PAD_X = the heap sprite's
+## left edge, PILE_Y = its top edge (9 x 9 heaps; tools/make_sprites.py has the
+## same corners).
+const PAD_X := [2, 22, 2, 22]
+const PILE_DX := 0
+const PILE_Y := [22, 22, 2, 2]
 
 
 ## {town index: {building id: {"cap": float, "share": {resource: float}}}} for

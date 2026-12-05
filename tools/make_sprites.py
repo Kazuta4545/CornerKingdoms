@@ -2011,8 +2011,8 @@ def make_toolbar_icons(building_ids):
             img.alpha_composite(Image.open(SPR / "buildings" / "pond_0.png").convert("RGBA"))
         elif src.exists():
             img = Image.open(src).convert("RGBA")
-            if bid == "storehouse_yard":   # 64 x 64: halve twice (the crop below would keep only the door)
-                img = _halve(_halve(img))
+            if bid == "storehouse_yard":
+                pass   # 32 x 32: the generic halve below lands it on 16 x 16
         else:
             continue
         while img.width > 16 or img.height > 16:
@@ -2709,111 +2709,63 @@ YARD_RESOURCES = ["food", "wood", "stone", "gold"]
 
 
 def make_storehouse_yard():
+    """The 2x2 Storehouse: a central hall, four walled arms with a red cap and a
+    lit tip, and one empty pen in each corner. The heaps (piles/<res>_<1-5>.png)
+    are drawn over the four pens by scripts/store_yards.gd. 32 x 32."""
     rnd = random.Random(64)
-    cv = Canvas(64, 64)
+    cv = Canvas(32, 32)
+    n = 31
+    cx = cy = 15.5
 
-    # --- yard: cobbles inside a low fence (rows 37..61)
-    for y in range(37, 62):
-        for x in range(1, 63):
+    # pen floor: packed earth (inset from the wall)
+    for y in range(1, n):
+        for x in range(1, n):
             r = rnd.random()
-            cv.px(x, y, "grey4" if r < 0.03 else ("grey2" if r < 0.13 else "grey3"))
-    for y in range(41, 61, 5):                       # courses of paving
-        for x in range(1, 63):
-            if rnd.random() < 0.55:
-                cv.px(x, y, "grey2")
-    cv.hline(1, 62, 37, "grey1")                     # shade under the wall
-    # pads: a wooden pallet in each corner of the yard, with a tag on its front
-    tags = {"food": "red2", "wood": "brown5", "stone": "grey4", "gold": "gold3"}
-    for res in YARD_RESOURCES:
-        x0 = YARD_PAD_X[res]
-        y0 = YARD_PAD_Y[res]
-        cv.rect(x0, y0, x0 + 12, y0 + 3, "brown3")   # pallet boards
-        cv.hline(x0, x0 + 12, y0, "brown4")
-        cv.hline(x0, x0 + 12, y0 + 2, "brown1")
-        cv.hline(x0, x0 + 12, y0 + 3, "brown0")
-        for x in (x0, x0 + 6, x0 + 12):
-            cv.rect(x, y0, x, y0 + 3, "brown2")      # posts
-        cv.rect(x0 + 5, y0 + 1, x0 + 7, y0 + 1, tags[res])   # the tag
-        cv.px(x0 - 1, y0 + 4, "grey2")
-    # fence: posts and a rail along the front and the two sides
-    for x in range(1, 63):
-        cv.px(x, 61, "brown3")
-    cv.hline(1, 62, 60, "brown1")
-    for x in range(1, 63, 6):
-        cv.rect(x, 58, x + 1, 61, "brown2")
-        cv.px(x, 58, "brown4")
-    for y in range(38, 61):
-        cv.px(1, y, "brown2" if y % 4 else "brown1")
-        cv.px(62, y, "brown2" if y % 4 else "brown1")
-    cv.rect(1, 38, 2, 38, "brown4")
-    cv.rect(61, 38, 62, 38, "brown4")
+            cv.px(x, y, "brown0" if r < 0.10 else ("brown2" if r < 0.16 else "brown1"))
 
-    # --- hall: stone walls (rows 24..36) under a plank roof (rows 3..23)
-    for y in range(24, 37):
-        for x in range(2, 62):
-            cv.px(x, y, "grey2")
-            if (y - 24) % 4 == 3:
-                cv.px(x, y, "grey1")                                  # mortar rows
-            elif (x + (3 if ((y - 24) // 4) % 2 else 0)) % 6 == 0:
-                cv.px(x, y, "grey1")                                  # staggered joints
-            elif rnd.random() < 0.07:
-                cv.px(x, y, "grey3")
-    cv.vline(2, 24, 36, "grey3")                                      # lit left edge
-    cv.vline(61, 24, 36, "grey1")                                     # shaded right edge
-    cv.hline(2, 61, 36, "grey1")
-    for y in range(3, 24):
-        for x in range(2, 62):
-            cv.px(x, y, "brown3")
-            if (y - 3) % 4 == 3:
-                cv.px(x, y, "brown2")                                 # plank courses
-            elif (x + (2 if ((y - 3) // 4) % 2 else 0)) % 5 == 0:
-                cv.px(x, y, "brown2")                                 # plank ends
-            elif rnd.random() < 0.06:
-                cv.px(x, y, "brown4")
-    cv.hline(2, 61, 3, "brown4")                                      # lit top edge
-    cv.vline(2, 3, 23, "brown4")
-    cv.vline(61, 3, 23, "brown1")
-    cv.hline(2, 61, 23, "brown1")                                     # eave shadow
-    cv.hline(2, 61, 24, "brown0")
-    cv.hline(4, 59, 12, "brown4")                                     # ridge line
-    cv.hline(4, 59, 13, "brown1")
-    # loading hatch with a hoist beam
-    cv.rect(26, 14, 37, 21, "brown0")
-    cv.rect(27, 15, 36, 20, "brown1")
-    cv.hline(27, 36, 15, "brown2")
-    cv.vline(31, 15, 20, "brown0")
-    cv.vline(32, 15, 20, "brown0")
-    cv.rect(24, 13, 39, 13, "brown2")
-    cv.px(31, 21, "grey3")
-    # gold crest above the door
-    cv.rect(29, 6, 34, 9, "gold1")
-    cv.rect(30, 7, 33, 8, "gold2")
-    cv.px(30, 7, "gold3")
-    # big double door under a stone lintel
-    cv.rect(24, 25, 39, 36, "grey3")
-    cv.rect(25, 27, 38, 36, "brown1")
-    for x in (28, 31, 34, 37):
-        cv.vline(x, 27, 36, "brown2" if x != 31 else "brown0")
-    cv.vline(32, 27, 36, "brown0")
-    cv.hline(25, 38, 31, "brown0")
-    cv.px(30, 32, "gold2")
-    cv.px(33, 32, "gold2")
-    cv.hline(25, 38, 26, "grey1")
-    # crates and a barrel against the wall
-    cv.box(6, 28, 15, 36, "brown4", "brown1")
-    cv.hline(7, 14, 32, "brown2")
-    cv.vline(10, 29, 35, "brown2")
-    cv.px(7, 29, "brown5")
-    cv.box(46, 29, 54, 36, "brown3", "brown1")
-    cv.hline(47, 53, 31, "brown1")
-    cv.hline(47, 53, 34, "brown1")
-    cv.px(48, 30, "brown4")
-    cv.box(56, 31, 60, 36, "brown4", "brown1")
-    cv.px(57, 32, "brown5")
+    # outer stone wall
+    for x in range(32):
+        cv.px(x, 0, "grey2")
+        cv.px(x, n, "grey1")
+    for y in range(32):
+        cv.px(0, y, "grey2")
+        cv.px(n, y, "grey1")
+    # red caps at the four arm ends, with a lit tip facing out
+    for (x0, y0) in ((15, 0), (15, 30), (0, 15), (30, 15)):
+        cv.rect(x0, y0, x0 + 1, y0 + 1, "red2")
+        cv.px(x0, y0, "red3")
+    for (x, y) in ((15, 0), (16, 0), (15, 31), (16, 31), (0, 15), (0, 16), (31, 15), (31, 16)):
+        cv.px(x, y, "gold2")
+
+    # four walled arms (a cross from the hall to the walls)
+    for k in (15, 16):
+        cv.vline(k, 2, n - 2, "grey1")
+        cv.hline(2, n - 2, k, "grey1")
+
+    # hall: an octagon drum (red eave, plank roof, gold crest), drawn last
+    hr, roof = 5, 3
+    for y in range(32):
+        for x in range(32):
+            ddx, ddy = abs(x - cx), abs(y - cy)
+            if ddx <= hr and ddy <= hr and ddx + ddy <= hr * 1.45:
+                if ddx <= roof and ddy <= roof and ddx + ddy <= roof * 1.45:
+                    if ddx <= 1 and ddy <= 1:
+                        cv.px(x, y, "gold2")
+                    else:
+                        c = "brown3"
+                        if int(y) % 3 == 0:
+                            c = "brown2"
+                        elif x < cx and y < cy and rnd.random() < 0.30:
+                            c = "brown4"
+                        cv.px(x, y, c)
+                else:
+                    cv.px(x, y, "red2" if x + y < cx + cy else "red1")
+    # door on the south of the hall
+    for x in (15, 16):
+        cv.vline(x, 19, 21, "brown0")
+
     cv.outline()
-    cv.shadow()
     return cv.save("buildings/storehouse_yard.png")
-
 
 def _heap(cv, cx, bottom, width, height, light, mid, dark, deep, seed, glints=None):
     """A rounded heap of lumps on `bottom`, `width` wide and `height` tall, lit from the top left."""
@@ -2840,11 +2792,11 @@ def _heap(cv, cx, bottom, width, height, light, mid, dark, deep, seed, glints=No
 
 
 def make_store_piles():
-    """Four cones (one per resource), 5 growth steps each, drawn over the yard's
-    four corner pads by scripts/store_yards.gd. All 15 x 17."""
+    """Four heaps (one per resource), empty plus 5 fill steps, drawn in the four
+    corner pens of the 2x2 Storehouse by scripts/store_yards.gd. All 9 x 9."""
     files = []
-    widths = [7, 9, 10, 12, 13]
-    heights = [4, 6, 8, 10, 12]
+    widths = [4, 5, 6, 7, 8]
+    heights = [3, 4, 5, 6, 7]
     palettes = {
         "wood": ("brown4", "brown3", "brown2", "brown1"),
         "stone": ("grey4", "grey3", "grey2", "grey1"),
@@ -2855,20 +2807,19 @@ def make_store_piles():
     for n in range(1, 6):
         w, h = widths[n - 1], heights[n - 1]
         for res in YARD_RESOURCES:
-            cv = Canvas(15, 17)
+            cv = Canvas(9, 9)
             light, mid, dark, deep = palettes[res]
             glints = None
             if res == "gold":
-                glints = [(6, 13, "white"), (8, 12, "gold3"), (5, 10, "white"), (8, 8, "gold3"), (6, 6, "white")][:n]
-            _heap(cv, 7, 15, w, h, light, mid, dark, deep, seeds[res] + n, glints)
+                glints = [(4, 7, "white"), (5, 6, "gold3"), (4, 4, "white")][:n]
+            _heap(cv, 4, 8, w, h, light, mid, dark, deep, seeds[res] + n, glints)
             if res == "wood":   # sawn log ends on the face
-                for (gx, gy) in [(6, 13), (8, 11), (5, 9)]:
+                for (gx, gy) in [(4, 7), (5, 5)]:
                     if cv.get(gx, gy)[3]:
                         cv.px(gx, gy, "brown5")
             cv.outline()
             files.append(cv.save(f"piles/{res}_{n}.png"))
     return files
-
 
 def make_carry_items():
     files = []

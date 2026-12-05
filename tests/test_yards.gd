@@ -173,13 +173,13 @@ func test_piles_list() -> void:
 		by_res[p.res] = p
 	check(list.size() == 3 and by_res.has("food") and by_res.has("wood") and by_res.has("stone") and not by_res.has("gold"), "3 piles: Food, Wood, Stone (Gold stays empty)")
 	check(by_res.food.step == 5 and by_res.wood.step == 3 and by_res.stone.step == 1, "steps 5, 3, 1")
-	check(by_res.food.at == Vector2(160 + 1, 160 + 43) and by_res.wood.at == Vector2(160 + 48, 160 + 43) and by_res.stone.at == Vector2(160 + 1, 160 + 35), "corners: Food bottom-left, Wood bottom-right, Stone top-left")
+	check(by_res.food.at == Vector2(160 + 2, 160 + 22) and by_res.wood.at == Vector2(160 + 22, 160 + 22) and by_res.stone.at == Vector2(160 + 2, 160 + 2), "corners: Food bottom-left, Wood bottom-right, Stone top-left")
 	stock(t, "gold", 300.0)
 	list = StoreYards.piles(t.model, cat, t.economy.resources.ids, StoreYards.shares([t])[0])
-	check(list.size() == 4 and list[3].res == "gold" and list[3].at == Vector2(160 + 48, 160 + 35), "Gold in the top-right corner")
+	check(list.size() == 4 and list[3].res == "gold" and list[3].at == Vector2(160 + 22, 160 + 2), "Gold in the top-right corner")
 	var inside := true
 	for p in list:
-		inside = inside and p.at.x >= 160 and p.at.x + 15 <= 160 + 64 and p.at.y >= 160 and p.at.y + 17 <= 160 + 64
+		inside = inside and p.at.x >= 160 and p.at.x + 9 <= 160 + 32 and p.at.y >= 160 and p.at.y + 9 <= 160 + 32
 	check(inside, "every pile sprite lies inside the 64 x 64 building")
 	check(a != 0, "(fixture)")
 

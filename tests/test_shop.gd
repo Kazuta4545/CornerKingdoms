@@ -189,8 +189,8 @@ func _test_influence() -> void:
 	check(tr.radius_of(cat.get_type("keep")) == 8.0 and tr.radius_of(cat.get_type("house")) == 4.0
 		and tr.radius_of(cat.get_type("manor")) == 6.0, "Keep 8, House 4, Manor 6 unchanged")
 	check(tr.radius_of(cat.get_type("farm")) == 3.0 and tr.radius_of(cat.get_type("barracks")) == 3.0, "2x2 buildings: 3")
-	check(tr.radius_of(cat.get_type("small_storehouse")) == 2.0 and tr.radius_of(cat.get_type("woodcutter")) == 2.0, "1x1 buildings: 2 (the Storehouse is 4x4 now)")
-	check(tr.radius_of(cat.get_type("storehouse")) == 5.0, "the 4x4 Storehouse: 5")
+	check(tr.radius_of(cat.get_type("small_storehouse")) == 2.0 and tr.radius_of(cat.get_type("woodcutter")) == 2.0, "1x1 buildings: 2 (the Storehouse is 2x2 now)")
+	check(tr.radius_of(cat.get_type("storehouse")) == 3.0, "the 2x2 Storehouse: 3")
 	check(tr.radius_of(cat.get_type("road")) == 0.0 and tr.radius_of(cat.get_type("pond")) == 0.0, "Road and Pond: none")
 	rich(main)
 	main.economy.try_place(cat.get_type("keep"), KEEP_AT)

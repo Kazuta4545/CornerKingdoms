@@ -27,6 +27,7 @@ func _initialize() -> void:
 	await _test_no_village()
 	Village.forced = 1
 	await _test_catalog()
+	await _test_fixture_4x4_to_2x2()
 	await _test_round_trip_v7()
 	await _test_open_ground()
 	await _test_wedged()
@@ -140,7 +141,7 @@ func _test_catalog() -> void:
 	print("village catalog: the new Storehouse and the legacy one")
 	var main: Node = await prep()
 	var t: Dictionary = main.catalog.get_type("storehouse")
-	check(t.size == Vector2i(4, 4), "Storehouse is 4x4 in village mode")
+	check(t.size == Vector2i(2, 2), "Storehouse is 2x2 in village mode")
 	check(t.cost == {"wood": 10}, "cost 10 Wood (%s)" % str(t.cost))
 	check(int(t.storage) == 200 and int(t.hp) == 80 and is_equal_approx(float(t.impress), 1.0), "storage 200, HP 80, impress 1.0")
 	var old: Dictionary = main.catalog.get_type("small_storehouse")
@@ -155,7 +156,7 @@ func _test_round_trip_v7() -> void:
 	var main: Node = await prep()
 	place(main, "keep", Vector2i(22, 18))
 	var sid := place(main, "storehouse", Vector2i(21, 22))
-	check(sid != 0 and main.model.get_building(sid).size == Vector2i(4, 4), "a 4x4 Storehouse placed")
+	check(sid != 0 and main.model.get_building(sid).size == Vector2i(2, 2), "a 2x2 Storehouse placed")
 	var small := place(main, "small_storehouse", Vector2i(27, 22))
 	var st: Dictionary = main.collect_state()
 	var wood_before := float(st.stock.wood)
@@ -164,11 +165,37 @@ func _test_round_trip_v7() -> void:
 	main.free()
 	var m: Node = await load_fresh(r.state)
 	var b: Dictionary = m.model.get_building(sid)
-	check(b.type == "storehouse" and b.size == Vector2i(4, 4) and b.origin == Vector2i(21, 22), "the 4x4 comes back unchanged")
+	check(b.type == "storehouse" and b.size == Vector2i(2, 2) and b.origin == Vector2i(21, 22), "the 2x2 comes back unchanged")
 	var s: Dictionary = m.model.get_building(small)
 	check(s.type == "small_storehouse" and s.size == Vector2i(1, 1) and s.origin == Vector2i(27, 22), "a legacy Small storehouse comes back unchanged")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), wood_before), "no refund: a version 7 save is never migrated")
 	check(no_overlap(m.model, m.catalog), "nothing overlaps")
+	m.free()
+
+
+## A REAL version 7 save (written by the 4x4 game) loads as 2x2 with nothing
+## lost or overlapping: the Storehouse shrinks onto its own origin tile and the
+## tiles it no longer fills come free.
+func _test_fixture_4x4_to_2x2() -> void:
+	print("a real version 7 save (4x4 Storehouse) loads as 2x2")
+	var r := SaveGame.read("res://tests/fixtures/v7_village_basic.json")
+	check(r.ok and r.version == 7, "the v7 fixture reads (version %d)" % r.version)
+	var want: int = r.state.buildings.size()
+	var m: Node = await load_fresh(r.state)
+	await frames(2)
+	var sid := 0
+	for id in m.model.get_all_buildings():
+		if m.model.get_building(id).type == "storehouse":
+			sid = id
+	check(sid != 0, "the old Storehouse is there")
+	var b: Dictionary = m.model.get_building(sid)
+	check(b.size == Vector2i(2, 2) and b.origin == Vector2i(21, 22),
+		"it is now 2x2 on its old tile (origin %s, size %s)" % [str(b.origin), str(b.size)])
+	check(m.model.get_all_buildings().size() == want, "no building dropped (%d of %d)" % [m.model.get_all_buildings().size(), want])
+	check(no_overlap(m.model, m.catalog), "nothing overlaps")
+	# the tiles it used to fill as a 4x4 but no longer does are free of buildings
+	for c in [Vector2i(23, 22), Vector2i(24, 24), Vector2i(21, 24)]:
+		check(m.model.building_at(c) == GridModel.NO_BUILDING, "freed tile %s is empty" % str(c))
 	m.free()
 
 
@@ -185,14 +212,14 @@ func _test_open_ground() -> void:
 	var m: Node = await load_fresh(r.state)
 	await frames(2)
 	var b: Dictionary = m.model.get_building(id)
-	check(not b.is_empty() and b.type == "storehouse" and b.size == Vector2i(4, 4), "it is now a 4x4 Storehouse, same building id")
+	check(not b.is_empty() and b.type == "storehouse" and b.size == Vector2i(2, 2), "it is now a 2x2 Storehouse, same building id")
 	check(m.model.get_all_buildings().size() == count, "no building dropped (%d)" % count)
 	check(no_overlap(m.model, m.catalog), "nothing overlaps")
 	var near := false
 	for c in m.model.footprint(b.origin, b.size):
 		near = near or (absi(c.x - at.x) <= 3 and absi(c.y - at.y) <= 3)
 	check(near, "it stands within 3 tiles of the old tile (%s)" % str(b.origin))
-	check(m.model.building_at(at) == id, "the old tile is covered by it (a 4x4 that contains the tile is preferred)")
+	check(m.model.building_at(at) == id, "the old tile is covered by it (a 2x2 that contains the tile is preferred)")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 105.0), "refund: 5 Wood (%s)" % m.economy.resources.get_amount("wood"))
 	check(m.model.get_building(wc).type == "woodcutter" and m.economy.is_active(wc), "the Woodcutter that touched the old Storehouse still works (within 6 tiles of the new one)")
 	check(m.building_hp.state[id].hp == m.building_hp.state[id].max and int(m.building_hp.state[id].max) == 80, "full HP of the new type (80)")
@@ -202,7 +229,7 @@ func _test_open_ground() -> void:
 	check(r2.ok and r2.version == SaveGame.VERSION, "saved again as the current version")
 	m.free()
 	var m2: Node = await load_fresh(r2.state)
-	check(m2.model.get_building(id).origin == b.origin and m2.model.get_building(id).size == Vector2i(4, 4), "and loads to the same place (no second migration)")
+	check(m2.model.get_building(id).origin == b.origin and m2.model.get_building(id).size == Vector2i(2, 2), "and loads to the same place (no second migration)")
 	check(is_equal_approx(m2.economy.resources.get_amount("wood"), 105.0), "and no second refund")
 	m2.free()
 
@@ -262,7 +289,7 @@ func _test_neighbours() -> void:
 	await frames(2)
 	for id in [a, b, c]:
 		var info: Dictionary = m.model.get_building(id)
-		check(info.type == "storehouse" and info.size == Vector2i(4, 4), "building %d is a 4x4 Storehouse" % id)
+		check(info.type == "storehouse" and info.size == Vector2i(2, 2), "building %d is a 2x2 Storehouse" % id)
 	check(m.model.get_all_buildings().size() == count and no_overlap(m.model, m.catalog), "three of them, nothing dropped, nothing overlaps")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 115.0), "refund 3 x 5 Wood")
 	check(m.model.count_by_type("storehouse") == 3 and m.model.count_by_type("small_storehouse") == 0, "three new, no legacy")
@@ -272,19 +299,19 @@ func _test_neighbours() -> void:
 func _test_unit() -> void:
 	print("the replacement rule on its own (small grids)")
 	var cat := CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
-	check(cat.get_type("storehouse").size == Vector2i(4, 4), "(catalog is the village one)")
+	check(cat.get_type("storehouse").size == Vector2i(2, 2), "(catalog is the village one)")
 	# Corner of a 10 x 10 map: a 4x4 that contains the tile fits.
 	var m := GridModelScript.new(10, 10)
 	var list := [{"id": 1, "type": "storehouse", "origin": Vector2i(9, 9)}]
 	var rep: Dictionary = UpgradeScript.run(list, m, cat)
 	check(rep.upgraded == 1 and rep.legacy == 0 and list[0].type == "storehouse", "corner tile: replaced")
 	var o: Vector2i = list[0].origin
-	check(o.x >= 0 and o.y >= 0 and o.x + 4 <= 10 and o.y + 4 <= 10 and Rect2i(o, Vector2i(4, 4)).has_point(Vector2i(9, 9)), "inside the map, covers the old tile (%s)" % str(o))
+	check(o.x >= 0 and o.y >= 0 and o.x + 2 <= 10 and o.y + 2 <= 10 and Rect2i(o, Vector2i(2, 2)).has_point(Vector2i(9, 9)), "inside the map, covers the old tile (%s)" % str(o))
 	# A 3 x 3 map: nothing fits.
-	var small := GridModelScript.new(3, 3)
-	list = [{"id": 1, "type": "storehouse", "origin": Vector2i(1, 1)}]
+	var small := GridModelScript.new(1, 1)
+	list = [{"id": 1, "type": "storehouse", "origin": Vector2i(0, 0)}]
 	rep = UpgradeScript.run(list, small, cat)
-	check(rep.upgraded == 0 and rep.legacy == 1 and list[0].type == "small_storehouse" and list[0].origin == Vector2i(1, 1), "3x3 map: legacy, same tile")
+	check(rep.upgraded == 0 and rep.legacy == 1 and list[0].type == "small_storehouse" and list[0].origin == Vector2i(0, 0), "1x1 map: legacy, same tile")
 	# Terrain blocks: a lake of water all around.
 	var lake := GridModelScript.new(12, 12)
 	for y in 12:
@@ -300,8 +327,8 @@ func _test_unit() -> void:
 		{"id": 3, "type": "farm", "origin": Vector2i(10, 10)}]
 	rep = UpgradeScript.run(list, m3, cat)
 	check(list[0].type == "house" and list[0].origin == Vector2i(4, 4) and list[2].type == "farm" and list[2].origin == Vector2i(10, 10), "other buildings untouched")
-	var r2 := Rect2i(list[1].origin, Vector2i(4, 4))
-	check(rep.upgraded == 1 and not r2.intersects(Rect2i(Vector2i(4, 4), Vector2i(2, 2))) and not r2.intersects(Rect2i(Vector2i(10, 10), Vector2i(2, 2))), "the new 4x4 avoids the House and the Farm (%s)" % str(r2))
+	var r2 := Rect2i(list[1].origin, Vector2i(2, 2))
+	check(rep.upgraded == 1 and not r2.intersects(Rect2i(Vector2i(4, 4), Vector2i(2, 2))) and not r2.intersects(Rect2i(Vector2i(10, 10), Vector2i(2, 2))), "the new 2x2 avoids the House and the Farm (%s)" % str(r2))
 	check(rep.refund.get("wood", 0) == 5, "refund counted: 5 Wood")
 	# Deterministic: the same list gives the same answer.
 	var again := [{"id": 1, "type": "house", "origin": Vector2i(4, 4)}, {"id": 2, "type": "storehouse", "origin": Vector2i(6, 5)},
