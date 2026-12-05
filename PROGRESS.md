@@ -2406,7 +2406,7 @@ Jamie's task: ONE map per game that grows. Clearing every cave of the current la
 - [x] Step 5: new land content
 - [x] Step 6: big-grid performance and UI: the fixes, native + web measurements (also 400 buildings at size 5), `tests/test_big_map.gd` (124 checks; found and fixed 2 bugs), camps set only their hall tiles
 - [x] Step 7: Settlement flow out of the player's game (3 leftover lines changed, README section, 4 new checks)
-- [ ] Step 8: sims before / after
+- [x] Step 8: sims before / after (the 10 shared sims identical to the start commit; new grow sim PASS)
 - [ ] Step 9: phone + web
 - [ ] Step 10: final run, commit, push, report
 
@@ -2631,3 +2631,34 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
 - Kept on purpose: "Settlements are gone." (what an old save with Settlements says when it loads: Jamie's 4c); code comments and the top-level "info" notes that still mention Outposts or settlements (never shown); `data/hostile_settlements.json` is the Northbarrow Clan's data (an enemy settlement, not the player's Settlements; its file name is never shown).
 - README: a new section "The growing map" (one map that grows on all four sides when every cave of the land is cleared, the six sizes, nothing moves, new caves and a camp per growth with the multipliers, building where influence reaches, and that old saves say "Settlements are gone.").
 - 4 new checks in `tests/test_map_grow.gd` (now 67): no string of any data file speaks of Settlements, Outposts or several cities; the live UI (every Label, Button, LineEdit, RichTextLabel and tooltip under the root, with the shop, the People panel, the pause menu and its Achievements page open: 159 texts) neither; the Shop tip's 3 lines; the realm unlock line names the map. **Seen failing on the old texts first** (a scratch copy with the three old lines): 63 passed, 4 failed, one per check. With the new texts: 67 passed, 0 failed; test_shop 65, test_achievements 30, test_tutorial_quests 67, test_scene 38, test_touch 17, test_menu 60, all 0 failed.
+
+### Step 8: sims before / after (done)
+- All sims on the start commit 7e8c974 (step 1's logs) and on the branch after step 7 (1d80549 + the new grow sim), the same runner (4 at a time, each with its own `XDG_DATA_HOME`), compared line by line. **balance_sim and impress_sim do not move at all**, so no stop for the 10% rule.
+
+| Sim | Start commit 7e8c974 | Branch | Move |
+|---|---|---|---|
+| balance (plain) | Mossy Hollow cleared 4:21, 1 of 6 lost, PASS | identical log | 0 |
+| balance --village, --village --latch | barracks 0:43, army 1:49, arrival 2:07, cleared 2:19, 1 of 6 lost, PASS | identical logs | 0 |
+| impress, impress --latch | first level 5:58, Imp 50.8 at 6:00, 75.8 at 12:00, PASS | identical logs | 0 |
+| impress --pure | FAIL, never (known, accepted) | identical log | 0 |
+| raid | 3 raiders killed, 1 soldier lost, PASS | identical log | 0 |
+| map | 20 maps PASS (army 3:52, cleared 4:15-4:23) | identical log | 0 |
+| dungeon | PASS (levels 1-3: 1:02 / 1:26 / 2:17) | identical log | 0 |
+| north_raid | 4 raids, 14 killed, 0 lost, lowest Keep HP 142, PASS | identical log | 0 |
+| settlement | x1.2 cleared 4:21 (2 lost), x1.0 4:19 (1 lost), PASS; 1 city 99 us/tick, 6 cities 528 | deleted with the Settlements (Jamie's 4c, step 3) | - |
+| grow (new) | - | PASS: 5 growths by the real trigger, all 24 caves cleared by soldiers (table below) | new |
+
+  ("Identical" = every line the same; only the leak warnings at exit and the run times differ, as between two runs of the start commit.)
+- **New `tests/grow_sim.gd`** (the growth itself, simulated time, real rules, village mode): the Keep at the map's start tile; then land by land (the first map = land 0, then the 5 rings it grows by) ONE fresh army of 6 (3 Shieldmen + 3 Archers, spawned beside the Keep, no techs) clears that land's caves nearest first, walking from cave to cave; a new army of 6 only when it is wiped out. The land's last cave makes the real trigger grow the map; the next land gets its own army. Camps (their guards only patrol: camps.gd does not run) and north raids are left out; soldiers are spawned, not trained (the economy is balance_sim's and map_sim's job). PASS = every cave of every land falls to soldiers within a 60-minute safety cap per land and the map reaches its 5th size. Deterministic (the same table alone and 4 at a time); about 4 minutes.
+
+| Land | Size | Caves | Enemies | First cave waves | Cleared in | Each cave cleared at (soldiers lost there) | Armies of 6 | Lost | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| 0 | 48x40 | 3 | x1.0 | [3, 4] | 2:35 | 0:29 (lost 2), 1:31 (lost 6), 2:35 (lost 4) | 3 | 12 | PASS |
+| 1 | 72x60 | 3 | x1.2 | [4, 5, 5] | 3:45 | 1:19 (lost 7), 2:06 (lost 1), 3:45 (lost 4) | 3 | 12 | PASS |
+| 2 | 96x80 | 4 | x1.4 | [5, 6, 6] | 9:38 | 2:32 (lost 15), 5:29 (lost 11), 7:46 (lost 5), 9:38 (lost 5) | 7 | 36 | PASS |
+| 3 | 120x100 | 4 | x1.6 | [4, 5] | 11:54 | 1:49 (lost 6), 5:34 (lost 15), 7:57 (lost 3), 11:54 (lost 14) | 7 | 38 | PASS |
+| 4 | 144x120 | 5 | x1.8 | [5, 6, 7] | 27:37 | 4:48 (lost 32), 8:04 (lost 12), 15:36 (lost 30), 19:53 (lost 15), 27:37 (lost 26) | 20 | 115 | PASS |
+| 5 | 168x140 | 5 | x2.0 | [5, 6, 7] | 37:54 | 4:48 (lost 21), 14:08 (lost 38), 20:46 (lost 16), 27:59 (lost 25), 37:54 (lost 27) | 22 | 127 | PASS |
+
+  speed: the rules take about 230 us per 0.1 s tick on land 0 and 720-830 us at the 5th size (6 camps' guards and bigger grids; the frame-time tables of step 6 are the real game's cost).
+- **What it says about balance (Jamie's 5a numbers, unchanged; an open question in the report):** the first map's first cave costs 2 soldiers, as in map_sim (1-2). Lands 0 and 1 cost 12 soldiers each, lands 2 and 3 about 37, and lands 4 and 5 about 115-127 (20-22 armies, half an hour of fighting each). From the 4th land on, a wave of 5-7 Burrowlings with x1.8-x2.0 HP and damage wins against a plain army of 6 after losing one or two (and they heal between armies), so a player needs a much bigger army or techs there.
