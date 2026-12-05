@@ -2799,9 +2799,9 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - [x] Step 4: cone piles in 4 corners; test_yards + screenshots
 - [x] Step 5: remove the population goal; quests + hints
 - [x] Step 6: delete dead files; check legacy systems
-- [ ] Step 7: full suites, sims, screenshots, iPhone 13, web export
-- [ ] Step 8: push, copy build to site, push, verify Vercel 0 errors
-- [ ] Step 9: known issues + fix prompt
+- [x] Step 7: full suites, sims, screenshots, iPhone 13, web export
+- [x] Step 8: push, copy build to site, push, verify Vercel 0 errors
+- [x] Step 9: known issues + fix prompt
 
 ### Decisions (written before code)
 - **Tree storage:** own system `scripts/trees.gd` + `data/trees.json`; NOT map objects, NOT buildings. A tree tile is always solid "object" terrain (standing AND stump), so it is never buildable and always blocks pathing; only its visual + state change. Saved (save version **9**) as top-level `"trees": [{tile:[x,y], state:"standing"|"stump", regrow:float}]`.
@@ -2848,4 +2848,14 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - Full suite: 50 suites, all pass (`test_trees` 41 checks). Sims all PASS: `balance_sim --village` and `impress_sim` identical to baseline; `raid/map/dungeon/north_raid/grow` all PASS.
 - Screenshots re-rendered on the NVIDIA GPU: `yard_empty/half/full/two` (cone piles in the 4 corners), `yard_carriers` (a carrier hauling logs to the yard), `grow_1_before/2_after/2b_new_land/3_size5_city` (trees on grown land).
 - Web export: `--export-release "Web" build/web/index.html` succeeds (index.wasm 39.5 MB, index.pck 1.28 MB). The web templates were already installed at `AppData/Roaming/Godot/export_templates/4.7.2.stable`.
-- iPhone 13 phone run: pending (Playwright + Chromium not installed).
+- **iPhone 13 phone run: PASS, 23 passed / 0 failed, 0 console errors** (`tests/phone_grow.js` against a local `python -m http.server`; `phone_grow.js` save-version checks updated 8 -> 9; `package.json` now pins `playwright`).
+
+### Step 8: push + deploy to Vercel (done)
+- Game repo: pushed branch `storage-and-trees` (7 commits) to GitHub; `git` creds were fixed with the `gh` token (the bundled GCM prompts on a missing TTY).
+- Site repo: `corner-kingdoms-site` cloned, `build/web/*` copied over `public/game/` (only `index.html` + `index.pck` changed — the engine `.wasm` and loaders are identical), committed `1501967`, pushed to `main`.
+- **Vercel is live**: `corner-kingdoms-site.vercel.app/game/index.pck` serves 1,283,288 bytes (was 1,218,112) with `Content-Type: application/octet-stream`; the matching `index.html` carries `"index.pck":1283288`. `/play` redirects to `/game/index.html`. No Vercel build log is readable from here (no token/CLI), but the new build serving is proof the deploy succeeded.
+
+### Step 9: known issues + fix prompt (done)
+- No known bugs: 50/50 suites, all 8 sims, and the 23-check iPhone 13 run are green.
+- **Not verified** (see the report): the Windows exe, and a real phone/Safari run.
+- Minor design notes: tree density is sparse (1 tree / 40 tiles); the wood cone uses brown4..1 (a warm tan) so it reads slightly golden next to the paler food cone.
