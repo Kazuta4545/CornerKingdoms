@@ -1,0 +1,11 @@
+{
+  "info": "Trees (scripts/trees.gd, village mode only). Solid 'object' terrain tiles a Woodcutter chops. A Woodcutter (its type has needs_source: 'tree') is active while a tree tile (standing OR stump) is within tree_radius tiles of its footprint (Chebyshev gap), so a Woodcutter placed near a tree keeps working: the source gate is static and its wood rate stays the flat 0.3/s. The chop is visual: each working Woodcutter hits the nearest standing tree in that radius once per hit_seconds; each hit flashes the tree white and hops it; after `hits` hits it falls to a stump, which regrows to standing after regrow_seconds. Trees are solid the whole time (standing and stump).",
+  "tree_radius": 3,
+  "hits": 3,
+  "hit_seconds": 4,
+  "regrow_seconds": 60,
+  "flash_seconds": 0.15,
+  "hop_seconds": 0.15,
+  "hop_px": 2,
+  "tiles_per_tree": 40
+}

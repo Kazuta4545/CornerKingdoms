@@ -2788,3 +2788,32 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
   4. The pause menu (a modal, unchanged) reaches y 217 on the web while the game is paused. I counted it outside the "every UI piece above y = 208" rule, as before. Is that right?
   5. Merge to main, the site and Vercel: waiting for your "push".
 - **Commits on `claude/growing-map`** (from origin/main 7e8c974; no PR; main, the site and Vercel untouched): 56cd1f9, c6a1bf1 (baseline, design, your answers), 0214eb4 (save version 8 + growth; Settlements removed), a0db1e2 (core and new-land suites), cc20b6d, f80be87 (step 6 part + handover), ea07a2a (step 6), 1d80549 (step 7), 1adab0b (step 8), 9d9678f (step 9), and this PROGRESS commit.
+
+## Storage and trees (2026-12-05, branch `storage-and-trees`, off `claude/growing-map` 3b585a3)
+Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard, that grow live as villagers carry goods in; random trees on the map; Woodcutters chop trees (3 hits, flash + hop, falls to logs, regrows); basic buildings need no extra population. Playable on Vercel.
+
+### Status
+- [x] Step 1: prototype the chop cycle (test first); path grids, build rules, frame time
+- [ ] Step 2: random trees (new games + grown land); old saves get trees once
+- [ ] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
+- [ ] Step 4: cone piles in 4 corners; test_yards + screenshots
+- [ ] Step 5: remove the population goal; quests + hints
+- [ ] Step 6: delete dead files; check legacy systems
+- [ ] Step 7: full suites, sims, screenshots, iPhone 13, web export
+- [ ] Step 8: push, copy build to site, push, verify Vercel 0 errors
+- [ ] Step 9: known issues + fix prompt
+
+### Decisions (written before code)
+- **Tree storage:** own system `scripts/trees.gd` + `data/trees.json`; NOT map objects, NOT buildings. A tree tile is always solid "object" terrain (standing AND stump), so it is never buildable and always blocks pathing; only its visual + state change. Saved (save version **9**) as top-level `"trees": [{tile:[x,y], state:"standing"|"stump", regrow:float}]`.
+- **Save version 9:** VERSION 8 -> 9. Migration: a save without a "trees" key (v8 and older) generates trees once on load (deterministic, all standing) and writes v9.
+- **Tree placement + density:** deterministic (seed = map_id + ":trees" for the base map; map_id + ":" + step + ":trees" for each grown band). Target about 1 tree per 40 tiles (~2.5%): base map ~48 trees, each grown band proportional to its area. Clear of the Keep (influence + clearance), cave tiles/leashes/spawn rings, camp rings, buildings, water/rock, roads, and the 3-tile clear strip (grown land).
+- **Regrow:** a felled tree (stump) regrows to standing after **60 s** (`data/trees.json` `regrow_seconds`). Fixed timer, no RNG. The stump stays solid, so the tile is never buildable.
+- **Chop cycle:** a staffed Woodcutter near a Storehouse (existing `needs_near`) with a tree tile within **tree_radius = 3 tiles (Chebyshev)** is active. It chops the nearest tree in that radius: one hit every **4 s** (flash white + hop), **3 hits**, then the tree falls to a stump (logs) and its regrow timer starts. **Wood production stays 0.3/s continuous while active** (rate unchanged), so balance is preserved; the source gate is static (a tree tile in range). No tree tile in range = inactive (produces nothing) until one regrows or the Woodcutter is moved.
+- **Pile layout:** the 4 resources become cone heaps, one per CORNER of the 64x64 yard (Food top-left, Wood top-right, Stone bottom-left, Gold bottom-right), still 5 steps each. store_yards.gd corner positions + make_sprites.py redraws the pile sprites as cones (same 32-colour palette, all original).
+- **Population goal:** the worker/population gate (`economy.gd check_place`) already does not apply in village mode (`jobs != null`). Step 5 verifies this and adds a test that the Woodcutter, Farm, Quarry and Market place with no population; no quest/hint text names population today.
+- **Quest/hint wording:** the wood hint "Woodcutters must stand near a Storehouse" becomes "Woodcutters chop trees near a Storehouse" (or similar); exact wording in step 5.
+
+### Step 1: prototype the chop cycle (done)
+- Baseline: Godot 4.7.2 (`4.7.2.stable.official.ed1daf0bf`) on this machine (Windows); branch `storage-and-trees` off `claude/growing-map` 3b585a3; `--import` exit 0, tree clean.
+- New `scripts/trees.gd` (tree state machine: standing -> 3 hits -> stump -> regrow, static source gate, save/load) + `data/trees.json` (tree_radius 3, hits 3, hit_seconds 4, regrow_seconds 60, tiles_per_tree 40) + `tests/test_trees.gd` (**24 passed, 0 failed**): place + solid "object" terrain, the source gate (gap 1 vs 4, a stump still counts), the chop cycle (3 hits with flash + hop, falls to a stump, regrows), no worker -> no chop, save/load round trip.
+- Trees use the existing "object" terrain kind, so path grids (army, walkers, carriers) and build rules (no building on solid tiles) already handle them: no new path-grid or build-rule code. Frame time is measured in step 7 (the placeholder draw is a few rects; real sprites land in step 2).
