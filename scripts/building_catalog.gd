@@ -25,9 +25,9 @@ var types: Array[Dictionary] = []
 var grid_size: Vector2i = DEFAULT_GRID  ## from "grid" in the file, if present
 var raw: Dictionary = {}                ## whole file (object form), e.g. raw.economy
 var _by_id: Dictionary = {}
-## Types that exist but get no toolbar button of their own at the start (the
-## Settlement "outposts" list, and the village "camps" list): get_type() finds
-## them, `types` doesn't list them.
+## Types that exist but get no toolbar button (the village "camps" list and
+## the "legacy" list of old saves): get_type() finds them, `types` doesn't
+## list them.
 var extra_types: Array[Dictionary] = []
 
 
@@ -43,7 +43,7 @@ static func load_from(path: String) -> BuildingCatalog:
 		var g = data.get("grid", {})
 		if g is Dictionary and g.has("width") and g.has("height"):
 			catalog.grid_size = Vector2i(int(g.width), int(g.height))
-		for key in ["outposts", "camps", "legacy"]:   # camps: the Camp Hall (village mode); legacy: old saves
+		for key in ["camps", "legacy"]:   # camps: the Camp Hall (village mode); legacy: old saves
 			var extra = data.get(key, [])
 			if extra is Array:
 				for i in extra.size():

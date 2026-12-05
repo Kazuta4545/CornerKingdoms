@@ -2,16 +2,30 @@ class_name GridModel
 extends RefCounted
 ## Pure grid data: which tiles are occupied and by which building.
 ## No drawing, no input. The view and (later) the economy only talk to this.
+## The land is the rectangle `bounds` (origin + width x height). It starts at
+## (0, 0); map growth (map_growth.gd) makes it bigger on any side, and tiles
+## never move: land added on the left or top has negative tile numbers.
 
 signal building_placed(building_id: int)
 signal building_removed(building_id: int, info: Dictionary)
 ## A tile's terrain changed after it was set (e.g. a map object broke).
 signal terrain_changed(cell: Vector2i)
+## The land grew (map growth): every grid rebuilds once (see grow_to()).
+signal bounds_changed(old: Rect2i, new: Rect2i)
 
 const NO_BUILDING := 0
+## A tile no map ever reaches: "no tile" for hover, search results etc.
+## ((-1, -1) is a real tile once the land grew left and up.)
+const NO_TILE := Vector2i(-1000000, -1000000)
 
 var width: int
 var height: int
+## Top-left tile of the land: (0, 0) until the map grows left / up.
+var origin := Vector2i.ZERO
+## The land: Rect2i(origin, width x height).
+var bounds: Rect2i:
+	get:
+		return Rect2i(origin, Vector2i(width, height))
 
 var _cells: Dictionary = {}      # Vector2i -> building id
 var _buildings: Dictionary = {}  # building id -> {"type": String, "origin": Vector2i, "size": Vector2i}
@@ -27,7 +41,29 @@ func _init(w: int = 16, h: int = 16) -> void:
 
 
 func in_bounds(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.y >= 0 and cell.x < width and cell.y < height
+	return cell.x >= origin.x and cell.y >= origin.y and cell.x < origin.x + width and cell.y < origin.y + height
+
+
+## Map growth, part 1: the land becomes `r` (it must hold the old land).
+## Nothing is announced yet, so the caller can add the new land's terrain
+## quietly (set_terrain(..., true)); then finish_growth(old) tells every grid
+## once. Returns the old land.
+func grow_to(r: Rect2i) -> Rect2i:
+	var old := bounds
+	if not r.encloses(old):
+		push_error("grid: grow_to(%s) does not hold the land %s" % [r, old])
+		return old
+	origin = r.position
+	width = r.size.x
+	height = r.size.y
+	return old
+
+
+## Map growth, part 2: emits bounds_changed (army, walkers, territory, terrain,
+## minimap and camera rebuild once).
+func finish_growth(old: Rect2i) -> void:
+	if old != bounds:
+		bounds_changed.emit(old, bounds)
 
 
 func is_free(cell: Vector2i) -> bool:
@@ -35,15 +71,17 @@ func is_free(cell: Vector2i) -> bool:
 
 
 ## Marks a map feature ("water", "cave", "rock", "object"); "" clears it.
-## Emits terrain_changed when the tile really changes.
-func set_terrain(cell: Vector2i, kind: String) -> void:
+## Emits terrain_changed when the tile really changes (`quiet`: not, while a
+## growth step is put down; finish_growth() then tells everyone at once).
+func set_terrain(cell: Vector2i, kind: String, quiet := false) -> void:
 	if kind == terrain_at(cell) or (kind != "" and not in_bounds(cell)):
 		return
 	if kind == "":
 		_terrain.erase(cell)
 	else:
 		_terrain[cell] = kind
-	terrain_changed.emit(cell)
+	if not quiet:
+		terrain_changed.emit(cell)
 
 
 func terrain_at(cell: Vector2i) -> String:

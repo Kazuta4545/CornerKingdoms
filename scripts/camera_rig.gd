@@ -1,6 +1,8 @@
 extends Camera2D
-## Scrolling camera over the 48 x 40 tile map. `cam` (top-left of the view, in
-## world pixels) is always a whole-pixel Vector2i, so pixel art stays crisp.
+## Scrolling camera over the tile map. `cam` (top-left of the view, in world
+## pixels) is always a whole-pixel Vector2i, so pixel art stays crisp. The map
+## is `map_size` pixels from `map_origin` (negative once the land grew left /
+## up; see grid_model.gd).
 ##
 ## Moves with: arrow keys / WASD, the mouse resting on the window edge
 ## (after EDGE_DELAY s), middle-mouse drag, and jump_to() (the minimap).
@@ -19,6 +21,7 @@ const KEYS_UP := [KEY_UP, KEY_W]
 const KEYS_DOWN := [KEY_DOWN, KEY_S]
 
 var map_size := Vector2i(768, 640)   ## world pixels
+var map_origin := Vector2i.ZERO      ## world pixel of the map's top-left corner
 var view_size := Vector2i(256, 256)  ## game pixels
 var bottom_margin := 48              ## toolbar strip: the map ends above it
 var cam := Vector2i.ZERO
@@ -42,22 +45,30 @@ func _ready() -> void:
 	set_cam(cam)
 
 
-func setup(p_map_size: Vector2i, p_view_size: Vector2i, p_bottom_margin: int) -> void:
+func setup(p_map_size: Vector2i, p_view_size: Vector2i, p_bottom_margin: int,
+		p_map_origin := Vector2i.ZERO) -> void:
 	map_size = p_map_size
 	view_size = p_view_size
 	bottom_margin = p_bottom_margin
+	map_origin = p_map_origin
 	set_cam(cam)
+
+
+## Smallest allowed top-left position (the map's top-left corner).
+func min_cam() -> Vector2i:
+	return map_origin
 
 
 ## Largest allowed top-left position.
 func max_cam() -> Vector2i:
-	return Vector2i(maxi(map_size.x - view_size.x, 0),
+	return map_origin + Vector2i(maxi(map_size.x - view_size.x, 0),
 		maxi(map_size.y - (view_size.y - bottom_margin), 0))
 
 
 func clamp_cam(p: Vector2i) -> Vector2i:
+	var lo := min_cam()
 	var m := max_cam()
-	return Vector2i(clampi(p.x, 0, m.x), clampi(p.y, 0, m.y))
+	return Vector2i(clampi(p.x, lo.x, m.x), clampi(p.y, lo.y, m.y))
 
 
 ## Put the view's top-left at `p` (clamped, whole pixels) right now.
@@ -172,8 +183,7 @@ func step(delta: float) -> void:
 		return
 	dir = dir.clamp(Vector2(-1, -1), Vector2(1, 1))
 	_exact += dir * SPEED * delta
-	var m := max_cam()
-	_exact = _exact.clamp(Vector2.ZERO, Vector2(m))
+	_exact = _exact.clamp(Vector2(min_cam()), Vector2(max_cam()))
 	var next := Vector2i(_exact.round())
 	if next != cam:
 		cam = next

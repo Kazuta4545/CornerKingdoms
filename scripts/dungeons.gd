@@ -23,8 +23,7 @@ const ENTER_RANGE := 3        ## tiles from the cave block a soldier must reach
 
 var main: Node                ## main.gd (screen: HUD, toolbar, camera, messages)
 ## The city these dungeons belong to (town.gd; main itself if unset). Game
-## state goes through it, so a Settlement off screen never touches the city
-## on screen. Only the city on screen may show one of its dungeons.
+## state goes through it.
 var town
 var data: Dictionary = {}
 var worlds: Dictionary = {}   ## cave id -> dungeon.gd
@@ -82,6 +81,13 @@ func def_for(cave_id: String) -> Dictionary:
 	return {}
 
 
+## Enemy multiplier of the land cave `cave_id` lies in (map growth: 1.2 ...
+## 2.0 for the newer land; 1.0 for the map's own caves).
+func cave_mult(cave_id: String) -> float:
+	var cave: Dictionary = town.caves.get_cave(cave_id) if town and town.caves else {}
+	return float(cave.get("mult", 1.0))
+
+
 ## Position of cave `cave_id` on the map: dungeon unit ids start at
 ## 1,000,000 x (this + 1), so two caves never share ids (Meadow: the same
 ## numbers as when they followed the layout order).
@@ -101,7 +107,7 @@ func world(cave_id: String) -> Node2D:
 		return null
 	var w: Node2D = DungeonScript.new()
 	w.setup(data, d, cave_index(cave_id), main.catalog, town.economy, main.sfx, cave_id)
-	w.army.enemy_scale = town.army.enemy_scale   # difficulty, before any enemy spawns
+	w.army.enemy_scale = town.army.enemy_scale * cave_mult(cave_id)   # difficulty (x the land's step), before any enemy spawns
 	w.army.range_bonus = town.army.range_bonus.duplicate()   # Longbows tech
 	w.army.set_soldier_bonuses(town.army.hp_bonus, town.army.soldier_regen_mult)   # Veterans, Field Medics
 	if main.research:
@@ -360,7 +366,8 @@ func show_view(cave_id: String) -> void:
 	if town:
 		self.town.view.set_process_input(true)
 		self.town.view.set_process_unhandled_input(true)
-		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.STRIP)
+		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.STRIP,
+			self.town.model.origin * TILE)   # a grown map starts left of / above (0, 0)
 		cam.set_cam(_town_cam)
 		main.hud.minimap.set_world(self.town.model, self.town.army, 1, Callable())
 		main.touch.view = self.town.view

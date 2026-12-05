@@ -141,16 +141,9 @@ func _cleared() -> int:
 
 func cond(n: String) -> bool:
 	var keep: bool = main.territory.has_keep()
-	var home: bool = main.town.index == 0
 	match n:
-		"no_keep": return home and not keep
+		"no_keep": return not keep
 		"keep": return main.towns[0].territory.has_keep()
-		"no_outpost": return not home and not keep
-		"outpost":
-			for t in main.towns:
-				if t.index > 0 and t.territory.has_keep():
-					return true
-			return false
 		"shop_closed": return keep and not main.toolbar.shop_open
 		"shop_opened": return _shop_opened and main.towns[0].territory.has_keep()
 		"no_house": return keep and _count("house") == 0
@@ -175,10 +168,8 @@ func cond(n: String) -> bool:
 		"soldiers": return _soldiers() > 0
 		"first_cave": return _soldiers() > 0 and _cleared() == 0
 		"cave": return _cleared() > 0
-		"more_caves": return _cleared() > 0 and main.settlements.unlocked == 0 and main.towns.size() == 1
-		"unlocked": return main.settlements.unlocked > 0 or main.towns.size() > 1
-		"can_found": return main.settlements.can_found()
-		"founded": return main.towns.size() > 1
+		"more_caves": return _cleared() > 0 and main.growth.level == 0
+		"grown": return main.growth.level > 0
 		"camp_near":
 			var c = main.town.get("camps")
 			return c != null and c.has_unwon() and _soldiers() >= 3

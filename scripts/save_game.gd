@@ -44,13 +44,20 @@ extends RefCounted
 ## town and on every Settlement entry) and village mode then replaces each old
 ## 1x1 Storehouse on load (storehouse_upgrade.gd): a free 4x4 near it, else the
 ## legacy type "small_storehouse". A version 7 file is never touched.
+## 8 (growing map chat) adds "growth" ({level, steps: [{bounds, water, rock,
+## objects, caves}]}, map_growth.gd), written only once the home map grew:
+## each step's land as it was made, replayed on load before the buildings go
+## back. Tiles may be negative (land added on the left / top). Settlements are
+## gone: an older file's "settlements", "view_town" and "unlocked" are read but
+## ignored (the home city loads whole); version 8 files have none of them.
 
 const GAME := "Corner Kingdoms"
+const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## Version 5 adds optional training counts, queued waypoints, hostile faction
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
-## Storehouse is 4x4 in village mode (see _upgrade).
-const VERSION := 7
+## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
+const VERSION := 8
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -161,11 +168,6 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 		state["raids"] = {}
 		state["objects"] = []
 		state["research"] = {}
-	if from_version < 3:
-		# Version 2 had one city.
-		state["settlements"] = []
-		state["view_town"] = 0
-		state["unlocked"] = 0
 	if from_version < 4:
 		# Version 3 had no village mode: empty quest progress; "shop" and
 		# "camps" stay missing, which the game reads as "work them out".
@@ -180,9 +182,8 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	if from_version < 7:
 		# 1x1 Storehouses: replaced when the buildings are placed (village mode only).
 		state["storehouse_upgrade"] = true
-		for st in state.get("settlements", []):
-			if st is Dictionary:
-				st["storehouse_upgrade"] = true
+	# Version 8: no "growth" = the map as it was (level 0). Settlements (3-7)
+	# stay in the state but nothing loads them.
 	return state
 
 
@@ -202,21 +203,12 @@ static func check_state(state: Dictionary) -> String:
 	var qs = state.get("quests", {})
 	if not (qs is Dictionary and _num(qs.get("index", 0)) and _num(qs.get("trained", 0))):
 		return "Save file is broken"
-	var list = state.get("settlements", [])
-	if not (list is Array and _num(state.get("view_town", 0)) and _num(state.get("unlocked", 0))):
-		return "Save file is broken"
-	for st in list:
-		if not st is Dictionary:
-			return "Save file is broken"
-		why = _town_check(st)
-		if why != "":
-			return why
-	if int(state.get("view_town", 0)) < 0 or int(state.get("view_town", 0)) > list.size():
+	if state.has("growth") and not MapGrowthScript.check(state.growth):
 		return "Save file is broken"
 	return ""
 
 
-## The keys of one city (the home town at the top level, or one Settlement).
+## The keys of the city (at the top level of the state).
 static func _town_check(state: Dictionary) -> String:
 	var need := {"buildings": TYPE_ARRAY, "next_building": TYPE_INT,
 		"reserved": TYPE_INT, "queues": TYPE_DICTIONARY, "army": TYPE_DICTIONARY,

@@ -72,12 +72,6 @@
       "needs_impress": 2, "influence": 4,
       "info": "A wonder: villagers gaze at it. Needs Admired" }
   ],
-  "outposts": [
-    { "id": "outpost", "impress": 2, "hp": 100, "name": "Outpost", "size": [2, 2], "color": "#81838c",
-      "cost": {}, "keep": true, "outpost": true, "removable": false, "influence": 6, "population": 2,
-      "storage": 50,
-      "info": "Free. A Settlement's small keep: influence grows from it" }
-  ],
   "legacy": [
     { "id": "small_storehouse", "impress": 0.5, "hp": 30, "name": "Small storehouse", "size": [1, 1], "color": "#8b5a2b",
       "cost": { "wood": 10 }, "storage": 50, "sprite": "storehouse", "icon": "storehouse", "counts_as": "storehouse", "depot": true,

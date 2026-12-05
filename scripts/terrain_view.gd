@@ -37,6 +37,7 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 	model = p_model
 	biome = p_biome
 	show_behind_parent = true
+	model.bounds_changed.connect(func(_o, _n): queue_redraw())   # map growth
 	var dir := TERRAIN_DIR if biome == "" else TERRAIN_DIR + biome + "/"
 	var ground := "grass_%d.png" if biome == "" else "ground_%d.png"
 	var liquid := TERRAIN_DIR + "water_%d.png" if biome == "" else dir + "liquid_%d.png"
@@ -109,8 +110,9 @@ func water_mask(c: Vector2i) -> int:
 func _draw() -> void:
 	if model == null:
 		return
-	for y in model.height:
-		for x in model.width:
+	var land := model.bounds   # starts left of / above (0, 0) once the map grew
+	for y in range(land.position.y, land.end.y):
+		for x in range(land.position.x, land.end.x):
 			var c := Vector2i(x, y)
 			var at := Vector2(x * TILE, y * TILE)
 			var kind := model.terrain_at(c)
@@ -129,7 +131,8 @@ func _draw() -> void:
 					var h := absi(hash(Vector2i(x * 7 + 3, y * 13 + 5)))
 					if h % DECOR_EVERY == 0:
 						draw_texture(_decor[(h / DECOR_EVERY) % _decor.size()], at)
-	for i in range(1, model.width):
-		draw_rect(Rect2(i * TILE, 0, 1, model.height * TILE), COLOR_GRID_LINE)
-	for i in range(1, model.height):
-		draw_rect(Rect2(0, i * TILE, model.width * TILE, 1), COLOR_GRID_LINE)
+	var px := Rect2(Vector2(land.position * TILE), Vector2(land.size * TILE))
+	for i in range(land.position.x + 1, land.end.x):
+		draw_rect(Rect2(i * TILE, px.position.y, 1, px.size.y), COLOR_GRID_LINE)
+	for i in range(land.position.y + 1, land.end.y):
+		draw_rect(Rect2(px.position.x, i * TILE, px.size.x, 1), COLOR_GRID_LINE)

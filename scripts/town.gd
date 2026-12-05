@@ -1,16 +1,9 @@
 extends RefCounted
-## One city: its map, buildings, economy, army, caves, map objects, Barracks,
-## dungeons and raids. main.gd makes one for the home town (index 0) and one
-## per Settlement (settlements.gd). Every city keeps running; only the one on
-## screen ("viewed") gets input, draws, and plays sounds.
-##
-## main.gd keeps aliases (main.model, main.army, ...) that point at the city
-## on screen, so the code that reads them stays the same. Code that runs for
-## a city that may be off screen (dungeons.gd, raids.gd) uses its own
-## `town` instead.
-##
-## The stockpile is shared: a Settlement's Economy uses the home town's
-## ResourceManager. Population, workers and influence stay per city.
+## The city: its map, buildings, economy, army, caves, map objects, Barracks,
+## dungeons and raids. main.gd makes one (index 0; Settlements are gone, the
+## map grows instead: map_growth.gd calls apply_land()). main.gd keeps aliases
+## (main.model, main.army, ...) that point at it; dungeons.gd and raids.gd use
+## their own `town`.
 
 const GridModelScript := preload("res://scripts/grid_model.gd")
 const GridViewScript := preload("res://scripts/grid_view.gd")
@@ -26,17 +19,13 @@ const VillageScript := preload("res://scripts/village.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
-var index := 0                   ## 0 = home, 1.. = Settlement number
+var index := 0                   ## always 0 (the one city)
 var map_id := MapCatalog.DEFAULT_ID
 var map_data: Dictionary = {}
 var biome: Dictionary = {}
-var short_name := "Home"         ## prefix for news from a city off screen
-var enemy_mult := 1.0            ## Settlement N: 1 + step x N (home 1.0)
 ## Village mode: shop buildings this city has unlocked (shop.gd), id -> true.
 var shop_unlocked: Dictionary = {}
-var viewed := true
-var cam := Vector2i.ZERO         ## camera position remembered while off screen
-var cam_known := false
+var viewed := true               ## always: the one city is the one on screen
 
 var catalog: BuildingCatalog
 var model: GridModel
@@ -58,16 +47,16 @@ var desires: Desires = null      ## desires.gd (village mode only)
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
 ## `p_parent` in the order main.gd always used: view (caves, objects), army,
-## impacts. `shared` = the home town's ResourceManager (null for home).
+## impacts.
 func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catalog: BuildingCatalog,
-		enemy_scale := 1.0, shared: ResourceManager = null) -> void:
+		enemy_scale := 1.0) -> void:
 	main = p_main
 	parent = p_parent
 	index = p_index
 	catalog = p_catalog
 	model = GridModelScript.new(catalog.grid_size.x, catalog.grid_size.y)
 	load_map(p_map_id)
-	economy = EconomyScript.new(model, catalog, shared)
+	economy = EconomyScript.new(model, catalog)
 	if VillageScript.on():   # village mode: a villager pool with jobs (jobs.gd)
 		economy.jobs = Jobs.new(model, catalog)
 		economy.jobs.arrived.connect(_on_villager_arrived)
@@ -161,8 +150,6 @@ func load_map(id: String) -> void:
 	map_id = id
 	map_data = MapCatalog.load_map(id)
 	biome = MapCatalog.biome(str(map_data.get("biome", "meadow")))
-	if index > 0:
-		short_name = str(map_data.get("name", id)).split(" ")[0]
 	for key in [["water", "water"], ["obstacles", "rock"]]:
 		for r in map_data.get(key[0], []):
 			for y in range(int(r[1]), int(r[1]) + int(r[3])):
@@ -170,6 +157,31 @@ func load_map(id: String) -> void:
 					model.set_terrain(Vector2i(x, y), key[1])
 	print("map: %s (%s, %d caves)" % [map_data.get("name", id), biome.get("name", "?"),
 		map_data.get("caves", []).size()])
+
+
+## Map growth (map_growth.gd): put one step of new land down. `step`:
+## {bounds: [x, y, w, h], water / rock: [[x, y, w, h]...], objects: [{type,
+## tile}], caves: [map cave entries + "mult"]}. The land grows, its terrain,
+## objects and caves go down quietly, then every grid hears the new bounds once
+## (army, walkers, influence, terrain, minimap, camera). `loading`: a save is
+## being rebuilt. Returns {"old": the land before, "caves": the new caves}.
+func apply_land(step: Dictionary, _loading := false) -> Dictionary:
+	var b: Array = step.bounds
+	var old := model.grow_to(Rect2i(int(b[0]), int(b[1]), int(b[2]), int(b[3])))
+	for key in [["water", "water"], ["rock", "rock"]]:
+		for r in step.get(key[0], []):
+			for y in range(int(r[1]), int(r[1]) + int(r[3])):
+				for x in range(int(r[0]), int(r[0]) + int(r[2])):
+					var c := Vector2i(x, y)
+					if model.building_at(c) == GridModel.NO_BUILDING:   # never under a building
+						model.set_terrain(c, key[1], true)
+	map_objects.add_objects(step.get("objects", []))
+	var added: Array = caves.add_caves(step.get("caves", []))
+	model.finish_growth(old)
+	caves.register_new_leashes(added)
+	territory.caves = caves.keep_rules()
+	view.queue_redraw()
+	return {"old": old, "caves": added}
 
 
 ## Dungeons and raids need main's HUD, so main calls this once the HUD exists.
@@ -197,41 +209,18 @@ func tick(delta: float) -> void:
 	building_hp.tick(delta)
 
 
-## Status-line news from this city: prefixed with its name when off screen.
+## Status-line news from this city.
 func notify(text: String, seconds: float) -> void:
-	main.show_message(text if viewed else "%s: %s" % [short_name, text], seconds)
+	main.show_message(text, seconds)
 
 
-## Show/hide this city: drawing, input, sounds, cosmetic animation. The
-## simulation (army, caves, economy, raids, dungeons) keeps running.
-func set_viewed(on: bool) -> void:
-	viewed = on
-	view.visible = on
-	army.visible = on
-	impacts.visible = on
-	impacts.silent = not on
-	if not on:
-		impacts.shake_left = 0.0
-	view.set_process_input(on)
-	view.set_process_unhandled_input(on)
-	view.set_process(on)
-	if view.walkers:
-		view.walkers.set_process(on)
-	if view.carriers:
-		view.carriers.set_process(on and not view.carriers.carriers.is_empty())
-	if view.terrain:
-		view.terrain.set_process(on)
-	if dungeons:
-		for w in dungeons.worlds.values():
-			w.impacts.muted = true
-
-
-## Enemy HP/damage multiplier for this city's army and every dungeon under it.
+## Enemy HP/damage multiplier for this city's army and every dungeon under it
+## (a dungeon under a grown map's newer land: x that land's multiplier too).
 func set_enemy_scale(k: float) -> void:
 	army.set_enemy_scale(k)
 	if dungeons:
-		for w in dungeons.worlds.values():
-			w.army.set_enemy_scale(k)
+		for id in dungeons.worlds:
+			dungeons.worlds[id].army.set_enemy_scale(k * dungeons.cave_mult(str(id)))
 
 
 ## Soldiers in the city and in its dungeons.
@@ -246,7 +235,7 @@ func all_caves_cleared() -> bool:
 	return not caves.caves.is_empty() and caves.cleared_count() == caves.caves.size()
 
 
-# --- Save games (one Settlement; the home town is saved at the top level) ----------
+# --- Save games (the city's keys at the top level of the save) ---------------------
 
 func save_state() -> Dictionary:
 	var buildings := []
@@ -262,7 +251,7 @@ func save_state() -> Dictionary:
 		"map": map_id, "buildings": buildings, "next_building": model.next_id(),
 		"reserved": economy.reserved, "queues": queues, "army": army.save_state(),
 		"caves": caves.save_state(), "dungeons": dungeons.save_state(),
-		"camera": dungeons.town_cam() if viewed else cam,
+		"camera": dungeons.town_cam(),
 		"building_hp": building_hp.save_state(), "raids": raids.save_state(),
 		"objects": map_objects.save_state(),
 	}.merged(_village_state())
@@ -293,41 +282,3 @@ func load_village(s: Dictionary) -> void:
 	impress.load_state(s.get("impress", {}))
 	desires.load_state(s.get("desires", {}))
 	impress.apply(economy.jobs, territory)
-
-
-## Rebuild a saved Settlement into this freshly built city (same order as
-## main.apply_save for the home town). The dungeon view is not restored here.
-func load_state(s: Dictionary) -> void:
-	impacts.loading = true
-	var upgrade := {}
-	if main.village != null and s.get("storehouse_upgrade", false):   # older than save version 7
-		upgrade = StorehouseUpgrade.run(s.buildings, model, catalog, s.get("building_hp", {}))
-		main.add_storehouse_report(upgrade)
-	for b in s.get("buildings", []):
-		var t := catalog.get_type(str(b.type))
-		if t.is_empty():
-			push_warning("save: unknown building type %s skipped" % b.type)
-			continue
-		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
-	model.set_next_id(int(s.get("next_building", model.next_id())))
-	impacts.loading = false
-	for r in upgrade.get("refund", {}):   # after the placing: the new 4x4s raise the realm cap
-		economy.resources.add(r, float(upgrade.refund[r]))
-	building_hp.load_state(s.get("building_hp", {}))
-	economy.reserved = int(s.get("reserved", 0))
-	barracks.queues.clear()
-	var qs: Dictionary = s.get("queues", {})
-	for id in qs:
-		if barracks.is_barracks(int(id)):
-			barracks.queues[int(id)] = Array(qs[id]).duplicate(true)
-	raids.load_state(s.get("raids", {}))
-	army.load_state(s.get("army", {}))
-	map_objects.load_state(s.get("objects", []))
-	caves.load_state(s.get("caves", []))
-	var c = s.get("camera", null)
-	if c is Vector2i:
-		cam = c
-		cam_known = true
-	var d: Dictionary = Dictionary(s.get("dungeons", {})).duplicate(true)
-	d.viewing = ""
-	dungeons.load_state(d)

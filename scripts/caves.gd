@@ -49,21 +49,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 	keep_clearance = float(data.get("keep_clearance", keep_clearance))
 	var source_cfg: Dictionary = data.get("raid_source", {})
 	for c in cave_list:
-		var tile := Vector2i(int(c.tile[0]), int(c.tile[1]))
-		var cave := {
-			"id": str(c.id), "name": str(c.get("name", c.id)), "tile": tile,
-			"center": Vector2(tile) + Vector2(1, 1),   # middle of the 2x2 block, in tiles
-			"waves": c.get("waves", [3]).map(func(n): return int(n)),
-			"spawn_radius": float(c.get("spawn_radius", 3)),
-			"leash_radius": float(c.get("leash_radius", 7)),
-			"reward": c.get("reward", {}),
-			"dungeon": str(c.get("dungeon", c.id)), "dungeon_name": str(c.get("dungeon_name", "")),
-			"wave": 0, "alive": [], "delay": 0.0, "cleared": false, "paid": {},
-		}
-		for dy in 2:
-			for dx in 2:
-				model.set_terrain(tile + Vector2i(dx, dy), "cave")
-		caves.append(cave)
+		caves.append(_make_cave(c, false))
 	if not source_cfg.is_empty():
 		var start_center := Vector2(-1, -1)
 		if start_camera_tile.x >= 0 and start_camera_tile.y >= 0:
@@ -84,9 +70,53 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 	army.unit_died.connect(_on_unit_died)
 
 
+## One cave from its map entry ({id, name, tile, waves, spawn_radius,
+## leash_radius, reward, dungeon, dungeon_name}; a grown map's caves also have
+## "mult": their enemies' HP / damage multiplier). Puts its 2x2 cave terrain
+## down (`quiet`: no terrain_changed, see map growth).
+func _make_cave(c: Dictionary, quiet: bool) -> Dictionary:
+	var tile := Vector2i(int(c.tile[0]), int(c.tile[1]))
+	var cave := {
+		"id": str(c.id), "name": str(c.get("name", c.id)), "tile": tile,
+		"center": Vector2(tile) + Vector2(1, 1),   # middle of the 2x2 block, in tiles
+		"waves": c.get("waves", [3]).map(func(n): return int(n)),
+		"spawn_radius": float(c.get("spawn_radius", 3)),
+		"leash_radius": float(c.get("leash_radius", 7)),
+		"reward": c.get("reward", {}),
+		"dungeon": str(c.get("dungeon", c.id)), "dungeon_name": str(c.get("dungeon_name", "")),
+		"wave": 0, "alive": [], "delay": 0.0, "cleared": false, "paid": {},
+	}
+	if c.has("mult"):
+		cave["mult"] = float(c.mult)
+	for dy in 2:
+		for dx in 2:
+			model.set_terrain(tile + Vector2i(dx, dy), "cave", quiet)
+	return cave
+
+
+## Map growth: the caves of a new step of land (same entries as a map file,
+## plus "mult"). Their terrain goes down quietly; call register_new_leashes()
+## once the army's grids know the new land. Their first wave comes on the next
+## tick, as on a fresh map (a save being loaded sets their progress after).
+func add_caves(cave_list: Array) -> Array[Dictionary]:
+	var added: Array[Dictionary] = []
+	for c in cave_list:
+		var cave := _make_cave(c, true)
+		caves.append(cave)
+		added.append(cave)
+	queue_redraw()
+	return added
+
+
 ## Call after the army's nav grid knows the cave tiles (army.rebuild_nav()).
 func register_leashes() -> void:
 	for c in caves:
+		army.register_leash(c.id, c.center, c.leash_radius)
+
+
+## Leashes of caves added by a growth step (add_caves()).
+func register_new_leashes(added: Array) -> void:
+	for c in added:
 		army.register_leash(c.id, c.center, c.leash_radius)
 
 
@@ -149,8 +179,12 @@ func tick(delta: float) -> void:
 
 func spawn_wave(c: Dictionary) -> void:
 	var n: int = c.waves[c.wave]
+	var extra := {"cave": c.id}
+	if c.has("mult"):
+		extra["mult"] = c.mult   # a grown map's newer land: stronger enemies
 	for t in spawn_tiles(c, n, c.wave):
-		var u: Dictionary = army.spawn(enemy_kind, t, {"cave": c.id, "home": t})
+		extra["home"] = t
+		var u: Dictionary = army.spawn(enemy_kind, t, extra.duplicate())
 		c.alive.append(u.uid)
 	c.wave += 1
 	c.delay = wave_delay

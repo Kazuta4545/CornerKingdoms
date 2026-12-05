@@ -91,18 +91,72 @@ func place_all(avoid_buildings := false) -> int:
 	return camps.size()
 
 
-## Hall origins (2x2) where a camp may go.
-func candidates(avoid_buildings := false) -> Array:
+## Map growth (village mode): up to `want` camps on the new land of step `k`
+## (hall tiles inside `scan` and outside `old_land`), clear of buildings, of the
+## player's land, of caves and of other camps; seeded by the map and the step.
+## Their guards' HP and damage are x`mult`. Returns the camps added.
+func place_land(k: int, scan: Rect2i, old_land: Rect2i, want: int, mult: float) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("%s:camps:land:%d" % [town.map_id, k])
+	var cands := candidates(true, scan, old_land)
+	for i in range(cands.size() - 1, 0, -1):   # seeded shuffle
+		var j := rng.randi_range(0, i)
+		var tmp = cands[i]
+		cands[i] = cands[j]
+		cands[j] = tmp
+	var names: Array = cfg.get("names", ["Camp"])
+	var added: Array = []
+	for o in cands:
+		if added.size() >= want:
+			break
+		var c := Vector2(o) + Vector2.ONE
+		var ok := true
+		for other in camps:
+			if c.distance_to(other.center) < ring() * 2.0 + float(cfg.get("camp_gap", 4)):
+				ok = false
+		if not ok:
+			continue
+		var camp := {"id": next_id(), "name": str(names[(rng.randi() + camps.size()) % names.size()]),
+			"origin": o, "center": c, "hostile": false, "won": false, "calm": 0.0, "paid": {}}
+		if mult != 1.0:
+			camp["mult"] = mult
+		_add_camp(camp, true)
+		added.append(camp)
+	_sync()
+	return added
+
+
+## A camp id nobody has used ("c0", "c1", ...).
+func next_id() -> String:
+	var n := 0
+	for c in camps:
+		var s := str(c.id)
+		if s.begins_with("c") and s.substr(1).is_valid_int():
+			n = maxi(n, int(s.substr(1)) + 1)
+	return "c%d" % n
+
+
+## Hall origins (2x2) where a camp may go. `scan`: where hall tiles may be
+## (empty = the whole land); `outside`: no hall tile in this rectangle (map
+## growth: the old land).
+func candidates(avoid_buildings := false, scan := Rect2i(), outside := Rect2i()) -> Array:
 	var model: GridModel = town.model
 	var r := ring()
+	var land := model.bounds
+	if scan.size == Vector2i.ZERO:
+		scan = land
+	scan = scan.intersection(land)
 	var st: Array = town.map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
 	var start := Vector2(int(st[0]), int(st[1])) + Vector2(0.5, 0.5)
 	var out: Array = []
-	for y in range(0, model.height - 1):
-		for x in range(0, model.width - 1):
+	for y in range(scan.position.y, scan.end.y - 1):
+		for x in range(scan.position.x, scan.end.x - 1):
 			var o := Vector2i(x, y)
+			if outside.size != Vector2i.ZERO and outside.intersects(Rect2i(o, Vector2i(2, 2))):
+				continue
 			var c := Vector2(o) + Vector2.ONE
-			if c.x - r < 1 or c.y - r < 1 or c.x + r > model.width - 1 or c.y + r > model.height - 1:
+			if c.x - r < land.position.x + 1 or c.y - r < land.position.y + 1 \
+					or c.x + r > land.end.x - 1 or c.y + r > land.end.y - 1:
 				continue
 			if c.distance_to(start) < float(cfg.get("min_from_start", 14)):
 				continue
@@ -188,10 +242,13 @@ func spawn_guards(c: Dictionary) -> void:
 	var tiles: Array[Vector2i] = army.free_tiles_near(start, kinds.size(), [], army.leash[leash_id(c)].astar, 600, true)
 	for i in mini(tiles.size(), kinds.size()):
 		var wp: int = (i * pts.size()) / maxi(kinds.size(), 1) if not pts.is_empty() else 0
-		var u: Dictionary = army.spawn(kinds[i], tiles[i], {"camp": str(c.id), "cave": leash_id(c),
-			"home": tiles[i], "order": "patrol", "patrol": pts.duplicate(), "wp": wp})
+		var extra := {"camp": str(c.id), "cave": leash_id(c),
+			"home": tiles[i], "order": "patrol", "patrol": pts.duplicate(), "wp": wp}
+		if c.has("mult"):
+			extra["mult"] = float(c.mult)   # a grown map's newer land: stronger guards
+		var u: Dictionary = army.spawn(kinds[i], tiles[i], extra)
 		u["base_hp"] = u.max_hp
-		u.max_hp = army.scaled(u.base_hp, army.enemy_scale)
+		u.max_hp = army.scaled(u.base_hp, army.enemy_scale * float(u.get("mult", 1.0)))
 		u.hp = u.max_hp
 
 
@@ -344,9 +401,12 @@ func _sync() -> void:
 func save_state() -> Array:
 	var out: Array = []
 	for c in camps:
-		out.append({"id": c.id, "name": c.name, "origin": c.origin, "center": c.center,
+		var e := {"id": c.id, "name": c.name, "origin": c.origin, "center": c.center,
 			"hostile": c.hostile, "won": c.won, "lost": c.get("lost", false),
-			"calm": c.calm, "paid": c.paid.duplicate()})
+			"calm": c.calm, "paid": c.paid.duplicate()}
+		if c.has("mult"):
+			e["mult"] = c.mult   # save version 8: a camp of a grown map's newer land
+		out.append(e)
 	return out
 
 
@@ -362,10 +422,13 @@ func load_state(list) -> void:
 		place_all(true)
 		return
 	for s in list:
-		_add_camp({"id": str(s.id), "name": str(s.get("name", "Camp")), "origin": s.origin,
+		var c := {"id": str(s.id), "name": str(s.get("name", "Camp")), "origin": s.origin,
 			"center": s.center, "hostile": bool(s.get("hostile", false)), "won": bool(s.get("won", false)),
 			"lost": bool(s.get("lost", false)), "calm": float(s.get("calm", 0.0)),
-			"paid": Dictionary(s.get("paid", {}))}, false)
+			"paid": Dictionary(s.get("paid", {}))}
+		if s.has("mult"):
+			c["mult"] = float(s.mult)
+		_add_camp(c, false)
 	town.army.rebuild_nav_full()
 	_sync()
 

@@ -172,30 +172,6 @@ func type_ids() -> Array:
 	return _types.map(func(t): return str(t.id))
 
 
-## Adds a button for `t` after the others (the Settlement Outpost). No number
-## key reaches it (1-9 are the first nine).
-func add_type(t: Dictionary) -> void:
-	if t.is_empty() or type_ids().has(str(t.id)):
-		return
-	var i := _types.size()
-	var b := Button.new()
-	b.toggle_mode = true
-	b.button_group = _group
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = BUTTON_SIZE
-	b.icon = _icon_for(t)
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_button(b, t.color)
-	b.mouse_entered.connect(_on_hover.bind(i))
-	b.mouse_exited.connect(_on_unhover.bind(i))
-	_row.add_child(b)
-	_row.move_child(b, _next.get_index())
-	_buttons.append(b)
-	_types.append(t)
-	_compute_per_page()
-	show_page(page)
-
-
 ## Indices (into the catalog's types) of the buttons that are not hidden.
 func shown_indices() -> Array[int]:
 	var out: Array[int] = []

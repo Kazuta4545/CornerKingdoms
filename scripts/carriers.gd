@@ -73,7 +73,7 @@ func route_for(src: int, depot_ids: Array[int]) -> Dictionary:
 			continue
 		var a: Vector2i = walkers.door_of(src, _center(d))
 		var b: Vector2i = walkers.door_of(d, here)
-		if a.x < 0 or b.x < 0:
+		if a == walkers.NO_DOOR or b == walkers.NO_DOOR:
 			continue
 		var path: Array[Vector2i] = walkers.path_between(a, b)
 		if path.is_empty():

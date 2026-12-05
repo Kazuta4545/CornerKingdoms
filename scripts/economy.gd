@@ -54,9 +54,6 @@ var cost_mult := 1.0
 var tech_lock: Callable
 ## Village mode: func(type) -> "" or why the building needs more impressiveness.
 var impress_lock: Callable
-## Settlements: the realm's storage cap (settlements.gd total_storage). Unset =
-## this city's own storage_capacity(), as with a single town.
-var cap_source: Callable = Callable()
 ## Optional hook for "a building needs a source" (trees for a Woodcutter, later):
 ## func(info) -> bool, `info` = the building's model info ({type, origin, size}).
 ## Asked only for buildings whose type has a "needs_source" key; unset (every
@@ -72,8 +69,7 @@ var jobs: Jobs = null:
 			jobs.active_fn = is_active
 
 
-## `shared`: a Settlement passes the home town's stockpile (one for the realm).
-func _init(p_model: GridModel, p_catalog: BuildingCatalog, shared: ResourceManager = null) -> void:
+func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	model = p_model
 	catalog = p_catalog
 	var eco: Dictionary = catalog.raw.get("economy", {}) if catalog.raw is Dictionary else {}
@@ -81,7 +77,7 @@ func _init(p_model: GridModel, p_catalog: BuildingCatalog, shared: ResourceManag
 	for r in eco.get("resources", []):
 		ids.append(str(r.id))
 		short_names[str(r.id)] = str(r.get("short", str(r.id).left(1).to_upper()))
-	resources = shared if shared else ResourceManagerScript.new(ids, eco.get("starting_stockpile", {}))
+	resources = ResourceManagerScript.new(ids, eco.get("starting_stockpile", {}))
 	base_population = int(eco.get("base_population", 0))
 	base_storage = float(eco.get("base_storage", -1))
 	upkeep_per_worker = eco.get("upkeep_per_worker", {})
@@ -147,7 +143,7 @@ func storage_capacity() -> float:
 
 
 func update_caps() -> void:
-	var cap: float = cap_source.call() if cap_source.is_valid() else storage_capacity()
+	var cap: float = storage_capacity()
 	for id in resources.ids:
 		if is_inf(cap):
 			resources.caps.erase(id)

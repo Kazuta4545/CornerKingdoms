@@ -1,17 +1,17 @@
 extends Node
 ## The quest chain (village mode): one quest at a time, shown in the top-left
-## panel (quest_panel.gd), from placing the Keep to founding a Settlement and
-## winning a camp. Data: data/quests.json "chain".
+## panel (quest_panel.gd), from placing the Keep to growing the land 5 times
+## (map_growth.gd). Data: data/quests.json "chain".
 ##
 ## Entry: {"id", "title" (fits the 140 px panel), "goal", "reward"}.
-## Goals count over the whole realm (every city):
+## Goals count over the city:
 ##   {"type": "keep"}                       the home Keep stands
 ##   {"type": "build", "building", "count"} that many standing, all cities
 ##   {"type": "train", "count"}             soldiers trained (or alive)
 ##   {"type": "cave", "count"}              caves cleared, all cities
-##   {"type": "all_caves"}                  every cave of some city cleared
-##   {"type": "found", "count"}             Settlements founded
-##   {"type": "outpost"}                    a Settlement's Outpost stands
+##   {"type": "all_caves"}                  every cave of the land cleared (once
+##                                          the land grew, that happened)
+##   {"type": "grow", "count"}              the land grew that many times
 ##   {"type": "camp", "count"}              neutral camps won
 ##   {"type": "research", "count"}          techs finished
 ##   {"all": [goal, ...]}                   every one of them
@@ -109,15 +109,13 @@ func goal_count(g: Dictionary) -> int:
 			for t in main.towns:
 				n += t.caves.cleared_count()
 		"all_caves":
+			if main.growth and main.growth.level > 0:
+				return 1   # the land only grows once every cave is cleared
 			for t in main.towns:
 				if t.all_caves_cleared():
 					return 1
-		"found":
-			return main.towns.size() - 1
-		"outpost":
-			for t in main.towns:
-				if t.index > 0 and t.territory.has_keep():
-					return 1
+		"grow":
+			return main.growth.level if main.growth else 0
 		"camp":
 			for t in main.towns:
 				if t.get("camps"):

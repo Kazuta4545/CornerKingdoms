@@ -67,7 +67,6 @@ func _initialize() -> void:
 	await test_goal_filter_scene()
 	await test_latch_paused()
 	await test_auto_dungeon_view()
-	await test_settlement_auto()
 	main.free()
 	await test_save_round_trip()
 	Village.forced = -1
@@ -1181,90 +1180,6 @@ func test_auto_dungeon_view() -> void:
 	for job in j.ids():
 		j.assigned[job] = 0
 	j.pool = 3
-
-
-## Issue 5b + 5c: a Settlement's own latch fills its own villagers with the city
-## name in front of the news line when it is off screen; with the Settlement on
-## screen the panel and Auto work on ITS pool, not the home city's.
-func test_settlement_auto() -> void:
-	print("a Settlement's Auto and Always")
-	var home: Jobs = main.economy.jobs
-	for job in home.ids():
-		home.assigned[job] = 0
-	home.pool = 0
-	var t = main.found_settlement(false)
-	check(t != null and main.towns.size() == 2 and main.town == main.towns[0], "a Settlement founded off screen")
-	if t == null:
-		return
-	var sj: Jobs = t.economy.jobs
-	check(sj != null and sj != home and sj.auto != home.auto, "it has its own villager pool and its own AutoJobs")
-	check(sj.auto.get("goal_filter") is Callable and sj.auto.get("goal_filter").is_valid(), "...with its own shop filter")
-	for r in ["food", "wood", "stone", "gold"]:
-		t.economy.resources.caps.erase(r)
-		t.economy.resources.stock[r] = 300.0
-	var spots := []
-	for p in [[settle_keep(t), Vector2i(0, 0)], ["farm", Vector2i(4, 0)], ["storehouse", Vector2i(-2, 3)], ["woodcutter", Vector2i(-1, 3)]]:
-		spots.append(p)
-	var base: Vector2i = Vector2i(t.model.width / 2, t.model.height / 2)
-	var placed := 0
-	for p in spots:
-		var ok := ""
-		for dx in range(0, 8):
-			ok = t.economy.try_place(main.catalog.get_type(p[0]), base + p[1] + Vector2i(dx, 0))
-			if ok == "":
-				placed += 1
-				break
-	check(placed == spots.size(), "the Settlement has an Outpost, a Farm, a Storehouse and a Woodcutter (%d of %d)" % [placed, spots.size()])
-	for r in ["food", "wood", "stone", "gold"]:
-		t.economy.resources.stock[r] = 10.0
-	for job in sj.ids():
-		sj.assigned[job] = 0
-	sj.pool = 2
-	sj.auto.set_latch(true)
-	main.show_message("", 0.0)
-	var got := ""
-	for _i in 60:
-		await frames(1)
-		if main.toolbar._status.text.contains("Auto: "):
-			got = main.toolbar._status.text
-			break
-	check(sj.idle() < 2, "the Settlement's latch filled its own villagers (idle %d, %s)" % [sj.idle(), str(sj.assigned)])
-	check(got.begins_with("%s: Auto: " % t.short_name), "news line from off screen has the city prefix: '%s'" % got)
-	var font: Font = main.toolbar._status.get_theme_font("font")
-	var fs: int = main.toolbar._status.get_theme_font_size("font_size")
-	var longest := "%s: Auto: 1 Farmer, 1 Woodcutter, 2 Miner, 1 Trader" % t.short_name
-	print("  status line %d px; longest prefixed line %d px ('%s')" % [int(main.toolbar._status.size.x), int(font.get_string_size(longest, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x), longest])
-	check(home.employed() == 0, "the home city's villagers were not touched")
-	sj.auto.set_latch(false)
-	# 5c: the Settlement on screen: the panel and Auto use its pool.
-	main.show_town(1)
-	await frames(2)
-	for job in sj.ids():
-		sj.assigned[job] = 0
-	sj.pool = 2
-	home.pool = 2
-	var panel = main.village.people_panel
-	main.village.toggle_people()
-	await frames(2)
-	check(panel.is_open() and panel.status.text.begins_with("Pop") and panel.rows["idle"].name.text == "Idle  2", "panel shows the Settlement's people ('%s')" % panel.rows["idle"].name.text)
-	click(MOUSE_BUTTON_LEFT, panel.auto_button.get_global_rect().get_center())
-	await frames(2)
-	check(sj.idle() < 2 and home.idle() == 2, "Auto on the Settlement's screen fills ITS villagers (Settlement idle %d, home idle %d)" % [sj.idle(), home.idle()])
-	check(main.toolbar._status.text.begins_with("Auto: "), "on screen: no prefix ('%s')" % main.toolbar._status.text)
-	click(MOUSE_BUTTON_LEFT, panel.latch_button.get_global_rect().get_center())
-	await frames(2)
-	check(sj.auto.latch and not home.auto.latch, "Always on the Settlement's screen switches only ITS latch")
-	main.show_town(0)
-	await frames(2)
-	main.village.toggle_people()
-	await frames(2)
-	check(panel.latch_button.text == "Always OFF", "back home: the button shows the home city's switch (OFF)")
-	panel.close()
-	sj.auto.set_latch(false)
-
-
-func settle_keep(t) -> String:
-	return str(t.territory.keep_type().get("id", "keep"))
 
 
 func camera_left_keys_include_a() -> bool:

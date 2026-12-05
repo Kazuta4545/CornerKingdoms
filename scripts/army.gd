@@ -75,7 +75,7 @@ const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
 const WALL_HEIGHT := 8
 const WALL_RANGE_BONUS := 1.0
-const NONE := Vector2i(-1, -1)
+const NONE := GridModel.NO_TILE   ## "no tile" ((-1, -1) is real land once the map grew)
 const UNIT_DIR := "res://assets/sprites/units/"
 const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
@@ -166,6 +166,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH)
 		push_error("army: could not read %s" % path)
 	model.building_placed.connect(_on_building_changed)
 	model.building_removed.connect(_on_building_removed)
+	model.bounds_changed.connect(_on_bounds_changed)
 	rebuild_nav()
 
 
@@ -219,6 +220,12 @@ func _on_building_changed(id: int) -> void:
 			var g: AStarGrid2D = leash[lid].astar
 			if g.is_in_boundsv(c):
 				g.set_point_solid(c, true)
+
+
+## The land grew (map growth): every grid gets the new region once (changing
+## an AStarGrid2D region resets all its points, so this is a full rebuild).
+func _on_bounds_changed(_old: Rect2i, _new: Rect2i) -> void:
+	rebuild_nav_full()
 
 
 ## A removed building's tiles must open up again, so the full rebuild (plain
@@ -298,10 +305,11 @@ func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
 
 
 func rebuild_nav() -> void:
-	_setup_grid(astar, Rect2i(0, 0, model.width, model.height))
-	_setup_grid(foe_astar, Rect2i(0, 0, model.width, model.height))
-	for y in model.height:
-		for x in model.width:
+	var land := model.bounds
+	_setup_grid(astar, land)
+	_setup_grid(foe_astar, land)
+	for y in range(land.position.y, land.end.y):
+		for x in range(land.position.x, land.end.x):
 			var c := Vector2i(x, y)
 			if not walkable(c):
 				astar.set_point_solid(c, true)
@@ -350,7 +358,7 @@ func _build_leash(id: String) -> void:
 	var c: Vector2 = L.center / TILE
 	var r: float = L.radius / TILE
 	var region := Rect2i(Vector2i(floori(c.x - r) - 1, floori(c.y - r) - 1),
-		Vector2i(ceili(r * 2) + 3, ceili(r * 2) + 3)).intersection(Rect2i(0, 0, model.width, model.height))
+		Vector2i(ceili(r * 2) + 3, ceili(r * 2) + 3)).intersection(model.bounds)
 	_setup_grid(L.astar, region)
 	for y in range(region.position.y, region.end.y):
 		for x in range(region.position.x, region.end.x):
@@ -527,12 +535,13 @@ func path_for(u: Dictionary, goal: Vector2i) -> Array[Vector2i]:
 
 
 func _route_id(c: Vector2i, elevated: bool) -> int:
-	return ((c.y * model.width + c.x) << 1) | int(elevated)
+	var o := model.origin   # the land may start left of / above (0, 0) once it grew
+	return (((c.y - o.y) * model.width + (c.x - o.x)) << 1) | int(elevated)
 
 
 func _route_cell(id: int) -> Vector2i:
 	var flat := id >> 1
-	return Vector2i(flat % model.width, floori(float(flat) / model.width))
+	return model.origin + Vector2i(flat % model.width, floori(float(flat) / model.width))
 
 
 func _route_elevated(id: int) -> bool:
@@ -672,7 +681,7 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		_apply_hp_bonus(u)
 	if u.side == "enemy":
 		u["base_hp"] = u.max_hp
-		u.max_hp = scaled(u.base_hp, enemy_scale)
+		u.max_hp = scaled(u.base_hp, enemy_scale * float(u.get("mult", 1.0)))
 		u.hp = u.max_hp
 	_next_uid += 1
 	units.append(u)
@@ -713,7 +722,7 @@ func set_enemy_scale(k: float) -> void:
 			continue
 		var base := int(u.get("base_hp", u.max_hp))
 		u["base_hp"] = base
-		var new_max := scaled(base, k)
+		var new_max := scaled(base, k * float(u.get("mult", 1.0)))
 		if new_max == u.max_hp:
 			continue
 		u.hp = clampi(roundi(float(u.hp) / maxf(u.max_hp, 1) * new_max), 1, new_max)
@@ -721,10 +730,11 @@ func set_enemy_scale(k: float) -> void:
 	queue_redraw()
 
 
-## Damage one hit of `u` does (enemies: scaled by the difficulty).
+## Damage one hit of `u` does (enemies: scaled by the difficulty, and by the
+## unit's own "mult" when it has one: enemies of a grown map's newer land).
 func damage_of(u: Dictionary) -> int:
 	var base := int(def_of(u).get("damage", 1))
-	return scaled(base, enemy_scale) if u.side == "enemy" or u.has("camp") else base
+	return scaled(base, enemy_scale * float(u.get("mult", 1.0))) if u.side == "enemy" or u.has("camp") else base
 
 
 ## Everything needed to rebuild this army exactly (save games).

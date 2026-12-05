@@ -47,9 +47,6 @@ var effects: Array[Dictionary] = []   ## {name, at (Vector2i centre), age, fresh
 ## true = this world isn't on screen (the other map is being viewed): its
 ## combat sounds and death shakes are skipped; effects still run (unseen).
 var muted := false
-## A city off screen (Settlements): no sounds and no shake at all; effects
-## still play out (hidden). Separate from `muted` (dungeon view).
-var silent := false
 ## true while a save game is being loaded: rebuilt buildings make no build
 ## sound or dust.
 var loading := false
@@ -184,13 +181,12 @@ func spawn(effect: String, at: Vector2) -> void:
 
 
 func _play(key: String, at: Vector2 = Vector2.INF) -> void:
-	if not silent:
-		sfx.play(key, at)
+	sfx.play(key, at)
 
 
 ## 1 px shake for `seconds` (no-op when turned off in Settings, paused or frozen).
 func shake(seconds: float) -> void:
-	if silent or camera == null or not animating() or (settings and not settings.screen_shake):
+	if camera == null or not animating() or (settings and not settings.screen_shake):
 		return
 	if is_inside_tree() and get_tree().paused:
 		return

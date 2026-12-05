@@ -59,7 +59,7 @@ func tech(id: String) -> Dictionary:
 	return {}
 
 
-## A Research building in any city (Settlements) keeps research going.
+## A Research building in the city keeps research going.
 func has_building() -> bool:
 	for t in (main.get("towns") if main.get("towns") else []):
 		if t.model.count_by_type(building_type) > 0:
@@ -196,7 +196,7 @@ func apply_effects() -> void:
 	var cities: Array = main.get("towns") if main.get("towns") else []
 	if cities.is_empty():
 		cities = [main]
-	for c in cities:   # every city and its dungeons (Settlements)
+	for c in cities:   # the city and its dungeons
 		c.economy.tech_lock = building_lock
 		if c.building_hp.hp_mult != hp:
 			c.building_hp.set_hp_mult(hp)

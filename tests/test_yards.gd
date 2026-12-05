@@ -2,7 +2,7 @@ extends "res://tests/test_base.gd"
 ## The yard of the 4x4 Storehouse (village mode): four piles (Food, Wood, Stone,
 ## Gold), each following THAT Storehouse's own share of the stock. Looks only.
 ## Share rule: the stock fills base_storage first, then every building with
-## storage in build order (home city by id, then Settlements). Steps: empty and
+## storage in build order (by building id). Steps: empty and
 ## 5 fill levels. Also the art files the yard needs.
 ##   godot --headless --path . -s res://tests/test_yards.gd
 
@@ -27,12 +27,12 @@ func near(a: float, b: float, tol := 0.001) -> bool:
 	return absf(a - b) <= tol
 
 
-func town(index := 0, shared: ResourceManager = null) -> FakeTown:
+func town(index := 0) -> FakeTown:
 	var t := FakeTown.new()
 	t.index = index
 	t.catalog = cat
 	t.model = GridModelScript.new(cat.grid_size.x, cat.grid_size.y)
-	t.economy = EconomyScript.new(t.model, cat, shared)
+	t.economy = EconomyScript.new(t.model, cat)
 	for r in t.economy.resources.ids:
 		t.economy.resources.caps.erase(r)   # the tests set any stock they like
 	return t
@@ -58,7 +58,6 @@ func _initialize() -> void:
 	test_two_storehouses()
 	test_order_changes()
 	test_granary_and_legacy()
-	test_settlements()
 	test_piles_list()
 	test_art_files()
 	await test_scene()
@@ -156,26 +155,6 @@ func test_granary_and_legacy() -> void:
 	check(near(share_of(all, 0, a, "wood"), 200.0) and near(share_of(all, 0, small, "wood"), 30.0) and near(share_of(all, 0, big, "wood"), 0.0), "the small one (+50) fills between: 200, 30, 0")
 	var piles := StoreYards.piles(t.model, cat, t.economy.resources.ids, all[0])
 	check(piles.all(func(p): return p.id == a or p.id == big), "the legacy Small storehouse draws no piles")
-	var op := town()
-	var keep := op.model.place("outpost", Vector2i(10, 10), cat.get_type("outpost").size)
-	stock(op, "wood", 130.0)
-	check(near(share_of(StoreYards.shares([op]), 0, keep, "wood"), 30.0) and StoreYards.piles(op.model, cat, op.economy.resources.ids, StoreYards.shares([op])[0]).is_empty(), "an Outpost holds its +50 too but has no yard")
-
-
-func test_settlements() -> void:
-	print("home city first, then the Settlements")
-	var home := town(0)
-	var s1 := town(1, home.economy.resources)
-	var s2 := town(2, home.economy.resources)
-	var a := put(home, "storehouse", Vector2i(10, 10))
-	var b := put(s1, "storehouse", Vector2i(10, 10))
-	var c := put(s2, "storehouse", Vector2i(10, 10))
-	var d := put(home, "storehouse", Vector2i(20, 10))   # built later at home, but home still comes first
-	stock(home, "wood", 100.0 + 200.0 + 200.0 + 50.0)
-	var all := StoreYards.shares([home, s1, s2])
-	check(near(share_of(all, 0, a, "wood"), 200.0) and near(share_of(all, 0, d, "wood"), 200.0) and near(share_of(all, 1, b, "wood"), 50.0) and near(share_of(all, 2, c, "wood"), 0.0),
-		"home 200 + 200, Settlement 1: 50, Settlement 2: 0")
-	check(near(float(all[1][b].cap), 200.0), "capacity is per building")
 
 
 func test_piles_list() -> void:

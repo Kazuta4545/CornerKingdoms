@@ -15,7 +15,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
-	check(SaveGame.VERSION == 7, "save version is 7 (was 6 before the 4x4 Storehouse; the v6 keys are checked here as before)")
+	check(SaveGame.VERSION == 8, "save version is 8 (6 brought these keys; 7 the 4x4 Storehouse, 8 the growing map; the v6 keys are checked here as before)")
 	await _test_no_village()
 	Village.forced = 1
 	await _test_round_trip()
@@ -100,22 +100,13 @@ func _test_no_village() -> void:
 
 
 func _test_round_trip() -> void:
-	print("round trip (home + a Settlement)")
+	print("round trip")
 	var main: Node = await prep()
 	place(main, "keep", Vector2i(22, 18))
 	place(main, "house", Vector2i(19, 17))
 	place(main, "farm", Vector2i(26, 15))
 	place(main, "quarry", Vector2i(18, 21))
 	place_any(main, "market", [Vector2i(25, 20), Vector2i(26, 21), Vector2i(24, 22), Vector2i(19, 21), Vector2i(26, 18)])
-	# A Settlement with its own pool.
-	var ids: Array = main.caves.caves.map(func(c): return c.id)
-	for id in ids:
-		clear_cave(main, id)
-	main.found_settlement(false)
-	check(main.towns.size() == 2, "Settlement founded")
-	var t2 = main.towns[1]
-	t2.army.animate = false
-	t2.caves.set_process(false)
 	var j: Jobs = main.economy.jobs
 	j.pool = 7
 	j.set_count("farmer", 1)
@@ -130,14 +121,8 @@ func _test_round_trip() -> void:
 	tw.desires.mood["farmer"] = 33.5
 	tw.desires.mood["idle"] = 71.0
 	tw.desires.raid_left = 44.0
-	t2.economy.jobs.pool = 5
-	t2.economy.jobs.founded = true
-	t2.impress.bonus = 7.0
-	t2.desires.mood["miner"] = 12.0
 	var st: Dictionary = main.collect_state()
 	check(st.has("jobs") and st.has("impress") and st.has("desires"), "home town saves jobs, impress and desires")
-	check(st.settlements.size() == 1 and st.settlements[0].has("jobs") and st.settlements[0].has("impress") and st.settlements[0].has("desires"),
-		"the Settlement entry has its own")
 	check(int(st.jobs.pool) == 7 and int(st.jobs.assigned.miner) == 2, "state: 7 villagers, 2 miners")
 	var r := roundtrip(st)
 	check(r.ok and r.version == SaveGame.VERSION, "file reads back as the current version")
@@ -154,9 +139,6 @@ func _test_round_trip() -> void:
 	check(near(h.impress.bonus, 12.5, 0.5) and near(h.impress.grace, 20.0, 1.0), "home: impressiveness bonus and grace back (%s, %s)" % [h.impress.bonus, h.impress.grace])
 	check(near(h.desires.mood.farmer, 33.5, 1.0) and near(h.desires.mood.idle, 71.0, 1.0) and near(h.desires.mood.miner, 100.0, 1.0), "home: moods back")
 	check(near(h.desires.raid_left, 44.0, 1.0), "home: the raid window is back")
-	check(m.towns.size() == 2, "two cities after the load")
-	var s2 = m.towns[1]
-	check(s2.economy.jobs.pool == 5 and near(s2.impress.bonus, 7.0, 0.5) and near(s2.desires.mood.miner, 12.0, 1.0), "Settlement: pool 5, bonus 7, miner mood 12 back")
 	check(near(hj.mood.get("farmer", 100.0), 33.5, 1.0), "jobs sees the loaded moods")
 	# Output follows the saved moods without waiting.
 	h.desires.tick(h, 0.1)

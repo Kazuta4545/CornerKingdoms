@@ -25,7 +25,7 @@ extends Node2D
 const Tex := preload("res://scripts/tex_cache.gd")
 const UiKit := preload("res://scripts/ui_kit.gd")
 const TILE := 16
-const NO_CELL := Vector2i(-1, -1)
+const NO_CELL := GridModel.NO_TILE   ## no hover ((-1, -1) is real land once the map grew)
 const BUILDING_DIR := "res://assets/sprites/buildings/"
 const TERRAIN_DIR := "res://assets/sprites/terrain/"
 const FX_DIR := "res://assets/sprites/fx/"
@@ -442,7 +442,7 @@ func _draw() -> void:
 		if model.in_bounds(cell):
 			draw_rect(Rect2(Vector2(cell * TILE), Vector2(TILE, TILE)), tint)
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
-	outline = outline.intersection(Rect2(0, 0, model.width * TILE, model.height * TILE))
+	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
 
 

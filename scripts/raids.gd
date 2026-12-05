@@ -184,7 +184,7 @@ func pick_faction_target() -> Dictionary:
 		var def: Dictionary = town.catalog.get_type(str(info.type))
 		var pos := Vector2(info.origin) + Vector2(info.size) / 2.0
 		var candidate := {"kind": "building", "id": int(id), "name": str(def.get("name", info.type)), "pos": pos}
-		if def.get("keep", false) or def.get("outpost", false):
+		if def.get("keep", false):
 			candidates.append(candidate)
 		else:
 			fallback.append(candidate)
@@ -311,14 +311,14 @@ func spawn(p: Dictionary) -> Array:
 	var out := []
 	for i in mini(tiles.size(), p.kinds.size()):
 		var kid := kind_for(str(p.cave), str(p.kinds[i]), int(p.level))
-		var u: Dictionary = town.army.spawn(kid, tiles[i], {"raid": target, "raid_home": mouth,
-			"raid_cave": str(p.cave), "order": "raid", "raid_state": "march" if target != 0 else "leave"})
+		var extra := {"raid": target, "raid_home": mouth,
+			"raid_cave": str(p.cave), "order": "raid", "raid_state": "march" if target != 0 else "leave"}
+		if cave.has("mult"):
+			extra["mult"] = cave.mult   # a cave of a grown map's newer land
+		var u: Dictionary = town.army.spawn(kid, tiles[i], extra)
 		out.append(u)
 	started += 1
-	if town == main or town.viewed:
-		main.sfx.play("raid_horn", Vector2(mouth * 16))
-	else:
-		main.sfx.play("raid_horn")   # a Settlement off screen: heard everywhere
+	main.sfx.play("raid_horn", Vector2(mouth * 16))
 	_say("%d %s climb out of %s!" % [out.size(), p.noun, p.name], main.NEWS_SECONDS)
 	raid_started.emit(cave, out)
 	return out

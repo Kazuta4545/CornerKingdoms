@@ -98,7 +98,7 @@ func test_data() -> void:
 	check(str(cat.get_type("market").get("carries", "")) == "coin", "Market carries a coin")
 	check(bool(cat.get_type("storehouse").get("depot", false)), "the 4x4 Storehouse is a depot")
 	check(bool(cat.get_type("small_storehouse").get("depot", false)), "the legacy Small storehouse is a depot")
-	check(not bool(cat.get_type("outpost").get("depot", false)) and not bool(cat.get_type("house").get("depot", false)), "an Outpost or a House is not")
+	check(not bool(cat.get_type("house").get("depot", false)), "a House is not")
 	for n in ["log", "stone", "sack", "coin"]:
 		check(ResourceLoader.exists("res://assets/sprites/fx/carry_%s.png" % n), "item art carry_%s.png" % n)
 

@@ -1,8 +1,8 @@
 extends "res://tests/test_base.gd"
 ## Village mode, part 2 (Villages chat): the quest chain + its top-left panel
 ## and the mini tutorial hints. Plays a new player from placing the Keep to
-## clearing every cave and founding a Settlement, checking the hint and the
-## quest at each step.
+## clearing every cave and growing the land twice (growing map chat; it used
+## to found a Settlement), checking the hint and the quest at each step.
 ##   godot --headless --path . -s res://tests/test_tutorial_quests.gd
 
 const PATH := "user://test_tutorial_quests.cfg"
@@ -21,7 +21,7 @@ func _initialize() -> void:
 	await _test_new_player()
 	_test_panel()
 	_test_catch_up()
-	await _test_save_two_cities()
+	await _test_save_grown()
 	main.free()
 	await _test_hints_saved()
 	Village.forced = -1
@@ -104,8 +104,8 @@ func _test_data() -> void:
 	check(q.chain.size() >= 13, "at least 13 quests in the chain (extra ones go after the camp)")
 	check(titles_fit, "every quest title (with progress) and reward fits the panel")
 	var ids: Array = q.chain.map(func(e): return str(e.id))
-	check(ids.slice(0, 3) == ["keep", "house", "farm"] and ids.slice(10, 13) == ["found", "outpost", "camp"],
-		"chain runs Keep → … → found → Outpost → camp")
+	check(ids.slice(0, 3) == ["keep", "house", "farm"] and ids.slice(10, 13) == ["grow2", "camp", "grow5"],
+		"chain runs Keep → … → grow twice → camp → grow 5 times")
 
 
 func _test_new_player() -> void:
@@ -175,26 +175,22 @@ func _test_new_player() -> void:
 	clear_cave(main, first.id)
 	await settle()
 	check(quest_id() == "caves" and main.research.done.size() == techs + 1, "first cave: quest 9 done, a free tech")
-	check(hint() == "Clear every cave to unlock a Settlement", "hint: clear every cave")
+	check(hint() == "Clear every cave to grow the land", "hint: clear every cave")
 	for c in main.caves.caves:
 		clear_cave(main, c.id)
+	await frames(2)   # the land grows at the end of the frame of the last clear
 	await settle()
-	check(main.settlements.unlocked == 1 and quest_id() == "found", "every cave cleared: Settlement unlocked, quest 10 done")
-	check(hint() == "Press C twice to found a Settlement", "hint: press C twice")
-	key(KEY_C)
-	await frames(1)
-	key(KEY_C)
+	check(main.growth.level == 1 and quest_id() == "grow2", "every cave cleared: the land grew, quest 10 done")
+	check(main.towns.size() == 1 and main.toolbar._status.text.contains("The land grows"), "one city, and the line says the land grows")
+	check(hint() == "New caves wait at the edge", "hint: new caves at the edge")
+	for c in main.caves.caves:
+		clear_cave(main, c.id)
+	await frames(2)
 	await settle()
-	check(main.towns.size() == 2 and main.town.index == 1, "C, C founded the Settlement")
-	check(quest_id() == "outpost", "quest 11 done")
-	check(hint() == "Place your Outpost on open grass", "hint: place the Outpost")
-	main.territory.bonus = 99.0
-	check(main.economy.try_place(main.catalog.get_type("outpost"), KEEP_AT) == "", "Outpost placed")
-	await settle()
-	check(quest_id() == "camp", "quest 12 done: last quest is the camp")
+	check(main.growth.level == 2 and quest_id() == "camp", "the new caves cleared: the land grew again, quest 11 done")
 	var n: int = main.village.quests.chain.size()
-	check(main.village.quest_panel.header.text == "Quest 13/%d" % n and main.village.quest_panel.reward.text == "+30G, Manor",
-		"panel: Quest 13/n, +30G, Manor")
+	check(main.village.quest_panel.header.text == "Quest 12/%d" % n and main.village.quest_panel.reward.text == "+30G, Manor",
+		"panel: Quest 12/n, +30G, Manor")
 
 
 func _test_panel() -> void:
@@ -204,10 +200,10 @@ func _test_panel() -> void:
 	check(win.encloses(r) and r.size.x <= p.WIDTH + 1, "panel inside the window, at most 140 px wide")
 	check(r.position.y >= main.stock_label.get_global_rect().end.y, "panel under the stock bar")
 	check(not r.intersects(main.hud.get_global_rect()), "panel doesn't cover the minimap/HUD")
-	check(main.towns[0].view.ui_blockers.has(p) and main.towns[1].view.ui_blockers.has(p), "panel blocks map clicks in every city")
+	check(main.towns[0].view.ui_blockers.has(p), "panel blocks map clicks")
 	click_control(p)
 	check(p.collapsed and not p._body.visible, "a click folds the panel")
-	check(p.header.text == "13/%d" % main.village.quests.chain.size(), "folded: just 13/n")
+	check(p.header.text == "12/%d" % main.village.quests.chain.size(), "folded: just 12/n")
 	key(KEY_J)
 	check(not p.collapsed and p._body.visible, "J unfolds it")
 	main.research_panel.open()
@@ -226,16 +222,16 @@ func _test_panel() -> void:
 func _test_catch_up() -> void:
 	var q = main.village.quests
 	var st: Dictionary = q.save_state()
-	check(st.index == 12 and st.trained == 3, "quest state for the save")
+	check(st.index == 11 and st.trained == 3, "quest state for the save")
 	var stock: Dictionary = main.economy.resources.stock.duplicate()
 	q.load_state({})   # an older save: no quest data
-	check(q.index == 12 and main.economy.resources.stock == stock, "an older save catches up quietly (no rewards)")
+	check(q.index == 11 and main.economy.resources.stock == stock, "an older save catches up quietly (no rewards)")
 
 
 func _test_hints_saved() -> void:
 	var s := SettingsStore.new()
 	s.load_file()
-	check(s.hints_done.has("keep") and s.hints_done.has("shop") and s.hints_done.has("found"), "done hints saved in settings.cfg")
+	check(s.hints_done.has("keep") and s.hints_done.has("shop") and s.hints_done.has("caves"), "done hints saved in settings.cfg")
 	main = await new_main()
 	await settle()
 	check(hint() != "Place your Keep on open grass", "a new game doesn't repeat a done hint")
@@ -247,21 +243,20 @@ func _test_hints_saved() -> void:
 	main.free()
 
 
-func _test_save_two_cities() -> void:
+func _test_save_grown() -> void:
 	var st: Dictionary = main.collect_state()
 	var path := "user://test_tq_save.json"
 	SaveGame.write(path, st, 1.0)
 	var r: Dictionary = SaveGame.read(path)
-	check(r.ok and st.settlements[0].has("camps") and st.settlements[0].has("shop"), "a Settlement saves its camps and shop")
+	check(r.ok and st.has("camps") and st.has("shop") and int(st.growth.level) == 2, "the grown game saves its camps, shop and land")
 	var nm: Node = await new_main()
 	nm.apply_save(r.state)
 	await frames(1)
-	check(nm.towns.size() == 2 and nm.village.quests.index == main.village.quests.index, "load: 2 cities, same quest")
-	var a: Array = main.towns[1].camps.camps.map(func(c): return c.origin)
-	var b: Array = nm.towns[1].camps.camps.map(func(c): return c.origin)
-	check(a == b and not a.is_empty(), "the Settlement's camps are back in place")
-	check(nm.towns[1].camps.camps.all(func(c): return nm.towns[1].camps.guards(c).size() == 6), "with their guards")
-	check(nm.towns[0].shop_unlocked == main.towns[0].shop_unlocked and nm.towns[1].shop_unlocked == main.towns[1].shop_unlocked,
-		"each city's shop unlocks back")
+	check(nm.towns.size() == 1 and nm.growth.level == 2 and nm.village.quests.index == main.village.quests.index, "load: one city, the land grown twice, same quest")
+	var a: Array = main.towns[0].camps.camps.map(func(c): return c.origin)
+	var b: Array = nm.towns[0].camps.camps.map(func(c): return c.origin)
+	check(a == b and not a.is_empty(), "the camps are back in place (%d)" % a.size())
+	check(nm.towns[0].camps.camps.all(func(c): return c.won or nm.towns[0].camps.guards(c).size() == 6), "with their guards")
+	check(nm.towns[0].shop_unlocked == main.towns[0].shop_unlocked, "the shop unlocks are back")
 	nm.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

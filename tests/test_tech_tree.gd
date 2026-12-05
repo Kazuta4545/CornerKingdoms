@@ -282,13 +282,6 @@ func _test_dungeon_and_cities() -> void:
 		check(ok2, "and in a dungeon made after the tech")
 	check(w0.army.hp_bonus == main.army.hp_bonus and w0.army.soldier_regen_mult == 2.0,
 		"dungeon soldiers share Veterans and Field Medics")
-	var t2 = main.found_settlement(false)
-	check(t2 != null and t2.economy.cost_mult == 0.85 and t2.economy.storage_mult == 1.5 and t2.territory.radius_bonus == 1.0
-		and t2.army.hp_bonus == main.army.hp_bonus and t2.army.soldier_regen_mult == 2.0,
-		"a Settlement founded later has every new bonus")
-	if t2 != null:
-		check(t2.economy.check_place(main.catalog.get_type("stone_wall"), Vector2i(5, 5)) != "Research Stone Walls",
-			"and Stone Walls is unlocked there too")
 
 
 # --- gates and breaches ----------------------------------------------------------

@@ -53,19 +53,43 @@ func place_terrain(p_model: GridModel, list: Array) -> void:
 func spawn_units(p_army: Node2D, p_economy: Economy) -> void:
 	army = p_army
 	economy = p_economy
-	var used := {}
-	for o in objects:
-		used[o.type] = true
-	for type in used:
-		var d: Dictionary = defs[type]
-		army.defs["obj_" + type] = {"name": str(d.get("name", type)), "side": "neutral",
-			"hp": int(d.get("hp", 10)), "damage": 0, "range": 0, "cooldown": 1, "speed": 0, "aggro": 0,
-			"static": true, "sprite": "", "bar_y": -10, "hit_sound": str(d.get("hit_sound", "door_hit")),
-			"death_sound": "object_break"}
-	for o in objects:
-		o.uid = army.spawn("obj_" + str(o.type), o.tile, {"object": o.index, "home": o.tile}).uid
+	_spawn(objects)
 	army.unit_died.connect(_on_unit_died)
 	queue_redraw()
+
+
+func _spawn(list: Array) -> void:
+	for o in list:
+		var type := str(o.type)
+		if not army.defs.has("obj_" + type):
+			var d: Dictionary = defs[type]
+			army.defs["obj_" + type] = {"name": str(d.get("name", type)), "side": "neutral",
+				"hp": int(d.get("hp", 10)), "damage": 0, "range": 0, "cooldown": 1, "speed": 0, "aggro": 0,
+				"static": true, "sprite": "", "bar_y": -10, "hit_sound": str(d.get("hit_sound", "door_hit")),
+				"death_sound": "object_break"}
+	for o in list:
+		o.uid = army.spawn("obj_" + str(o.type), o.tile, {"object": o.index, "home": o.tile}).uid
+
+
+## Map growth: the objects of a new step of land ([{type, tile}]), numbered
+## after the ones already there (so saved indices stay valid). Their terrain
+## goes down quietly; each gets its still unit. Returns how many were added.
+func add_objects(list: Array) -> int:
+	var added: Array = []
+	for o in list:
+		var t := Vector2i(int(o.tile[0]), int(o.tile[1]))
+		var type := str(o.get("type", ""))
+		if not defs.has(type) or not model.is_free(t):
+			push_warning("objects: skipped %s at %s" % [type, t])
+			continue
+		model.set_terrain(t, "object", true)
+		var obj := {"index": objects.size(), "type": type, "tile": t, "uid": 0, "broken": false}
+		objects.append(obj)
+		added.append(obj)
+	if army:
+		_spawn(added)
+	queue_redraw()
+	return added.size()
 
 
 func _on_unit_died(u: Dictionary) -> void:

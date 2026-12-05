@@ -86,7 +86,7 @@ func setup(p_main: Node) -> void:
 	shop.refresh()
 
 
-## Signals of city `t` (main._wire_town calls this for every Settlement).
+## Signals of city `t` (main._wire_town calls this).
 func wire_town(t: RefCounted) -> void:
 	var i: int = t.index
 	t.territory.default_radius = Dictionary(data.get("influence_by_size", {})).duplicate()
@@ -192,9 +192,8 @@ func before_load() -> void:
 ## shop unlocks from the buildings, fresh camps clear of the buildings, the
 ## quest chain catching up quietly.
 func after_load(s: Dictionary) -> void:
-	var saved: Array = s.get("settlements", [])
 	for t in main.towns:
-		var st: Dictionary = s if t.index == 0 else (saved[t.index - 1] if t.index - 1 < saved.size() else {})
+		var st: Dictionary = s
 		if st.has("shop"):
 			shop.load_town(t, st.shop)
 		shop.evaluate(t, true)
@@ -257,7 +256,3 @@ func _process(_delta: float) -> void:
 		var bad := ds != null and ds.worst_mood(j) < BAD_MOOD
 		main.hud.set_people_button("%d idle" % j.idle() if j.idle() > 0 else "People", can_work, bad)
 
-
-## main.show_town: the shop shows the new city's own unlocks.
-func on_town_shown() -> void:
-	shop.refresh()

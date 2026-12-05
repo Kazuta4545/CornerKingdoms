@@ -21,6 +21,8 @@ const HOME_SECONDS := 2.0
 const MAX_WALKERS := 16
 const FX_DIR := "res://assets/sprites/fx/"
 const VARIANTS := 3
+## door_of() found no walkable tile ((-1, -1) is real land once the map grew).
+const NO_DOOR := GridModel.NO_TILE
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -43,6 +45,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	model.building_placed.connect(_on_building_placed)
 	model.building_removed.connect(_on_building_removed)
 	model.terrain_changed.connect(_on_terrain_changed)
+	model.bounds_changed.connect(func(_o, _n): rebuild())   # map growth
 	rebuild()
 
 
@@ -62,7 +65,8 @@ func _on_terrain_changed(_cell: Vector2i) -> void:
 # --- Path-finding -----------------------------------------------------------
 
 func _rebuild_grid() -> void:
-	astar.region = Rect2i(0, 0, model.width, model.height)
+	var land := model.bounds   # the land may start left of / above (0, 0) once it grew
+	astar.region = land
 	astar.cell_size = Vector2(TILE, TILE)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
 	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_MANHATTAN
@@ -79,8 +83,8 @@ func _rebuild_grid() -> void:
 	for t in catalog.types:
 		if t.has("walk_cost"):
 			cheapest = minf(cheapest, maxf(float(t.walk_cost), 0.01))
-	for y in model.height:
-		for x in model.width:
+	for y in range(land.position.y, land.end.y):
+		for x in range(land.position.x, land.end.x):
 			var c := Vector2i(x, y)
 			if model.terrain_at(c) != "":
 				astar.set_point_solid(c, true)   # lakes and caves
@@ -121,7 +125,7 @@ func speed_at(cell: Vector2i) -> float:
 ## Walkable tile next to building `id`, closest to `toward` (front tiles first).
 func door_of(id: int, toward: Vector2) -> Vector2i:
 	var info := model.get_building(id)
-	var best := Vector2i(-1, -1)
+	var best := NO_DOOR
 	var best_d := INF
 	for cell in model.footprint(info.origin, info.size):
 		for dir in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP]:
@@ -196,7 +200,7 @@ func _center(id: int) -> Vector2:
 func _add_walker(home: int, work: int) -> void:
 	var a := door_of(home, _center(work))
 	var b := door_of(work, _center(home))
-	if a.x < 0 or b.x < 0:
+	if a == NO_DOOR or b == NO_DOOR:
 		return
 	var path := path_between(a, b)
 	if path.is_empty():

@@ -2607,72 +2607,6 @@ def make_monument():
     return files
 
 
-def make_outpost():
-    """buildings/outpost.png, 32 x 32 (2x2 tiles): a Settlement's small keep:
-    one stone tower with a blue banner behind a low crenellated wall, wooden
-    gate (settlements chat). Also its hit flash and the HUD city icon."""
-    rnd = random.Random(32)
-    cv = Canvas(32, 32)
-
-    def stone(x0, y0, x1, y1, base):
-        cv.rect(x0, y0, x1, y1, base)
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                if (y - y0) % 4 == 3:
-                    cv.px(x, y, "grey1")                       # mortar rows
-                elif (x + (3 if ((y - y0) // 4) % 2 else 0)) % 6 == 0:
-                    cv.px(x, y, "grey1")                       # staggered joints
-                elif rnd.random() < 0.06:
-                    cv.px(x, y, "grey4" if base == "grey3" else "grey3")
-        cv.vline(x0, y0, y1, "grey4" if base == "grey3" else "grey3")   # lit left edge
-        cv.vline(x1, y0, y1, "grey1")                          # shaded right edge
-
-    def crenels(x0, x1, y, base):
-        for x in range(x0, x1 + 1):
-            if (x - x0) % 3 != 2:
-                cv.rect(x, y, x, y + 1, base)
-
-    stone(2, 21, 29, 30, "grey2")           # low wall
-    crenels(2, 29, 19, "grey2")
-    stone(9, 8, 22, 30, "grey3")            # tower (lighter, in front)
-    crenels(9, 22, 6, "grey3")
-    # window and arrow slits
-    cv.rect(15, 12, 16, 14, "outline")
-    cv.px(15, 12, "gold2")
-    cv.vline(5, 23, 25, "outline")
-    cv.vline(26, 23, 25, "outline")
-    # gate
-    cv.rect(13, 23, 18, 30, "brown1")
-    cv.hline(14, 17, 22, "brown1")
-    for x in (14, 16):
-        cv.vline(x, 23, 30, "brown0")
-    cv.hline(13, 18, 27, "brown0")
-    cv.px(17, 26, "gold2")
-    # blue banner on top
-    cv.vline(15, 0, 6, "brown1")
-    cv.rect(16, 1, 20, 3, "blue1")
-    cv.hline(16, 20, 1, "blue2")
-    cv.px(18, 2, "gold2")
-    cv.px(20, 3, CLEAR)
-    cv.rect(2, 31, 29, 31, "grey1")
-    cv.outline()
-    files = [cv.save("buildings/outpost.png")]
-    files.append(flash_of(32, 32, cv.get).save("buildings/outpost_w.png"))
-    icon = Canvas(8, 8)                     # HUD city button: two towers
-    rows_to(icon, [
-        "........",
-        ".r...r..",
-        ".aa..aa.",
-        ".aa..aa.",
-        ".aaaaaa.",
-        ".aabbaa.",
-        ".aabbaa.",
-        "........"], {"a": "grey3", "b": "brown1", "r": "blue2"})
-    icon.outline()
-    files.append(icon.save("ui/city.png"))
-    return files
-
-
 TECH_ICONS = {
     "tech_masonry": (["................", "................", "..bbbbbb.bbbbb..", "..BBBBBB.BBBBB..",
                       "................", ".bbb.bbbbbb.bbb.", ".BBB.BBBBBB.BBB.", "................",
@@ -3269,11 +3203,10 @@ def main(argv):
         files += make_rts()
         files += make_dungeon()
         files += make_research()
-        files += make_outpost()
         files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "storehouse_yard", "woodcutter", "quarry",
                                      "market", "manor", "road", "pond", "keep", "barracks", "research",
-                                     "outpost", "wall", "stone_wall", "gate", "watchtower", "monument"])
+                                     "wall", "stone_wall", "gate", "watchtower", "monument"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()
         files += make_objects()

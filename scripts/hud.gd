@@ -15,10 +15,6 @@ var ranged_button: Button
 ## "Dungeon" / "Town" view button under the army buttons. Hidden until a
 ## dungeon has soldiers inside (scripts/dungeons.gd shows it).
 var view_button: Button
-## City button (Settlements): "2/3" = city 2 of 3 on screen ("+" = one more
-## can be founded), C / click = next one.
-## Hidden until a Settlement is unlocked (scripts/settlements.gd).
-var city_button: Button
 
 
 func build(top: float, on_army: Callable) -> void:
@@ -81,30 +77,6 @@ func set_view_button(shown: bool, text: String) -> void:
 	if row.visible != shown or view_button.text != text:
 		row.visible = shown
 		view_button.text = text
-		_place()
-
-
-## Adds the hidden city button (row under the view button).
-func add_city_button(on_press: Callable) -> Button:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(row)
-	city_button = _army_button("city.png", on_press, row)
-	city_button.text = "Home"
-	city_button.clip_text = true
-	city_button.custom_minimum_size.x = minimap.custom_minimum_size.x
-	row.visible = false
-	city_button.set_meta("row", row)
-	return city_button
-
-
-func set_city_button(shown: bool, text: String) -> void:
-	if city_button == null:
-		return
-	var row: Control = city_button.get_meta("row")
-	if row.visible != shown or city_button.text != text:
-		row.visible = shown
-		city_button.text = text
 		_place()
 
 

@@ -5,12 +5,11 @@ extends RefCounted
 ## share of the realm's stock. Looks only: nothing here changes a number.
 ##
 ## Share rule: the stock fills `base_storage` first, then every building with
-## "storage" in build order (the home city by building id, then Settlement 1,
-## 2, ... each by building id). A building holds `storage x storage_mult`
-## (Granary). Its share of one resource = clamp(stock - what everything before
-## it holds, 0, its capacity); stock above the whole cap shows as all full.
-## Buildings without "yard": true (the Outpost, the legacy Small storehouse)
-## hold their share too but draw no piles.
+## "storage" in build order (by building id). A building holds `storage x
+## storage_mult` (Granary). Its share of one resource = clamp(stock - what
+## everything before it holds, 0, its capacity); stock above the whole cap
+## shows as all full. Buildings without "yard": true (the legacy Small
+## storehouse) hold their share too but draw no piles.
 ##
 ## Steps: empty + STEPS fill levels per pile (art: piles/<resource>_<1-5>.png).
 ## step = 0 when the share is under 1 unit, else ceil(share / capacity x STEPS)

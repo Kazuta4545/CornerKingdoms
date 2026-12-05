@@ -28,8 +28,6 @@ var bonus := 0.0
 var radius_bonus := 0.0
 ## Village mode: tiles added by the impressiveness level (impress.gd).
 var impress_bonus := 0.0
-## Settlements: the id of their keep type ("outpost"); "" = the home Keep.
-var keep_override := ""
 ## Village mode: building size (largest side, as a string "1", "2"...) ->
 ## influence radius for buildings with HP and no "influence" key.
 var default_radius: Dictionary = {}
@@ -45,6 +43,11 @@ func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	catalog = p_catalog
 	model.building_placed.connect(_on_change)
 	model.building_removed.connect(_on_removed)
+	model.bounds_changed.connect(_on_grown)   # (a method, not a lambda: no reference cycle)
+
+
+func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
+	_dirty = true   # map growth: rings reach the new land
 
 
 func _on_change(_id: int) -> void:
@@ -67,8 +70,6 @@ func set_impress_bonus(tiles: float) -> void:
 
 
 func keep_type() -> Dictionary:
-	if keep_override != "":
-		return catalog.get_type(keep_override)
 	for t in catalog.types:
 		if t.get("keep", false):
 			return t
@@ -118,11 +119,12 @@ func is_foreign(cell: Vector2i) -> bool:
 func cells() -> Dictionary:
 	if _dirty:
 		_cells.clear()
+		var land := model.bounds   # starts left of / above (0, 0) once the map grew
 		for s in sources():
 			var c: Vector2 = s[0]
 			var r: float = s[1]
-			for y in range(maxi(0, floori(c.y - r) - 1), mini(model.height, ceili(c.y + r) + 1)):
-				for x in range(maxi(0, floori(c.x - r) - 1), mini(model.width, ceili(c.x + r) + 1)):
+			for y in range(maxi(land.position.y, floori(c.y - r) - 1), mini(land.end.y, ceili(c.y + r) + 1)):
+				for x in range(maxi(land.position.x, floori(c.x - r) - 1), mini(land.end.x, ceili(c.x + r) + 1)):
 					if Vector2(x + 0.5, y + 0.5).distance_to(c) <= r:
 						_cells[Vector2i(x, y)] = true
 		_dirty = false
@@ -137,7 +139,7 @@ func is_inside(cell: Vector2i) -> bool:
 func check(type: Dictionary, origin: Vector2i) -> String:
 	if type.get("keep", false):
 		if str(type.get("id", "")) != str(keep_type().get("id", "")):
-			return "Outposts go in Settlements" if type.get("outpost", false) else "Keep only at home"
+			return "Only one %s" % keep_type().get("name", "Keep")
 		if has_keep():
 			return "Only one %s" % type.get("name", "Keep")
 		var center := Vector2(origin) + Vector2(type.size) / 2.0

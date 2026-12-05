@@ -224,9 +224,9 @@ func _test_win() -> void:
 	check(main.territory.cells().size() > cells_before, "the Camp Hall grows your land (influence 6)")
 	check(main.economy.resources.get_amount("gold") > gold, "reward paid")
 	check(main.toolbar._status.text.begins_with(c.name + " joins you!"), "status line: <name> joins you!")
-	main.village.quests.index = 12
+	main.village.quests.index = 11   # the camp quest is 12th since the Settlement quests went (growing map chat)
 	main.village.quests.check()
-	check(main.village.quests.index > 12, "the camp quest completes")
+	check(main.village.quests.index > 11, "the camp quest completes")
 	main.village.achievements.check()
 	check(main.village.achievements.is_unlocked("open_hand"), "Open Hand achievement")
 	check(not main.economy.check_remove(c.origin).is_empty(), "the Camp Hall can't be demolished")

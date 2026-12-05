@@ -23,7 +23,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
-	check(SaveGame.VERSION == 7, "save version is 7")
+	check(SaveGame.VERSION == 8, "save version is 8 (7 brought the 4x4 Storehouse rule tested here; 8 the growing map)")
 	await _test_no_village()
 	Village.forced = 1
 	await _test_catalog()
@@ -31,7 +31,6 @@ func _initialize() -> void:
 	await _test_open_ground()
 	await _test_wedged()
 	await _test_neighbours()
-	await _test_settlement()
 	_test_unit()
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
@@ -95,8 +94,8 @@ func base_state(wood := 100.0) -> Dictionary:
 	return st
 
 
-## Adds an OLD 1x1 Storehouse to a saved city (`town`: the state or one of its
-## Settlement entries). Returns its building id.
+## Adds an OLD 1x1 Storehouse to a saved city (`town`: the state). Returns its
+## building id.
 func add_old(town: Dictionary, at: Vector2i, type := "storehouse") -> int:
 	var id := int(town.next_building)
 	town.buildings.append({"id": id, "type": type, "origin": at})
@@ -161,7 +160,7 @@ func _test_round_trip_v7() -> void:
 	var st: Dictionary = main.collect_state()
 	var wood_before := float(st.stock.wood)
 	var r := roundtrip(st)
-	check(r.ok and r.version == 7, "file reads back as version 7")
+	check(r.ok and r.version == SaveGame.VERSION, "file reads back as the current version")
 	main.free()
 	var m: Node = await load_fresh(r.state)
 	var b: Dictionary = m.model.get_building(sid)
@@ -198,9 +197,9 @@ func _test_open_ground() -> void:
 	check(m.model.get_building(wc).type == "woodcutter" and m.economy.is_active(wc), "the Woodcutter that touched the old Storehouse still works (within 6 tiles of the new one)")
 	check(m.building_hp.state[id].hp == m.building_hp.state[id].max and int(m.building_hp.state[id].max) == 80, "full HP of the new type (80)")
 	check(is_equal_approx(m.economy.storage_capacity(), 100.0 + 200.0), "storage 100 + 200")
-	# Saved again, it is a version 7 file that loads the same way.
+	# Saved again, it is a current-version file that loads the same way.
 	var r2 := roundtrip(m.collect_state())
-	check(r2.ok and r2.version == 7, "saved again as version 7")
+	check(r2.ok and r2.version == SaveGame.VERSION, "saved again as the current version")
 	m.free()
 	var m2: Node = await load_fresh(r2.state)
 	check(m2.model.get_building(id).origin == b.origin and m2.model.get_building(id).size == Vector2i(4, 4), "and loads to the same place (no second migration)")
@@ -267,40 +266,6 @@ func _test_neighbours() -> void:
 	check(m.model.get_all_buildings().size() == count and no_overlap(m.model, m.catalog), "three of them, nothing dropped, nothing overlaps")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), 115.0), "refund 3 x 5 Wood")
 	check(m.model.count_by_type("storehouse") == 3 and m.model.count_by_type("small_storehouse") == 0, "three new, no legacy")
-	m.free()
-
-
-func _test_settlement() -> void:
-	print("version 6 save, old Storehouse in a Settlement")
-	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	for id in main.caves.caves.map(func(x): return x.id):
-		clear_cave(main, id)
-	main.found_settlement(false)
-	check(main.towns.size() == 2, "Settlement founded")
-	main.towns[1].army.animate = false
-	main.towns[1].caves.set_process(false)
-	var why: String = main.towns[1].economy.try_place(main.catalog.get_type("outpost"), Vector2i(23, 19))   # Whispering Woods start tile
-	check(why == "", "the Settlement's Outpost is placed (%s)" % why)
-	var st: Dictionary = main.collect_state()
-	st.stock["wood"] = 100.0
-	main.free()
-	var town: Dictionary = st.settlements[0]
-	var outpost := Vector2i(-1, -1)
-	for b in town.buildings:
-		if b.type == "outpost":
-			outpost = b.origin
-	check(outpost.x >= 0, "the Settlement has its Outpost (%s)" % str(outpost))
-	var at := outpost + Vector2i(3, 0)   # (test_settlements builds its Storehouse here too)
-	var id := add_old(town, at)
-	var count: int = town.buildings.size()
-	var m: Node = await load_fresh(roundtrip(st, 6).state)
-	await frames(2)
-	var t2 = m.towns[1]
-	var info: Dictionary = t2.model.get_building(id)
-	check(info.type == "storehouse" and info.size == Vector2i(4, 4), "the Settlement's old Storehouse is a 4x4 now")
-	check(t2.model.get_all_buildings().size() == count and no_overlap(t2.model, t2.catalog), "nothing dropped, nothing overlaps")
-	check(is_equal_approx(m.economy.resources.get_amount("wood"), 105.0), "the refund goes to the realm stock (%s)" % m.economy.resources.get_amount("wood"))
 	m.free()
 
 

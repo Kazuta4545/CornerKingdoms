@@ -172,26 +172,8 @@ func _test_escape_and_keys(main: Node) -> void:
 
 func _test_cities(main: Node) -> void:
 	var tb = main.toolbar
-	var t1: RefCounted = main.found_settlement(true)
-	await frames(1)
-	check(t1 != null and main.town == t1, "Settlement founded and on screen")
-	check(tb.shop_open and main._selected.get("id", "") == "outpost", "no Outpost yet: shop open on the Outpost")
-	check(t1.shop_unlocked.is_empty() and tb.is_locked(index_of(main, "quarry")), "the Settlement has its own locks")
-	t1.territory.bonus = 99.0
-	check(main.economy.try_place(main.catalog.get_type("outpost"), Vector2i(23, 19)) == "", "Outpost placed")
-	await frames(1)
-	check(not tb.shop_open, "the Outpost closes the shop too")
 	main.village.shop.unlock(main.towns[0], "manor", true)
-	check(not tb.is_locked(index_of(main, "manor")), "a realm unlock reaches the Settlement on screen")
-	main.village.shop.unlock(t1, "research")
-	check(not tb.is_locked(index_of(main, "research")) and t1.shop_unlocked.has("research"), "a city unlock opens it here")
-	check(tb._status.text == "Research unlocked in Whispering Woods", "named after the city")
-	main.show_town(0)
-	await frames(1)
-	check(not tb.is_locked(index_of(main, "quarry")) and tb.is_locked(index_of(main, "research")),
-		"back home: home's own unlocks, not the Settlement's")
-	check(not tb.is_locked(index_of(main, "manor")), "the realm unlock counts at home too")
-	check(main.village.shop.save_state(t1) == ["research"], "unlock list for the save")
+	check(not tb.is_locked(index_of(main, "manor")), "a realm unlock opens it in the city")
 	var tb_rows: bool = tb._closed_row.visible or tb._row.visible
 	main.toolbar.show_train([])
 	check(not tb._row.visible and not tb._closed_row.visible and tb.train_open(), "train row hides both shop rows")
@@ -210,7 +192,6 @@ func _test_influence() -> void:
 	check(tr.radius_of(cat.get_type("small_storehouse")) == 2.0 and tr.radius_of(cat.get_type("woodcutter")) == 2.0, "1x1 buildings: 2 (the Storehouse is 4x4 now)")
 	check(tr.radius_of(cat.get_type("storehouse")) == 5.0, "the 4x4 Storehouse: 5")
 	check(tr.radius_of(cat.get_type("road")) == 0.0 and tr.radius_of(cat.get_type("pond")) == 0.0, "Road and Pond: none")
-	check(tr.radius_of(cat.get_type("outpost")) == 6.0, "Outpost 6 unchanged")
 	rich(main)
 	main.economy.try_place(cat.get_type("keep"), KEEP_AT)
 	var before: int = tr.cells().size()

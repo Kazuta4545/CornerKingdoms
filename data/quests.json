@@ -213,28 +213,16 @@
       }
     },
     {
-      "id": "found",
-      "title": "Found a Settlement",
+      "id": "grow2",
+      "title": "Grow the land twice",
       "goal": {
-        "type": "found",
-        "count": 1
+        "type": "grow",
+        "count": 2
       },
       "reward": {
         "res": {
           "food": 30,
           "wood": 30
-        }
-      }
-    },
-    {
-      "id": "outpost",
-      "title": "Place your Outpost",
-      "goal": {
-        "type": "outpost"
-      },
-      "reward": {
-        "res": {
-          "stone": 20
         }
       }
     },
@@ -253,6 +241,19 @@
           "manor"
         ],
         "realm": true
+      }
+    },
+    {
+      "id": "grow5",
+      "title": "Grow the land 5 times",
+      "goal": {
+        "type": "grow",
+        "count": 5
+      },
+      "reward": {
+        "res": {
+          "gold": 50
+        }
       }
     }
   ]
