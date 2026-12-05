@@ -59,6 +59,10 @@ var impress_lock: Callable
 ## Asked only for buildings whose type has a "needs_source" key; unset (every
 ## game today) = always true.
 var source_check: Callable = Callable()
+## Optional hook for that source's own wording: func(type) -> String, e.g.
+## "a tree within 3 tiles" (trees.gd need_text). need_text() appends it after
+## the needs_near / needs_adjacent text whenever the type has a needs_source.
+var source_need_text: Callable = Callable()
 
 
 ## Village mode: the villager pool (jobs.gd). null = old fixed workers.
@@ -175,9 +179,10 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 		var why: String = unit_blocker.call(model.footprint(origin, type.size))
 		if why != "":
 			return why
-	var w := int(type.get("workers", 0))
-	if w > 0 and jobs == null and pop_used() + w > population_capacity():
-		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
+	# No population gate here: in village mode a building never asks for one
+	# (the villagers are the population), and the old `jobs == null` branch could
+	# not run in the real game — only in tests with Village.forced = 0. Where
+	# building population still means something, check_remove guards removal.
 	var cost := cost_of(type)
 	if not resources.can_afford(cost):
 		return "Need " + amounts_text(resources.missing(cost))
@@ -283,14 +288,21 @@ func _compute_active(id: int) -> bool:
 	return true
 
 
-## "a Storehouse next to it" / "a Storehouse within 6 tiles" / "" (the rule a building waits on).
+## "a Storehouse next to it" / "a Storehouse within 6 tiles and a tree within 3
+## tiles" / "" (the rules a building waits on; the source half comes from the
+## source_need_text hook, so a Woodcutter with no tree says so).
 func need_text(type: Dictionary) -> String:
+	var parts: Array = []
 	if type.has("needs_adjacent"):
-		return "a %s next to it" % catalog.get_type(str(type.needs_adjacent)).get("name", type.needs_adjacent)
+		parts.append("a %s next to it" % catalog.get_type(str(type.needs_adjacent)).get("name", type.needs_adjacent))
 	var near = type.get("needs_near", null)
 	if near is Dictionary:
-		return "a %s within %d tiles" % [_near_name(near), int(near.get("tiles", 0))]
-	return ""
+		parts.append("a %s within %d tiles" % [_near_name(near), int(near.get("tiles", 0))])
+	if str(type.get("needs_source", "")) != "" and source_need_text.is_valid():
+		var src := str(source_need_text.call(type))
+		if src != "":
+			parts.append(src)
+	return " and ".join(parts)
 
 
 func _near_name(near: Dictionary) -> String:

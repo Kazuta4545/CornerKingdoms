@@ -448,6 +448,13 @@ func test_inactive_slots() -> void:
 	check(r.reason == "inactive" and r.text == "Woodcutter needs a Storehouse next to it", "and tells why: '%s'" % r.text)
 	var ok := city(["storehouse", "woodcutter"], 1, 80.0, 10.0, 80.0, 80.0)
 	check(ok.jobs.auto.run(ok).text == "Auto: 1 Woodcutter", "with a Storehouse beside it the slot is used")
+	# A source that is missing too (the tree) is said out loud as well.
+	var no_tree := city(["farm", "lone_woodcutter"], 2, 80.0, 10.0, 80.0, 80.0)
+	no_tree.source_check = func(_info): return false
+	no_tree.source_need_text = func(_type): return "a tree within 3 tiles"
+	no_tree.jobs.set_count("farmer", 1)   # Food is fine, so the Wood need decides what to say
+	var r2 := no_tree.jobs.auto.run(no_tree)
+	check(r2.reason == "inactive" and str(r2.text).find("tree") >= 0, "a missing tree is named too: '%s'" % r2.text)
 
 
 func test_goal() -> void:

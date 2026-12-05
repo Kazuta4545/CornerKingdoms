@@ -33,6 +33,8 @@ func _initialize() -> void:
 	test_no_worker()
 	test_no_population()
 	test_save_roundtrip()
+	test_save_hits()
+	test_need_text()
 	test_tree_gen()
 	await test_scene_generation()
 	await test_army_grid()
@@ -56,6 +58,7 @@ func make_harness() -> void:
 	trees.economy = eco
 	trees.jobs = eco.jobs
 	eco.source_check = trees.has_source
+	eco.source_need_text = trees.need_text
 	model.place("storehouse", Vector2i(21, 22), cat.get_type("storehouse").size)
 	wc = model.place("woodcutter", Vector2i(25, 22), Vector2i(1, 1))
 	eco.jobs.set_count("woodcutter", 1)
@@ -148,6 +151,43 @@ func test_save_roundtrip() -> void:
 	check(t2.tree_at(Vector2i(26, 22)).state == "stump", "state restored")
 	check(near(float(t2.tree_at(Vector2i(26, 22)).regrow), 12.0), "regrow timer restored")
 	check(model.terrain_at(Vector2i(26, 22)) == "object", "terrain restored on load")
+
+
+## Chop progress is part of the save: a tree chopped once is still chopped once
+## after a load (it used to come back fresh, hits = 0).
+func test_save_hits() -> void:
+	print("save + load keeps chop progress")
+	make_harness()
+	trees.add_tree(Vector2i(26, 22))
+	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
+	trees.tick(float(trees.cfg.hit_seconds))
+	check(int(t.hits) == 1 and t.state == "standing", "chopped once")
+	var s: Array = trees.save_state()
+	var t2 = TreesScript.new()
+	t2.setup(model, cat)
+	t2.load_state(s)
+	check(int(t2.tree_at(Vector2i(26, 22)).hits) == 1, "hits restored after load (%d)" % int(t2.tree_at(Vector2i(26, 22)).hits))
+	# A standing tree never loads at `hits` — that is the stump state.
+	t2.load_state([{"tile": [26, 22], "state": "standing", "regrow": 0.0, "hits": 99}])
+	check(int(t2.tree_at(Vector2i(26, 22)).hits) == int(t2.cfg.hits) - 1,
+		"a standing tree clamps to hits - 1 (%d)" % int(t2.tree_at(Vector2i(26, 22)).hits))
+	# A stump loads as a full stump, whatever the stored count.
+	t2.load_state([{"tile": [26, 22], "state": "stump", "regrow": 12.0, "hits": 0}])
+	check(t2.tree_at(Vector2i(26, 22)).state == "stump" and int(t2.tree_at(Vector2i(26, 22)).hits) == int(t2.cfg.hits),
+		"a stump loads as a stump with hits = %d" % int(t2.tree_at(Vector2i(26, 22)).hits))
+	# An old save (no hits key) still loads: a fresh standing tree.
+	t2.load_state([{"tile": [26, 22], "state": "standing", "regrow": 0.0}])
+	check(int(t2.tree_at(Vector2i(26, 22)).hits) == 0, "an old save without the key loads at 0")
+
+
+## The Auto panel's reason for an idle Woodcutter names BOTH rules.
+func test_need_text() -> void:
+	print("the reason text names the tree")
+	make_harness()
+	var why: String = eco.need_text(cat.get_type("woodcutter"))
+	check(why == "a Storehouse within 6 tiles and a tree within 3 tiles", "Woodcutter reason: '%s'" % why)
+	check(why.find("tree") >= 0, "the reason names the tree")
+	check(eco.need_text(cat.get_type("quarry")).find("tree") == -1, "a Quarry's reason does not mention a tree")
 
 
 ## What tree_gen needs of a city.

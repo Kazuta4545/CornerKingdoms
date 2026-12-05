@@ -2513,8 +2513,74 @@ def make_objects():
 
 
 # --------------------------------------------------------------------------
-# Research building (2x2) + the 6 starter tech icons (16x16)
+# Trees (trees.gd): standing tree + stump, 16 x 16, + hit-flash copies
 # --------------------------------------------------------------------------
+def make_trees():
+    """objects/tree_standing.png, tree_stump.png (16 x 16) + white hit-flash
+    copies, drawn here because scripts/trees.gd used to paint hard-coded
+    off-palette rects. A chunky round-canopy tree and its sawn stump, both
+    inset 1 px from every edge so the outline and shadow stay inside the tile."""
+    files = []
+    # --- standing: round canopy over a short trunk ---------------------------
+    cv = Canvas(16, 16)
+    cx, cy, rx, ry = 7.5, 6.0, 6.4, 5.2
+    for y in range(0, 16):
+        for x in range(0, 16):
+            u, v = (x - cx) / rx, (y - cy) / ry
+            d = u * u + v * v
+            if d > 1.0:
+                continue
+            light = (u + v) * 0.5 + d * 0.4      # light from the top-left
+            c = "green4" if light < -0.45 else "green3" if light < -0.05 else \
+                "green2" if light < 0.45 else "green1"
+            if d > 0.78:
+                c = "green1"                     # darker rim separates it from grass
+            cv.px(x, y, c)
+    # a few leaf clusters that still read at 3x
+    for (lx, ly) in ((3, 4), (4, 3), (8, 3), (9, 4), (5, 7)):
+        cv.px(lx, ly, "green5")
+    for (lx, ly) in ((4, 4), (9, 3), (6, 6)):
+        cv.px(lx, ly, "green4")
+    # trunk below the canopy, with roots
+    cv.rect(7, 10, 8, 13, "brown2")
+    cv.vline(7, 10, 13, "brown3")
+    cv.vline(8, 10, 13, "brown1")
+    cv.px(6, 13, "brown2")
+    cv.px(9, 13, "brown1")
+    cv.outline()
+    cv.shadow()
+    files.append(cv.save("objects/tree_standing.png"))
+    files.append(flash_of(16, 16, cv.get).save("objects/tree_standing_w.png"))
+    # --- stump: a sawn trunk whose pale end-grain reads as a cut tree --------
+    st = Canvas(16, 16)
+    # bark body (a short, slightly tapering trunk)
+    st.rect(4, 11, 11, 13, "brown2")
+    st.vline(4, 11, 13, "brown3")
+    st.vline(11, 11, 13, "brown1")
+    for bx in (6, 9):                            # bark grooves
+        st.vline(bx, 11, 13, "brown1")
+    st.px(7, 12, "brown3")
+    st.px(3, 13, "brown1")                       # root flares
+    st.px(12, 13, "brown1")
+    # oval sawn face, lighter than the bark, with rings
+    for y in range(7, 13):
+        for x in range(3, 13):
+            u, v = (x - 7.5) / 4.3, (y - 9.6) / 2.2
+            d = u * u + v * v
+            if d > 1.0:
+                continue
+            light = (u + v) * 0.5 + d * 0.5
+            st.px(x, y, "brown5" if light < -0.35 else "brown4" if light < 0.35 else "brown3")
+    st.px(7, 9, "brown2")                        # pith
+    st.px(8, 9, "brown3")
+    st.px(6, 8, "brown2")
+    st.outline()
+    st.shadow()
+    files.append(st.save("objects/tree_stump.png"))
+    files.append(flash_of(16, 16, st.get).save("objects/tree_stump_w.png"))
+    return files
+
+
 def make_research():
     cv = Canvas(32, 32)
     # stone hall with a blue dome (a scholars' tower), lit windows, door, banner
@@ -3175,6 +3241,7 @@ def main(argv):
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()
         files += make_objects()
+        files += make_trees()
         files += make_tech_icons()
         files += make_people()
         files += make_monument()

@@ -111,6 +111,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		trees.jobs = economy.jobs
 		trees.army = army
 		economy.source_check = trees.has_source   # a Woodcutter needs a tree within tree_radius
+		economy.source_need_text = trees.need_text
 		if SaveGame.pending.is_empty():   # a new game: trees now; a load: the migration adds them after the buildings
 			trees.generate(TreeGen.base_tiles(self, trees.cfg))
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change

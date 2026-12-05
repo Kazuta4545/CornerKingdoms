@@ -12,6 +12,7 @@ extends "res://tests/test_base.gd"
 ##   godot --headless --path . -s res://tests/grow_perf.gd -- --level=5 --city=300
 
 const Village := preload("res://scripts/village.gd")
+const TreesScript := preload("res://scripts/trees.gd")
 const FRAMES := 600
 
 var level := 0
@@ -27,6 +28,12 @@ func _initialize() -> void:
 	OS.low_processor_usage_mode_sleep_usec = 0   # no headless sleep: frame time = work
 	SettingsStore.default_path = "user://grow_perf.cfg"
 	Village.forced = 1
+	# Trees are part of the village world but OFF under `-s` (Trees.on() is false
+	# when the main loop is a script), so a perf run used to measure a tree-free
+	# map. Force them on from the 5th size, where the map is big enough for the
+	# ~700 trees to matter.
+	if level >= 5:
+		TreesScript.forced = 1
 	var main: Node = await new_main()
 	main.economy.base_storage = -1.0
 	main.economy.update_caps()
@@ -46,6 +53,7 @@ func _initialize() -> void:
 			grown += 1
 	var placed := build_city(main, city)
 	await frames(30)
+	var tree_n: int = main.town.trees.trees.size() if main.town.trees != null else 0
 	var land: Rect2i = main.model.bounds if main.model.get("bounds") != null else Rect2i(0, 0, main.model.width, main.model.height)
 	var units: int = main.army.units.size()
 	# 1. Frames while the game runs (camera still, then panning over the land).
@@ -95,7 +103,7 @@ func _initialize() -> void:
 			await process_frame
 			load_ms = (Time.get_ticks_usec() - t1) / 1000.0
 	print("")
-	print("grow_perf: level %d (%d grown), land %dx%d, %d buildings placed, %d units" % [level, grown, land.size.x, land.size.y, placed, units])
+	print("grow_perf: level %d (%d grown), land %dx%d, %d buildings placed, %d units, %d trees" % [level, grown, land.size.x, land.size.y, placed, units, tree_n])
 	print("| what | ms |")
 	print("|---|---|")
 	print("| frame, camera still: mean / p95 / max | %.2f / %.2f / %.2f |" % idle)
@@ -111,6 +119,7 @@ func _initialize() -> void:
 		print("| growth steps 1..%d | %s |" % [grow_ms.size(), " / ".join(grow_ms.map(func(x): return "%.0f" % x))])
 	print("| load this game from its save (read + new scene + apply + first frame) | %.0f |" % load_ms)
 	Village.forced = -1
+	TreesScript.forced = -1
 	quit(0)
 
 

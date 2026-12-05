@@ -7,5 +7,5 @@
   "flash_seconds": 0.15,
   "hop_seconds": 0.15,
   "hop_px": 2,
-  "tiles_per_tree": 40
+  "tiles_per_tree": 30
 }

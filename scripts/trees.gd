@@ -15,6 +15,8 @@ signal regrown(tile: Vector2i)
 
 const TILE := 16
 const DEFAULT_PATH := "res://data/trees.json"
+const ART_DIR := "res://assets/sprites/objects/"   ## tree_standing.png, tree_stump.png (+ _w)
+const Tex := preload("res://scripts/tex_cache.gd")
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -55,6 +57,11 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 
 func radius() -> int:
 	return int(cfg.get("tree_radius", 3))
+
+
+## The source wording economy.need_text() adds for a needs_source building.
+func need_text(_type: Dictionary = {}) -> String:
+	return "a tree within %d tiles" % radius()
 
 
 ## Add a standing tree on `tile` (must be free): marks it solid "object" terrain.
@@ -195,17 +202,20 @@ func _hit(t: Dictionary) -> void:
 
 # --- Save games -------------------------------------------------------------
 
-## [{tile: [x, y], state: "standing" | "stump", regrow: float}]
+## [{tile: [x, y], state: "standing" | "stump", regrow: float, hits: int}]
+## `hits` is the chop progress: a tree chopped twice comes back chopped twice.
 func save_state() -> Array:
 	var out := []
 	for t in trees:
-		out.append({"tile": [t.tile.x, t.tile.y], "state": t.state, "regrow": t.regrow})
+		out.append({"tile": [t.tile.x, t.tile.y], "state": t.state, "regrow": t.regrow,
+			"hits": int(t.hits)})
 	return out
 
 
 func load_state(list: Array) -> void:
 	trees.clear()
 	_by_tile.clear()
+	var max_hits := int(cfg.get("hits", 3))
 	for e in list:
 		if not e is Dictionary or not e.has("tile"):
 			continue
@@ -214,6 +224,10 @@ func load_state(list: Array) -> void:
 			"chop": 0.0, "flash": 0.0, "hop": 0.0}
 		t.state = str(e.get("state", "standing"))
 		t.regrow = maxf(float(e.get("regrow", 0.0)), 0.0)
+		# A standing tree can be 0..hits-1 chopped (hits would have felled it);
+		# a stump is a full `hits`. Old saves have no key: 0, i.e. a fresh tree.
+		var hits := clampi(int(e.get("hits", 0)), 0, max_hits)
+		t.hits = max_hits if t.state == "stump" else mini(hits, maxi(max_hits - 1, 0))
 		model.set_terrain(tile, "object")
 		if army != null:
 			army.update_cells([tile])
@@ -222,22 +236,26 @@ func load_state(list: Array) -> void:
 	queue_redraw()
 
 
+## The sprite for a tree: its stump, its white hit-flash frame, or its normal frame.
+func _art(t: Dictionary) -> String:
+	if t.state == "stump":
+		return "tree_stump.png"
+	return "tree_standing_w.png" if t.flash > 0.0 else "tree_standing.png"
+
+
+## Palette art from tools/make_sprites.py (make_trees), never drawn rects. The
+## hop (a few pixels up, easing back) still applies; a missing texture (an
+## unimported clone) falls back to a flat palette mark so trees stay visible.
 func _draw() -> void:
-	var trunk := Color(0.40, 0.28, 0.18)
-	var leaf := Color(0.22, 0.55, 0.32)
-	var stump := Color(0.55, 0.38, 0.22)
-	var flash_c := Color.WHITE
 	var hop_sec := maxf(float(cfg.get("hop_seconds", 0.15)), 0.001)
 	for t in trees:
-		var base := Vector2(t.tile * TILE)
-		var hop := 0.0
+		var at := Vector2(t.tile * TILE)
 		if t.hop > 0.0:
-			hop = -float(cfg.get("hop_px", 2)) * (t.hop / hop_sec)
-		var at := base + Vector2(0, hop)
-		if t.state == "stump":
-			draw_rect(Rect2(at + Vector2(3, 7), Vector2(10, 5)), stump)
+			at.y -= float(cfg.get("hop_px", 2)) * (t.hop / hop_sec)
+		at = at.round()
+		var tex: Texture2D = Tex.tex(ART_DIR + _art(t))
+		if tex != null:
+			draw_texture(tex, at)
 		else:
-			var c := flash_c if t.flash > 0.0 else leaf
-			draw_rect(Rect2(at + Vector2(6, 6), Vector2(4, 7)), trunk)
-			draw_rect(Rect2(at + Vector2(2, 2), Vector2(12, 6)), c)
-			draw_rect(Rect2(at + Vector2(4, 0), Vector2(8, 3)), c)
+			var c := Color("5b3822") if t.state == "stump" else Color("2c5534")
+			draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 10)), c)

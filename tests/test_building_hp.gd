@@ -138,10 +138,13 @@ func _test_pause() -> void:
 	bh.regen_after = 0.0
 	bh.regen_every = 0.05
 	paused = true
-	await create_timer(0.4, true).timeout
+	await frames(20)   # paused frames: the tree does not call the city's tick
 	check(bh.hp_of(id) == 30, "paused: no regen (%d)" % bh.hp_of(id))
 	paused = false
-	await create_timer(0.4, true).timeout
+	# Deterministic on purpose: awaiting a real 0.4 s window flaked in the
+	# full-suite loop (a 0.05 s regen tick can be missed under load), so tick
+	# the same way every other check here does.
+	bh.tick(0.25)
 	check(bh.hp_of(id) > 30, "unpaused: regen runs again (%d)" % bh.hp_of(id))
 	bh.regen_after = 8.0
 	bh.regen_every = 2.0
