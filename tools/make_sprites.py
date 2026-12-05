@@ -2701,8 +2701,10 @@ def make_tech_icons():
 # The old 16 x 16 buildings/storehouse.png stays (the Small storehouse of an
 # old save and the plain game use it).
 # --------------------------------------------------------------------------
-YARD_PAD_X = [2 + 15 * i for i in range(4)]   # left edge of each of the 4 pads (13 px wide)
-YARD_PILE_Y = 42                              # top of a 15 x 17 pile sprite on the yard
+# The 4 pads sit in the 4 corners of the yard: food bottom-left, wood bottom-right,
+# stone top-left, gold top-right. Left edge and top row of each pad.
+YARD_PAD_X = {"food": 2, "wood": 49, "stone": 2, "gold": 49}
+YARD_PAD_Y = {"food": 55, "wood": 55, "stone": 47, "gold": 47}
 YARD_RESOURCES = ["food", "wood", "stone", "gold"]
 
 
@@ -2720,17 +2722,19 @@ def make_storehouse_yard():
             if rnd.random() < 0.55:
                 cv.px(x, y, "grey2")
     cv.hline(1, 62, 37, "grey1")                     # shade under the wall
-    # pads: a wooden pallet per resource, with a little tag on its front board
+    # pads: a wooden pallet in each corner of the yard, with a tag on its front
     tags = {"food": "red2", "wood": "brown5", "stone": "grey4", "gold": "gold3"}
-    for res, x0 in zip(YARD_RESOURCES, YARD_PAD_X):
-        cv.rect(x0, 56, x0 + 12, 59, "brown3")       # pallet boards
-        cv.hline(x0, x0 + 12, 56, "brown4")
-        cv.hline(x0, x0 + 12, 58, "brown1")
-        cv.hline(x0, x0 + 12, 59, "brown0")
+    for res in YARD_RESOURCES:
+        x0 = YARD_PAD_X[res]
+        y0 = YARD_PAD_Y[res]
+        cv.rect(x0, y0, x0 + 12, y0 + 3, "brown3")   # pallet boards
+        cv.hline(x0, x0 + 12, y0, "brown4")
+        cv.hline(x0, x0 + 12, y0 + 2, "brown1")
+        cv.hline(x0, x0 + 12, y0 + 3, "brown0")
         for x in (x0, x0 + 6, x0 + 12):
-            cv.rect(x, 56, x, 59, "brown2")          # posts
-        cv.rect(x0 + 5, 57, x0 + 7, 57, tags[res])   # the tag
-        cv.px(x0 - 1, 60, "grey2")
+            cv.rect(x, y0, x, y0 + 3, "brown2")      # posts
+        cv.rect(x0 + 5, y0 + 1, x0 + 7, y0 + 1, tags[res])   # the tag
+        cv.px(x0 - 1, y0 + 4, "grey2")
     # fence: posts and a rail along the front and the two sides
     for x in range(1, 63):
         cv.px(x, 61, "brown3")
@@ -2817,7 +2821,7 @@ def _heap(cv, cx, bottom, width, height, light, mid, dark, deep, seed, glints=No
     for r in range(height):
         y = bottom - r
         frac = r / max(height - 1, 1)
-        half = width / 2.0 * (1.0 - frac ** 1.7) if height > 1 else width / 2.0
+        half = width / 2.0 * (1.0 - frac) if height > 1 else width / 2.0
         half = max(half, 0.9)
         x0 = int(round(cx - half + 0.5))
         x1 = int(round(cx + half - 0.5))
@@ -2836,54 +2840,33 @@ def _heap(cv, cx, bottom, width, height, light, mid, dark, deep, seed, glints=No
 
 
 def make_store_piles():
+    """Four cones (one per resource), 5 growth steps each, drawn over the yard's
+    four corner pads by scripts/store_yards.gd. All 15 x 17."""
     files = []
+    widths = [7, 9, 10, 12, 13]
+    heights = [4, 6, 8, 10, 12]
+    palettes = {
+        "wood": ("brown4", "brown3", "brown2", "brown1"),
+        "stone": ("grey4", "grey3", "grey2", "grey1"),
+        "gold": ("gold3", "gold2", "gold1", "gold0"),
+        "food": ("brown5", "brown4", "brown3", "brown2"),
+    }
+    seeds = {"wood": 50, "stone": 100, "gold": 200, "food": 150}
     for n in range(1, 6):
-        # wood: a stack of logs, each row shorter than the one under it
-        cv = Canvas(15, 17)
-        for row in range(n):
-            ln = 11 - 2 * row
-            x0 = 7 - ln // 2
-            y = 15 - row * 3
-            cv.rect(x0, y - 2, x0 + ln - 1, y, "brown3")
-            cv.hline(x0, x0 + ln - 1, y - 2, "brown4")
-            cv.hline(x0, x0 + ln - 1, y, "brown2")
-            cv.vline(x0 + ln - 1, y - 2, y, "brown5")        # sawn end
-            cv.px(x0 + ln - 2, y - 1, "brown4")
-            cv.px(x0 + 2 + (row * 3) % 4, y - 1, "brown2")   # a knot
-        cv.outline()
-        files.append(cv.save(f"piles/wood_{n}.png"))
-
-        # stone: a heap of rocks
-        cv = Canvas(15, 17)
-        w, h = [5, 7, 9, 11, 13][n - 1], [3, 5, 7, 9, 11][n - 1]
-        _heap(cv, 7, 15, w, h, "grey4", "grey3", "grey2", "grey1", 100 + n)
-        cv.outline()
-        files.append(cv.save(f"piles/stone_{n}.png"))
-
-        # gold: a heap of coins with glints
-        cv = Canvas(15, 17)
-        glints = [(5, 14, "white"), (8, 13, "gold3"), (6, 11, "white"), (9, 9, "gold3"), (7, 7, "white"), (5, 8, "gold3")]
-        _heap(cv, 7, 15, w, h, "gold3", "gold2", "gold1", "gold0", 200 + n, glints[:n + 1])
-        cv.outline()
-        files.append(cv.save(f"piles/gold_{n}.png"))
-
-        # food: round grain sacks with a tied neck, a pyramid (1, 2, 3, 4, 6 sacks)
-        cv = Canvas(15, 17)
-        layout = {1: [[0]], 2: [[0, 1]], 3: [[0, 1, 2]], 4: [[0, 1, 2], [0]], 5: [[0, 1, 2], [0, 1], [0]]}
-        for r, cols in enumerate(layout[n]):
-            for k in cols:
-                shift = 2 if (r % 2 == 1 and n < 5) else (2 if r == 1 else (4 if r == 2 else 0))
-                bx = (5 if n == 1 else (3 + 5 * k if n == 2 else 1 + 4 * k)) + (shift if n >= 4 else 0)
-                by = 15 - r * 4
-                cv.rect(bx, by - 3, bx + 3, by, "white")
-                cv.px(bx, by, CLEAR)
-                cv.px(bx + 3, by, CLEAR)
-                cv.vline(bx + 3, by - 3, by - 1, "brown5")           # shaded side
-                cv.px(bx + 2, by - 1, "brown5")
-                cv.hline(bx + 1, bx + 2, by - 4, "brown3")           # the tied neck
-                cv.px(bx + 1, by - 2, "grey4")                       # a fold
-                cv.outline()
-        files.append(cv.save(f"piles/food_{n}.png"))
+        w, h = widths[n - 1], heights[n - 1]
+        for res in YARD_RESOURCES:
+            cv = Canvas(15, 17)
+            light, mid, dark, deep = palettes[res]
+            glints = None
+            if res == "gold":
+                glints = [(6, 13, "white"), (8, 12, "gold3"), (5, 10, "white"), (8, 8, "gold3"), (6, 6, "white")][:n]
+            _heap(cv, 7, 15, w, h, light, mid, dark, deep, seeds[res] + n, glints)
+            if res == "wood":   # sawn log ends on the face
+                for (gx, gy) in [(6, 13), (8, 11), (5, 9)]:
+                    if cv.get(gx, gy)[3]:
+                        cv.px(gx, gy, "brown5")
+            cv.outline()
+            files.append(cv.save(f"piles/{res}_{n}.png"))
     return files
 
 

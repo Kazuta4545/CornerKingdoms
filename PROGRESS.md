@@ -2796,7 +2796,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - [x] Step 1: prototype the chop cycle (test first); path grids, build rules, frame time
 - [x] Step 2: random trees (new games + grown land); old saves get trees once
 - [x] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
-- [ ] Step 4: cone piles in 4 corners; test_yards + screenshots
+- [x] Step 4: cone piles in 4 corners; test_yards + screenshots
 - [ ] Step 5: remove the population goal; quests + hints
 - [ ] Step 6: delete dead files; check legacy systems
 - [ ] Step 7: full suites, sims, screenshots, iPhone 13, web export
@@ -2829,3 +2829,8 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - **Found and fixed:** trees are generated after `army.setup`, and the army does NOT listen to `terrain_changed` (only walkers/minimap/terrain do), so soldiers walked straight through trees. `trees.gd` now holds an army ref and calls `army.update_cells([tile])` on add / clear / load, plus a new `clear()`.
 - `balance_sim --village` and `impress_sim` now force trees, clear the random ones, and plant one tree beside each fixed Woodcutter. **Both run line-for-line identical to the baseline** (barracks 0:43, army 1:49, arrival 2:07, cleared 2:19; impress first level 5:58, Imp 75.8 at 12:00) — wood income unchanged, so no 10% stop was needed.
 - `tests/test_trees.gd` now 35 checks (adds "trees block soldiers"). Full suite: 50 suites, all pass.
+
+### Step 4: cone piles in the four corners (done)
+- The 4 resource piles are now CONES (straight-sided heaps; `_heap` taper `frac ** 1.7` -> linear) in the 4 corners of the Storehouse yard: Food bottom-left, Wood bottom-right, Stone top-left, Gold top-right. `make_store_piles()` draws all four as cones (wood keeps sawn log ends, gold keeps glints); the yard's 4 pads moved from a row (x 2/17/32/47) to the corners (`YARD_PAD_X/Y`).
+- `store_yards.gd`: `PAD_X` -> `[2, 49, 2, 49]`, `PILE_Y` -> `[43, 43, 35, 35]` (per-resource). `test_yards.gd` and `test_big_map.gd` position checks updated. `make_sprites.py` re-run: **palette check PASS**.
+- Full suite: 50 suites, all pass (`test_neutral_camps` had its one known flaky check fail once; green on re-run).

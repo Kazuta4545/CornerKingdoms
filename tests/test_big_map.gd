@@ -565,7 +565,7 @@ func _test_piles() -> void:
 	var placed_ok := true
 	for p in piles:
 		var k: int = ["food", "wood", "stone", "gold"].find(p.res)
-		if p.at != Vector2(at * 16) + Vector2(StoreYardsScript.PAD_X[k] + StoreYardsScript.PILE_DX, StoreYardsScript.PILE_Y) or not yard.encloses(Rect2(p.at, Vector2(15, 17))):
+		if p.at != Vector2(at * 16) + Vector2(StoreYardsScript.PAD_X[k] + StoreYardsScript.PILE_DX, StoreYardsScript.PILE_Y[k]) or not yard.encloses(Rect2(p.at, Vector2(15, 17))):
 			placed_ok = false
 	check(placed_ok and piles.all(func(p): return p.at.x < 0), "each pile on its pallet at negative world pixels, inside the 64 x 64 yard")
 	main.view.queue_redraw()

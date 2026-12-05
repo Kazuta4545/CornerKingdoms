@@ -17,11 +17,12 @@ extends RefCounted
 
 const STEPS := 5
 const DIR := "res://assets/sprites/piles/"
-## Left edge of the 4 pads in the 64 x 64 yard sprite, the pile sprite's offset
-## from its pad (outline) and its top edge (tools/make_sprites.py has the same numbers).
-const PAD_X := [2, 17, 32, 47]
+## The 4 pads sit in the 4 corners of the 64 x 64 yard (Food bottom-left, Wood
+## bottom-right, Stone top-left, Gold top-right). PAD_X = the pad's left edge,
+## PILE_Y = the pile sprite's top edge (tools/make_sprites.py has the same corners).
+const PAD_X := [2, 49, 2, 49]
 const PILE_DX := -1
-const PILE_Y := 42
+const PILE_Y := [43, 43, 35, 35]
 
 
 ## {town index: {building id: {"cap": float, "share": {resource: float}}}} for
@@ -76,5 +77,5 @@ static func piles(model: GridModel, catalog: BuildingCatalog, resource_ids: Arra
 			var step: int = step_of(float(city[id].share.get(res, 0.0)), cap)
 			if step > 0:
 				out.append({"id": id, "res": res, "step": step,
-					"at": Vector2(info.origin * 16) + Vector2(PAD_X[k] + PILE_DX, PILE_Y)})
+					"at": Vector2(info.origin * 16) + Vector2(PAD_X[k] + PILE_DX, PILE_Y[k])})
 	return out
