@@ -35,11 +35,11 @@ func frames(n: int) -> void:
 		await process_frame
 
 
-func click_world(world: Vector2) -> void:
+func click_world(world: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 	var p: Vector2 = world - Vector2(main.camera.cam)
 	for pressed in [true, false]:
 		var e := InputEventMouseButton.new()
-		e.button_index = MOUSE_BUTTON_LEFT
+		e.button_index = button
 		e.position = p
 		e.global_position = p
 		e.pressed = pressed
@@ -110,11 +110,14 @@ func _run() -> void:
 	await frames(3)
 	await shot("entrance")
 
-	await click_world(Vector2(cave.tile * 16) + Vector2(16, 16))
+	await click_world(Vector2(cave.tile * 16) + Vector2(16, 16), MOUSE_BUTTON_RIGHT)
 	Engine.time_scale = 3.0
 	w = main.dungeons.worlds.get("hollow")
-	await wait_for(func(): return w != null and w.soldier_count() == 6 and main.dungeons.viewing == "hollow", 20.0)
+	var entered := await wait_for(func(): return w != null and w.soldier_count() == 6 and main.dungeons.viewing == "hollow", 20.0)
 	Engine.time_scale = 1.0
+	if not entered:
+		print("FAIL: the party did not enter the cleared cave (entering is a right click)")
+		quit(1)
 	await hover_world(Vector2(-100, -100))
 	await frames(20)
 	await shot("lit")
