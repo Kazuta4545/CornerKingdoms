@@ -15,6 +15,8 @@ const DungeonsScript := preload("res://scripts/dungeons.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
 const RaidsScript := preload("res://scripts/raids.gd")
 const MapObjectsScript := preload("res://scripts/map_objects.gd")
+const TreesScript := preload("res://scripts/trees.gd")
+const TreeGen := preload("res://scripts/tree_gen.gd")
 const VillageScript := preload("res://scripts/village.gd")
 
 var main: Node                   ## main.gd
@@ -35,6 +37,7 @@ var building_hp: RefCounted      ## building_hp.gd
 var army: Node2D                 ## army.gd
 var caves: Node2D                ## caves.gd
 var map_objects: Node2D          ## map_objects.gd
+var trees: Node2D = null         ## trees.gd (village mode only)
 var barracks: Barracks
 var view: Node2D                 ## grid_view.gd
 var impacts: Node2D              ## impacts.gd
@@ -100,6 +103,13 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
 	view.add_child(map_objects)
+	if VillageScript.on():
+		trees = TreesScript.new()
+		view.add_child(trees)
+		trees.setup(model, catalog)
+		trees.economy = economy
+		trees.jobs = economy.jobs
+		trees.generate(TreeGen.base_tiles(self, trees.cfg))
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
 		view.walkers.jobs = economy.jobs
 		view.walkers.replan()
@@ -207,6 +217,8 @@ func tick(delta: float) -> void:
 		impress.apply(economy.jobs, territory)
 	barracks.tick(delta)
 	building_hp.tick(delta)
+	if trees:
+		trees.tick(delta)
 
 
 ## Status-line news from this city.
@@ -266,6 +278,8 @@ func _village_state() -> Dictionary:
 		out["jobs"] = economy.jobs.save_state()
 		out["impress"] = impress.save_state()
 		out["desires"] = desires.save_state()
+	if trees != null:   # save version 9
+		out["trees"] = trees.save_state()
 	return out
 
 
@@ -282,3 +296,8 @@ func load_village(s: Dictionary) -> void:
 	impress.load_state(s.get("impress", {}))
 	desires.load_state(s.get("desires", {}))
 	impress.apply(economy.jobs, territory)
+	if trees != null:
+		if s.has("trees"):
+			trees.load_state(s.trees)
+		else:
+			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))

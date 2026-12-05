@@ -57,7 +57,7 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
 ## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
-const VERSION := 8
+const VERSION := 9
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -205,6 +205,8 @@ static func check_state(state: Dictionary) -> String:
 		return "Save file is broken"
 	if state.has("growth") and not MapGrowthScript.check(state.growth):
 		return "Save file is broken"
+	if state.has("trees") and not _trees_ok(state.trees):
+		return "Save file is broken"
 	return ""
 
 
@@ -273,6 +275,19 @@ static func _camps_ok(list) -> bool:
 				and c.get("center") is Vector2 and c.get("won") is bool and c.get("paid", {}) is Dictionary):
 			return false
 		if c.has("lost") and not c.lost is bool:
+			return false
+	return true
+
+
+## Village mode (version 9): [{tile: [x, y], state: "standing" | "stump", regrow: float}]
+static func _trees_ok(list) -> bool:
+	if not list is Array:
+		return false
+	for t in list:
+		if not (t is Dictionary and t.get("tile") is Array and t.get("tile").size() == 2
+				and _num(t.get("tile")[0]) and _num(t.get("tile")[1]) and t.get("state") is String):
+			return false
+		if t.has("regrow") and not _num(t.get("regrow")):
 			return false
 	return true
 

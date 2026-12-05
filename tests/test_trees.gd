@@ -12,22 +12,27 @@ const GridModelScript := preload("res://scripts/grid_model.gd")
 const EconomyScript := preload("res://scripts/economy.gd")
 const JobsScript := preload("res://scripts/jobs.gd")
 const TreesScript := preload("res://scripts/trees.gd")
+const TreeGen := preload("res://scripts/tree_gen.gd")
 
 var cat: BuildingCatalog
 var model: GridModel
 var eco: Economy
 var trees
+var trees_cfg: Dictionary = {}
 var wc: int
 
 
 func _initialize() -> void:
 	Village.forced = 1
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
+	trees_cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/trees.json"))
 	test_place()
 	test_source_gate()
 	test_chop_cycle()
 	test_no_worker()
 	test_save_roundtrip()
+	test_tree_gen()
+	await test_scene_generation()
 	Village.forced = -1
 	finish("tree tests")
 
@@ -125,3 +130,78 @@ func test_save_roundtrip() -> void:
 	check(t2.tree_at(Vector2i(26, 22)).state == "stump", "state restored")
 	check(near(float(t2.tree_at(Vector2i(26, 22)).regrow), 12.0), "regrow timer restored")
 	check(model.terrain_at(Vector2i(26, 22)) == "object", "terrain restored on load")
+
+
+## What tree_gen needs of a city.
+class GenTown:
+	extends RefCounted
+	var model: GridModel
+	var map_id := "meadow"
+	var map_data := {"start_camera_tile": [22, 18]}
+	var caves: GenCaves
+	var camps = null
+
+
+class GenCaves:
+	extends RefCounted
+	var caves: Array = []
+	var raid_source: Dictionary = {}
+
+
+func gen_town() -> GenTown:
+	var t := GenTown.new()
+	t.model = GridModelScript.new(48, 40)
+	t.caves = GenCaves.new()
+	t.caves.caves = [{"center": Vector2(10.0, 10.0), "leash_radius": 7.0, "spawn_radius": 3.0}]
+	return t
+
+
+func test_tree_gen() -> void:
+	print("tree generation")
+	var t1 := gen_town()
+	var t2 := gen_town()
+	var a: Array = TreeGen.base_tiles(t1, trees_cfg)
+	var b: Array = TreeGen.base_tiles(t2, trees_cfg)
+	check(a == b, "deterministic (same map, same seed)")
+	check(a.size() >= 30, "about 48 trees on 48x40 (got %d)" % a.size())
+	var ok := true
+	for c in a:
+		if t1.model.terrain_at(c) != "":
+			ok = false
+			break
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(Vector2(10.5, 10.5)) <= 7.0 + 3.0 + 2.0:
+			ok = false
+			break
+		if (Vector2(c) + Vector2(0.5, 0.5)).distance_to(Vector2(22.5, 18.5)) <= 5.5:
+			ok = false
+			break
+	check(ok, "every tree on free grass, clear of the cave and the start tile")
+	# The band for growth step 1: the model grows first, then the ring gets trees.
+	t1.model.grow_to(Rect2i(-12, -10, 72, 60))
+	var band: Array = TreeGen.band_tiles(t1, 1, trees_cfg)
+	check(band.size() >= 20, "band 1 has trees (%d)" % band.size())
+	var band_ok := true
+	for c in band:
+		if not Rect2i(-12, -10, 72, 60).has_point(c):
+			band_ok = false
+			break
+		if Rect2i(0, 0, 48, 40).grow(3).has_point(c):
+			band_ok = false
+			break
+	check(band_ok, "band trees inside the new ring, off the clear strip")
+
+
+func test_scene_generation() -> void:
+	print("trees in the real scene")
+	var main: Node = await new_main()
+	var t = main.towns[0]
+	check(t.trees != null, "trees node exists in village mode")
+	var n: int = t.trees.trees.size()
+	check(n > 0, "base trees generated (%d)" % n)
+	var ok := true
+	for tree in t.trees.trees:
+		if t.model.terrain_at(tree.tile) != "object":
+			ok = false
+			break
+	check(ok, "every tree on object terrain")
+	main.free()

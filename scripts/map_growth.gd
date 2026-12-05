@@ -19,6 +19,7 @@ signal grown(level: int)
 
 const DATA_PATH := "res://data/growth.json"
 const LandGen := preload("res://scripts/land_gen.gd")
+const TreeGen := preload("res://scripts/tree_gen.gd")
 const VillageScript := preload("res://scripts/village.gd")
 
 var main: Node
@@ -117,6 +118,8 @@ func apply(step: Dictionary, loading: bool) -> void:
 			# the hall keeps off the old land and its clear strip, like every other new thing
 			var strip: Rect2i = done.old.grow(int(cfg.get("clear_strip", 3)))
 			t.camps.place_land(k, t.model.bounds, strip, want, mult_for(k))
+		if t.trees != null:
+			t.trees.generate(TreeGen.band_tiles(t, k, t.trees.cfg))
 		if main.village:
 			main.village.emit_event("grow", {"town": 0, "level": level})
 	grown.emit(level)

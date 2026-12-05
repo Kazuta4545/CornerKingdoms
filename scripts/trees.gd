@@ -58,6 +58,16 @@ func add_tree(tile: Vector2i) -> bool:
 	return true
 
 
+## Add a tree at every free tile in `tiles` (Vector2i list); returns how many.
+func generate(tiles: Array) -> int:
+	var n := 0
+	for t in tiles:
+		if add_tree(t):
+			n += 1
+	queue_redraw()
+	return n
+
+
 func tree_at(tile: Vector2i) -> Dictionary:
 	return _by_tile.get(tile, {})
 
