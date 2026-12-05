@@ -2407,7 +2407,7 @@ Jamie's task: ONE map per game that grows. Clearing every cave of the current la
 - [x] Step 6: big-grid performance and UI: the fixes, native + web measurements (also 400 buildings at size 5), `tests/test_big_map.gd` (124 checks; found and fixed 2 bugs), camps set only their hall tiles
 - [x] Step 7: Settlement flow out of the player's game (3 leftover lines changed, README section, 4 new checks)
 - [x] Step 8: sims before / after (the 10 shared sims identical to the start commit; new grow sim PASS)
-- [ ] Step 9: phone + web
+- [x] Step 9: phone + web (the web export matches the code byte for byte; desktop shots before / after a growth / at size 5 with a city, every UI piece above y = 208; iPhone 13 by touch: 23 checks, 0 console errors)
 - [ ] Step 10: final run, commit, push, report
 
 ### Step 1: baseline and inspection (done)
@@ -2662,3 +2662,37 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
 
   speed: the rules take about 230 us per 0.1 s tick on land 0 and 720-830 us at the 5th size (6 camps' guards and bigger grids; the frame-time tables of step 6 are the real game's cost).
 - **What it says about balance (Jamie's 5a numbers, unchanged; an open question in the report):** the first map's first cave costs 2 soldiers, as in map_sim (1-2). Lands 0 and 1 cost 12 soldiers each, lands 2 and 3 about 37, and lands 4 and 5 about 115-127 (20-22 armies, half an hour of fighting each). From the 4th land on, a wave of 5-7 Burrowlings with x1.8-x2.0 HP and damage wins against a plain army of 6 after losing one or two (and they heal between armies), so a player needs a much bigger army or techs there.
+
+### Step 9: phone + web (done)
+- **Web export** into `build/web` (git-ignored, `.gitignore` line 36) with the project's "Web" preset (the game only: tests, tools, screenshots and build are excluded) and the official 4.7.2 web templates. It was exported after step 8, and no game file changed after step 7, so it is the branch's game. Checked: a fresh export of the working tree has byte-identical `index.pck`, `index.wasm` and `index.js` (SHA-256 49082df5..., fc74679e..., 33c94cb3...).
+- **Desktop shots** (`tests/grow_shot.gd`, new: the real 256 x 256 window under xvfb with OpenGL 3; `xvfb-run -a godot --path . --rendering-driver opengl3 -s res://tests/grow_shot.gd`; 11 checks, 0 failed). Each is also saved as `*_3x.png` (768 x 768, nearest neighbour):
+
+| Shot | What it shows |
+|---|---|
+| `screenshots/grow_1_before.png` | Before a growth: the 48 x 40 map, a small town round the Keep, every cave cleared but the one nearest the Keep, the minimap at 1 tile per pixel |
+| `screenshots/grow_2_after.png` | Right after that cave falls: the status line says "Mossy Hollow cleared! The land grows! (1/5)", the minimap keeps its box and zooms out (72 x 60, the old land in the middle), the camera has not moved |
+| `screenshots/grow_2b_new_land.png` | Then the camera on the new land: its camp (x1.2 guards), the ring of the town's influence |
+| `screenshots/grow_3_size5_city.png` | Fully grown, 168 x 140 (the 5th size), with a big city (300 buildings placed by the script, 311 in all), the minimap showing the whole land at 3.5 tiles per pixel |
+
+- **Every UI piece above y = 208:** in each of the 4 shots grow_shot walks every visible Label, Button, Panel, PanelContainer, TextureRect and NinePatchRect outside the toolbar strip: **22 pieces in each shot, 0 end below y = 208 or outside the window**, and the status line's text fits (the growth message is 167 of 202 px). The pause menu is the one piece that reaches into the strip (y 38-217 on the web). It is a modal, unchanged since 7e8c974, and closed in the shots.
+- **Phone** (`tests/phone_grow.js`, new; `node tests/phone_grow.js <port> <shot dir> tests/fixtures/v7_village_all_caves.json <size-5 save>`). It uses Playwright Chromium with the iPhone 13 preset (390 x 844, dpr 3, touch) and touch only: taps, plus a two-finger drag through the DevTools protocol. `build/web` is served on 127.0.0.1. Saves go straight into the game's IndexedDB (Godot's `/userfs`), written from a same-origin page while the game is closed. After every step the script saves by touch (menu, Save game, Resume) and reads that save back from IndexedDB, so **each step is checked on the game's own state, not only by eye. Last run: PHONE: PASS, 23 passed, 0 failed** (the same 23 in the run before it):
+
+| Step (all by touch) | The game's own save, read back | Result |
+|---|---|---|
+| A new game: the Keep, then Save game | version 8, 48 x 40, 1 building | PASS |
+| The v7 fixture (version 7, every cave cleared, 26 buildings) put in the slot, then Load game (it asks, the second tap loads) | version 8, growth level 1, **72 x 60**, 26 buildings; the status line says "The land grows! (1/5)" | PASS |
+| Shop, House, a free tile, the shop icon (closes the shop) | 27 buildings, the House at tile (25, 19) | PASS |
+| Two-finger drag | camera (256, 216) -> (346, 276) | PASS |
+| Tap on the minimap's bottom-left pixel | camera (-192, 592), exactly the land's bottom-left corner | PASS |
+| The size-5 save (grow_shot's city) put in the slot, then Load game | level 5, **168 x 140**, 311 buildings ("Vast Realm" pops: the browser has its own achievements file) | PASS |
+| Two-finger drag | camera (248, 208) -> (168, 148) | PASS |
+| Taps on the minimap's top-right pixel, bottom-left pixel, then the Keep's pixel | (1472, -800), (-960, 1232), (232, 192): each exactly the expected camera | PASS |
+| Shop, House, a free tile, the shop icon | 312 buildings, the House at tile (25, 17) (Wood -15, Pop limit +4) | PASS |
+| Nothing crosses y = 208 in the 9 shots taken with the menu closed | the toolbar's top edge is whole in each: y 208 dark in 256 of 256 pixels, y 209 gold in 253 of 256 (the shot with the menu open breaks it: 176 / 1) | PASS |
+| Console | **0 errors**. The 10 warnings come from the test browser: SwiftShader's "GPU stall due to ReadPixels" (screenshots) and Chrome's "AudioContext was not allowed to start" before the first tap of each page | PASS |
+
+- **Phone shots** (the game's 256 x 256 canvas at the phone's pixels, 1023 x 1023): `screenshots/grow_phone_1_v7_loaded_grows.png` (the old save loaded and grown, with the message), `grow_phone_2_built.png` (the House by touch beside the Keep), `grow_phone_3_scrolled.png`, `grow_phone_5_size5_city.png`, `grow_phone_8_size5_corner_sw.png` (the far corner of the 5th land: a cave and its guards), `grow_phone_9_size5_built.png`, and `grow_phone_full_page.png` (the whole iPhone 13 screen).
+- Found on the way. These are test details, not game bugs:
+  - On the web the pause menu has no Exit button, so its buttons sit 10 px lower than on the desktop. grow_shot now prints both layouts (desktop: Resume y 47; web: Resume y 57, Save 76, Load 95, the shop icon at 229..238 x 211..220), and the phone script taps the web ones. The first phone run missed Save because of this.
+  - Here, in a software-rendered browser, the save reaches IndexedDB 3-6.5 s after the Save tap (116 KB at size 5); the game has it at once and shows "Saved hh:mm". One run read it back after a fixed 3 s and saw the old file, a false "didn't scroll". The script now waits until the file changes. A diagnostic run showed taps right after a two-finger drag work: 6 of 6 opened the menu.
+- Seen, not changed (from before 7e8c974): on a touch screen the status line's hint "Tap build  Hold order  2-finger hold queues  2-finger drag pans" is cut after "2-finger drag p" by the shop icon. It is in the report's open questions.
