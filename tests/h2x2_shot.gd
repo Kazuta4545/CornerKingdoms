@@ -55,6 +55,7 @@ func _initialize() -> void:
 	main.village.achievements.toast.visible = false
 	if main.village.get("quest_panel") != null:
 		main.village.quest_panel.visible = false
+	await frames(120)   # let build dust (scripts/impacts.gd) finish before any shot
 	stock(0, 0, 0, 0)
 	await snap("empty.png")
 	stock(200, 200, 200, 200)   # 100 above the base of 100: half of the 200 it holds
