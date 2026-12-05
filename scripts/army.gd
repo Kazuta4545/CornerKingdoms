@@ -447,6 +447,35 @@ func _drop_from_wall(u: Dictionary, cell: Vector2i) -> void:
 	queue_redraw()
 
 
+## Another soldier is resting on this section: step to a free section of the
+## same wall, else down to the free ground beside it, else stay put (there is
+## nowhere to go, and staying is no worse than a jump).
+func _yield_wall(u: Dictionary, cell: Vector2i) -> void:
+	var best := Vector2i(-1, -1)
+	var best_len := 1 << 30
+	for c in wall_component(cell):
+		if c == cell or claimed_by(c, u.uid) != 0:
+			continue
+		var route := _hybrid_route(u, c, true)
+		if route.found and route.path.size() < best_len:
+			best_len = route.path.size()
+			best = c
+	if best != Vector2i(-1, -1) and _set_goal(u, best, true):
+		u.order = "move"
+		u.guard = best
+		u.guard_elevated = true
+		return
+	var down := free_tiles_near(cell, 1, [u.uid])
+	if not down.is_empty() and _set_goal(u, down[0], false):
+		u.order = "move"
+		u.guard = down[0]
+		u.guard_elevated = false
+		return
+	u.order = "idle"
+	u.goal = cell
+	u.goal_elevated = true
+
+
 ## Every tile claimed by a unit other than `except` (same rule as
 ## claimed_by), built once so a search over many tiles doesn't loop over
 ## every unit for each tile (review #4).
@@ -577,8 +606,9 @@ func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
 		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var next: Vector2i = c + d
 			if wall_at(next):
-				if claimed_by(next, u.uid) != 0:
-					continue
+				# A section another soldier stands on may be walked OVER: only
+				# stopping there is forbidden (the goal check in _hybrid_route),
+				# so a soldier can pass a comrade along the top.
 				out.append(_route_id(next, true))
 			elif walkable(next) and grid_ok(ground_grid, next):
 				out.append(_route_id(next, false))
@@ -606,9 +636,15 @@ func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
 ## part of one movement order.
 func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictionary:
 	var start := tile_of(u)
-	var start_elevated := bool(u.get("elevated", false))
 	var ground_grid := _grid_for(u)
-	if (start_elevated and not wall_at(start)) or (not start_elevated and not grid_ok(ground_grid, start)):
+	# The TILE under the soldier decides where it is, not the stored flag. The
+	# flag only flips when a step ARRIVES while tile_of() changes half-way, so
+	# mid-step (and in a save made then) the two disagree. Routing from the tile
+	# and finishing that step first (`settle`, below) is what keeps an order
+	# given on a half-climb from failing for ever.
+	var start_elevated := wall_at(start)
+	var settle := start_elevated != bool(u.get("elevated", false))
+	if not start_elevated and not grid_ok(ground_grid, start):
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	if (goal_elevated and not wall_at(goal)) or (not goal_elevated and not grid_ok(ground_grid, goal)):
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
@@ -643,6 +679,12 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictio
 	for state in states:
 		route.append(_route_cell(state))
 		modes.append(_route_elevated(state))
+	if settle:
+		# Finish the step the soldier is in the middle of (walk to the centre of
+		# the tile it already half-occupies, and set the flag there) before the
+		# rest of the route: no jump, no teleport, and the state is consistent.
+		route.push_front(start)
+		modes.push_front(start_elevated)
 	return {"found": true, "path": route, "modes": modes}
 
 
@@ -791,13 +833,21 @@ func load_state(s: Dictionary) -> void:
 			modes.append(bool(saved_modes[i]) if i < saved_modes.size() else false)
 		d.path_modes = modes
 		var was_elevated: bool = bool(d.get("elevated", false))
-		d.elevated = was_elevated and _can_use_walls(d) and wall_at(tile_at(d.pos))
+		# The TILE wins over the stored flag: a save made half-way through a
+		# climb carries the flag of the tile the soldier had not reached yet.
+		# When they disagree the rest of that old route is dropped, so the
+		# soldier stands still and every new order works (no stuck soldiers
+		# from saves made before this rule).
+		d.elevated = _can_use_walls(d) and wall_at(tile_at(d.pos))
 		d.goal_elevated = bool(d.get("goal_elevated", false)) and _can_use_walls(d)
 		d.guard_elevated = bool(d.get("guard_elevated", false)) and _can_use_walls(d)
-		if was_elevated and not d.elevated:
-			for i in d.path_modes.size():
-				d.path_modes[i] = false
-			d.goal_elevated = false
+		if d.elevated != was_elevated:
+			var no_path: Array[Vector2i] = []
+			var no_modes: Array[bool] = []
+			d.path = no_path
+			d.path_modes = no_modes
+			d.goal = tile_at(d.pos)
+			d.goal_elevated = d.elevated
 		units.append(d)
 		_by_uid[d.uid] = d
 	for p in s.get("projectiles", []):
@@ -1922,25 +1972,28 @@ func _move(u: Dictionary, delta: float) -> void:
 		if not u.path.is_empty() and next_elevated and claimed_by(u.path[0], u.uid) != 0:
 			if not _can_use_walls(u):
 				break
-			var route := _hybrid_route(u, u.goal, bool(u.get("goal_elevated", false)))
-			if route.found:
-				u.path = route.path
-				u.path_modes = route.modes
-				if not u.path.is_empty() and claimed_by(u.path[0], u.uid) == 0:
-					continue
+			if u.path.size() > 1:
+				pass   # a comrade stands there: walk over the section, do not stop on it
 			else:
-				u.path.clear()
-				u.path_modes.clear()
-				u.goal = tile_of(u)
-				u.goal_elevated = bool(u.get("elevated", false))
-				u.order = "idle"
-				u.target = 0
-				u.auto = false
-				if not _advance_queued_move(u):
-					u.guard = u.goal
-					u.guard_elevated = bool(u.get("goal_elevated", false))
-				return
-			break
+				var route := _hybrid_route(u, u.goal, bool(u.get("goal_elevated", false)))
+				if route.found:
+					u.path = route.path
+					u.path_modes = route.modes
+					if not u.path.is_empty() and claimed_by(u.path[0], u.uid) == 0:
+						continue
+				else:
+					u.path.clear()
+					u.path_modes.clear()
+					u.goal = tile_of(u)
+					u.goal_elevated = bool(u.get("elevated", false))
+					u.order = "idle"
+					u.target = 0
+					u.auto = false
+					if not _advance_queued_move(u):
+						u.guard = u.goal
+						u.guard_elevated = bool(u.get("goal_elevated", false))
+					return
+				break
 		var target := center_of(u.path[0]) if not u.path.is_empty() else center_of(u.goal)
 		var dist: float = u.pos.distance_to(target)
 		if dist <= budget:
@@ -1951,6 +2004,8 @@ func _move(u: Dictionary, delta: float) -> void:
 			u.path.pop_front()
 			if not u.path_modes.is_empty():
 				u.elevated = u.path_modes.pop_front()
+			if u.path.is_empty() and u.get("elevated", false) and claimed_by(tile_of(u), u.uid) != 0:
+				_yield_wall(u, tile_of(u))   # never two soldiers resting on one section
 		else:
 			u.pos += (target - u.pos) / dist * budget
 			budget = 0.0
