@@ -6,6 +6,8 @@ extends "res://tests/test_base.gd"
 ## every cave cleared before each growth, as in a real game (works on commits
 ## without map growth too: then level 0), a city of `--city` buildings
 ## placed in a fixed pattern (the land bonus lets them stand anywhere).
+## From level 5 the map's trees are generated too (they are off under `-s`
+## unless forced); `--no-trees` gives the A/B run without them.
 ## Headless Godot sleeps ~6.9 ms a frame (it cannot draw); that sleep is
 ## switched off here, so a frame's time is its work. Prints one table. Not a
 ## suite: numbers, no pass / fail.
@@ -17,6 +19,7 @@ const FRAMES := 600
 
 var level := 0
 var city := 150
+var no_trees := false
 
 
 func _initialize() -> void:
@@ -25,6 +28,8 @@ func _initialize() -> void:
 			level = int(a.substr(8))
 		elif a.begins_with("--city="):
 			city = int(a.substr(7))
+		elif a == "--no-trees":
+			no_trees = true
 	OS.low_processor_usage_mode_sleep_usec = 0   # no headless sleep: frame time = work
 	SettingsStore.default_path = "user://grow_perf.cfg"
 	Village.forced = 1
@@ -32,7 +37,7 @@ func _initialize() -> void:
 	# when the main loop is a script), so a perf run used to measure a tree-free
 	# map. Force them on from the 5th size, where the map is big enough for the
 	# ~700 trees to matter.
-	if level >= 5:
+	if level >= 5 and not no_trees:
 		TreesScript.forced = 1
 	var main: Node = await new_main()
 	main.economy.base_storage = -1.0

@@ -12,6 +12,11 @@ var main: Node
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	# The suite loop shares user://, and another suite's save would leave this
+	# one's "Your Keep fell" page with something to load (it greys the Load
+	# buttons only when neither slot exists), so start from no saves.
+	for slot in [SaveGame.MANUAL, SaveGame.AUTO]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(slot)))
 	main = await new_main()
 	main.territory.bonus = 60.0
 	for r in ["food", "wood", "stone", "gold"]:

@@ -179,10 +179,14 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 		var why: String = unit_blocker.call(model.footprint(origin, type.size))
 		if why != "":
 			return why
-	# No population gate here: in village mode a building never asks for one
-	# (the villagers are the population), and the old `jobs == null` branch could
-	# not run in the real game — only in tests with Village.forced = 0. Where
-	# building population still means something, check_remove guards removal.
+	# Kept, not removed: this old (non-village) rule only runs in tests and sims
+	# with Village.forced = 0 — in the real game Village.on() is true (the main
+	# loop has no script), so a building never asks for House population there.
+	# The "old rules" suites (test_jobs, test_economy) still assert it, and it
+	# costs one integer compare when it does run.
+	var w := int(type.get("workers", 0))
+	if w > 0 and jobs == null and pop_used() + w > population_capacity():
+		return "Need a House (pop %d/%d)" % [pop_used(), population_capacity()]
 	var cost := cost_of(type)
 	if not resources.can_afford(cost):
 		return "Need " + amounts_text(resources.missing(cost))
