@@ -2843,3 +2843,9 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - Checked the legacy systems via the full suite (50 suites, all pass): carriers, yards, jobs/Auto, impressiveness, influence, map objects, path grids, grown land, quests, hints, achievements and legacy save keys are all green with trees.
 - **Minimap tree colour:** trees were drawn as `C_OBJECT` (brown, same as rocks). The minimap now holds a `trees` ref and draws a tree tile as `C_TREE` (dark green `2c5534`), so forests read as forests. `test_trees.test_minimap_tree` locks it in (`test_trees` now 41 checks).
 - No dead files were introduced (the cone-pile rewrite replaced, not duplicated, the old drawing).
+
+### Step 7: suites, sims, screenshots, web export (in progress)
+- Full suite: 50 suites, all pass (`test_trees` 41 checks). Sims all PASS: `balance_sim --village` and `impress_sim` identical to baseline; `raid/map/dungeon/north_raid/grow` all PASS.
+- Screenshots re-rendered on the NVIDIA GPU: `yard_empty/half/full/two` (cone piles in the 4 corners), `yard_carriers` (a carrier hauling logs to the yard), `grow_1_before/2_after/2b_new_land/3_size5_city` (trees on grown land).
+- Web export: `--export-release "Web" build/web/index.html` succeeds (index.wasm 39.5 MB, index.pck 1.28 MB). The web templates were already installed at `AppData/Roaming/Godot/export_templates/4.7.2.stable`.
+- iPhone 13 phone run: pending (Playwright + Chromium not installed).
