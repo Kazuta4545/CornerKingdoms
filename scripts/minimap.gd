@@ -59,10 +59,13 @@ var c_inside := C_INSIDE
 var c_water := C_WATER
 var c_rock := Color("595b68")
 const C_OBJECT := Color("a5703c")
+const C_TREE := Color("2c5534")   ## palette green1: a tree (darker than grass)
 var color_fn: Callable = Callable()
 ## raids.gd (town only): raiders blink gold/red; with the Lookouts tech a cave
 ## whose raid is counting down blinks too.
 var raids: Node
+## trees.gd (village mode): a tree tile draws as C_TREE instead of C_OBJECT.
+var trees: Node2D = null
 const C_RAID := Color("f6e49a")
 
 
@@ -200,6 +203,8 @@ func _ranked(c: Vector2i) -> Array:
 	if kind == "rock":
 		return [3, c_rock]
 	if kind == "object":
+		if trees != null and not trees.tree_at(c).is_empty():
+			return [4, C_TREE]
 		return [4, C_OBJECT]
 	if kind == "cave":
 		for cave in caves.caves:

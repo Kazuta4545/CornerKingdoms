@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_tree_gen()
 	await test_scene_generation()
 	await test_army_grid()
+	await test_minimap_tree()
 	Village.forced = -1
 	TreesScript.forced = -1
 	finish("tree tests")
@@ -241,4 +242,16 @@ func test_army_grid() -> void:
 	check(tile.x >= 0, "a walkable free tile exists")
 	check(t.trees.add_tree(tile), "tree placed on it")
 	check(main.army.grid_ok(main.army.astar, tile) == false, "the tree tile is now solid for soldiers")
+	main.free()
+
+
+func test_minimap_tree() -> void:
+	print("minimap tree colour")
+	var main: Node = await new_main()
+	var t = main.towns[0]
+	t.trees.clear()
+	var tile := Vector2i(30, 10)
+	t.trees.add_tree(tile)
+	var col: Color = main.hud.minimap.tile_color(tile)
+	check(col.to_html(false) == "2c5534", "a tree is dark green on the minimap (%s)" % col.to_html(false))
 	main.free()

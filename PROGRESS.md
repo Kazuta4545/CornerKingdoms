@@ -2798,7 +2798,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - [x] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
 - [x] Step 4: cone piles in 4 corners; test_yards + screenshots
 - [x] Step 5: remove the population goal; quests + hints
-- [ ] Step 6: delete dead files; check legacy systems
+- [x] Step 6: delete dead files; check legacy systems
 - [ ] Step 7: full suites, sims, screenshots, iPhone 13, web export
 - [ ] Step 8: push, copy build to site, push, verify Vercel 0 errors
 - [ ] Step 9: known issues + fix prompt
@@ -2838,3 +2838,8 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 ### Step 5: no population goal + hint wording (done)
 - The worker/population gate (`economy.check_place`, `jobs == null` only) never applied in village mode, so the Woodcutter, Farm, Quarry and Market already place with no population. Added `test_trees.test_no_population` (5 checks) to lock it in.
 - The wood hint "Woodcutters must stand near a Storehouse" -> "Woodcutters chop trees near a Storehouse" (`data/hints.json`); `test_tutorial_quests` and `test_storehouse` updated to match. No quest text names population. `test_trees` now 40 checks.
+
+### Step 6: legacy systems + minimap tree colour (done)
+- Checked the legacy systems via the full suite (50 suites, all pass): carriers, yards, jobs/Auto, impressiveness, influence, map objects, path grids, grown land, quests, hints, achievements and legacy save keys are all green with trees.
+- **Minimap tree colour:** trees were drawn as `C_OBJECT` (brown, same as rocks). The minimap now holds a `trees` ref and draws a tree tile as `C_TREE` (dark green `2c5534`), so forests read as forests. `test_trees.test_minimap_tree` locks it in (`test_trees` now 41 checks).
+- No dead files were introduced (the cone-pile rewrite replaced, not duplicated, the old drawing).

@@ -184,6 +184,7 @@ func _ready() -> void:
 	ui.add_child(hud)
 	hud.build(stock_label.get_combined_minimum_size().y, select_army)
 	hud.setup_minimap(model, catalog, territory, army, caves, camera)
+	hud.minimap.trees = towns[0].trees
 	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
