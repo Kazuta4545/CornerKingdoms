@@ -24,6 +24,7 @@ func _initialize() -> void:
 	await _test_trigger()
 	await _test_once()
 	await _test_new_land_rules()
+	await _test_replayed_step()
 	await _test_no_settlements()
 	Village.forced = 0
 	await _test_no_village()
@@ -216,6 +217,23 @@ func _test_new_land_rules() -> void:
 	var hid := place(main, "house", Vector2i(-2, 0))
 	check(hid != GridModel.NO_BUILDING and not main.army.walkable(Vector2i(-2, 0)), "a House on negative tiles stands and blocks walking")
 	check(main.territory.is_inside(Vector2i(-5, 1)), "its ring spreads the land further out")
+	main.free()
+
+
+## A saved step put back (the load path: no camps are placed, so nothing else
+## rebuilds the grids): the army's and the villagers' grids still follow.
+func _test_replayed_step() -> void:
+	print("a replayed step (load path) updates every grid by itself")
+	var main: Node = await prep()
+	place(main, "keep", Vector2i(22, 18))
+	var step := {"bounds": [-12, -10, 72, 60], "water": [[-10, 20, 3, 2]], "rock": [], "objects": [], "caves": []}
+	main.town.apply_land(step, true)
+	check(main.army.astar.region == main.model.bounds and main.army.foe_astar.region == main.model.bounds,
+		"the army's grids cover the new land")
+	check(main.view.walkers.astar.region == main.model.bounds, "the villagers' grid too")
+	check(main.army.grid_ok(main.army.astar, Vector2i(-5, -5)) and not main.army.grid_ok(main.army.astar, Vector2i(-9, 20)),
+		"open new land is walkable, the new lake is not")
+	check(main.territory.cells().keys().all(func(c): return main.model.in_bounds(c)), "influence stays inside the land")
 	main.free()
 
 

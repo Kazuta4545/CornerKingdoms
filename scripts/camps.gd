@@ -92,7 +92,8 @@ func place_all(avoid_buildings := false) -> int:
 
 
 ## Map growth (village mode): up to `want` camps on the new land of step `k`
-## (hall tiles inside `scan` and outside `old_land`), clear of buildings, of the
+## (hall tiles inside `scan` and outside `old_land`: the old land and its clear
+## strip), clear of buildings, of the
 ## player's land, of caves and of other camps; seeded by the map and the step.
 ## Their guards' HP and damage are x`mult`. Returns the camps added.
 func place_land(k: int, scan: Rect2i, old_land: Rect2i, want: int, mult: float) -> Array:

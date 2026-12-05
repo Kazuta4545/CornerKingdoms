@@ -114,7 +114,9 @@ func apply(step: Dictionary, loading: bool) -> void:
 		if t.camps != null:
 			var counts: Array = cfg.get("camps", [1])
 			var want := int(counts[clampi(k - 1, 0, counts.size() - 1)])
-			t.camps.place_land(k, t.model.bounds, done.old, want, mult_for(k))
+			# the hall keeps off the old land and its clear strip, like every other new thing
+			var strip: Rect2i = done.old.grow(int(cfg.get("clear_strip", 3)))
+			t.camps.place_land(k, t.model.bounds, strip, want, mult_for(k))
 		if main.village:
 			main.village.emit_event("grow", {"town": 0, "level": level})
 	grown.emit(level)
