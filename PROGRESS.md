@@ -2794,7 +2794,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 
 ### Status
 - [x] Step 1: prototype the chop cycle (test first); path grids, build rules, frame time
-- [ ] Step 2: random trees (new games + grown land); old saves get trees once
+- [x] Step 2: random trees (new games + grown land); old saves get trees once
 - [ ] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
 - [ ] Step 4: cone piles in 4 corners; test_yards + screenshots
 - [ ] Step 5: remove the population goal; quests + hints
@@ -2817,3 +2817,9 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - Baseline: Godot 4.7.2 (`4.7.2.stable.official.ed1daf0bf`) on this machine (Windows); branch `storage-and-trees` off `claude/growing-map` 3b585a3; `--import` exit 0, tree clean.
 - New `scripts/trees.gd` (tree state machine: standing -> 3 hits -> stump -> regrow, static source gate, save/load) + `data/trees.json` (tree_radius 3, hits 3, hit_seconds 4, regrow_seconds 60, tiles_per_tree 40) + `tests/test_trees.gd` (**24 passed, 0 failed**): place + solid "object" terrain, the source gate (gap 1 vs 4, a stump still counts), the chop cycle (3 hits with flash + hop, falls to a stump, regrows), no worker -> no chop, save/load round trip.
 - Trees use the existing "object" terrain kind, so path grids (army, walkers, carriers) and build rules (no building on solid tiles) already handle them: no new path-grid or build-rule code. Frame time is measured in step 7 (the placeholder draw is a few rects; real sprites land in step 2).
+
+### Step 2: trees on the map + save v9 (done)
+- New `scripts/tree_gen.gd` (deterministic placement: base map + each grown band, clear of caves / raid source / camps / start / buildings; about 1 per 40 tiles) + `trees.gd generate()`. Trees wired into `town.build()` (new games), `map_growth.apply()` (each grown band, not on load), `town.tick()`, and saved/loaded (save version 9, top-level "trees"; a save without it gets trees once on load).
+- **`Trees.forced` gate** (like `Village.forced`): trees exist only in the real game (the main loop has no script) or when a test sets `Trees.forced = 1`. Every other suite runs without them, so their fixed building tiles stay clear; `test_trees.gd` forces them on.
+- **Found and fixed on the way:** base trees were generated before a loaded save's buildings, so `place_with_id` silently dropped any building whose tile got a tree. `town.build()` now generates base trees only when `SaveGame.pending` is empty (a new game); the migration adds them after the buildings, avoiding them.
+- Version checks in `test_save_v6/v7/v8` move 8 -> 9. `tests/test_trees.gd` now 32 checks. **Full suite: 50 suites, all pass** (49 + the new test_trees).

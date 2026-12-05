@@ -15,7 +15,7 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(SaveGame.MANUAL)))
-	check(SaveGame.VERSION == 8, "save version is 8 (6 brought these keys; 7 the 4x4 Storehouse, 8 the growing map; the v6 keys are checked here as before)")
+	check(SaveGame.VERSION == 9, "save version is 9 (6 brought these keys; 7 the 4x4 Storehouse, 8 the growing map, 9 trees)")
 	await _test_no_village()
 	Village.forced = 1
 	await _test_round_trip()

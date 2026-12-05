@@ -103,13 +103,14 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
 	view.add_child(map_objects)
-	if VillageScript.on():
+	if VillageScript.on() and TreesScript.on():
 		trees = TreesScript.new()
 		view.add_child(trees)
 		trees.setup(model, catalog)
 		trees.economy = economy
 		trees.jobs = economy.jobs
-		trees.generate(TreeGen.base_tiles(self, trees.cfg))
+		if SaveGame.pending.is_empty():   # a new game: trees now; a load: the migration adds them after the buildings
+			trees.generate(TreeGen.base_tiles(self, trees.cfg))
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
 		view.walkers.jobs = economy.jobs
 		view.walkers.replan()

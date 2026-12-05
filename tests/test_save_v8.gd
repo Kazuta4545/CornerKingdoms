@@ -22,7 +22,7 @@ const EDGE_BUILDINGS := [Vector2i(0, 0), Vector2i(46, 38), Vector2i(0, 37), Vect
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	_cleanup()
-	check(SaveGame.VERSION == 8, "save version is 8")
+	check(SaveGame.VERSION == 9, "save version is 9")
 	Village.forced = 0
 	await _test_plain()
 	Village.forced = 1
@@ -209,7 +209,7 @@ func _test_all_caves() -> void:
 	var st: Dictionary = m.collect_state()
 	check(st.has("growth") and int(st.growth.level) == 1 and st.growth.steps.size() == 1, "the new save holds the step")
 	var r2 := roundtrip(st)
-	check(r2.ok and r2.version == 8, "it reads back as version 8 (%s)" % r2.get("error", ""))
+	check(r2.ok and r2.version == SaveGame.VERSION, "it reads back as the current version (%s)" % r2.get("error", ""))
 	var m2: Node = await load_fresh(r2.state)
 	check(m2.growth.level == 1 and m2.model.bounds == m.model.bounds, "loaded again: still level 1 (the new caves are not cleared)")
 	check(model_list(m2.model) == model_list(m.model) and no_overlap(m2.model, m2.catalog), "same buildings, nothing overlaps")
@@ -297,7 +297,7 @@ func _test_round_trips() -> void:
 		var st: Dictionary = m.collect_state()
 		check(st.has("growth") == (k > 0), "level %d: a growth key only once grown" % k)
 		var r := roundtrip(st)
-		check(r.ok and r.version == 8, "level %d: reads back (%s)" % [k, r.get("error", "")])
+		check(r.ok and r.version == SaveGame.VERSION, "level %d: reads back (%s)" % [k, r.get("error", "")])
 		if not r.ok:
 			continue
 		var m2: Node = await load_fresh(r.state)

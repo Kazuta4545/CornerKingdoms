@@ -24,6 +24,7 @@ var wc: int
 
 func _initialize() -> void:
 	Village.forced = 1
+	TreesScript.forced = 1
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	trees_cfg = JSON.parse_string(FileAccess.get_file_as_string("res://data/trees.json"))
 	test_place()
@@ -34,6 +35,7 @@ func _initialize() -> void:
 	test_tree_gen()
 	await test_scene_generation()
 	Village.forced = -1
+	TreesScript.forced = -1
 	finish("tree tests")
 
 

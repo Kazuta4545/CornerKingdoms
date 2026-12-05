@@ -28,6 +28,17 @@ var trees: Array = []
 var _by_tile: Dictionary = {}    ## Vector2i -> tree entry
 var _dirty := false
 
+## -1 = automatic (the real game: the main loop has no script), 0 = off, 1 = on.
+## Tests that need trees set forced = 1; every other suite runs without them,
+## so their fixed building tiles stay clear.
+static var forced := -1
+
+
+static func on() -> bool:
+	if forced >= 0:
+		return forced == 1
+	return Engine.get_main_loop().get_script() == null
+
 
 func _init() -> void:
 	name = "Trees"
