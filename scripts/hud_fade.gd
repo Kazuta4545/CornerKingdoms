@@ -15,7 +15,7 @@ const TOUCH_HOLD := 3.0     ## seconds a touched panel stays full after the lift
 ## Tests set a point here to act as the mouse; Vector2.INF uses the real mouse.
 var test_mouse: Vector2 = Vector2.INF
 
-var _items: Array = []      ## [{ "c": Control, "hold": float }]
+var _items: Array = []      ## [{ "c": Control, "held": bool, "hold": float }]
 
 
 ## Start fading `c`: it drops to FADED now and lifts to full while hovered.
@@ -23,7 +23,7 @@ func add(c: Control) -> void:
 	if c == null or not _item(c).is_empty():
 		return
 	c.modulate.a = FADED
-	_items.append({"c": c, "hold": 0.0})
+	_items.append({"c": c, "held": false, "hold": 0.0})
 
 
 func remove(c: Control) -> void:
@@ -40,7 +40,7 @@ func want(c: Control) -> float:
 	var it := _item(c)
 	if it.is_empty() or not c.is_visible_in_tree():
 		return FADED
-	return 1.0 if (it.hold > 0.0 or _over(c)) else FADED
+	return 1.0 if (it.held or it.hold > 0.0 or _over(c)) else FADED
 
 
 ## Advance the hold timers and ease every control toward its wanted opacity.
@@ -52,16 +52,24 @@ func tick(delta: float) -> void:
 			it.hold = maxf(it.hold - delta, 0.0)
 		if not c.is_visible_in_tree():
 			continue
-		var target := 1.0 if (it.hold > 0.0 or _over(c)) else FADED
+		var target := 1.0 if (it.held or it.hold > 0.0 or _over(c)) else FADED
 		if absf(c.modulate.a - target) > 0.0005:
 			c.modulate.a = move_toward(c.modulate.a, target, rate * delta)
 
 
-## A press (touch) at `pos` holds every control there at full for TOUCH_HOLD.
-func touch_at(pos: Vector2) -> void:
+## A finger goes down at `pos`: every control there is full while it stays down.
+func touch_down(pos: Vector2) -> void:
 	for it in _items:
 		var c: Control = it.c
 		if c.is_visible_in_tree() and c.get_global_rect().has_point(pos):
+			it.held = true
+
+
+## The finger lifts: every held control stays full for TOUCH_HOLD seconds more.
+func touch_up() -> void:
+	for it in _items:
+		if it.held:
+			it.held = false
 			it.hold = TOUCH_HOLD
 
 
@@ -70,11 +78,17 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventScreenTouch and event.pressed:
-		touch_at(event.position)
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT \
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			touch_down(event.position)
+		else:
+			touch_up()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT \
 			and DisplayServer.is_touchscreen_available():
-		touch_at(event.position)
+		if event.pressed:
+			touch_down(event.position)
+		else:
+			touch_up()
 
 
 func _over(c: Control) -> bool:

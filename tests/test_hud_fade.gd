@@ -56,15 +56,16 @@ func _initialize() -> void:
 	_tick(0.5)
 	check(absf(main.hud.modulate.a - 1.0) < 0.02, "hovered minimap cluster: full (%.2f)" % main.hud.modulate.a)
 
-	# 6. touch: full at once, still full under 3 s, faded after the hold
+	# 6. touch: full while the finger is down, then 3 s of full after it lifts
 	fade.test_mouse = Vector2(150, 100)
-	fade.touch_at(quest.get_global_rect().get_center())
-	check(absf(fade.want(quest) - 1.0) < 0.001, "a touch makes the panel want full at once")
+	fade.touch_down(quest.get_global_rect().get_center())
+	check(absf(fade.want(quest) - 1.0) < 0.001, "finger down: the panel wants full")
 	_tick(0.5)
-	check(absf(quest.modulate.a - 1.0) < 0.02, "touched quest panel: full (%.2f)" % quest.modulate.a)
-	_tick(2.0)
-	check(quest.modulate.a > 0.98, "still full at 2.5 s (under the 3 s hold)")
-	_tick(1.0)
+	check(absf(quest.modulate.a - 1.0) < 0.02, "finger down: full (%.2f)" % quest.modulate.a)
+	fade.touch_up()   # the finger lifts
+	_tick(2.0)        # 2 s after the lift, still under the 3 s hold
+	check(quest.modulate.a > 0.98, "still full 2 s after the finger lifts")
+	_tick(1.5)        # past 3 s after the lift
 	check(quest.modulate.a < FADED + 0.06, "faded again after the 3 s hold (%.2f)" % quest.modulate.a)
 
 	# 7. a faded panel still takes its click (the collapse toggles)
