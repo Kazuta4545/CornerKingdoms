@@ -170,9 +170,13 @@ func _test_entry_and_calm() -> void:
 	s.path.clear()
 	run(0.5)
 	check(c.hostile, "a soldier walking in makes the camp hostile")
-	run(3.0)
-	check(camps().guards(c).any(func(u): return u.order == "attack" and u.target == s.uid) or not main.army.is_alive(s.uid),
+	check(camps().guards(c).any(func(u): return u.order == "attack" and u.target == s.uid),
 		"guards attack the intruder")
+	run(3.0)
+	# A lone idle soldier cannot hold a hostile camp: it is killed, or the fight
+	# ends and it walks back to its guard post (so it is out of the ring).
+	check(not main.army.is_alive(s.uid) or s.pos.distance_to(c.center * TILE) > (camps().ring() - 0.5) * TILE,
+		"the intruder is dead or driven out of the ring")
 	if main.army.is_alive(s.uid):
 		main.army.kill(s)
 	run(12.0)
