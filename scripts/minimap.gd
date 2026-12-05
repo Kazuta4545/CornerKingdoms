@@ -232,10 +232,15 @@ func _block(p: Vector2i) -> Rect2i:
 	return Rect2i(x0, y0, x1 - x0, y1 - y0)
 
 
-## Picture pixel of tile `t` (town).
+## Picture pixel of tile `t` (town): the pixel whose _block() holds the tile
+## (tile d is in block p when floor(p*s) <= d < floor((p+1)*s), so
+## p = ceil((d+1)/s) - 1; plain floor(d/s) disagreed with _block() on a grown
+## map, e.g. tile 3 at 3.5 tiles per pixel, so a partial refresh could miss it).
 func tile_px(t: Vector2i) -> Vector2i:
 	var d := t - model.origin
-	return Vector2i(floori(d.x / tiles_per_px), floori(d.y / tiles_per_px))
+	if tiles_per_px == 1.0:
+		return d
+	return Vector2i(ceili((d.x + 1) / tiles_per_px) - 1, ceili((d.y + 1) / tiles_per_px) - 1)
 
 
 func _pixel_color(p: Vector2i) -> Color:

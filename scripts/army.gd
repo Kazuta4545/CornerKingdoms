@@ -208,18 +208,12 @@ func _on_building_changed(id: int) -> void:
 		return
 	if not catalog.get_type(str(info.type)).get("tower", {}).is_empty():
 		tower_cd[id] = 0.0
+	# Growing map chat (step 6): each tile by the rules of rebuild_nav() and
+	# _build_leash(). (The old code skipped every walkable tile after the foe
+	# grid, so a Gate inside a cave's leash stayed open there until the next
+	# full rebuild; tests/test_big_map.gd caught it. Any other tile ends as before.)
 	for c in model.footprint(info.origin, info.size):
-		if gate_at(c) and foe_astar.is_in_boundsv(c):
-			foe_astar.set_point_solid(c, true)
-		if walkable(c):
-			continue
-		if astar.is_in_boundsv(c):
-			astar.set_point_solid(c, true)
-			foe_astar.set_point_solid(c, true)
-		for lid in leash:
-			var g: AStarGrid2D = leash[lid].astar
-			if g.is_in_boundsv(c):
-				g.set_point_solid(c, true)
+		_nav_cell(c)
 
 
 ## The land grew (map growth): every grid gets the new region once (changing

@@ -80,6 +80,20 @@ func _initialize() -> void:
 	var mini_ms := (Time.get_ticks_usec() - t) / 1000.0
 	var terr_ms := await redraw_ms(main, false)
 	var water_ms := await redraw_ms(main, true)
+	# 4. Loading this game (step 6, camps): Save, then what the pause menu's
+	#    Load does (read and check the file, the old scene gone, a new Main
+	#    that applies the state at the end of its _ready), and its first frame.
+	var load_ms := -1.0
+	if main.save_game("manual") == "":
+		var t1 := Time.get_ticks_usec()
+		var r: Dictionary = SaveGame.read(SaveGame.path_for("manual"))
+		if r.ok:
+			main.free()
+			SaveGame.pending = {"state": r.state, "label": "grow_perf"}
+			main = load("res://scenes/main.tscn").instantiate()
+			root.add_child(main)
+			await process_frame
+			load_ms = (Time.get_ticks_usec() - t1) / 1000.0
 	print("")
 	print("grow_perf: level %d (%d grown), land %dx%d, %d buildings placed, %d units" % [level, grown, land.size.x, land.size.y, placed, units])
 	print("| what | ms |")
@@ -95,6 +109,7 @@ func _initialize() -> void:
 	print("| frame with a water frame change (step 6: water chunks only) | %.2f |" % water_ms)
 	if not grow_ms.is_empty():
 		print("| growth steps 1..%d | %s |" % [grow_ms.size(), " / ".join(grow_ms.map(func(x): return "%.0f" % x))])
+	print("| load this game from its save (read + new scene + apply + first frame) | %.0f |" % load_ms)
 	Village.forced = -1
 	quit(0)
 

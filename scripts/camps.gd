@@ -202,14 +202,19 @@ func land_cells(c: Vector2) -> Array:
 
 
 ## Puts camp `c` on the map (hall terrain, leash, patrol), with fresh guards
-## if `spawn`.
+## if `spawn`. Growing map chat (step 6): only the hall's 4 tiles are set
+## again in the army's grids (the full rebuild it did took ~36 ms per camp at
+## 168 x 140; tests/test_big_map.gd checks the grids equal a full rebuild).
+## load_state() still ends with one full rebuild (clear_all() leaves old hall
+## tiles to it).
 func _add_camp(c: Dictionary, spawn: bool) -> void:
 	camps.append(c)
 	if c.won or c.get("lost", false):
 		return
-	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
+	var hall: Array = town.model.footprint(c.origin, Vector2i(2, 2))
+	for cell in hall:
 		town.model.set_terrain(cell, "camp")
-	town.army.rebuild_nav_full()
+	town.army.update_cells(hall)
 	town.army.register_leash(leash_id(c), c.center, ring() + 1.5)
 	if spawn:
 		spawn_guards(c)
