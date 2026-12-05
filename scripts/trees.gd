@@ -20,6 +20,7 @@ var model: GridModel
 var catalog: BuildingCatalog
 var economy: Economy = null      ## is_working() for the Woodcutters
 var jobs = null                  ## jobs.gd: filled(id) -> who really works
+var army = null                  ## army.gd: update_cells() so soldiers path around trees
 var cfg: Dictionary = {}
 
 ## [{"tile": Vector2i, "state": "standing" | "stump", "hits": int,
@@ -61,6 +62,8 @@ func add_tree(tile: Vector2i) -> bool:
 	if _by_tile.has(tile) or not model.is_free(tile):
 		return false
 	model.set_terrain(tile, "object")
+	if army != null:
+		army.update_cells([tile])
 	var t := {"tile": tile, "state": "standing", "hits": 0, "regrow": 0.0,
 		"chop": 0.0, "flash": 0.0, "hop": 0.0}
 	trees.append(t)
@@ -77,6 +80,17 @@ func generate(tiles: Array) -> int:
 			n += 1
 	queue_redraw()
 	return n
+
+
+## Remove every tree and free its tiles (sims/tests start from a clean map).
+func clear() -> void:
+	for t in trees:
+		model.set_terrain(t.tile, "")
+		if army != null:
+			army.update_cells([t.tile])
+	trees.clear()
+	_by_tile.clear()
+	queue_redraw()
 
 
 func tree_at(tile: Vector2i) -> Dictionary:
@@ -201,6 +215,8 @@ func load_state(list: Array) -> void:
 		t.state = str(e.get("state", "standing"))
 		t.regrow = maxf(float(e.get("regrow", 0.0)), 0.0)
 		model.set_terrain(tile, "object")
+		if army != null:
+			army.update_cells([tile])
 		trees.append(t)
 		_by_tile[tile] = t
 	queue_redraw()

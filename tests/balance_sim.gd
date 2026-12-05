@@ -67,6 +67,7 @@ func _initialize() -> void:
 	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else "auto")
 	if village:
 		load("res://scripts/village.gd").forced = 1
+		load("res://scripts/trees.gd").forced = 1
 	_run.call_deferred()
 
 
@@ -78,6 +79,10 @@ func _run() -> void:
 	main.set_process(false)
 	main.army.animate = false
 	main.caves.set_process(false)
+	if village:
+		main.town.trees.clear()   # a clean map for the fixed building tiles
+		main.town.trees.add_tree(Vector2i(25, 21))   # beside the first Woodcutter (25, 22)
+		main.town.trees.add_tree(Vector2i(20, 23))   # beside the second Woodcutter (20, 22)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	if village and policy == "latch":

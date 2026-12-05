@@ -34,6 +34,7 @@ func _initialize() -> void:
 	test_save_roundtrip()
 	test_tree_gen()
 	await test_scene_generation()
+	await test_army_grid()
 	Village.forced = -1
 	TreesScript.forced = -1
 	finish("tree tests")
@@ -206,4 +207,24 @@ func test_scene_generation() -> void:
 			ok = false
 			break
 	check(ok, "every tree on object terrain")
+	main.free()
+
+
+func test_army_grid() -> void:
+	print("trees block soldiers")
+	var main: Node = await new_main()
+	var t = main.towns[0]
+	t.trees.clear()
+	var tile := Vector2i(-1, -1)
+	for y in range(4, 30):
+		for x in range(4, 44):
+			var c := Vector2i(x, y)
+			if main.model.is_free(c) and main.army.grid_ok(main.army.astar, c):
+				tile = c
+				break
+		if tile.x >= 0:
+			break
+	check(tile.x >= 0, "a walkable free tile exists")
+	check(t.trees.add_tree(tile), "tree placed on it")
+	check(main.army.grid_ok(main.army.astar, tile) == false, "the tree tile is now solid for soldiers")
 	main.free()

@@ -2795,7 +2795,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 ### Status
 - [x] Step 1: prototype the chop cycle (test first); path grids, build rules, frame time
 - [x] Step 2: random trees (new games + grown land); old saves get trees once
-- [ ] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
+- [x] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
 - [ ] Step 4: cone piles in 4 corners; test_yards + screenshots
 - [ ] Step 5: remove the population goal; quests + hints
 - [ ] Step 6: delete dead files; check legacy systems
@@ -2823,3 +2823,9 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - **`Trees.forced` gate** (like `Village.forced`): trees exist only in the real game (the main loop has no script) or when a test sets `Trees.forced = 1`. Every other suite runs without them, so their fixed building tiles stay clear; `test_trees.gd` forces them on.
 - **Found and fixed on the way:** base trees were generated before a loaded save's buildings, so `place_with_id` silently dropped any building whose tile got a tree. `town.build()` now generates base trees only when `SaveGame.pending` is empty (a new game); the migration adds them after the buildings, avoiding them.
 - Version checks in `test_save_v6/v7/v8` move 8 -> 9. `tests/test_trees.gd` now 32 checks. **Full suite: 50 suites, all pass** (49 + the new test_trees).
+
+### Step 3: the Woodcutter needs a tree (done)
+- `economy.source_check = trees.has_source` is set whenever the trees node exists (the real game + `Trees.forced = 1`). A staffed Woodcutter near a Storehouse now also needs a tree tile within tree_radius (3) to work; the chop (3 hits -> stump -> regrow) runs from `town.tick`.
+- **Found and fixed:** trees are generated after `army.setup`, and the army does NOT listen to `terrain_changed` (only walkers/minimap/terrain do), so soldiers walked straight through trees. `trees.gd` now holds an army ref and calls `army.update_cells([tile])` on add / clear / load, plus a new `clear()`.
+- `balance_sim --village` and `impress_sim` now force trees, clear the random ones, and plant one tree beside each fixed Woodcutter. **Both run line-for-line identical to the baseline** (barracks 0:43, army 1:49, arrival 2:07, cleared 2:19; impress first level 5:58, Imp 75.8 at 12:00) — wood income unchanged, so no 10% stop was needed.
+- `tests/test_trees.gd` now 35 checks (adds "trees block soldiers"). Full suite: 50 suites, all pass.
