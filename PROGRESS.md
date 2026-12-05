@@ -2408,7 +2408,7 @@ Jamie's task: ONE map per game that grows. Clearing every cave of the current la
 - [x] Step 7: Settlement flow out of the player's game (3 leftover lines changed, README section, 4 new checks)
 - [x] Step 8: sims before / after (the 10 shared sims identical to the start commit; new grow sim PASS)
 - [x] Step 9: phone + web (the web export matches the code byte for byte; desktop shots before / after a growth / at size 5 with a city, every UI piece above y = 208; iPhone 13 by touch: 23 checks, 0 console errors)
-- [ ] Step 10: final run, commit, push, report
+- [x] Step 10: final run (49 suites, 3134 passed, 0 failed; the 10 shared sims identical to the start commit, grow sim PASS), commit, push to `claude/growing-map`, report
 
 ### Step 1: baseline and inspection (done)
 - **Start commit:** origin/main 7e8c974 is the merge of PR #4 (4x4 Storehouse, carriers, save v7), so the branch starts there. The repo was cloned read-only over https: attaching it with push access was refused by this session's permission check, so nothing is pushed yet (see the report).
@@ -2696,3 +2696,95 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
   - On the web the pause menu has no Exit button, so its buttons sit 10 px lower than on the desktop. grow_shot now prints both layouts (desktop: Resume y 47; web: Resume y 57, Save 76, Load 95, the shop icon at 229..238 x 211..220), and the phone script taps the web ones. The first phone run missed Save because of this.
   - Here, in a software-rendered browser, the save reaches IndexedDB 3-6.5 s after the Save tap (116 KB at size 5); the game has it at once and shows "Saved hh:mm". One run read it back after a fixed 3 s and saw the old file, a false "didn't scroll". The script now waits until the file changes. A diagnostic run showed taps right after a two-finger drag work: 6 of 6 opened the menu.
 - Seen, not changed (from before 7e8c974): on a touch screen the status line's hint "Tap build  Hold order  2-finger hold queues  2-finger drag pans" is cut after "2-finger drag p" by the shop icon. It is in the report's open questions.
+
+### Step 10: final run (done)
+- Run on the final code: 9d9678f plus this PROGRESS commit (no game file changed after step 7's 1d80549). Linux, Godot 4.7.2, headless, with the same runners as step 1: 4 at a time, each with its own `XDG_DATA_HOME`, and test_save / _v2 / _v6 one after another.
+- **Suites: 49 suites, 3134 passed, 0 failed, no script errors** (the start commit: 46 suites, 2878 passed, 0 failed). Counts are passed / failed:
+
+| Suite | Start commit 7e8c974 | Final | Note |
+|---|---|---|---|
+| test_achievements | 30 / 0 | 30 / 0 |  |
+| test_army | 73 / 0 | 73 / 0 |  |
+| test_auto_defend | 11 / 0 | 11 / 0 |  |
+| test_auto_jobs | 318 / 0 | 306 / 0 | a Settlement's own Auto test removed (4c) |
+| test_big_map | - | 124 / 0 | new |
+| test_building_hp | 45 / 0 | 45 / 0 |  |
+| test_camera | 44 / 0 | 44 / 0 |  |
+| test_carriers | 74 / 0 | 74 / 0 | one check: "an Outpost or a House" -> "a House" (4c) |
+| test_caves | 29 / 0 | 29 / 0 |  |
+| test_desires | 117 / 0 | 117 / 0 |  |
+| test_difficulty | 49 / 0 | 49 / 0 |  |
+| test_dungeon | 155 / 0 | 155 / 0 |  |
+| test_economy | 81 / 0 | 81 / 0 |  |
+| test_finish_walls | 16 / 0 | 16 / 0 |  |
+| test_grid_model | 33 / 0 | 33 / 0 |  |
+| test_growth | 41 / 0 | 41 / 0 |  |
+| test_hostiles | 18 / 0 | 18 / 0 |  |
+| test_impress | 104 / 0 | 103 / 0 | file unchanged: one check per building type, and the Outpost type is gone (4c) |
+| test_influence | 48 / 0 | 48 / 0 |  |
+| test_jobs | 95 / 0 | 95 / 0 |  |
+| test_live_production | 15 / 0 | 15 / 0 |  |
+| test_map_grow | - | 67 / 0 | new |
+| test_maps | 38 / 0 | 38 / 0 |  |
+| test_menu | 60 / 0 | 60 / 0 |  |
+| test_nav | 16 / 0 | 16 / 0 |  |
+| test_neutral_camps | 56 / 0 | 56 / 0 | the camp quest is 12th now (index 11) |
+| test_new_land | - | 36 / 0 | new |
+| test_people_panel | 51 / 0 | 51 / 0 |  |
+| test_pin | 38 / 0 | 38 / 0 |  |
+| test_raids | 42 / 0 | 42 / 0 |  |
+| test_research | 56 / 0 | 56 / 0 |  |
+| test_review | 46 / 0 | 46 / 0 |  |
+| test_save | 60 / 0 | 60 / 0 |  |
+| test_save_v2 | 42 / 0 | 42 / 0 |  |
+| test_save_v6 | 54 / 0 | 50 / 0 | version 8; the Settlement part of the round trip removed (4c) |
+| test_save_v7 | 60 / 0 | 54 / 0 | version 8; the Settlement Storehouse test removed (4c) |
+| test_save_v8 | - | 156 / 0 | new |
+| test_scene | 38 / 0 | 38 / 0 |  |
+| test_settings | 19 / 0 | 19 / 0 |  |
+| test_settlements | 85 / 0 | - | deleted with the Settlements (4c) |
+| test_sfx | 158 / 0 | 158 / 0 |  |
+| test_shop | 76 / 0 | 65 / 0 | the Settlement and Outpost checks removed (4c) |
+| test_storehouse | 81 / 0 | 81 / 0 |  |
+| test_tech_tree | 127 / 0 | 125 / 0 | "a Settlement founded later" removed (4c) |
+| test_touch | 17 / 0 | 17 / 0 |  |
+| test_tutorial_quests | 70 / 0 | 67 / 0 | the run grows the land twice instead of founding a Settlement |
+| test_walkers | 14 / 0 | 14 / 0 |  |
+| test_walls | 48 / 0 | 48 / 0 |  |
+| test_window | 52 / 0 | 52 / 0 |  |
+| test_yards | 78 / 0 | 75 / 0 | shared stock and Outpost checks removed (4c) |
+| **Total** | **46 suites, 2878 passed, 0 failed** | **49 suites, 3134 passed, 0 failed** | |
+
+- **Sims:** the 10 shared sims are line for line the same as on the start commit (only the leak lines at exit and the run times differ):
+  - balance (plain, --village, --village --latch): PASS
+  - impress (plain, --latch): PASS, first level at 5:58
+  - impress --pure: FAIL, as on the start commit (known, accepted)
+  - raid, map (20 maps), dungeon, north_raid: PASS
+  - settlement_sim went with the Settlements (4c)
+  - grow_sim: PASS, with the same table as step 8 (deterministic)
+- **Old tests changed in this chat, and why.** Every change is there because the Settlement flow went (Jamie's 4c) or because of the growth itself. No other old check was changed or removed:
+  - `test_save_v6.gd`: the version check says 8 instead of 7. The round trip no longer founds a Settlement, and its 4 Settlement checks went (the home city's checks are unchanged).
+  - `test_save_v7.gd`: the version check says 8. "Reads back as version 7" becomes "as the current version" (2 checks). `_test_settlement` (an old Storehouse inside a Settlement) went; old saves with Settlements are covered by test_save_v8.
+  - `test_tutorial_quests.gd`: the new player clears every cave and the land grows twice, instead of founding a Settlement with C, C and placing its Outpost. So the hints change ("Clear every cave to grow the land", "New caves wait at the edge"), the quest ids become grow2 / camp / grow5 instead of found / Outpost / camp, and the panel shows Quest 12/n instead of 13/n. The save test is of the grown game (camps, shop, land level 2) instead of two cities, and the saved hint is "caves" instead of "found".
+  - `test_neutral_camps.gd`: the camp quest index 12 becomes 11 (the camp quest is 12th since the Settlement quests went). Same checks.
+  - `test_auto_jobs.gd`: `test_settlement_auto` went (a Settlement's own Auto and Always switch), with its helper.
+  - `test_shop.gd`: the Settlement part of `_test_cities` went (founding one, its own locks, the Outpost, a city unlock, switching cities); "a realm unlock opens it in the city" stays. The Outpost's influence check went.
+  - `test_tech_tree.gd`: "a Settlement founded later has every new bonus" and "Stone Walls is unlocked there too" went.
+  - `test_yards.gd`: `town()` no longer takes a shared stock (the Settlements' shared stock is gone); the Outpost check and `test_settlements` (home first, then the Settlements) went.
+  - `test_carriers.gd`: "an Outpost or a House is not a depot" becomes "a House is not" (the Outpost type is gone).
+  - `test_impress.gd`: not changed. It has one check per building type, and the Outpost type is gone, so it has 103 checks instead of 104.
+  - Deleted with the Settlements (4c, step 3): `test_settlements.gd`, `settlement_sim.gd`, `settlement_shot.gd` (each with its `.uid`).
+- **New tests:** `test_save_v8.gd` (156), `test_map_grow.gd` (67), `test_new_land.gd` (36), `test_big_map.gd` (124); `grow_sim.gd`, `grow_perf.gd`, `grow_shot.gd`, `phone_grow.js`; 4 fixtures written by the old game.
+- **What is NOT verified:**
+  - The Windows exe: not built or run (Linux here). `build/CornerKingdoms_win64.zip` on main is the old game.
+  - A real phone and Safari: only Chromium's iPhone 13 emulation with software WebGL.
+  - Hand play of all 5 growths in real time. The growths are driven by the suites, grow_sim (soldiers really fight every cave), grow_shot and the phone run (which loads saves).
+  - The sound of the growth (a dummy audio driver here).
+  - Frame times on hardware with a GPU (native headless and software-rendered web here).
+- **Open questions for Jamie** (nothing below is done):
+  1. Balance from the 4th land on (your 5a numbers, unchanged). A plain army of 6 loses 115-127 soldiers per land there (20-22 armies, about half an hour of fighting). Keep it, or soften the later lands (for example x(1 + 0.15k), or waves +floor(k/3))?
+  2. test_big_map found and fixed two bugs. One is in this branch's code (minimap `tile_px`). The other is in older code: a Gate placed inside a cave's leash stayed open in that leash grid until the next full rebuild. Merging this branch fixes that one on main too.
+  3. From before this work: on a touch screen the status line's hint "Tap build  Hold order  2-finger hold queues  2-finger drag pans" is cut after "2-finger drag p". Shorten it?
+  4. The pause menu (a modal, unchanged) reaches y 217 on the web while the game is paused. I counted it outside the "every UI piece above y = 208" rule, as before. Is that right?
+  5. Merge to main, the site and Vercel: waiting for your "push".
+- **Commits on `claude/growing-map`** (from origin/main 7e8c974; no PR; main, the site and Vercel untouched): 56cd1f9, c6a1bf1 (baseline, design, your answers), 0214eb4 (save version 8 + growth; Settlements removed), a0db1e2 (core and new-land suites), cc20b6d, f80be87 (step 6 part + handover), ea07a2a (step 6), 1d80549 (step 7), 1adab0b (step 8), 9d9678f (step 9), and this PROGRESS commit.
