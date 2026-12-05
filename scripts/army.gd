@@ -228,11 +228,13 @@ func _on_bounds_changed(_old: Rect2i, _new: Rect2i) -> void:
 	rebuild_nav_full()
 
 
-## A removed building's tiles must open up again, so the full rebuild (plain
-## rebuild_nav() never clears a solid point).
+## A removed building's tiles must open up again. Growing map chat (step 6):
+## only its own tiles are set again, by the rules of rebuild_nav() (the full
+## rebuild of every tile and every leash took ~36 ms at 168 x 140).
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
 	tower_cd.erase(_id)
-	rebuild_nav_full()
+	for c in model.footprint(_info.origin, _info.size):
+		_nav_cell(c)
 	if not walls_enabled or not catalog.get_type(str(_info.get("type", ""))).get("wall", false):
 		return
 	var broken_cells := model.footprint(_info.origin, _info.size)
@@ -318,6 +320,28 @@ func rebuild_nav() -> void:
 				foe_astar.set_point_solid(c, true)
 	for id in leash:
 		_build_leash(id)
+
+
+## Tiles whose walkability changed (a map object broke, a camp hall went):
+## only those are set again in every grid (a full rebuild is ~36 ms at 168 x 140).
+func update_cells(cells: Array) -> void:
+	for c in cells:
+		_nav_cell(c)
+
+
+## One tile of every grid (soldiers, foes, each leash), by the rules of
+## rebuild_nav() and _build_leash().
+func _nav_cell(c: Vector2i) -> void:
+	var walk := walkable(c)
+	var gate := walk and gate_at(c)
+	if astar.is_in_boundsv(c):
+		astar.set_point_solid(c, not walk)
+		foe_astar.set_point_solid(c, not walk or gate)
+	for lid in leash:
+		var L: Dictionary = leash[lid]
+		var g: AStarGrid2D = L.astar
+		if g.is_in_boundsv(c):
+			g.set_point_solid(c, not walk or gate or not _in_leash_area(L, center_of(c)))
 
 
 ## Like rebuild_nav(), but first clears every solid point, so tiles that
@@ -1151,6 +1175,13 @@ static func kick_offset(u: Dictionary) -> Vector2:
 	return Vector2(u.get("kick", Vector2i.ZERO)) if u.get("kick_t", 0.0) > 0.0 else Vector2.ZERO
 
 
+## Camp id -> true: that camp's guards skip their turn (camps.gd puts a camp
+## of a grown map's newer land to sleep while nobody is near it and it is off
+## screen; growing map chat, step 6: patrolling guards were the biggest
+## per-frame cost of a big land).
+var asleep := {}
+
+
 ## Advance everything by `delta` seconds (tests call this directly).
 func step(delta: float) -> void:
 	time += delta
@@ -1159,6 +1190,8 @@ func step(delta: float) -> void:
 			continue
 		u.cooldown = maxf(0.0, u.cooldown - delta)
 		if u.get("static", false):
+			continue
+		if not asleep.is_empty() and u.has("camp") and asleep.has(u.camp):
 			continue
 		if u.get("windup", 0.0) > 0.0:
 			u.windup -= delta

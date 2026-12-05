@@ -29,6 +29,9 @@ var bounds: Rect2i:
 
 var _cells: Dictionary = {}      # Vector2i -> building id
 var _buildings: Dictionary = {}  # building id -> {"type": String, "origin": Vector2i, "size": Vector2i}
+## Goes up by one each time a building is placed or removed, before the signal
+## (caches such as economy.is_active compare it, whatever order listeners run in).
+var buildings_revision := 0
 var _next_id: int = 1
 ## Map features: Vector2i -> "water", "cave", "rock" or "object". Nothing can be built on
 ## them and nobody walks through them (see walkers.gd / army.gd).
@@ -115,6 +118,7 @@ func place(type_id: String, origin: Vector2i, size: Vector2i) -> int:
 	_buildings[id] = {"type": type_id, "origin": origin, "size": size}
 	for cell in footprint(origin, size):
 		_cells[cell] = id
+	buildings_revision += 1
 	building_placed.emit(id)
 	return id
 
@@ -149,6 +153,7 @@ func remove_at(cell: Vector2i, extra := {}) -> bool:
 	for c in footprint(info.origin, info.size):
 		_cells.erase(c)
 	_buildings.erase(id)
+	buildings_revision += 1
 	var sent: Dictionary = info.duplicate()
 	if not extra.is_empty():
 		sent.merge(extra, true)

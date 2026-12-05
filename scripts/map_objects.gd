@@ -109,7 +109,7 @@ func _on_unit_died(u: Dictionary) -> void:
 func _break(o: Dictionary) -> void:
 	o.broken = true
 	model.set_terrain(o.tile, "")
-	army.rebuild_nav_full()
+	army.update_cells([o.tile])   # only its tile opens (growing map chat: no full rebuild)
 	queue_redraw()
 
 

@@ -99,7 +99,7 @@ func place_all(avoid_buildings := false) -> int:
 func place_land(k: int, scan: Rect2i, old_land: Rect2i, want: int, mult: float) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s:camps:land:%d" % [town.map_id, k])
-	var cands := candidates(true, scan, old_land)
+	var cands := candidates(true, scan, old_land, 2)
 	for i in range(cands.size() - 1, 0, -1):   # seeded shuffle
 		var j := rng.randi_range(0, i)
 		var tmp = cands[i]
@@ -139,8 +139,9 @@ func next_id() -> String:
 
 ## Hall origins (2x2) where a camp may go. `scan`: where hall tiles may be
 ## (empty = the whole land); `outside`: no hall tile in this rectangle (map
-## growth: the old land).
-func candidates(avoid_buildings := false, scan := Rect2i(), outside := Rect2i()) -> Array:
+## growth: the old land); `stride`: look at every n-th origin only (map growth:
+## 2, the band of a big land is wide).
+func candidates(avoid_buildings := false, scan := Rect2i(), outside := Rect2i(), stride := 1) -> Array:
 	var model: GridModel = town.model
 	var r := ring()
 	var land := model.bounds
@@ -150,8 +151,8 @@ func candidates(avoid_buildings := false, scan := Rect2i(), outside := Rect2i())
 	var st: Array = town.map_data.get("start_camera_tile", [model.width / 2, model.height / 2])
 	var start := Vector2(int(st[0]), int(st[1])) + Vector2(0.5, 0.5)
 	var out: Array = []
-	for y in range(scan.position.y, scan.end.y - 1):
-		for x in range(scan.position.x, scan.end.x - 1):
+	for y in range(scan.position.y, scan.end.y - 1, stride):
+		for x in range(scan.position.x, scan.end.x - 1, stride):
 			var o := Vector2i(x, y)
 			if outside.size != Vector2i.ZERO and outside.intersects(Rect2i(o, Vector2i(2, 2))):
 				continue
@@ -317,6 +318,7 @@ func tick(delta: float) -> void:
 		return
 	var step := CHECK_EVERY - _left
 	_left = CHECK_EVERY
+	_doze()
 	for c in camps:
 		if c.won or c.get("lost", false):
 			continue
@@ -332,6 +334,39 @@ func tick(delta: float) -> void:
 			if c.calm >= float(cfg.get("calm_after", 10)):
 				c.calm = 0.0
 				_set_hostile(c, false)
+
+
+## Camps of a grown map's newer land (those with a "mult") sleep while calm,
+## off screen and with no soldier or raider within ring + WAKE_TILES tiles:
+## their guards stand still (army.asleep) instead of patrolling unseen. The
+## map's own camps never sleep, so nothing changes on a map that never grew.
+const WAKE_TILES := 12.0
+
+
+func _doze() -> void:
+	var army: Node2D = town.army
+	var cam_rect := Rect2()
+	var cam: Camera2D = town.main.get("camera") if town.main else null
+	if cam and cam.get("cam") != null:
+		cam_rect = Rect2(Vector2(cam.cam), Vector2(cam.view_size)).grow((ring() + 2.0) * TILE)
+	for c in camps:
+		if not c.has("mult"):
+			continue
+		var id := str(c.id)
+		var awake: bool = c.won or c.get("lost", false) or c.hostile
+		var center: Vector2 = c.center * TILE
+		if not awake and cam_rect.has_area() and cam_rect.has_point(center):
+			awake = true
+		if not awake:
+			var reach := (ring() + WAKE_TILES) * TILE
+			for u in army.units:
+				if (u.side == "player" or u.has("raid")) and u.pos.distance_to(center) <= reach:
+					awake = true
+					break
+		if awake:
+			army.asleep.erase(id)
+		else:
+			army.asleep[id] = true
 
 
 ## Guards that aren't fighting go for the nearest intruder.
@@ -358,7 +393,7 @@ func _win(c: Dictionary) -> void:
 	var hall: Dictionary = town.catalog.get_type(str(cfg.get("hall", "camp_hall")))
 	if not hall.is_empty():
 		town.model.place(str(hall.id), c.origin, hall.size)
-	town.army.rebuild_nav_full()
+	town.army.update_cells(town.model.footprint(c.origin, Vector2i(2, 2)))   # only the hall's tiles
 	var paid := {}
 	var rw: Dictionary = cfg.get("reward", {})
 	for r in rw:
@@ -380,7 +415,7 @@ func _overrun(c: Dictionary) -> void:
 	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
 		town.model.set_terrain(cell, "")
 	town.army.leash.erase(leash_id(c))
-	town.army.rebuild_nav_full()
+	town.army.update_cells(town.model.footprint(c.origin, Vector2i(2, 2)))   # only the hall's tiles
 	_sync()
 	town.notify("%s was overrun!" % c.name, 5.0)
 	queue_redraw()
@@ -444,6 +479,7 @@ func clear_all() -> void:
 				town.model.set_terrain(cell, "")
 		town.army.leash.erase(leash_id(c))
 	camps.clear()
+	town.army.asleep.clear()
 	_sync()
 
 

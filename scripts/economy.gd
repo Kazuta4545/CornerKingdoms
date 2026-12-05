@@ -245,10 +245,32 @@ func refund_for(type: Dictionary) -> Dictionary:
 
 # --- Production -------------------------------------------------------------
 
+## Building id -> is_active() (growing map chat, step 6: production_rates()
+## asks every frame for every building, and a needs_near rule walks every
+## building, so a big city paid that squared each frame). Without a source
+## check it only depends on which buildings stand where, so it is thrown away
+## whenever model.buildings_revision moves.
+var _active := {}
+var _active_rev := -1
+
+
 ## False when the building's needs_adjacent / needs_near rule or the optional
 ## source check is not met (it produces nothing).
 func is_active(id: int) -> bool:
-	var info := model.get_building(id)
+	if source_check.is_valid():   # a source check may look at more than the buildings
+		return _compute_active(id)
+	if _active_rev != model.buildings_revision:
+		_active.clear()
+		_active_rev = model.buildings_revision
+	if not _active.has(id):
+		_active[id] = _compute_active(id)
+	return _active[id]
+
+
+func _compute_active(id: int) -> bool:
+	var info: Dictionary = model.buildings_view().get(id, {})
+	if info.is_empty():
+		return false
 	var type := catalog.get_type(info.type)
 	var need := str(type.get("needs_adjacent", ""))
 	if need != "" and not _touches_type(info, need):

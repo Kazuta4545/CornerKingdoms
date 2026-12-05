@@ -23,6 +23,7 @@ const FX_DIR := "res://assets/sprites/fx/"
 const VARIANTS := 3
 ## door_of() found no walkable tile ((-1, -1) is real land once the map grew).
 const NO_DOOR := GridModel.NO_TILE
+var _cheapest := 1.0   ## the cheapest walk_cost (every tile weight is scaled by it)
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -49,17 +50,49 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	rebuild()
 
 
-func _on_building_placed(_id: int) -> void:
-	rebuild()
+## Growing map chat (step 6): a building or a map object only changes its own
+## tiles, so only those are set again (the whole grid was rebuilt each time:
+## ~9 ms at 168 x 140); then the villagers' routes are planned again.
+func _on_building_placed(id: int) -> void:
+	var info: Dictionary = model.buildings_view().get(id, {})
+	if info.is_empty():
+		rebuild()
+		return
+	for c in model.footprint(info.origin, info.size):
+		_cell(c)
+	replan()
 
 
-func _on_building_removed(_id: int, _info: Dictionary) -> void:
-	rebuild()
+func _on_building_removed(_id: int, info: Dictionary) -> void:
+	for c in model.footprint(info.origin, info.size):
+		_cell(c)
+	replan()
 
 
 ## A map object broke (its "object" terrain cleared): paths may open up.
-func _on_terrain_changed(_cell: Vector2i) -> void:
-	rebuild()
+func _on_terrain_changed(cell: Vector2i) -> void:
+	_cell(cell)
+	replan()
+
+
+## One tile of the grid, by the same rules as _rebuild_grid().
+func _cell(c: Vector2i) -> void:
+	if not astar.is_in_boundsv(c):
+		return
+	if model.terrain_at(c) != "":
+		astar.set_point_solid(c, true)   # lakes and caves
+		return
+	var id := model.building_at(c)
+	if id == GridModel.NO_BUILDING:
+		astar.set_point_solid(c, false)
+		astar.set_point_weight_scale(c, 1.0 / _cheapest)
+		return
+	var type := catalog.get_type(model.buildings_view()[id].type)
+	if type.has("walk_cost"):
+		astar.set_point_solid(c, false)
+		astar.set_point_weight_scale(c, maxf(float(type.walk_cost), 0.01) / _cheapest)
+	else:
+		astar.set_point_solid(c, true)
 
 
 # --- Path-finding -----------------------------------------------------------
@@ -83,6 +116,7 @@ func _rebuild_grid() -> void:
 	for t in catalog.types:
 		if t.has("walk_cost"):
 			cheapest = minf(cheapest, maxf(float(t.walk_cost), 0.01))
+	_cheapest = cheapest
 	for y in range(land.position.y, land.end.y):
 		for x in range(land.position.x, land.end.x):
 			var c := Vector2i(x, y)

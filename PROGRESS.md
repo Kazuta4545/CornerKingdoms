@@ -2404,7 +2404,7 @@ Jamie's task: ONE map per game that grows. Clearing every cave of the current la
 - [x] Step 3: save migration (tests first); the Settlement code went with it (4c)
 - [x] Step 4: growth core + trigger
 - [x] Step 5: new land content
-- [ ] Step 6: big-grid performance and UI (measure, fix)
+- [~] Step 6: big-grid performance and UI: the fixes and the native + web measurements are done; `tests/test_big_map.gd` and the 400-building web run are still to do (PAUSED 2026-12-05 at Jamie's request, see "Step 6" below)
 - [ ] Step 7: Settlement flow out of the player's game
 - [ ] Step 8: sims before / after
 - [ ] Step 9: phone + web
@@ -2538,3 +2538,39 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
 - **`test_new_land.gd`, 36 checks:** step 1 brings 3 caves at x1.2 with the map wave patterns and +25% rewards; an enemy there has HP and damage x1.2, the difficulty slider multiplies on top and back; a new cave can be cleared and pays; its dungeon is x1.2; step 5 brings 5 caves at x2.0 with waves +2. Next to the real v7 town built out to the old edges (the all-caves fixture), steps 1-5 keep every rule (on the new land past the 3-tile strip, 1-6 tiles from the outer edge, no building in a leash, leashes apart, the Keep rule, every cave reachable on foot) and no building is walled in. 2-4 map objects per step with their still units, breakable; lakes and rocks; the home biome; one camp per step with its hall on the new land and 6 guards at x1.2; unique camp ids. Two identical games get identical land, Whispering Woods other land. **All 20 maps grow 5 times by these rules.**
 - The first run of the suite found a real gap: a camp's hall could stand inside the 3-tile strip next to the old land (now halls keep off the strip too). Teeth: terrain allowed in the strip -> 6 failures; a leash allowed to hold buildings (and caves pushed inward) -> 7; no wave step -> 1; no multiplier on cave enemies -> 3.
 - **Known flaky check (not from this work):** `test_neutral_camps` "guards attack the intruder" fails about 1 run in 6; it does the same on the start commit 7e8c974 (6 runs there: 1 failure).
+
+### Step 6: big-grid performance (in progress; paused 2026-12-05 for a handover)
+- **Where the time went at 168 x 140** (`tests/grow_perf.gd`, native headless with Godot's 6.9 ms idle sleep switched off): every water frame (1.5 a second) drew the whole terrain again (22-45 ms); removing a building rebuilt every army grid (36 ms); every placement or removal rebuilt the villagers' grid (9 ms); `production_rates()` asked every building's needs_near rule every frame (squared in the city size); camp guards on the far new land patrolled unseen (about half the army's time per frame).
+- **Fixes (no rule or number changes; the same results, less work):**
+  - `terrain_view.gd`: the land is drawn in 16 x 16 chunks, each drawn once; a chunk's water tiles sit on their own layer over it, and only those layers are drawn again when the water frame changes; a tile change redraws its chunk and its neighbours' chunks. Water is opaque, so this looks exactly like the old one-pass drawing: **128 window shots (4 maps x 16 camera spots x both water frames) are pixel-identical to the start commit** (xvfb + opengl3; 90 of them show water).
+  - `walkers.gd`: a placed / removed building or a changed tile sets only its own tiles again (`_cell`, the same rules as the full rebuild).
+  - `army.gd`: a removed building, a broken map object and a won or overrun camp set only their tiles again in every grid (`update_cells` / `_nav_cell`); the full rebuild stays for growth, load and the dungeon door.
+  - `economy.gd`: `is_active()` is cached until `GridModel.buildings_revision` moves (it goes up before every placed / removed signal, so listener order can't serve a stale answer); with a `source_check` hook it is never cached.
+  - `camps.gd` / `army.gd`: a camp of a grown map's newer land (only those carry "mult") sleeps while calm, off screen and with no soldier or raider within ring + 12 tiles: its guards skip their turn (`army.asleep`). The map's own camps never sleep, so a map that never grew is untouched. Army step at size 5: 0.72 -> 0.28 ms.
+- **Suites after the fixes: 48 suites, 3006 passed, 0 failed.** The first full run caught a real mistake in the activity cache (it kept answers made before a test set `source_check`: 7 failures in test_carriers / test_storehouse); fixed by the revision rule above. The leak lines at exit are audio playbacks still playing when a suite quits; their counts move from run to run on the start commit too (test_army: 14 there, 18-20 here).
+- **Native frame time, ms** (grow_perf: the Keep at (22, 18), the city as a fixed ring pattern of Houses / Farms / Woodcutters / Roads, every cave cleared before each growth):
+
+| | start commit 7e8c974, 48 x 40, 150 buildings | branch, 48 x 40, 150 | branch before step 6, size 5 (168 x 140), 150 | branch now, size 5, 150 | branch before step 6, size 5, 400 | branch now, size 5, 400 |
+|---|---|---|---|---|---|---|
+| frame, camera still: mean / p95 / max | 2.87 / 4.01 / 7.60 | 1.79 / 2.45 / 4.71 | 4.00 / 5.56 / 26.55 | **2.44 / 3.35 / 5.35** | 11.91 / 24.31 / 44.16 | 5.24 / 8.38 / 15.77 |
+| frame, camera panning: mean / p95 / max | 2.67 / 3.91 / 7.86 | 1.70 / 1.83 / 3.81 | 3.91 / 4.81 / 22.64 | **2.34 / 2.67 / 7.72** | 11.87 / 24.64 / 40.52 | 5.18 / 8.39 / 16.93 |
+| place a House + its frame: mean / max | 14.89 / 19.45 | 10.15 / 11.73 | 23.87 / 37.32 | 11.36 / 12.90 | 63.78 / 87.05 | 29.82 / 33.51 |
+| remove a House + its frame: mean / max | 18.39 / 21.53 | 10.13 / 11.63 | 63.36 / 77.78 | 11.49 / 13.27 | 110.47 / 173.15 | 30.60 / 37.83 |
+| frame with a water frame change (worst of 5) | 4.07 (whole map) | 2.40 | 22.18 (whole map) | 3.60 | 45.32 (whole map) | 10.70 (mostly the city's own frame) |
+| whole terrain drawn again (now only growth / load) | 4.35 | 5.61 | 22.18 | 22.77 | 45.32 | 28.77 |
+| army grids full rebuild (now only growth / load / dungeon door) | 3.29 | 3.50 | 36.15 | 36.13 | 35.63 | 36.82 |
+| villagers' grid full rebuild (now only growth / load) | 1.66 | 1.67 | 8.96 | 9.24 | 10.57 | 11.54 |
+| minimap full refresh (now only growth / load) | 1.93 | 2.45 | 23.20 | 24.87 | 24.22 | 25.74 |
+| growth steps 1-5 | - | - | 43 / 79 / 156 / 189 / 221 | 25 / 40 / 59 / 85 / 116 | 37 / 73 / 101 / 146 / 197 | 24 / 40 / 61 / 88 / 125 |
+
+- **Web frame time, ms** (official 4.7.2 web templates, SHA-512 of the .tpz matched the official SHA512-SUMS.txt, only the web_*.zip installed; a copy of each project with `tools/web_perf/` as its main scene; headless Chrome 158 with software WebGL (ANGLE -> Vulkan -> llvmpipe), 512 x 512 page; work per frame = first `_process` of the frame to `frame_post_draw`; 600 frames; 0 console errors in every run):
+
+| | start commit, 48 x 40, 150 | branch, 48 x 40, 150 | branch, size 5, 150 (run 1) | branch, size 5, 150 (run 2) |
+|---|---|---|---|---|
+| work, camera still: mean / p95 / max | 21.45 / 31.9 / 48.9 | 16.5 / 22.5 / 46.8 | **17.63 / 24.6 / 34.1** | **18.41 / 26.6 / 39.4** |
+| work, camera panning: mean / p95 / max | 21.47 / 30.7 / 42.7 | 11.47 / 16.0 / 25.9 | 13.32 / 19.6 / 51.4 | 12.95 / 19.7 / 30.6 |
+| time between frames, camera still: mean | 59.5 | 49.0 | 49.0 | 51.6 |
+
+- So with the same city the fully grown map is **not slower than the start commit** (native and web). A city of 400 buildings (more than 48 x 40 can hold) costs more per frame and per placement; that is the city's size, not the map's (the same per-building costs as before: the grid view draws every building and the influence ring 8 times a second, `territory.cells()` 3.7 ms with 341 sources after a change, `jobs._on_placed` 2.9 ms).
+- **Still to do in step 6:** `tests/test_big_map.gd` (camera limits and minimap mapping / clicks at size 5; walker, carrier and army paths over negative tiles; chunks cover the land exactly once and the water layers hold exactly the water tiles; after places, removals, a broken object and a won camp every incremental grid equals a full rebuild; raids at size 5 incl. a revenge raid from a new-land cave with its mult; 4x4 Storehouse piles on negative tiles; Auto jobs at size 5); maybe `camps._add_camp` -> `update_cells(hall)` instead of a full rebuild (36 ms per camp at size 5, so about 0.2 s more load time with 6 camps); the web run at size 5 with 400 buildings.
+- **Paused here (2026-12-05)** at Jamie's request to hand over to a cloud session. Not pushed: this session's GitHub access stayed read-only, so the branch was handed to Jamie as a git bundle (`CornerKingdoms-growing-map.bundle`, commits after 7e8c974).
