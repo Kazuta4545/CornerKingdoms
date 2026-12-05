@@ -2793,43 +2793,60 @@ def _mound(cv, cx, cy, r, ramp, rnd, kind):
             elif kind == "food" and rnd.random() < 0.09:
                 c = rnd.choice((light, dark))
             cv.px(x, y, c)
-    if kind == "wood":                                     # a sawn log end: face and rings
-        for y in range(cv.h):
-            for x in range(cv.w):
-                d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / r
-                if d <= 0.72:
-                    cv.px(x, y, "brown3" if 0.30 < d <= 0.50 else ("brown5" if x + y < cx + cy else "brown4"))
-        cv.px(int(cx), int(cy), "brown1")
-    elif kind == "gold":
+    if kind == "gold":
         cv.px(int(cx - r * 0.45), int(cy - r * 0.45), "white")
     elif kind == "stone":
         cv.px(int(cx - r * 0.4), int(cy - r * 0.4), "white")
 
 
+def _log(cv, y0, x0, x1):
+    """A 3 px horizontal log: a round pale sawn end at x0 and a cylindrical body
+    (lit top, mid bark, dark underside) out to x1. Used for the wood heap."""
+    for x in range(x0 + 2, x1 + 1):
+        cv.px(x, y0, "brown4")
+        cv.px(x, y0 + 1, "brown3")
+        cv.px(x, y0 + 2, "brown1")
+    for (dx, dy, c) in [(1, 0, "brown1"), (0, 1, "brown1"), (1, 1, "brown5"), (2, 1, "brown1"),
+                        (0, 2, "brown1"), (1, 2, "brown5"), (2, 2, "brown4"), (1, 3, "brown1")]:
+        cv.px(x0 + dx, y0 + dy, c)
+
+
 def make_store_piles():
-    """Four rounded heaps (one per resource), empty plus 5 fill steps, drawn in
-    the four corner pens of the 2x2 Storehouse by scripts/store_yards.gd. 9 x 9."""
+    """Four heaps (one per resource), empty plus 5 fill steps, drawn in the four
+    corner pens of the 2x2 Storehouse by scripts/store_yards.gd. 9 x 9.
+    Wood is a stack of sawn logs (so it never reads as a brown blob); stone, gold
+    and food are rounded mounds. Steps grow in length then in number of logs."""
     files = []
-    steps = [
+    mounds = [
         [(4.5, 4.5, 2.4)],
         [(3.8, 4.0, 2.9), (6.0, 6.0, 2.0)],
         [(3.8, 3.8, 3.3), (6.2, 5.8, 2.5), (2.4, 6.4, 2.0)],
         [(3.8, 3.8, 3.6), (6.4, 5.8, 2.7), (2.4, 6.4, 2.3), (6.4, 2.4, 2.0)],
         [(6.4, 2.4, 2.4), (2.4, 2.4, 2.3), (4.5, 4.2, 3.9), (6.4, 6.4, 2.7), (2.4, 6.4, 2.5), (4.5, 7.0, 2.0)],
     ]
+    wood_logs = [
+        [(6, 2, 8)],
+        [(6, 0, 8)],
+        [(3, 0, 8), (6, 0, 8)],
+        [(0, 2, 8), (3, 0, 8), (6, 0, 8)],
+        [(0, 0, 8), (3, 0, 8), (6, 0, 8)],
+    ]
     palettes = {
-        "wood": ("brown3", "brown2", "brown2", "brown1"),
         "stone": ("grey3", "grey2", "blue1", "grey0"),
         "gold": ("gold3", "gold2", "gold1", "gold0"),
         "food": ("white", "brown5", "brown4", "brown2"),
     }
-    seeds = {"wood": 50, "stone": 100, "gold": 200, "food": 150}
+    seeds = {"stone": 100, "gold": 200, "food": 150}
     for n in range(1, 6):
         for res in YARD_RESOURCES:
-            rnd = random.Random(seeds[res] + n)
+            rnd = random.Random(seeds.get(res, 0) + n)
             cv = Canvas(9, 9)
-            for (cx, cy, r) in steps[n - 1]:
-                _mound(cv, cx, cy, r, palettes[res], rnd, res)
+            if res == "wood":
+                for (y0, x0, x1) in wood_logs[n - 1]:
+                    _log(cv, y0, x0, x1)
+            else:
+                for (cx, cy, r) in mounds[n - 1]:
+                    _mound(cv, cx, cy, r, palettes[res], rnd, res)
             cv.outline()
             files.append(cv.save(f"piles/{res}_{n}.png"))
     return files
