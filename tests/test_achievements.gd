@@ -16,8 +16,11 @@ func _initialize() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	Village.forced = 1
 	var AchScript = load("res://scripts/achievements.gd")
+	# Isolate: many suites touch user://test_achievements.json (remove or save it),
+	# and two runs at once would race on it. A unique file keeps this test honest.
+	AchScript.file_override = "user://test_achievements_isolated.json"
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(AchScript.file_path()))
-	check(AchScript.file_path() == "user://test_achievements.json", "tests use their own achievements file")
+	check(AchScript.file_path() == "user://test_achievements_isolated.json", "the test uses its own isolated achievements file")
 	main = await new_main()
 	_test_data()
 	await _test_unlocks()
