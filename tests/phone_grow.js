@@ -199,7 +199,7 @@ const check = (ok, what) => { checks.push([!!ok, what]); console.log(ok ? 'PASS'
   // 1. A new game: the Keep by touch, then Save game.
   await g.tap(120, 90, 1500);
   let s = await saveNow('new game', 'phone_0_saved.png');
-  check(s && s.version === 8 && s.level === 0 && s.land.join('x') === '48x40' && s.buildings === 1,
+  check(s && s.version === 9 && s.level === 0 && s.land.join('x') === '48x40' && s.buildings === 1,
     `new game saved by touch (version ${s && s.version}, land ${s && s.land.join('x')}, ${s && s.buildings} building: the Keep)`);
   // 2. The old v7 save with every cave cleared: it grows when loaded.
   const fx = summary(fs.readFileSync(fixture, 'utf8'));
@@ -207,7 +207,7 @@ const check = (ok, what) => { checks.push([!!ok, what]); console.log(ok ? 'PASS'
   await openGame();
   await loadByTouch('phone_1_v7_loaded_grows.png');
   s = await saveNow('v7 save loaded');
-  check(s && s.version === 8 && s.level === 1 && s.land.join('x') === '72x60' && s.buildings === fx.buildings,
+  check(s && s.version === 9 && s.level === 1 && s.land.join('x') === '72x60' && s.buildings === fx.buildings,
     `the v7 save (version ${fx.version}, ${fx.buildings} buildings) loaded by touch and the land grew at once: version ${s && s.version}, level ${s && s.level}, ${s && s.land.join('x')}, ${s && s.buildings} buildings`);
   // 3. A House, a two-finger scroll, a minimap jump.
   let r = await buildHouse(s, 'phone_2_built.png', 'level 1');

@@ -27,6 +27,9 @@ HANDOVER_*.md
 __pycache__/
 *.pyc
 
+# Node (tests/phone_*.js: Playwright)
+node_modules/
+
 # OS junk
 Thumbs.db
 desktop.ini
