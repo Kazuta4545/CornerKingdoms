@@ -36,6 +36,7 @@ const CameraScript := preload("res://scripts/camera_rig.gd")
 const ArmyScript := preload("res://scripts/army.gd")
 const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
+const HudFadeScript := preload("res://scripts/hud_fade.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
@@ -69,6 +70,7 @@ var touch: Node                  ## touch_input.gd (long press, queued touch ord
 ## True on phones/tablets/touch screens: the status line shows touch hints.
 var touch_mode := false
 var hud: VBoxContainer           ## hud.gd (minimap + army buttons)
+var hud_fade: Node               ## hud_fade.gd: panels over the map fade to 50%
 var stock_label: PanelContainer  ## stock_bar.gd; `.text` = economy.stock_text()
 var _selected: Dictionary = {}
 var open_barracks := GridModel.NO_BUILDING   ## Barracks whose train row is shown
@@ -191,6 +193,11 @@ func _ready() -> void:
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
+	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
+	hud_fade = HudFadeScript.new()
+	add_child(hud_fade)
+	hud_fade.add(stock_label)   # top bar across the map's first rows
+	hud_fade.add(hud)           # minimap + army / People / view buttons
 	research = ResearchScript.new()
 	add_child(research)
 	research.setup(self)
@@ -206,6 +213,8 @@ func _ready() -> void:
 		village = VillageScript.new()
 		add_child(village)
 		village.setup(self)
+		hud_fade.add(village.quest_panel)          # top-left overlay
+		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
 	_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
@@ -229,6 +238,7 @@ func _ready() -> void:
 	menu.build(settings)
 	if village:
 		village.setup_late()   # pages in the pause menu
+		hud_fade.add(village.achievements.toast)   # achievement toast (built here)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
 	menu.opened.connect(func(): sfx.play("menu_open"))
 	menu.closed.connect(func(): sfx.play("menu_close"))
