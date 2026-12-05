@@ -11,7 +11,7 @@
     { "id": "new_horizons", "name": "New Horizons", "info": "Grow the land", "when": { "type": "grow", "count": 1 } },
     { "id": "realm_of_three", "name": "Vast Realm", "info": "Grow the land 5 times", "when": { "type": "grow", "count": 5 } },
     { "id": "open_hand", "name": "Open Hand", "info": "Win over a neutral camp", "when": { "type": "camp", "count": 1 } },
-    { "id": "wide_lands", "name": "Wide Lands", "info": "Own 400 tiles in one city", "when": { "type": "influence", "tiles": 400 } },
+    { "id": "wide_lands", "name": "Wide Lands", "info": "Own 400 tiles of land", "when": { "type": "influence", "tiles": 400 } },
     { "id": "full_stores", "name": "Full Stores", "info": "Fill every store to its cap", "when": { "type": "full_store" } },
     { "id": "scholar", "name": "Scholar", "info": "Finish a tech", "when": { "type": "research", "count": 1 } },
     { "id": "delver", "name": "Delver", "info": "Slay a dungeon boss", "when": { "type": "boss" } },

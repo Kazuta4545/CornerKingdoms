@@ -6,7 +6,8 @@ extends "res://tests/test_base.gd"
 ## dungeon, map objects, units), the sizes, the 5th growth is the last,
 ## nothing happens twice, the new land is walkable and buildable only where
 ## influence reaches, the trigger, and that nothing of the Settlement flow is
-## left (no unlock line, no C prompt, no second city).
+## left (no unlock line, no C prompt, no second city, and no data or UI text
+## that speaks of Settlements, Outposts or several cities).
 ##   godot --headless --path . -s res://tests/test_map_grow.gd
 
 const PATH := "user://test_map_grow.cfg"
@@ -255,7 +256,65 @@ func _test_no_settlements() -> void:
 	check(main.catalog.get_type("outpost").is_empty() and not main.toolbar.type_ids().has("outpost"), "no Outpost type, no Outpost button")
 	check(main.village.quests.chain.all(func(q): return not str(q.goal).contains("found") and not str(q.goal).contains("outpost")), "no Settlement quest")
 	check(main.village.tutorial.hints.all(func(h): return not str(h.text).contains("Settlement") and not str(h.text).contains("Outpost")), "no Settlement hint")
+	# Step 7: no Settlement / several-cities wording anywhere a player can read it.
+	var bad := RegEx.create_from_string("(?i)settle|outpost|every city|cities|in one city|press c\\b|city button")
+	var hits: Array = []
+	for f in DirAccess.get_files_at("res://data"):
+		if f.ends_with(".json"):
+			var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/" + f))
+			if d is Dictionary:
+				d.erase("info")   # the file's own note for developers (nested "info" texts are shown)
+			_bad_strings(d, f, bad, hits)
+	check(hits.is_empty(), "no data text speaks of Settlements, Outposts or several cities %s" % str(hits))
+	# The live UI: every label, button and tooltip, with the shop, the People
+	# panel, the pause menu and its Achievements page open.
+	main.toolbar.open_shop()
+	main.village.people_panel.open()
+	main.toolbar.shop_button.mouse_entered.emit()
+	await frames(1)
+	var shop_tip: Array = main.toolbar._info_lines.get_children().map(func(l): return str(l.text))
+	check(shop_tip.size() == 3 and not " ".join(shop_tip).to_lower().contains("city"), "the Shop button's tip: %s" % str(shop_tip))
+	main.toolbar.shop_button.mouse_exited.emit()
+	main.open_menu()
+	main.village.achievements._refresh_page()
+	await frames(1)
+	var ui: Array = []
+	_ui_text(main.get_tree().root, ui)
+	var ui_hits: Array = ui.filter(func(t): return bad.search(t) != null)
+	check(ui.size() > 100 and ui_hits.is_empty(), "%d UI texts, none of them about Settlements or several cities %s" % [ui.size(), str(ui_hits)])
+	main.menu.close()
+	main.village.people_panel.close()
+	# A realm-wide quest unlock (quest 12) names the map, not "every city".
+	main.show_message("", 0.0)
+	main.village.shop.unlock(main.town, "manor", true)
+	var line: String = main.toolbar._status.text
+	check(line.begins_with("Manor unlocked in ") and not line.contains("city"), "the realm unlock line: '%s'" % line)
 	main.free()
+
+
+## Every string in `v` (a parsed json) that `bad` matches, as "file: text".
+func _bad_strings(v, where: String, bad: RegEx, out: Array) -> void:
+	if v is Dictionary:
+		for k in v:
+			_bad_strings(v[k], where, bad, out)
+	elif v is Array:
+		for x in v:
+			_bad_strings(x, where, bad, out)
+	elif v is String and bad.search(v) != null:
+		out.append("%s: %s" % [where, v])
+
+
+## The text of every Label, Button, LineEdit, RichTextLabel and tooltip under `n`.
+func _ui_text(n: Node, out: Array) -> void:
+	if n is Label or n is Button or n is LineEdit:
+		if str(n.text) != "":
+			out.append(str(n.text))
+	elif n is RichTextLabel:
+		out.append(n.get_parsed_text())
+	if n is Control and n.tooltip_text != "":
+		out.append(n.tooltip_text)
+	for c in n.get_children():
+		_ui_text(c, out)
 
 
 func _test_no_village() -> void:

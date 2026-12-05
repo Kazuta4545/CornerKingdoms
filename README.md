@@ -46,6 +46,11 @@ Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoi
 - **Tech tree**: build a Research hall and study techs (click it; tabs Tier 1 / 2 / 3). Tier 2 and 3 techs each need two earlier techs. **Stone Walls** unlocks the Stone Wall (2 Stone, 70 HP) and the **Gate**: soldiers and villagers walk through a Gate, raiders can't, so they break a wall or the gate instead. **Watchtowers** unlocks the Watchtower (shoots raiders within 5 tiles). Also: Granary (Storehouses +50%), Veterans (soldiers +2 HP), Field Medics (soldiers heal twice as fast), Delving (dungeon rewards +25%), Bulk Orders (buildings cost 15% less), Wide Banners (influence +1 tile).
 - **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About four minutes after you place your Keep it starts sending raiding parties (2 raiders, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select them and right click to send them somewhere else.
 
+### The growing map
+- **One map that grows.** Clear every cave of the land (the North Burrow doesn't count) and the land grows by itself on all four sides, with one short message: 48 x 40 tiles, then 72 x 60, 96 x 80, 120 x 100, 144 x 120 and 168 x 140 (at most 5 growths). Nothing moves: your buildings, your soldiers and the camera stay where they are, and the minimap keeps its size and zooms out.
+- **New land, new caves.** Each growth brings 3-5 new caves, a neutral camp, lakes, rocks and crates. Its enemies are tougher (HP and damage +20% per growth, one more enemy per wave every second growth) and its rewards bigger (+25% per growth). Clear them all and the land grows again. You can build on the new land where your influence reaches.
+- **Settlements are gone.** An older save that had Settlements still loads: your home city comes back whole and the game says "Settlements are gone."
+
 ## Build from source
 1. Install [Godot 4.7.2](https://godotengine.org/) (standard build).
 2. Clone this repo and open `project.godot` in Godot, then press F5.

@@ -504,7 +504,7 @@ func set_shop_mode(on: bool) -> void:
 		_style_button(shop_button, Color("e0b020"))
 		shop_button.pressed.connect(open_shop)
 		shop_button.mouse_entered.connect(_show_lines.bind(shop_button,
-			PackedStringArray(["[B] Shop", "This city's buildings", "Locked ones show their goal"])))
+			PackedStringArray(["[B] Shop", "Buildings to place", "Locked ones show their goal"])))
 		shop_button.mouse_exited.connect(_hide_info)
 		_closed_row.add_child(shop_button)
 	shop_open = not on

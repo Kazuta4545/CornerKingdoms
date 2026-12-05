@@ -98,7 +98,8 @@ func unlock(t: RefCounted, id: String, everywhere := false) -> void:
 
 func _announce(t: RefCounted, id: String, everywhere := false) -> void:
 	var nm: String = main.catalog.get_type(id).get("name", id)
-	var where: String = "every city" if everywhere else str(t.map_data.get("name", t.map_id))
+	# One city now (Settlements are gone), so a realm unlock names it too, never "every city".
+	var where: String = str(t.map_data.get("name", t.map_id))
 	main.show_message("%s unlocked in %s" % [nm, where], main.NEWS_SECONDS)
 	unlocked.emit(t.index, id)
 	village.emit_event("unlock", {"town": t.index, "id": id})

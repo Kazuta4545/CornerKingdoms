@@ -2405,7 +2405,7 @@ Jamie's task: ONE map per game that grows. Clearing every cave of the current la
 - [x] Step 4: growth core + trigger
 - [x] Step 5: new land content
 - [x] Step 6: big-grid performance and UI: the fixes, native + web measurements (also 400 buildings at size 5), `tests/test_big_map.gd` (124 checks; found and fixed 2 bugs), camps set only their hall tiles
-- [ ] Step 7: Settlement flow out of the player's game
+- [x] Step 7: Settlement flow out of the player's game (3 leftover lines changed, README section, 4 new checks)
 - [ ] Step 8: sims before / after
 - [ ] Step 9: phone + web
 - [ ] Step 10: final run, commit, push, report
@@ -2619,3 +2619,15 @@ Nothing that exists moves. The 5th growth is the last: clearing that land's cave
 | time between frames, camera still: mean | 58.78 | 49.64 | 58.37 |
 
 - So at the biggest size the game is still not slower than the start commit: with the same 150 buildings it is faster natively and on the web, and even a 400-building city at 168 x 140 costs no more per frame on the web than the start commit's 150 at 48 x 40.
+- **Suites on the step 6 commit ea07a2a (a clean copy of it): 49 suites, 3130 passed, 0 failed** (the 3006 before + test_big_map's 124), no script errors.
+
+### Step 7: Settlement flow out of the player's game (done)
+- The Settlement code, data and suites already went in step 3 (Jamie's 4c): no Settlement node, unlock line, C key, city button, Outpost type or button, Settlement quest, hint or achievement (`tests/test_map_grow.gd` "no Settlement flow is left" presses C twice and checks all that); `test_settlements`, `settlement_sim` and `settlement_shot` were deleted then.
+- Searched every text a player can see: every string in `data/*.json` (the top-level "info" of a file is a note for developers and never shown; nested "info" texts ARE shown: achievement lines, building and tech infos), the scenes, the scripts (status-line messages, labels, buttons, tooltips, the pause menu and its pages) and the README.
+- Three lines still spoke of several cities; changed (text only, no number changes):
+  - `shop.gd`: a realm-wide quest unlock (quest 12's Manor) said "Manor unlocked in every city"; now "Manor unlocked in <map name>", like every other unlock (one city now).
+  - `toolbar.gd`: the Shop button's tip "This city's buildings" -> "Buildings to place".
+  - `data/achievements.json`: Wide Lands "Own 400 tiles in one city" -> "Own 400 tiles of land".
+- Kept on purpose: "Settlements are gone." (what an old save with Settlements says when it loads: Jamie's 4c); code comments and the top-level "info" notes that still mention Outposts or settlements (never shown); `data/hostile_settlements.json` is the Northbarrow Clan's data (an enemy settlement, not the player's Settlements; its file name is never shown).
+- README: a new section "The growing map" (one map that grows on all four sides when every cave of the land is cleared, the six sizes, nothing moves, new caves and a camp per growth with the multipliers, building where influence reaches, and that old saves say "Settlements are gone.").
+- 4 new checks in `tests/test_map_grow.gd` (now 67): no string of any data file speaks of Settlements, Outposts or several cities; the live UI (every Label, Button, LineEdit, RichTextLabel and tooltip under the root, with the shop, the People panel, the pause menu and its Achievements page open: 159 texts) neither; the Shop tip's 3 lines; the realm unlock line names the map. **Seen failing on the old texts first** (a scratch copy with the three old lines): 63 passed, 4 failed, one per check. With the new texts: 67 passed, 0 failed; test_shop 65, test_achievements 30, test_tutorial_quests 67, test_scene 38, test_touch 17, test_menu 60, all 0 failed.
