@@ -2797,7 +2797,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - [x] Step 2: random trees (new games + grown land); old saves get trees once
 - [x] Step 3: Woodcutter radius, jobs, carriers; wood income in the sims
 - [x] Step 4: cone piles in 4 corners; test_yards + screenshots
-- [ ] Step 5: remove the population goal; quests + hints
+- [x] Step 5: remove the population goal; quests + hints
 - [ ] Step 6: delete dead files; check legacy systems
 - [ ] Step 7: full suites, sims, screenshots, iPhone 13, web export
 - [ ] Step 8: push, copy build to site, push, verify Vercel 0 errors
@@ -2834,3 +2834,7 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - The 4 resource piles are now CONES (straight-sided heaps; `_heap` taper `frac ** 1.7` -> linear) in the 4 corners of the Storehouse yard: Food bottom-left, Wood bottom-right, Stone top-left, Gold top-right. `make_store_piles()` draws all four as cones (wood keeps sawn log ends, gold keeps glints); the yard's 4 pads moved from a row (x 2/17/32/47) to the corners (`YARD_PAD_X/Y`).
 - `store_yards.gd`: `PAD_X` -> `[2, 49, 2, 49]`, `PILE_Y` -> `[43, 43, 35, 35]` (per-resource). `test_yards.gd` and `test_big_map.gd` position checks updated. `make_sprites.py` re-run: **palette check PASS**.
 - Full suite: 50 suites, all pass (`test_neutral_camps` had its one known flaky check fail once; green on re-run).
+
+### Step 5: no population goal + hint wording (done)
+- The worker/population gate (`economy.check_place`, `jobs == null` only) never applied in village mode, so the Woodcutter, Farm, Quarry and Market already place with no population. Added `test_trees.test_no_population` (5 checks) to lock it in.
+- The wood hint "Woodcutters must stand near a Storehouse" -> "Woodcutters chop trees near a Storehouse" (`data/hints.json`); `test_tutorial_quests` and `test_storehouse` updated to match. No quest text names population. `test_trees` now 40 checks.

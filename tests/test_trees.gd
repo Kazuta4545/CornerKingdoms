@@ -31,6 +31,7 @@ func _initialize() -> void:
 	test_source_gate()
 	test_chop_cycle()
 	test_no_worker()
+	test_no_population()
 	test_save_roundtrip()
 	test_tree_gen()
 	await test_scene_generation()
@@ -116,6 +117,19 @@ func test_no_worker() -> void:
 	trees.tick(float(trees.cfg.hit_seconds) * 4.0)
 	check(int(t.hits) == 0 and t.state == "standing", "unchopped without a worker")
 	check(int(eco.jobs.filled(wc)) == 0, "no worker at the Woodcutter")
+
+
+func test_no_population() -> void:
+	print("no population gate in village mode")
+	make_harness()
+	eco.jobs.pool = 0
+	var farm: Dictionary = cat.get_type("farm")
+	var why: String = eco.check_place(farm, Vector2i(30, 10))
+	check(why == "", "a Farm places with no population (%s)" % why)
+	check(why.find("pop") == -1, "the reason is not a population error")
+	check(eco.try_place(farm, Vector2i(30, 10)) == "", "Farm placed")
+	check(eco.try_place(cat.get_type("woodcutter"), Vector2i(33, 10)) == "", "Woodcutter placed with no population")
+	check(eco.try_place(cat.get_type("quarry"), Vector2i(36, 10)) == "", "Quarry placed with no population")
 
 
 func test_save_roundtrip() -> void:
