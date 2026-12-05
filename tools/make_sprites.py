@@ -2709,117 +2709,131 @@ YARD_RESOURCES = ["food", "wood", "stone", "gold"]
 
 
 def make_storehouse_yard():
-    """The 2x2 Storehouse: a central hall, four walled arms with a red cap and a
-    lit tip, and one empty pen in each corner. The heaps (piles/<res>_<1-5>.png)
-    are drawn over the four pens by scripts/store_yards.gd. 32 x 32."""
+    """The 2x2 Storehouse: a central hall, four red-capped arms each ending in a
+    lit tip, and one pen in every corner exactly a heap wide. Heaps
+    (piles/<res>_<1-5>.png, 9 x 9) are drawn over the pens by scripts/store_yards.gd. 32 x 32."""
     rnd = random.Random(64)
     cv = Canvas(32, 32)
-    n = 31
-    cx = cy = 15.5
 
-    # pen floor: packed earth (inset from the wall)
-    for y in range(1, n):
-        for x in range(1, n):
+    # packed-earth pen floors (the heaps and the arms sit on this)
+    for y in range(2, 30):
+        for x in range(2, 30):
             r = rnd.random()
             cv.px(x, y, "brown0" if r < 0.10 else ("brown2" if r < 0.16 else "brown1"))
 
-    # outer stone wall
+    # outer wall: a red tile cap over a shadowed stone face (2 px, all round)
     for x in range(32):
-        cv.px(x, 0, "grey2")
-        cv.px(x, n, "grey1")
+        cv.px(x, 0, "red2"); cv.px(x, 1, "grey1")
+        cv.px(x, 31, "red2"); cv.px(x, 30, "grey1")
     for y in range(32):
-        cv.px(0, y, "grey2")
-        cv.px(n, y, "grey1")
-    # red caps at the four arm ends, with a lit tip facing out
-    for (x0, y0) in ((15, 0), (15, 30), (0, 15), (30, 15)):
-        cv.rect(x0, y0, x0 + 1, y0 + 1, "red2")
-        cv.px(x0, y0, "red3")
-    for (x, y) in ((15, 0), (16, 0), (15, 31), (16, 31), (0, 15), (0, 16), (31, 15), (31, 16)):
-        cv.px(x, y, "gold2")
+        cv.px(0, y, "red2"); cv.px(1, y, "grey1")
+        cv.px(31, y, "red2"); cv.px(30, y, "grey1")
+    for k in range(4, 30, 5):                        # tile joints
+        cv.px(k, 1, "red1"); cv.px(k, 30, "red1")
+        cv.px(1, k, "red1"); cv.px(30, k, "red1")
 
-    # four walled arms (a cross from the hall to the walls)
+    # the four arms dividing the pens: red cap + grey face
     for k in (15, 16):
-        cv.vline(k, 2, n - 2, "grey1")
-        cv.hline(2, n - 2, k, "grey1")
+        cv.vline(k, 2, 29, "red2" if k == 15 else "grey1")
+        cv.hline(2, 29, k, "red2" if k == 15 else "grey1")
 
-    # hall: an octagon drum (red eave, plank roof, gold crest), drawn last
-    hr, roof = 5, 3
+    # a lit brazier at the end of each arm: gold with a white flame
+    for (x, y) in ((15, 0), (15, 30), (0, 15), (30, 15)):
+        cv.rect(x, y, x + 1, y + 1, "gold2")
+        cv.px(x, y, "white")
+        cv.px(x + 1, y, "gold3")
+        cv.px(x, y + 1, "gold1")
+
+    # the hall: an octagon drum (stone wall, red eave, plank roof, gold crest)
+    def octa(x, y, r, cut):
+        dx, dy = abs(x - 15.5), abs(y - 15.5)
+        return dx <= r and dy <= r and dx + dy <= cut
     for y in range(32):
         for x in range(32):
-            ddx, ddy = abs(x - cx), abs(y - cy)
-            if ddx <= hr and ddy <= hr and ddx + ddy <= hr * 1.45:
-                if ddx <= roof and ddy <= roof and ddx + ddy <= roof * 1.45:
-                    if ddx <= 1 and ddy <= 1:
-                        cv.px(x, y, "gold2")
-                    else:
-                        c = "brown3"
-                        if int(y) % 3 == 0:
-                            c = "brown2"
-                        elif x < cx and y < cy and rnd.random() < 0.30:
-                            c = "brown4"
-                        cv.px(x, y, c)
-                else:
-                    cv.px(x, y, "red2" if x + y < cx + cy else "red1")
-    # door on the south of the hall
-    for x in (15, 16):
-        cv.vline(x, 19, 21, "brown0")
+            if not octa(x, y, 4.5, 6.2):
+                continue
+            if octa(x, y, 3.2, 4.6):
+                c = "brown3"
+                if y % 3 == 0:
+                    c = "brown2"
+                elif x < 15 and y < 15:
+                    c = "brown4" if rnd.random() < 0.35 else "brown3"
+                elif rnd.random() < 0.08:
+                    c = "brown4"
+            elif octa(x, y, 4.0, 5.4):
+                c = "red3" if x + y < 27 else ("red2" if x + y < 36 else "red1")
+            else:
+                c = "grey3" if x + y < 27 else ("grey2" if x + y < 36 else "grey1")
+            cv.px(x, y, c)
+    cv.rect(14, 14, 17, 17, "gold1")
+    cv.rect(15, 15, 16, 16, "gold2")
+    cv.px(15, 15, "gold3"); cv.px(16, 15, "gold3")
+    cv.rect(15, 17, 16, 19, "brown0")                 # a door on the south
+    cv.vline(15, 17, 19, "brown2")
 
     cv.outline()
     return cv.save("buildings/storehouse_yard.png")
 
-def _heap(cv, cx, bottom, width, height, light, mid, dark, deep, seed, glints=None):
-    """A rounded heap of lumps on `bottom`, `width` wide and `height` tall, lit from the top left."""
-    rnd = random.Random(seed)
-    for r in range(height):
-        y = bottom - r
-        frac = r / max(height - 1, 1)
-        half = width / 2.0 * (1.0 - frac) if height > 1 else width / 2.0
-        half = max(half, 0.9)
-        x0 = int(round(cx - half + 0.5))
-        x1 = int(round(cx + half - 0.5))
-        for x in range(x0, x1 + 1):
-            u = (x - cx) / max(half, 1.0)            # -1 (left) .. 1 (right)
-            v = frac                                 # 0 (bottom) .. 1 (top)
-            shade = u * 0.55 + (1 - v) * 0.45 - 0.2  # right and bottom are darker
-            c = light if shade < -0.35 else (mid if shade < 0.05 else (dark if shade < 0.5 else deep))
-            if rnd.random() < 0.14:
-                c = mid if c != mid else dark
+
+def _mound(cv, cx, cy, r, ramp, rnd, kind):
+    """One round heap seen from above, lit from the top left (no cone point)."""
+    light, mid, dark, deep = ramp
+    for y in range(cv.h):
+        for x in range(cv.w):
+            u, v = (x - cx) / r, (y - cy) / r
+            d = u * u + v * v
+            if d > 1.0:
+                continue
+            shade = (u + v) * 0.55 + d * 0.35
+            c = light if shade < -0.35 else (mid if shade < 0.25 else (dark if shade < 0.75 else deep))
+            if d > 0.74 and u + v > -0.2:
+                c = deep                                   # rim separates heaps
+            if kind == "stone" and rnd.random() < 0.20:
+                c = rnd.choice((light, mid, dark))
+            elif kind == "food" and rnd.random() < 0.09:
+                c = rnd.choice((light, dark))
             cv.px(x, y, c)
-    if glints:
-        for (gx, gy, gc) in glints:
-            if cv.get(gx, gy)[3]:
-                cv.px(gx, gy, gc)
+    if kind == "wood":                                     # a sawn log end: face and rings
+        for y in range(cv.h):
+            for x in range(cv.w):
+                d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / r
+                if d <= 0.72:
+                    cv.px(x, y, "brown3" if 0.30 < d <= 0.50 else ("brown5" if x + y < cx + cy else "brown4"))
+        cv.px(int(cx), int(cy), "brown1")
+    elif kind == "gold":
+        cv.px(int(cx - r * 0.45), int(cy - r * 0.45), "white")
+    elif kind == "stone":
+        cv.px(int(cx - r * 0.4), int(cy - r * 0.4), "white")
 
 
 def make_store_piles():
-    """Four heaps (one per resource), empty plus 5 fill steps, drawn in the four
-    corner pens of the 2x2 Storehouse by scripts/store_yards.gd. All 9 x 9."""
+    """Four rounded heaps (one per resource), empty plus 5 fill steps, drawn in
+    the four corner pens of the 2x2 Storehouse by scripts/store_yards.gd. 9 x 9."""
     files = []
-    widths = [4, 5, 6, 7, 8]
-    heights = [3, 4, 5, 6, 7]
+    steps = [
+        [(4.5, 4.5, 2.4)],
+        [(3.8, 4.0, 2.9), (6.0, 6.0, 2.0)],
+        [(3.8, 3.8, 3.3), (6.2, 5.8, 2.5), (2.4, 6.4, 2.0)],
+        [(3.8, 3.8, 3.6), (6.4, 5.8, 2.7), (2.4, 6.4, 2.3), (6.4, 2.4, 2.0)],
+        [(6.4, 2.4, 2.4), (2.4, 2.4, 2.3), (4.5, 4.2, 3.9), (6.4, 6.4, 2.7), (2.4, 6.4, 2.5), (4.5, 7.0, 2.0)],
+    ]
     palettes = {
-        "wood": ("brown4", "brown3", "brown2", "brown1"),
-        "stone": ("grey4", "grey3", "grey2", "grey1"),
+        "wood": ("brown3", "brown2", "brown2", "brown1"),
+        "stone": ("grey3", "grey2", "blue1", "grey0"),
         "gold": ("gold3", "gold2", "gold1", "gold0"),
-        "food": ("brown5", "brown4", "brown3", "brown2"),
+        "food": ("white", "brown5", "brown4", "brown2"),
     }
     seeds = {"wood": 50, "stone": 100, "gold": 200, "food": 150}
     for n in range(1, 6):
-        w, h = widths[n - 1], heights[n - 1]
         for res in YARD_RESOURCES:
+            rnd = random.Random(seeds[res] + n)
             cv = Canvas(9, 9)
-            light, mid, dark, deep = palettes[res]
-            glints = None
-            if res == "gold":
-                glints = [(4, 7, "white"), (5, 6, "gold3"), (4, 4, "white")][:n]
-            _heap(cv, 4, 8, w, h, light, mid, dark, deep, seeds[res] + n, glints)
-            if res == "wood":   # sawn log ends on the face
-                for (gx, gy) in [(4, 7), (5, 5)]:
-                    if cv.get(gx, gy)[3]:
-                        cv.px(gx, gy, "brown5")
+            for (cx, cy, r) in steps[n - 1]:
+                _mound(cv, cx, cy, r, palettes[res], rnd, res)
             cv.outline()
             files.append(cv.save(f"piles/{res}_{n}.png"))
     return files
+
 
 def make_carry_items():
     files = []

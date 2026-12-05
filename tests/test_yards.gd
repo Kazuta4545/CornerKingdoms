@@ -173,10 +173,10 @@ func test_piles_list() -> void:
 		by_res[p.res] = p
 	check(list.size() == 3 and by_res.has("food") and by_res.has("wood") and by_res.has("stone") and not by_res.has("gold"), "3 piles: Food, Wood, Stone (Gold stays empty)")
 	check(by_res.food.step == 5 and by_res.wood.step == 3 and by_res.stone.step == 1, "steps 5, 3, 1")
-	check(by_res.food.at == Vector2(160 + 2, 160 + 22) and by_res.wood.at == Vector2(160 + 22, 160 + 22) and by_res.stone.at == Vector2(160 + 2, 160 + 2), "corners: Food bottom-left, Wood bottom-right, Stone top-left")
+	check(by_res.food.at == Vector2(160 + 2, 160 + 21) and by_res.wood.at == Vector2(160 + 21, 160 + 21) and by_res.stone.at == Vector2(160 + 2, 160 + 2), "corners: Food bottom-left, Wood bottom-right, Stone top-left")
 	stock(t, "gold", 300.0)
 	list = StoreYards.piles(t.model, cat, t.economy.resources.ids, StoreYards.shares([t])[0])
-	check(list.size() == 4 and list[3].res == "gold" and list[3].at == Vector2(160 + 22, 160 + 2), "Gold in the top-right corner")
+	check(list.size() == 4 and list[3].res == "gold" and list[3].at == Vector2(160 + 21, 160 + 2), "Gold in the top-right corner")
 	var inside := true
 	for p in list:
 		inside = inside and p.at.x >= 160 and p.at.x + 9 <= 160 + 32 and p.at.y >= 160 and p.at.y + 9 <= 160 + 32
@@ -187,9 +187,9 @@ func test_piles_list() -> void:
 func test_art_files() -> void:
 	print("art files")
 	var im: Image = load("res://assets/sprites/buildings/storehouse_yard.png").get_image()
-	check(im.get_width() == 64 and im.get_height() == 64, "storehouse_yard.png is 64 x 64")
+	check(im.get_width() == 32 and im.get_height() == 32, "storehouse_yard.png is 32 x 32")
 	var w: Image = load("res://assets/sprites/buildings/storehouse_yard_w.png").get_image()
-	check(w.get_width() == 64 and w.get_height() == 64, "its flash storehouse_yard_w.png is 64 x 64")
+	check(w.get_width() == 32 and w.get_height() == 32, "its flash storehouse_yard_w.png is 32 x 32")
 	var ic: Image = load("res://assets/sprites/icons/storehouse_yard.png").get_image()
 	check(ic.get_width() == 16 and ic.get_height() == 16, "toolbar icon 16 x 16")
 	var ok := true
@@ -201,8 +201,8 @@ func test_art_files() -> void:
 				print("  missing ", p)
 			else:
 				var pi: Image = load(p).get_image()
-				ok = ok and pi.get_width() == 15 and pi.get_height() == 17
-	check(ok, "20 pile sprites, 15 x 17")
+				ok = ok and pi.get_width() == 9 and pi.get_height() == 9
+	check(ok, "20 pile sprites, 9 x 9")
 	var small: Image = load("res://assets/sprites/buildings/storehouse.png").get_image()
 	check(small.get_width() == 16 and small.get_height() == 16, "the old 16 x 16 storehouse.png is untouched (legacy + plain game)")
 	for n in ["log", "stone", "sack", "coin"]:

@@ -22,9 +22,9 @@ const DIR := "res://assets/sprites/piles/"
 ## Wood bottom-right, Stone top-left, Gold top-right). PAD_X = the heap sprite's
 ## left edge, PILE_Y = its top edge (9 x 9 heaps; tools/make_sprites.py has the
 ## same corners).
-const PAD_X := [2, 22, 2, 22]
+const PAD_X := [2, 21, 2, 21]
 const PILE_DX := 0
-const PILE_Y := [22, 22, 2, 2]
+const PILE_Y := [21, 21, 2, 2]
 
 
 ## {town index: {building id: {"cap": float, "share": {resource: float}}}} for
