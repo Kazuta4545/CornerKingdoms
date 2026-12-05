@@ -328,6 +328,14 @@ func set_status(text: String) -> void:
 	_status.text = text
 
 
+## Phone layout: the long touch hint wraps onto a second line instead of being
+## cut off at the right edge. The strip is 48 px and has room for it; desktop
+## stays one clipped line, exactly as before.
+func enable_phone_status_wrap() -> void:
+	_status.clip_text = false
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+
 func has_selection() -> bool:
 	return _group.get_pressed_button() != null
 

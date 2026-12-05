@@ -157,6 +157,8 @@ func _ready() -> void:
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
 	toolbar.build(catalog, STRIP, economy.type_details)
+	if touch_mode:
+		toolbar.enable_phone_status_wrap()   # the long touch hint wraps, not clipped
 	layout_problem = check_layout(view_h, view_h - STRIP, int(toolbar.get_combined_minimum_size().y))
 	if layout_problem != "":
 		push_warning(layout_problem)
