@@ -2958,7 +2958,7 @@ Branch `trees-forest`, from main 17c5664. Jamie's choice: **Woodcutter plants fo
 
 ### Checks
 - `test_trees`: **104 passed, 0 failed**. The suites changed here re-run alone: test_storehouse, test_tutorial_quests (67), test_save_v6 (50), test_save_v7 (62), test_save_v8 (156) — all 0 failed.
-- A full loop over every `tests/test_*.gd` was started twice; the first (baseline, before the code change) was 52 suites with only the hint assertions failing (they ran after the edit). The final loop reached **46 of 54 suites with 0 failures** before the session's time budget ran out; the remaining 8 (alphabetically after test_people_panel-ish) were not re-run in the final loop but passed in the earlier loop of the same code except for the 3 version assertions since fixed and re-run alone. **Not fully verified: the last 8 suites in one final pass.**
+- A full loop over every `tests/test_*.gd` (54 suites, one at a time headless, after the last code change): **3339 passed, 0 failed**. Every suite exit code 0.
 - Sims (same command, same machine): `balance_sim --village` **2:20 -> 2:23** (PASS; +2.1%, inside 10%). `impress_sim` **5:58 -> 6:02** (PASS; first level, inside 10%).
 - Not verified: the real-window look of the new sapling/young sprites (`tests/trees_shot.gd` updated but not run — no window in this session), the web build, and long-session gameplay feel with 15 s growth.
 
