@@ -2513,13 +2513,15 @@ def make_objects():
 
 
 # --------------------------------------------------------------------------
-# Trees (trees.gd): standing tree + stump, 16 x 16, + hit-flash copies
+# Trees (trees.gd): grown tree, young tree, sapling + hit-flash copies
 # --------------------------------------------------------------------------
 def make_trees():
-    """objects/tree_standing.png, tree_stump.png (16 x 16) + white hit-flash
-    copies, drawn here because scripts/trees.gd used to paint hard-coded
-    off-palette rects. A chunky round-canopy tree and its sawn stump, both
-    inset 1 px from every edge so the outline and shadow stay inside the tile."""
+    """objects/tree_standing.png (grown), tree_young.png, tree_sapling.png
+    (16 x 16) + white hit-flash copies, drawn here because scripts/trees.gd
+    used to paint hard-coded off-palette rects. A chunky round-canopy tree and
+    its two younger stages, each inset from the tile edge so the outline and
+    shadow stay inside. The old stump art stays for older saves' look and for
+    nothing in the code (a felled tree now vanishes), so it is still drawn."""
     files = []
     # --- standing: round canopy over a short trunk ---------------------------
     cv = Canvas(16, 16)
@@ -2551,6 +2553,48 @@ def make_trees():
     cv.shadow()
     files.append(cv.save("objects/tree_standing.png"))
     files.append(flash_of(16, 16, cv.get).save("objects/tree_standing_w.png"))
+    # --- young: the same tree at roughly half the canopy, a shorter trunk -----
+    yg = Canvas(16, 16)
+    cx, cy, rx, ry = 7.5, 8.0, 4.4, 3.6
+    for y in range(0, 16):
+        for x in range(0, 16):
+            u, v = (x - cx) / rx, (y - cy) / ry
+            d = u * u + v * v
+            if d > 1.0:
+                continue
+            light = (u + v) * 0.5 + d * 0.4
+            c = "green4" if light < -0.45 else "green3" if light < -0.05 else \
+                "green2" if light < 0.45 else "green1"
+            if d > 0.78:
+                c = "green1"
+            yg.px(x, y, c)
+    for (lx, ly) in ((6, 6), (8, 6), (7, 8)):
+        yg.px(lx, ly, "green5")
+    yg.rect(7, 11, 8, 13, "brown2")
+    yg.vline(7, 11, 13, "brown3")
+    yg.vline(8, 11, 13, "brown1")
+    yg.px(6, 13, "brown2")
+    yg.px(9, 13, "brown1")
+    yg.outline()
+    yg.shadow()
+    files.append(yg.save("objects/tree_young.png"))
+    files.append(flash_of(16, 16, yg.get).save("objects/tree_young_w.png"))
+    # --- sapling: a two-leaf sprout on a thin stem ---------------------------
+    sp = Canvas(16, 16)
+    sp.rect(7, 10, 8, 13, "brown2")              # stem
+    sp.vline(7, 10, 13, "brown3")
+    sp.px(7, 9, "green3")                        # two small leaves
+    sp.rect(5, 8, 7, 9, "green3")
+    sp.px(5, 8, "green2")
+    sp.px(6, 8, "green4")
+    sp.rect(8, 7, 10, 8, "green3")
+    sp.px(9, 7, "green4")
+    sp.px(10, 8, "green2")
+    sp.px(8, 9, "green5")
+    sp.outline()
+    sp.shadow()
+    files.append(sp.save("objects/tree_sapling.png"))
+    files.append(flash_of(16, 16, sp.get).save("objects/tree_sapling_w.png"))
     # --- stump: a sawn trunk whose pale end-grain reads as a cut tree --------
     st = Canvas(16, 16)
     # bark body (a short, slightly tapering trunk)

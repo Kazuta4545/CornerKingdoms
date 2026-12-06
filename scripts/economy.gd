@@ -70,6 +70,21 @@ var source_need_text: Callable = Callable()
 ## Unset with a source check = no cache, as before.
 var source_revision: Callable = Callable()
 
+## Real carrying (village mode, data/carry.json; carriers.gd sets `hauler` when
+## it gets its economy). null = the old flat rule: production goes straight to
+## the stock. With a hauler a producer (a type with "carries") fills its own
+## BUFFER instead (cap buffer_loads x load); a carrier takes one load out, walks
+## it to a depot and only then does the stock gain it.
+const CARRY_PATH := "res://data/carry.json"
+var buffers: Dictionary = {}      ## building id -> amount waiting in its buffer
+var carry_cfg: Dictionary = {}    ## data/carry.json (tests may replace it)
+var hauler: Node = null:
+	set(v):
+		hauler = v
+		if v != null and carry_cfg.is_empty():
+			var d = JSON.parse_string(FileAccess.get_file_as_string(CARRY_PATH))
+			carry_cfg = d if d is Dictionary else {}
+
 
 ## Village mode: the villager pool (jobs.gd). null = old fixed workers.
 var jobs: Jobs = null:
@@ -77,6 +92,13 @@ var jobs: Jobs = null:
 		jobs = v
 		if jobs:
 			jobs.active_fn = is_active
+			jobs.source_rev_fn = _source_rev
+
+
+## source_revision() or 0 when the hook is unset (jobs.gd asks it to notice a
+## Woodcutter's tree source changing without any building changing).
+func _source_rev() -> int:
+	return int(source_revision.call()) if source_revision.is_valid() else 0
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
@@ -104,6 +126,7 @@ func _on_building_placed(_id: int) -> void:
 
 
 func _on_building_removed(_id: int, _info: Dictionary) -> void:
+	buffers.erase(_id)   # whatever waited in its buffer goes with it
 	update_caps()
 
 
@@ -367,16 +390,23 @@ func net_rates() -> Dictionary:
 	return rates
 
 
-## Resource id -> total amount per second from all working buildings.
-func production_rates() -> Dictionary:
+## Resource id -> total amount per second from all working buildings. With a
+## hauler a carrying producer whose buffer is full is paused (it makes nothing);
+## `direct_only` leaves the carrying producers out altogether (their goods
+## reach the stock only by carrier, see tick).
+func production_rates(direct_only := false) -> Dictionary:
 	var rates := {}
 	for id in resources.ids:
 		rates[id] = 0.0
+	var haul := hauling()
 	var all := model.buildings_view()
 	for id in all:
 		if not is_working(id):
 			continue
-		var produces: Dictionary = catalog.get_type(all[id].type).get("produces", {})
+		var type := catalog.get_type(all[id].type)
+		var produces: Dictionary = type.get("produces", {})
+		if haul and str(type.get("carries", "")) != "" and (direct_only or buffer_full(id)):
+			continue
 		var f := 1.0
 		if jobs:
 			f = jobs.fraction(id) * jobs.mood_mult(id)   # filled slots, mood
@@ -411,13 +441,107 @@ func job_rates(job: String) -> Dictionary:
 
 ## Call every frame with the frame time.
 func tick(delta: float) -> void:
-	var rates := production_rates()
+	var haul := hauling()
+	var rates := production_rates(haul)
 	var upkeep := upkeep_rates()
 	for id in rates:
 		var net: float = rates[id] - float(upkeep.get(id, 0.0))
 		resources.add(id, net * delta)   # never below 0, gains stop at the cap
+	if haul:
+		_fill_buffers(delta)
 	if jobs:
 		jobs.tick(self, delta)
+
+
+# --- Real carrying ----------------------------------------------------------
+
+func hauling() -> bool:
+	return hauler != null and is_instance_valid(hauler)
+
+
+## The one resource a carrying producer makes (the first key of "produces").
+static func carry_res(type: Dictionary) -> String:
+	var produces: Dictionary = type.get("produces", {})
+	return str(produces.keys()[0]) if not produces.is_empty() else ""
+
+
+## Amount one carrier takes in one trip (data/carry.json, "types" may override).
+func load_of(type: Dictionary) -> float:
+	var own: Dictionary = carry_cfg.get("types", {}).get(str(type.get("id", "")), {})
+	return maxf(float(own.get("load", carry_cfg.get("load", 5))), 0.01)
+
+
+func buffer_cap(type: Dictionary) -> float:
+	var own: Dictionary = carry_cfg.get("types", {}).get(str(type.get("id", "")), {})
+	return load_of(type) * maxf(float(own.get("buffer_loads", carry_cfg.get("buffer_loads", 2))), 1.0)
+
+
+func buffer_of(id: int) -> float:
+	return float(buffers.get(id, 0.0))
+
+
+func buffer_full(id: int) -> bool:
+	var info: Dictionary = model.buildings_view().get(id, {})
+	return not info.is_empty() and buffer_of(id) >= buffer_cap(catalog.get_type(info.type)) - 0.0001
+
+
+## Filled slots x mood of a building (1 without a villager pool).
+func _factor(id: int) -> float:
+	return jobs.fraction(id) * jobs.mood_mult(id) if jobs else 1.0
+
+
+func _fill_buffers(delta: float) -> void:
+	var all := model.buildings_view()
+	for id in all:
+		var type := catalog.get_type(all[id].type)
+		if str(type.get("carries", "")) == "" or not is_working(id):
+			continue
+		var f := _factor(id)
+		var r := carry_res(type)
+		if f <= 0.0 or r == "":
+			continue
+		var rate: float = float(type.produces[r]) * f * float(rate_mult.get(r, 1.0))
+		buffers[id] = minf(buffer_of(id) + rate * delta, buffer_cap(type))
+
+
+## A carrier at producer `id` takes one load: returns it, or 0 if the buffer
+## holds less than a load.
+func take_load(id: int) -> float:
+	var info: Dictionary = model.buildings_view().get(id, {})
+	if info.is_empty():
+		return 0.0
+	var l := load_of(catalog.get_type(info.type))
+	if buffer_of(id) < l - 0.0001:
+		return 0.0
+	buffers[id] = maxf(buffer_of(id) - l, 0.0)
+	return l
+
+
+## A carrier that gave up its trip puts what it carried back.
+func give_back(id: int, amount: float) -> void:
+	if amount > 0.0 and model.buildings_view().has(id):
+		buffers[id] = buffer_of(id) + amount
+
+
+## "" or why a working carrying producer waits: its buffer is full and a
+## carrier is busy ("Waiting for a carrier"), or no walkable way leads to a
+## Storehouse ("No path to a Storehouse").
+func carry_note(id: int) -> String:
+	var info: Dictionary = model.buildings_view().get(id, {})
+	if not hauling() or info.is_empty() or str(catalog.get_type(info.type).get("carries", "")) == "":
+		return ""
+	if not is_working(id) or _factor(id) <= 0.0:
+		return ""
+	if not hauler.has_route(id):
+		return "No path to a Storehouse"
+	return "Waiting for a carrier" if buffer_full(id) else ""
+
+
+## What clicking a placed building says: the carry problem if it has one, else its summary.
+func building_status(id: int) -> String:
+	var type := catalog.get_type(model.get_building(id).type)
+	var note := carry_note(id)
+	return "%s: %s" % [type.name, note] if note != "" else type_summary(type)
 
 
 func _touches_type(info: Dictionary, type_id: String) -> bool:

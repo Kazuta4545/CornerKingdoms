@@ -2955,3 +2955,176 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 - `tests/test_phone_layout.gd` written first and seen failing (script would not load: no `phone_layout.gd`). Now **134 passed, 0 failed**: iPhone 13 / Pro Max / SE / Pixel 7, sideways phone, iPad, no touch, exactly 1.3 tall (and 1 px either side), 600 / 601 css px, deck 159 / 160, squares 256-1024 at three ratios, bad input. Mutation checks (spare px, `<` vs `<=` on 1.3, `>` vs `>=` on 600, min button 30) each make a test fail.
 - Table differences, from the spare device px: deck 241 / 187 / 293 / 295 (proposal 242 / 188 / 294 / 295). Only the SE needs paging (4 x 3 = 12 slots < 17).
 - **Not wired in:** `phone_canvas.gd` still uses its own spike `plan()` (same rule except the 160 px check uses the page height, so it would accept a 159 px deck). Swapping it to `PhoneLayout.plan` is left for step 3/4. **Not verified:** the other 53 suites after this step (only new files were added, no existing file changed, so not re-run); web build; the Auto / Off setting (not part of this step).
+
+## Orchestration run (2026-12-06): Jamie's decisions and job list
+- Portrait phone layout: **mockup A, crisp whole pixels, an off switch**; build approved (Hermes on Claude, one plan step per run).
+- Trees: **a felled tree vanishes; Woodcutters plant saplings that grow into a small forest** (job `trees-forest`, DeepSeek).
+- Carrying: **real carrying, distance matters**: stock rises only when a carrier delivers a load (job `carry-real`, Hermes on Claude).
+- Desires: **a desire banner by the Keep only** (BW2-style flag, top 3 wants as icons; no thought bubbles) (job `desire-banner`, queued).
+- Next-villager line ("Next villager in 12 s" / "Build a House") + building impressiveness shown in tooltips (job `ui-info`, queued).
+- Archers on a wall hold the wall and shoot; they no longer step down to chase (job `archers-hold`, queued).
+- Villager bug hunt: a probe sim first, then fix certain bugs (job `villager-bugs`, queued).
+- Soldier levels like BW2: proposal given to Jamie, not started.
+- Rule: Claude jobs run through Hermes (Anthropic provider) on Jamie's API credit; DeepSeek jobs on deepseek-flash. Every branch is reviewed and its key tests rerun before merging into `claude/codemap-09bbb4`. Nothing goes to GitHub or Vercel without Jamie's yes.
+
+## Release check on 17c5664 (2026-12-06, DeepSeek)
+- All 54 suites (`test_base.gd` skipped), one at a time, own APPDATA: **3295 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try.
+- All 11 sim runs PASS. balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim, `--latch` and `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110 (the expected hold-back ON change: was Gold 112, `--pure` Imp 40.6 / 7 villagers); raid_sim 3 killed / 1 lost; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142; map_sim 20 maps PASS; dungeon_sim 3 levels PASS; grow_sim levels 0-5 PASS.
+- Cosmetic, not explained: grow_sim's boot line lists 17 building types (with Monument), the other sims 16.
+
+- Soldier levels (Jamie, 2026-12-06): **every soldier involved in a kill gets a share of its XP (by damage dealt), so fighting solo levels faster but is riskier.** 5 ranks (Recruit/Soldier/Veteran/Elite/Champion), +10% HP and damage per rank, chevrons, saved. Job `soldier-levels` (DeepSeek), starts after `archers-hold` is merged (same army code).
+- Hermes limits raised with Jamie's OK: max_turns 30 -> 150, run_budget_seconds 900 -> 3600.
+
+
+## Archers hold the wall (2026-12-06)
+Branch `archers-hold` (cut from `17c5664`). Jamie: "archers leave the wall to attack enemies, I want them to sit there and attack and not jump down and die."
+
+### What changed (scripts/army.gd only, +62 lines)
+New rule: a RANGED player unit standing on a wall section holds it. It shoots any foe it can reach from where it stands (its own `attack_range`, wall bonus included: no new bonus invented) and never takes a step on its own: no chase, no auto-defend walk, no following a target out of range. With nothing in reach it waits.
+- `holds_wall(u)` (army.gd:1809): player + kind "ranged" + `elevated` + `path.is_empty()` + `wall_at(tile_of(u))`. Covers Wall, Stone Wall and Gate (all `"wall": true` in data/buildings.json). Watchtower tops are NOT wall tiles in that data, so an archer there follows the old rules.
+- `_foe_in_reach(u)` (army.gd:1819): nearest foe whose elevated distance is within `attack_range(u, o)`; same skips as `_nearest_foe` (own side, `static`, calm neutral camp guards).
+- `_hold_wall(u, t)` (army.gd:1838): clears any path, shoots when the target is in reach and off cooldown, otherwise drops to idle with `auto = false` and its own tile as post.
+- `_think_soldier` idle scan (army.gd:1414): for a wall holder it scans with `_foe_in_reach` instead of aggro + `_raider_to_defend`, so `defend_radius` can never pull it off.
+- `_think_soldier` "attack" branch (army.gd:1387): `if u.auto and holds_wall(u): _hold_wall(...)` before the leash / `_raider_to_defend` logic.
+
+Decisions:
+- **`u.auto` is the "the player said so" flag.** `order_move` and `order_attack` both set `auto = false`; every automatic target (aggro scan and auto-defend) sets it true. So rule 2 (the player can still order it down) needed no new code, and a player attack order on an out-of-range target simply runs the old `_engage` (which may walk it along the wall or down to the ground).
+- Rules 3 and 4 came free: melee never matches `kind == "ranged"`, a grounded archer never matches `elevated`.
+- The optional "Holding the wall" status (rule 5) was **skipped**: it is UI text, which the brief said to skip.
+- No data change, no save change (nothing new is saved; `auto`/`order`/`target` already are).
+
+### Tests: tests/test_wall_hold.gd (+ .uid), 22 checks
+`tests/test_wall_hold.gd` (new). RED on the old code, 1 failed: `FAIL: B the archer holds the wall (tile=(22, 15) wall=true elevated=true order=attack target=14 auto=true)` - the archer leaves its section and walks along the wall toward a raider 118.9 px away (out of its 88 px reach) that is inside `defend_radius`. Green on the new code: **22 passed, 0 failed**.
+Cases: A enemy in reach (68.4 px) - it is shot (10 -> 2 HP) and the archer never leaves its tile; B the same out-of-range raid case above; C player `order_move` to a ground tile - it goes there (`(22,17)`, not elevated); D player `order_attack` on an out-of-range enemy - it leaves its section and damages the target; E a Shieldman on the wall still leaves its section to fight (unchanged); F an archer on the ground still walks 32 px to a target out of range but inside aggro (unchanged).
+`tests/test_wall_stuck.gd` unchanged and still green (31 checks): one soldier per section, walk along the top, save mid-climb.
+
+### Checks
+- All 55 suites `tests/test_*.gd` (test_base skipped), one at a time headless: **3317 passed, 0 failed**. Includes test_army 73, test_auto_defend 11, test_raids 42, test_wall_stuck 31, test_walls 48, test_wall_hold 22, test_neutral_camps 57 (no flake this run).
+- `tests/raid_sim.gd`: PASS, identical before and after (first hit on the house 19.9 s, house lowest 36/40, damage 4 HP, raiders killed 3, soldiers lost 1, raiders left 0).
+- `tests/north_raid_sim.gd`: PASS, identical before and after (raids sent 4, raiders killed 14, soldiers lost 0 of 6, buildings 10 -> 10, lowest Keep HP 142).
+  No change was expected: neither sim puts an archer on a wall (both squads stand by the Keep on open ground), so the new rule never fires there.
+- Not verified: the web/phone build, and a real player's walled town (no grown-map sim has archers stationed on walls; a raid reaching a walled archer was only exercised by the unit test above).
+- Optional "Holding the wall" status not done (UI, skipped per brief).
+
+
+## Real carrying: goods reach the stock only by carrier (2026-12-06)
+Branch `carry-real`. **Not finished** (the run hit its tool limit before any game code was changed). Only `data/carry.json` (load 5, buffer_loads 2, per-type overrides; nothing reads it yet) is added.
+- Baseline sim numbers at 17c5664 (own APPDATA): balance_sim --village and --latch: Mossy Hollow cleared at 2:20, stock F26 W20 S52 G20. impress_sim (default / --latch / --pure): first level 5:58; 12:00 stock F99 W243 S127 G110 (latch F98). raid_sim and north_raid_sim PASS.
+- The full design (economy buffers, carriers stepped from town.tick, save v10, tests to change and add) is in `JOB_REPORT.md` in the folder root (not committed).
+- NOT verified: nothing new was run beyond the baseline sims.
+
+
+### Update (same day, second run): carrying built, NOT finished
+Code: `economy.gd` (hauler, buffers, take_load / give_back, carry_note, building_status, production_rates(direct_only), buffers filled in tick), `carriers.gd` rewritten (stepped by `town.tick`, no logic cap, buffer -> load -> walk -> stock, waits at a full depot, replan keeps trips, save_state / load_state), `town.gd` (tick, `carry` key), `save_game.gd` (version 10, `_carry_ok`), `main.gd` (clicking a building shows `economy.building_status`), `data/carry.json` (load 5, buffer_loads 2; per type: farm 11, woodcutter 6, quarry 6, market 5), `WALK_SPEED` 12 -> 18 (needed: with 12 the sims were 20 % slow).
+Tests changed on purpose (rule changed): `test_carriers` (`test_production_unchanged` replaced by `test_carrying`; `test_cap` -> `test_no_cap`; trip / not-working checks tick the economy because a carrier now leaves only with a load from the buffer), `test_big_map` (carrier route check fills the Woodcutter's buffer instead of `c.wait = 0`), `test_save_v6/v7/v8` (VERSION 9 -> 10).
+Sims with the final numbers (speed 18, loads 11/6/6/5) vs baseline: balance_sim --village: cave cleared 2:37 vs 2:20 (+12 %). impress_sim (default, --latch, --pure all equal): first level 6:24 vs 5:58 (+7 %); stock at 12:00 F90 W232 S122 G100 vs F99 W243 S127 G110 (-9 %, -5 %, -4 %, -9 %). The gap is mostly goods in transit (buffers + loads in hand are not in the stock). Load 5 for everything: sims FAIL (food 0, cave not cleared). Clear time stays ~2:35-2:50 for any loads: the first delivery has to wait for a buffer to fill.
+Suites: 52 of 53 old suites 0 failed on the first full run (3097 passed) with test_big_map 123/124; test_big_map fixed afterwards (124/124). test_carriers now 111 checks: 2 FAIL (below). Not re-run as a whole after the last edits.
+KNOWN FAILING (to fix next): test_carriers `test_scene_save`: "loaded: same Farm, buffer ..." (buffer after a real save/load differs from the saved one: 5.46 vs saved) and "old save: empty buffers, the carrier waits at its Farm" (after loading a version 9 file the buffers are not empty; probably Main applies the save and the economy has already ticked / carriers replan puts a load back, or load_village runs before buildings exist). Not investigated.
+NOT run after the final numbers: raid_sim, north_raid_sim, the whole suite list again. Not verified: tests failing on the old code (the old code has no buffers, so they cannot compile there), the web build, a real game by hand.
+
+
+### Final run (third run): all green
+Cause of the two failing `test_scene_save` checks: not a load-path bug. `new_main()` lets the scene run 2 real frames before a test can stop it, so the loaded Farm had farmed ~0.08 s more (buffer 5.47 vs saved 5.39) and the "older save" buffer was 0.07 instead of 0.0. Load order is right: `apply_save` places the buildings, `village.after_load` -> `town.load_village` restores jobs, trees and then (last) `carriers.load_state`, which clears the carriers, restores buffers and carriers, and falls back to fresh carriers for anything that does not fit. The test now allows 0.25 of buffer growth, checks the old-save buffer is under 0.25 and the carrier idle with no load, and saves in the middle of a real trip (idx >= 1, has load) and checks the loaded carrier is still on the way with its load. `test_carriers` 114/114.
+All 54 suites (`tests/test_base.gd` skipped), run in parallel with one APPDATA folder each, all exit 0, no FAIL / SCRIPT ERROR: **3335 passed, 0 failed**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
+Sims (final numbers: speed 18, loads farm 11 / woodcutter 6 / quarry 6 / market 5, default 5, buffer_loads 2):
+| sim | before (17c5664) | after | change |
+|---|---|---|---|
+| balance_sim --village | cave cleared 2:20, F26 W20 S52 G20 | 2:37, F16 W21 S54 G20 | +12 % time |
+| balance_sim --village --latch | 2:20, same | 2:37, same | +12 % |
+| impress_sim | first level 5:58; 12:00 F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| impress_sim --latch | 5:58; F98 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -8 / -5 / -4 / -9 % |
+| impress_sim --pure | 5:58; F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| raid_sim | PASS (house 36/40, 3 killed, 1 soldier lost) | PASS, same numbers | none |
+| north_raid_sim | PASS (14 killed, 0 lost, Keep 142) | PASS, same numbers | none |
+All 7 PASS. Honest limits: only the cave time (+12 %) is a little over the ~10 % wish. It moves little with any loads (2:33-2:51 over every combination tried) because the first delivery waits for a buffer to fill; shorter loads or faster walkers would cost throughput on the longer routes (second Woodcutter, Quarry, Farm are 8-11 tiles from the 4x4 Storehouse). The stock gap at 12:00 is mostly goods in transit (buffers + loads in hand are not in the stock). With load 5 everywhere the sims FAIL (food 0, cave not cleared at 15:00): the Farm needs ~11 because its round trip is ~25 s at 0.5 food/s.
+Not verified: the new tests failing on the old code (it has no buffers, they cannot compile there), the web build, a hand play-through, other jobs' branches. Deliberate behaviour: a carrier whose producer is demolished loses its load; a producer losing its worker gives the load back to its buffer; a trip is kept when a better depot appears mid-walk (idle carriers re-route).
+
+## Trees vanish, Woodcutters plant a forest (2026-12-06)
+
+Branch `trees-forest`, from main 17c5664. Jamie's choice: **Woodcutter plants forest**. A felled tree no longer leaves a stump; Woodcutters plant and grow their own trees.
+
+### Decisions
+1. **Stages, not states**: a tree entry is `sapling`, `young` (at half `grow_seconds`) or `grown`. Grown trees are solid, choppable and the only wood source (`has_source`, `nearest_grown`); saplings and young trees are solid "object" terrain (nobody walks or builds on them) but cannot be chopped and do not count as a source. Wild trees from map generation are grown; nothing regrows on its own.
+2. **Felling deletes the entry**: `_fell()` erases the tile from `_by_tile`, `trees`, its chunk's list and `_busy`, rebuilds `_index`, bumps `revision` and frees the tile through one `set_terrain_many([tile], "")` + `army.update_cells([tile])`, so soldiers, walkers, the minimap and builders all see free grass. `chopped(tile)` still fires; the old `regrown` signal is gone.
+3. **Planting gate is the Storehouse rule only** (`_near_ok`, a copy of `economy._near_type`'s Chebyshev gap kept inside trees.gd, because `economy.is_active` also demands a tree and economy.gd's production code was not to be touched). "Staffed" could not use `jobs.filled()`: that counts only ACTIVE buildings, so a Woodcutter waiting on a bare spot reads as unstaffed and could never replant. `_staffed()` deals `jobs.count(job)` villagers to the job's buildings in id order, the same order `jobs.gd` uses.
+4. **Deterministic tile pick**: candidates are free tiles (model.is_free, so no road/building/water/rock/cave terrain and no tree) inside the footprint grown by `tree_radius`, further filtered by tree_gen's cave / raid-source / camp circles (`trees.town`, set in town.gd). The pick is `RandomNumberGenerator.seed = hash("map:building id:plant counter")`; counter and timer are saved.
+5. **Numbers tuned, not the suggested start**: `data/trees.json` started at hits 3 / hit_seconds 4 / rest 24 / plant 15 / grow 60 / max 6. With those, the sims (one starting tree per fixed Woodcutter) fell to 4:16 cleared and 7:25 first level — far outside the 10% band — because a 1-tree Woodcutter is idle for most of `grow_seconds`. Tuned to **rest_seconds 12, plant_seconds 5, grow_seconds 15, max_trees_near 6** (hits/hit_seconds unchanged): sims back to 2:23 / 6:02. The planting timer now keeps counting while a stand is full, so the sapling for a fell is planted in the same second.
+6. **Save version 10**: trees are `{tile, state, grow, hits}`; `tree_plant` holds `{id: {t: planting timer, n: counter, r: rest}}`; `town.gd` saves/loads it. Migration is in `trees.load_state`: a v9 `standing` loads grown, a v9 `stump` loads as a **sapling at growth 0** (nothing vanishes on load), an unknown state loads grown. `save_game._trees_ok` accepts `grow`, and `_plant_ok` validates the timers.
+7. **Art** via `tools/make_sprites.py` (palette check PASS): new `objects/tree_young.png`, `tree_sapling.png` and their white hit-flash `_w` copies. `trees.gd` draws stage sprites and no longer uses `tree_stump.png`; the stump art is still generated (nothing in the code draws it now) rather than deleted, to keep old screenshots and the hash file consistent. Note: in this project `_w` means the white hit-flash copy, not winter — there is no winter art anywhere, so the new sprites follow that convention.
+8. **Minimap** needed no change beyond keeping saplings/young in `trees`: `minimap.gd` colours any tree tile `C_TREE`, and tests now check all three stages.
+
+### Tests that changed because the rule changed on purpose
+- `tests/test_trees.gd` rewritten: 104 checks (was 60) — felled tile free and buildable, tile walkable for soldiers and villagers, saplings planted within radius, off buildings/roads, cap respected, determinism, sapling/young not a source and not choppable, stages at half/full `grow_seconds`, save round-trip with growth + planting timer, v9 `stump` -> sapling migration, minimap colours for every stage, and a 5-minute pacing check (one starting tree: **0.0%** of the time without a grown tree after 2 minutes, 6 trees standing).
+- `test_storehouse.gd` and `test_tutorial_quests.gd`: the wood hint text is now "Woodcutters chop trees, then plant new ones" (8 words, fits 256 px) — both asserted the old sentence.
+- `test_save_v6/v7/v8.gd`: the `SaveGame.VERSION == 9` assertions are now `== 10` (version bump as required).
+
+### Checks
+- `test_trees`: **104 passed, 0 failed**. The suites changed here re-run alone: test_storehouse, test_tutorial_quests (67), test_save_v6 (50), test_save_v7 (62), test_save_v8 (156) — all 0 failed.
+- A full loop over every `tests/test_*.gd` (54 suites, one at a time headless, after the last code change): **3339 passed, 0 failed**. Every suite exit code 0.
+- Sims (same command, same machine): `balance_sim --village` **2:20 -> 2:23** (PASS; +2.1%, inside 10%). `impress_sim` **5:58 -> 6:02** (PASS; first level, inside 10%).
+- Not verified: the real-window look of the new sapling/young sprites (`tests/trees_shot.gd` updated but not run — no window in this session), the web build, and long-session gameplay feel with 15 s growth.
+
+Re-confirmed on the same head (2026-12-06, second full pass): 54 suites / **3339 checks, 0 failed**; `test_trees` 104/0 with **0.0%** without a grown tree after 2 minutes (6 trees); `balance_sim --village` **2:23** (+2.14% on 2:20); `impress_sim` **6:02** (+1.12% on 5:58). No further tuning needed.
+
+
+## Villager bug hunt (2026-12-06)
+Branch `villager-bugs`. Jamie: "investigate villagers because they seem quite buggy at the moment". Full list with evidence: `JOB_REPORT.md` (not committed).
+
+### How
+`tests/villager_probe.gd` (new, an investigation tool, not a suite): village mode + trees ON, real rules, ~12 simulated minutes per seed, checks walkers, carriers and the job pool against the map every second, with pokes (tree / house on a route, demolition, save + load, map growth x2, homeless / hungry leaving) and a random fuzz. Seeds 1-6, before and after.
+
+### Fixed (each has a check in `tests/test_villager_fixes.gd`, 38 checks, RED on the old code: 7 failed, GREEN now)
+1. **jobs.gd / economy.gd: stale "who works where" when a Woodcutter's trees change** (a loaded save, a growth band, trees added later). The Woodcutter's villager did not work, walk or carry until the next job change (up to ~70 s). `Jobs.source_rev_fn` (= `economy.source_revision`): `filled()`/`working()` recompute when it moves, `Jobs.tick` touches once so walkers and carriers re-plan. Probe: `jobs_filled_cache_stale` 40-111 s per seed -> 0; save + load lost a walker/carrier in 6/6 seeds -> 0.
+2. **walkers.gd: no walker when the best door is a cut-off pocket** (`doors_of()` added, `door_of()` untouched; 3 doors per side, 9 pairs).
+3. **walkers.gd: a sealed-in nearest House cost the villager its walker** (next 3 Houses tried; a bed is used only by a real walker). Probe `walker_missing_but_a_home_is_reachable` 280-2028 s per seed -> 0.
+4. **walkers.gd: every re-plan sent every villager back indoors** (2 re-plans per placement/removal, plus arrivals, job changes, tree batches). `_plan()` now keeps a walker whose home, workplace and route are the same. Changed route / new workplace: a new walker indoors, staggered as before. (medium risk: walkers keep state across re-plans.)
+
+### Reported, NOT fixed
+- carriers.gd (another job rewrites it): C1 the same door problem, worse (producers with a worker and no carrier although another door reaches a Storehouse: 53-4612 s per seed; fix = use `walkers.doors_of()`); C2 `replan()` restarts every carrier (a carried item vanishes).
+- Walker/carrier whose home and work door are the same tile (route length 1): shows for one frame every 2-3 s. Needs a design decision.
+- Design questions for Jamie: MAX_WALKERS 16 serves workplaces in id order; manual +/- can employ a villager in an inactive Woodcutter; 2 re-plans per placement (first on the old path grid, wasteful not wrong); sealed-in workplaces get no villager and no hint; walls are solid for villagers (only Road and Gate walk).
+
+### Numbers
+- All 56 suites (`test_base` skipped), one at a time, own APPDATA: **3355 passed, 0 failed**, every exit 0, no SCRIPT ERROR (3317 before + 38 new). `test_neutral_camps` 57/0 first try.
+- Sims, before (old jobs/economy/walkers) vs after, output diffed: `balance_sim` 4:21 / 1 lost, `--village` 2:20 / 2 lost, `--village --latch` 2:20 / 2 lost, `impress_sim` + `--latch` + `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110: **all six identical** (only the exit-time "ObjectDB instances leaked" count differed once, 17 vs 16).
+- Probe, seconds failed per seed 1-6 before -> after: `jobs_filled_cache_stale` 40/111/111/111/111/48 -> 0; `walker_missing_but_a_home_is_reachable` 280/790/2028/707/1168/- -> 0; `walkers_fewer_than_filled_slots` 280/280/520/359/526/- -> 0/0/280/0/141 (what is left are workplaces with no route to any House: expected); `save_load_changed_walkers/carriers` 6 of 6 runs -> 0; `carrier_missing_but_a_depot_is_reachable` and the zero-length routes unchanged (carriers.gd / design).
+
+### Not verified
+Web/phone build and the real window (headless, walkers stepped by hand); raids destroying buildings under walkers (not in the probe); cost of the extra door/house searches on the biggest map with many sealed workplaces (not timed); `people_panel.gd` and `auto_jobs.gd` only partly read.
+
+## Soldier levels (2026-12-06)
+Branch `soldier-levels` (cut from the merged archers work, `51e81a5`). Jamie: "soldiers gain levels like Black & White 2. Whoever is involved in a kill gets a share of the XP, so fighting solo levels faster but is riskier."
+
+### What changed
+- **`data/levels.json`** (new): XP table and ranks. `base_hp` 10 (a basic raider), `base_xp` 10; `per_kind` {boss 60, door 0}; `hp_damage_per_rank` 0.1; `flash_seconds` 0.35; ranks Recruit 0, Soldier 20, Veteran 60, Elite 140, Champion 300.
+- **`scripts/army.gd`**: loads levels.json in `setup()`; `damage()` records `xp_src` (unit id string -> HP actually dealt) for any player soldier hitting a non-static enemy or camp guard (recording does not require the camp to be hostile yet: the first hit is the one that makes it hostile); `kill()` calls `_award_xp()`; `_award_xp` splits `xp_value()` among the living contributors by damage, `snapped(..., 0.1)`, a solo killer gets all of it; `add_xp`/`_grant_xp` apply a new rank through the same `_apply_hp_bonus` path as `set_soldier_bonuses` (`want` = tech flat bonus + `round(base HP x 10% x rank)`), so the two add up; `damage_of()` multiplies a soldier's damage by `1 + 10% x rank`; `step()` ticks `rank_flash`; `draw_bars()` draws 1-4 chevrons (grey4; gold2 at Champion) above the HP bar and lifts the HP text; `_draw()` uses the `_w` (white) sprite while `rank_flash` runs. New `rank_up(text)` signal, one combined line per payout. `load_state()` fills `rank` 0 / `xp` 0 (and clamps rank) for older units.
+- **`scripts/main.gd`**: town armies' `rank_up` -> `_town_at(i).notify(text, MESSAGE_SECONDS)`; the one-soldier selection status line gains `rank_line()` (`"Archer  Soldier (25/60 XP)"`) after the existing "N selected: ..." text (no new UI).
+- **`scripts/dungeons.gd`**: each dungeon world army's `rank_up` -> `main.show_message`, so rank-ups inside a dungeon are announced too; `status_text()` adds the rank/XP of one selected soldier (the dungeon's own info line).
+- **`scripts/save_game.gd`**: `VERSION` 9 -> 10 (rank + XP live on the army units). `_upgrade` 9 -> 10 is a no-op: `army.load_state` gives an old soldier Recruit / 0 XP.
+
+### Decisions
+- **Doors and static things are not worth XP.** The sealed dungeon door is `"static": true` and an obstacle, not one of the brief's enemy kinds; `per_kind` also sets `door: 0` as a second guard. Rocks/objects (`obj_*`, neutral static) give nothing.
+- **XP scales with the enemy's max HP at death** (no per-kind entry): a grown-map or deeper-dungeon skeleton is worth more than a fresh one; bosses are a fixed 60 in data.
+- **Hostile camp guards count.** Damage is recorded for any non-static camp guard (the first hit is the one that sets the camp hostile), but the payout only happens if `camp_hostile(id)` is true when it dies. Raiders killing neutral guards award no player XP because they are not player soldiers.
+- **One damage formula:** a rank's +10% is folded into `damage_of()`, so rounding per hit is the same as the enemy difficulty scaling; melee, archers and cleaves all use it.
+- **Rank/heal:** `_apply_hp_bonus` gains the rank HP on rank-up, which is exactly "heals by the HP it gained, not to full"; decreasing a bonus still never kills.
+- **Message:** one `rank_up` line per XP payout, parts joined with a space (two soldiers ranking on the same kill = one line); `main.show_message` shows it, dungeon armies route it the same way.
+- **Selected info:** appended to the existing status line for exactly one selected player soldier; multi-selection keeps the old text.
+- **New soldiers:** `spawn()` defaults a player unit to `rank` 0 / `xp` 0 (barracks training and cave/dungeon transfers all go through it).
+
+### Tests: tests/test_soldier_levels.gd (+ .uid), 55 checks
+RED on the old code (`FAIL: data/levels.json parses`, missing `ranks`/`rank`/`xp_value`/`add_xp`...), green now: **55 passed, 0 failed**. Cases: solo kill gets all 10 XP; two soldiers split 6/4 by damage; a soldier who died before the kill gets nothing (survivor gets 10); both hits on a camp guard count from the first one (5/5); rank thresholds at 0/20/60/140/300 and no next rank at Champion; message text exactly `Archer reached Soldier!`; two rank-ups in one kill = one combined line naming both; heal by the HP gained (12 -> 13 max, hp 3 -> 4) and the flash ends; tech +4 HP and Veteran (+2 from base 12) = 18 max and damage 3 -> 4; chevrons 0/1/2/3/4; battle save/load round trip keeps rank/XP/max HP; an old unit without rank/xp loads as Recruit 0; a dungeon kill counts (10 XP) and boss 60 XP split 23/23/34 of 80 HP rounds to 0.1 (total 59.9-60.0); a soldier keeps rank/XP coming back to town; the selected-soldier info line shows `Soldier` and `/60 XP` in town and in a dungeon world.
+
+Existing checks changed on purpose (rule 5 bumps the save version): `tests/test_save_v6.gd`, `tests/test_save_v7.gd` and `tests/test_save_v8.gd` each asserted `SaveGame.VERSION == 9` with "9" in the label; each now asserts and labels 10 (the labels also name the new version's rule). No other check was weakened.
+
+### Checks
+- All 56 suites `tests/test_*.gd` (test_base skipped), one at a time headless, own APPDATA: **3372 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try. Includes test_army 73, test_soldier_levels 55, test_save_v6 50, test_save_v7 62, test_save_v8 156, test_dungeon 155. (Before this job: 55 suites, 3317 passed; the new suite adds 55.)
+- Sims, before -> after (same machine, same seeds):
+  - `balance_sim`: 4:21, 1 of 6 lost, survivors ["4/12","12/12","8/8","4/8","8/8"] -> **identical**. Reason: 9 cave enemies x 10 XP split over 6 soldiers is ~15 XP each, under the 20 XP Soldier threshold, so nobody ranks before the cave is cleared.
+  - `balance_sim --village` and `--village --latch`: 2:20, 2 of 6 lost, same survivors -> **identical** (same reason).
+  - `raid_sim`: first hit 19.9 s, 4 HP damage, 3 raiders killed, 1 soldier lost -> **identical**.
+  - `north_raid_sim`: 4 raids, 14 raiders killed, 0 lost of 6, buildings 10 -> 10, lowest Keep HP 142 -> **identical**.
+  - `dungeon_sim`: PASS; L1 door 0:39 / boss 0:47 / out 1:02 / 0 lost; L2 out 1:26 / 5 lost; L3 out 2:17 / 5 lost -> **identical times and losses**. The only visible change is survivor max HP from rank-ups: L1 archers 8/8 -> 9/9 and L2/L3 survivor 8/8 -> 10/10 (Soldier rank reached inside the dungeon; 6-8 skeletons + 60 XP boss is enough to cross 20).
+  - `map_sim`: all 20 maps PASS, first cave cleared at 3:52 on every map -> **identical**.
+  - No sim's key number moved more than 10%, so no enemy was retuned (Jamie decides).
+- Not verified: the chevrons and the white flash are drawn in `army.gd` but only their data (count, timer) is tested - no screenshot comparison; the web/phone build was not run; a long campaign (where ranks actually stack) is not covered by these short sims.
