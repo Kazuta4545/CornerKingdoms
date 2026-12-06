@@ -50,6 +50,7 @@ const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
+const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -118,6 +119,8 @@ func _ready() -> void:
 	else:
 		window_scale = set_window_scale(settings.scale)
 	WindowSizer.set_on_top(get_window(), settings.on_top)
+	if WindowSizer.is_web():   # SPIKE (portrait step 1): 256 x N canvas on an upright phone
+		add_child(PhoneCanvasScript.new())
 	sfx = SfxScript.new()
 	add_child(sfx)
 
