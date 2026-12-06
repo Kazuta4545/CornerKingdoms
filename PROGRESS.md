@@ -2936,3 +2936,14 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 - `balance_sim --village`: PASS, Mossy Hollow cleared at **2:20** (unchanged). `impress_sim`: PASS, first level at **5:58** (unchanged).
 - Not checked: the web build / a real phone (all numbers above are native headless; the GPU side of drawing is not counted).
 - `tests/trees_shot.gd` now calls `trees.refresh()` after changing a tree by hand (`queue_redraw()` on the trees node no longer redraws the chunks).
+
+## Portrait layout A (2026-12-06, Hermes/Claude)
+
+### Steps 0 and 1: baseline and the canvas-resize spike (branch `portrait-a`)
+- **Step 0, baseline** (start commit `17c5664`): 54 suites `tests/test_*.gd`, one at a time headless: **3295 passed, 0 failed**. Sims all PASS: balance_sim (+ `--village`), impress_sim (first level 5:58), dungeon_sim, map_sim (20 maps), raid_sim, north_raid_sim, grow_sim (5th size, 37:54).
+- **Step 1, spike: PASS.** `scripts/phone_canvas.gd` (a node `main._ready` adds on the web build only) sets `get_window().content_scale_size` to 256 x N on an upright, touch, phone-sized page and back to 256 x 256 when the page turns. Below the 256 x 256 map it draws a coloured area with 1 px test lines (no deck yet). Playwright iPhone 13 (`tests/phone_portrait_spike.js`, shots measured by `tests/phone_portrait_spike.py`): upright -> sideways -> upright -> sideways -> upright.
+  - Upright: page 1170 x 1992 device px, canvas 256 x 497 at **4 device px per game px**; every 1 px stripe run (vertical and horizontal) is exactly 4 device px; frame at the canvas's edges; same in all three upright shots. Sideways: back to today's layout (768 x 768 device px square, no deck). **0 console errors.** 27 measurements, all ok.
+  - Finding 1: `Window.size_changed` did not fire on the page turning, so the canvas is re-planned from `_process` when `get_window().size` changes (the first run stayed on 256 x 498 sideways).
+  - Finding 2: a canvas height that fills the page exactly (498 x 4 = 1992) made Godot's integer scaling drop to **3** device px per game px. The height is now `(page_px - 1) / scale` (497), which keeps 4. One spare device px (4 at most); step 2's `phone_layout.gd` must keep this.
+  - Suites after the spike: same 54 suites, **3295 passed, 0 failed**, identical per-suite counts.
+- **Not verified:** sims after the change (the change is web-only code); the desktop screenshot baseline (`grow_shot` etc. need a window; not taken); WebKit / a real iPhone / Firefox (Chromium emulation only); phones other than the iPhone 13 preset; the map's camera and clicks in the taller canvas (step 3), the toolbar (still at the canvas bottom, hidden under the coloured area in the spike).
