@@ -94,8 +94,10 @@ func _initialize() -> void:
 	test_data()
 	test_one_carrier_each()
 	test_nearest_reachable()
+	test_other_doors()
 	test_no_cap()
 	test_removal()
+	test_replan_keeps_load()
 	test_needs_a_worker()
 	test_trip()
 	test_speed_on_roads()
@@ -206,6 +208,87 @@ func test_nearest_reachable() -> void:
 	check(f2 >= 0 and d_close >= 0, "(fixture)")
 	q.carriers.free()
 	q.walkers.free()
+
+
+## A Farm's nearest door and a Storehouse's nearest door are each a walled
+## pocket: the walkers' rule (doors_of) lets the carrier out of another door.
+func test_other_doors() -> void:
+	print("best doors walled in as pockets: the carrier uses the next doors")
+	var r := rig()
+	var depot := put(r, "storehouse", Vector2i(20, 20))
+	var farm := put(r, "farm", Vector2i(26, 20))
+	# The Farm's west side is its nearest way out; walls make it a dead pocket.
+	for p in [Vector2i(24, 19), Vector2i(25, 19), Vector2i(24, 20), Vector2i(24, 21), Vector2i(25, 22), Vector2i(24, 22)]:
+		put(r, "wall", p)
+	# Same for the Storehouse's east side, toward the Farm.
+	for p in [Vector2i(22, 19), Vector2i(23, 19), Vector2i(23, 20), Vector2i(23, 21), Vector2i(22, 22), Vector2i(23, 22)]:
+		put(r, "wall", p)
+	staff(r, "farmer", 1)
+	var why := "no carrier"
+	if r.carriers.carriers.size() == 1:
+		var c: Dictionary = r.carriers.carriers[0]
+		why = "depot %d, from %s" % [c.depot, c.path[0]]
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].depot == depot, "a carrier (%s)" % why)
+	check(r.carriers.has_route(farm) and r.economy.carry_note(farm) == "", "the Farm has a route (note \"%s\")" % r.economy.carry_note(farm))
+	if r.carriers.carriers.size() == 1:
+		var c2: Dictionary = r.carriers.carriers[0]
+		var ok := touches(r, c2.path[0], farm) and touches(r, c2.path[c2.path.size() - 1], depot)
+		for cell in c2.path:
+			ok = ok and r.walkers.is_walkable(cell)
+		check(ok, "the route is still door to door, over walkable tiles only (%s .. %s)" % [c2.path[0], c2.path[c2.path.size() - 1]])
+		check(c2.path[0] not in [Vector2i(25, 20), Vector2i(25, 21)], "it leaves by a door that is not the dead pocket (%s)" % c2.path[0])
+	sim(r, 150.0)
+	check(food(r) > 100.0, "it delivers through the open door (%.1f food after 150 s)" % food(r))
+	free_rig(r)
+
+
+## Re-planning (a building elsewhere, a job change, a lost depot) must not lose
+## a carried load: the carrier keeps it and its place, or the buffer gets it back.
+func test_replan_keeps_load() -> void:
+	print("a re-plan keeps the load and the place of a carrier on its way")
+	var r := farm_rig(Vector2i(8, 20))
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var c: Dictionary = r.carriers.carriers[0]
+	var guard := 0
+	while guard < 2000 and not (c.idx > 6 and r.carriers.has_item(c)):
+		sim(r, 0.1)
+		guard += 1
+	check(c.idx > 6 and c.load > 0.0, "fixture: carrying, %d tiles along (load %.1f)" % [c.idx, c.load])
+	var pos: Vector2 = c.pos
+	var idx: int = c.idx
+	var load: float = c.load
+	var was: String = str(c.path)
+	put(r, "wall", Vector2i(34, 34))   # a building elsewhere entirely: re-plans
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].src == farm, "still one carrier for the Farm")
+	var c1: Dictionary = r.carriers.carriers[0]
+	check(c1.pos == pos and c1.idx == idx and near(c1.load, load) and not c1.back and str(c1.path) == was,
+		"the same spot (%s -> %s), index %d, load %.1f, same route" % [pos, c1.pos, c1.idx, c1.load])
+	sim(r, 0.1)
+	check(r.carriers.has_item(c1), "still carrying")
+	# A job change takes the farmer away: the load goes back to the Farm's buffer.
+	var buf: float = r.economy.buffer_of(farm)
+	staff(r, "farmer", 0)
+	check(r.carriers.carriers.is_empty(), "no farmer: no carrier")
+	check(near(r.economy.buffer_of(farm), buf + c1.load, 0.0001), "the load went back to the Farm's buffer (%.2f -> %.2f)" % [buf, r.economy.buffer_of(farm)])
+	staff(r, "farmer", 1)
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].idle and near(r.carriers.carriers[0].load, 0.0), "the farmer is back: a fresh carrier waits inside")
+	# On the road again, then its only Storehouse is removed: still nothing lost.
+	var c2: Dictionary = r.carriers.carriers[0]
+	guard = 0
+	while guard < 2000 and not r.carriers.has_item(c2):
+		sim(r, 0.1)
+		guard += 1
+	check(r.carriers.has_item(c2) and c2.load > 0.0, "fixture: out again with a load")
+	buf = r.economy.buffer_of(farm)
+	r.model.remove_at(Vector2i(8, 20))   # the only depot: the route is truly gone
+	check(r.carriers.carriers.is_empty() and not r.carriers.has_route(farm), "no Storehouse: no route, no carrier")
+	check(near(r.economy.buffer_of(farm), buf + c2.load, 0.0001), "the load is back in the buffer (%.2f -> %.2f)" % [buf, r.economy.buffer_of(farm)])
+	check(r.economy.carry_note(farm) == "No path to a Storehouse", "and the Farm says why")
+	put(r, "storehouse", Vector2i(8, 20))
+	check(r.carriers.has_route(farm) and r.carriers.carriers.size() == 1, "a Storehouse again: a carrier again")
+	sim(r, 200.0)
+	check(food(r) > 100.0, "the goods that waited in the buffer are delivered (%.1f food)" % food(r))
+	free_rig(r)
 
 
 func test_no_cap() -> void:
