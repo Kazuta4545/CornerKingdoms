@@ -166,7 +166,7 @@ async function checkPhone(browser, ph) {
   let lastSave = null;
   const openGame = async () => {
     mark();
-    await p.goto(ORIGIN + '/index.html');
+    await p.goto(ORIGIN + '/index.html?phone_debug=1');   // the deck's console dump is opt-in
     const t0 = Date.now();
     while (Date.now() - t0 < 30000 && !lastOf(/^phone_canvas: win=/)) await p.waitForTimeout(250);
     await p.waitForTimeout(2500);

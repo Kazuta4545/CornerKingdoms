@@ -25,10 +25,13 @@ const PAD := PhoneLayout.MARGIN            ## side margin of the status and info
 ## 1 px frame, the info box 24. One budget, kept in phone_layout.gd with plan.grid_rows.
 const STATUS_H := PhoneLayout.STATUS_H
 const INFO_H := PhoneLayout.INFO_H
+## The info lines wrap this many px inside the side margin, so a word never
+## touches the deck's edge (step 7: the hint did).
+const INFO_INSET := 2
 ## Console lines for the phone run (tests/phone_portrait.js): where every deck
-## button is, what each tap reached, and every text the player can read. The deck
-## only exists in the portrait layout, so a desktop never prints them.
-const DEBUG := true
+## button is, what each tap reached, and every text the player can read. Off for
+## players: only the web page's ?phone_debug=1 or a --phone-debug command-line
+## argument turns it on (see wants_debug / _debug_wanted).
 const ACTIONS := ["melee", "ranged", "people", "quests", "cancel", "menu"]
 const UI_DIR := "res://assets/sprites/ui/"
 const GOLD := Color8(230, 191, 62)         # palette gold2
@@ -69,6 +72,35 @@ var _dbg_left := 0.0                      ## seconds until the next dump
 var _dbg_acts := {}                       ## action text last printed (melee / ranged / ...)
 var _told := {}                           ## what the console was last told (status / info / queue)
 var _ever_active := false                 ## the phone layout has been on: keep the console dump going
+var debug := false                        ## the console dump is on (phone run only)
+var debug_lines := 0                      ## console lines written (tests: stays 0 for a player)
+
+
+## Tests: -1 = decide from the page / command line, 1 = on, 0 = off.
+static var forced := -1
+
+
+## The rule, pure: the page's query string has ?phone_debug=1, or the command
+## line has --phone-debug (a phone run: tests/phone_portrait.js).
+static func wants_debug(search: String, args: PackedStringArray) -> bool:
+	if args.has("--phone-debug"):
+		return true
+	return search.contains("phone_debug=1")
+
+
+## The browser's query string is read once per deck (JavaScriptBridge is web only).
+func _debug_wanted() -> bool:
+	if forced >= 0:
+		return forced == 1
+	var search := ""
+	if OS.has_feature("web"):
+		search = str(JavaScriptBridge.eval("location.search"))
+	return wants_debug(search, OS.get_cmdline_user_args())
+
+
+## True while the deck is walking the tree for panel buttons (never for a player).
+func walking_ui() -> bool:
+	return debug and _ever_active
 
 
 ## The console dump keeps going while the game is paused (the pause menu's own
@@ -81,7 +113,8 @@ class DebugDump extends Node:
 
 
 func _dbg(s: String) -> void:
-	if DEBUG:
+	if debug:
+		debug_lines += 1
 		print("phone_deck: " + s)
 
 
@@ -92,7 +125,7 @@ func _dbg_press(b: Button) -> void:
 
 ## A word on screen changed (status / info / queue / an action button's count).
 func _dbg_text(kind: String, text: String) -> void:
-	if not DEBUG or str(_told.get(kind, "")) == text:
+	if not debug or str(_told.get(kind, "")) == text:
 		return
 	_told[kind] = text
 	_dbg("%s %s" % [kind, text.replace("
@@ -102,7 +135,7 @@ func _dbg_text(kind: String, text: String) -> void:
 ## Where every button on screen now is, in canvas coordinates (the phone run taps
 ## plan.button - 2 px inside each corner of each one).
 func _dbg_layout(L: Dictionary) -> void:
-	if not DEBUG:
+	if not debug:
 		return
 	_dbg("layout rows=%d cols=%d page=%d per_page=%d pages=%d grid=%d,%d" % [
 		int(L.rows), int(L.cols), page, int(L.per_page), int(L.pages), int(L.grid_x), int(L.grid_y)])
@@ -123,9 +156,10 @@ func _dbg_layout(L: Dictionary) -> void:
 
 ## Panels and their buttons (the pause menu, the People panel, the Quests panel):
 ## printed when the set on screen changes, so the phone run can tap them.
-func _dbg_ui() -> void:
-	if not DEBUG:
-		return
+## Returns true when it walked the tree (false: nothing to do for a player).
+func _dbg_ui() -> bool:
+	if not debug:
+		return false
 	var rows := PackedStringArray()
 	for n in get_tree().root.find_children("*", "Control", true, false):
 		if n == self or is_ancestor_of(n) or not n.is_visible_in_tree():
@@ -145,10 +179,11 @@ func _dbg_ui() -> void:
 	var sig := "
 ".join(rows)
 	if sig == _dbg_ui_sig:
-		return
+		return true
 	_dbg_ui_sig = sig
 	for r in rows:
 		_dbg(r)
+	return true
 
 
 ## The word beside a button whose own text is empty (the Settings rows: "Phone layout").
@@ -195,7 +230,7 @@ static func compute(p: Dictionary, slots: int) -> Dictionary:
 		"cols": cols, "rows": rows, "paged": paged, "per_page": per_page, "pages": pages,
 		"grid_x": x0, "grid_y": grid_y,
 		"status": Rect2i(PAD, BASE + 1, BASE - 2 * PAD, STATUS_H - 1),
-		"info": Rect2i(PAD, grid_y + rows * (b + GAP), BASE - 2 * PAD, INFO_H),
+		"info": Rect2i(PAD + INFO_INSET, grid_y + rows * (b + GAP), BASE - 2 * PAD - 2 * INFO_INSET, INFO_H),
 		"action_rects": actions,
 	}
 
@@ -235,7 +270,8 @@ func build(p_main: Node) -> void:
 	queue_label.add_theme_stylebox_override("normal", UiKit.tex_box("bar.png", 2, 3, 2))
 	queue_label.visible = false
 	add_child(queue_label)
-	if DEBUG:
+	debug = _debug_wanted()   # before any button: _make_button hooks the press log
+	if debug:
 		var dump := DebugDump.new()
 		dump.name = "DebugDump"
 		dump.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -304,7 +340,7 @@ func _make_button(icon: Texture2D, text: String, node_name: String) -> Button:
 		l.clip_text = true
 		b.add_child(l)
 	b.set_meta("sel", false)
-	if DEBUG:
+	if debug:
 		b.pressed.connect(_dbg_press.bind(b))
 	add_child(b)
 	return b
@@ -423,7 +459,7 @@ func _process(_delta: float) -> void:
 
 ## Called by the DebugDump child every frame, paused or not.
 func _dbg_tick(delta: float) -> void:
-	if not DEBUG or not _ever_active:
+	if not debug or not _ever_active:
 		return
 	_dbg_left -= delta
 	if _dbg_left <= 0.0:
