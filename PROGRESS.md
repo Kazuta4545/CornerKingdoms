@@ -2986,3 +2986,28 @@ Cases: A enemy in reach (68.4 px) - it is shot (10 -> 2 HP) and the archer never
   No change was expected: neither sim puts an archer on a wall (both squads stand by the Keep on open ground), so the new rule never fires there.
 - Not verified: the web/phone build, and a real player's walled town (no grown-map sim has archers stationed on walls; a raid reaching a walled archer was only exercised by the unit test above).
 - Optional "Holding the wall" status not done (UI, skipped per brief).
+
+## Villager bug hunt (2026-12-06)
+Branch `villager-bugs`. Jamie: "investigate villagers because they seem quite buggy at the moment". Full list with evidence: `JOB_REPORT.md` (not committed).
+
+### How
+`tests/villager_probe.gd` (new, an investigation tool, not a suite): village mode + trees ON, real rules, ~12 simulated minutes per seed, checks walkers, carriers and the job pool against the map every second, with pokes (tree / house on a route, demolition, save + load, map growth x2, homeless / hungry leaving) and a random fuzz. Seeds 1-6, before and after.
+
+### Fixed (each has a check in `tests/test_villager_fixes.gd`, 38 checks, RED on the old code: 7 failed, GREEN now)
+1. **jobs.gd / economy.gd: stale "who works where" when a Woodcutter's trees change** (a loaded save, a growth band, trees added later). The Woodcutter's villager did not work, walk or carry until the next job change (up to ~70 s). `Jobs.source_rev_fn` (= `economy.source_revision`): `filled()`/`working()` recompute when it moves, `Jobs.tick` touches once so walkers and carriers re-plan. Probe: `jobs_filled_cache_stale` 40-111 s per seed -> 0; save + load lost a walker/carrier in 6/6 seeds -> 0.
+2. **walkers.gd: no walker when the best door is a cut-off pocket** (`doors_of()` added, `door_of()` untouched; 3 doors per side, 9 pairs).
+3. **walkers.gd: a sealed-in nearest House cost the villager its walker** (next 3 Houses tried; a bed is used only by a real walker). Probe `walker_missing_but_a_home_is_reachable` 280-2028 s per seed -> 0.
+4. **walkers.gd: every re-plan sent every villager back indoors** (2 re-plans per placement/removal, plus arrivals, job changes, tree batches). `_plan()` now keeps a walker whose home, workplace and route are the same. Changed route / new workplace: a new walker indoors, staggered as before. (medium risk: walkers keep state across re-plans.)
+
+### Reported, NOT fixed
+- carriers.gd (another job rewrites it): C1 the same door problem, worse (producers with a worker and no carrier although another door reaches a Storehouse: 53-4612 s per seed; fix = use `walkers.doors_of()`); C2 `replan()` restarts every carrier (a carried item vanishes).
+- Walker/carrier whose home and work door are the same tile (route length 1): shows for one frame every 2-3 s. Needs a design decision.
+- Design questions for Jamie: MAX_WALKERS 16 serves workplaces in id order; manual +/- can employ a villager in an inactive Woodcutter; 2 re-plans per placement (first on the old path grid, wasteful not wrong); sealed-in workplaces get no villager and no hint; walls are solid for villagers (only Road and Gate walk).
+
+### Numbers
+- All 56 suites (`test_base` skipped), one at a time, own APPDATA: **3355 passed, 0 failed**, every exit 0, no SCRIPT ERROR (3317 before + 38 new). `test_neutral_camps` 57/0 first try.
+- Sims, before (old jobs/economy/walkers) vs after, output diffed: `balance_sim` 4:21 / 1 lost, `--village` 2:20 / 2 lost, `--village --latch` 2:20 / 2 lost, `impress_sim` + `--latch` + `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110: **all six identical** (only the exit-time "ObjectDB instances leaked" count differed once, 17 vs 16).
+- Probe, seconds failed per seed 1-6 before -> after: `jobs_filled_cache_stale` 40/111/111/111/111/48 -> 0; `walker_missing_but_a_home_is_reachable` 280/790/2028/707/1168/- -> 0; `walkers_fewer_than_filled_slots` 280/280/520/359/526/- -> 0/0/280/0/141 (what is left are workplaces with no route to any House: expected); `save_load_changed_walkers/carriers` 6 of 6 runs -> 0; `carrier_missing_but_a_depot_is_reachable` and the zero-length routes unchanged (carriers.gd / design).
+
+### Not verified
+Web/phone build and the real window (headless, walkers stepped by hand); raids destroying buildings under walkers (not in the probe); cost of the extra door/house searches on the biggest map with many sealed workplaces (not timed); `people_panel.gd` and `auto_jobs.gd` only partly read.
