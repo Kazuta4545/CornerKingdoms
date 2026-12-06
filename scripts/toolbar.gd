@@ -69,6 +69,9 @@ var _closed_row: HBoxContainer
 var _locked: Dictionary = {}      ## type id -> why it is locked ("Build 2 Farms here")
 var _bg: StyleBox                 ## the toolbar frame
 var _shop_bg: StyleBox            ## gold frame while the shop is open (shop mode)
+## Portrait phone layout: the toolbar is hidden and the deck (phone_deck.gd) shows the
+## status text. > 0 = the width of the deck's status line: status_fits measures with it.
+var status_width_override := 0.0
 
 
 ## `strip_height` = free pixels below the grid; the toolbar fills that strip.
@@ -255,6 +258,17 @@ func is_demolish() -> bool:
 	return demolish_button.button_pressed
 
 
+## Index (into the catalog's types) of the picked building button, -1 if none (or Demolish).
+func selected_index() -> int:
+	var b := _group.get_pressed_button()
+	return _buttons.find(b) if b != null and b != demolish_button else -1
+
+
+## The icon of type `i` (the deck draws the same one).
+func icon_of(i: int) -> Texture2D:
+	return _icon_for(_types[i])
+
+
 func deselect() -> void:
 	var b := _group.get_pressed_button()
 	if b:
@@ -328,14 +342,20 @@ func set_status(text: String) -> void:
 	_status.text = text
 
 
+## What the status line says now (the deck mirrors it in portrait).
+func status_text() -> String:
+	return _status.text
+
+
 ## True when `text` fits the status line, measured with its font: one line on
 ## desktop, two on the phone layout (it wraps there, see enable_phone_status_wrap).
 func status_fits(text: String) -> bool:
 	var font := _status.get_theme_font("font")
 	var fs := _status.get_theme_font_size("font_size")
-	if _status.autowrap_mode == TextServer.AUTOWRAP_OFF:
+	if _status.autowrap_mode == TextServer.AUTOWRAP_OFF and status_width_override <= 0.0:
 		return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= _status.size.x
-	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, _status.size.x, fs).y
+	var w := status_width_override if status_width_override > 0.0 else _status.size.x
+	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, w, fs).y
 	return h <= font.get_height(fs) * 2 + 0.5
 
 

@@ -130,9 +130,10 @@ func test_deck_clicks() -> void:
 	cam.set_cam(Vector2i.ZERO)
 	var u: Dictionary = main.army.spawn("melee", Vector2i(2, 3))
 	main.army.clear_selection()
-	button(MOUSE_BUTTON_LEFT, Vector2(2 * 16 + 8, 300), true)
+	# (x 3 = the deck's side margin: since step 4 the deck has buttons, and a press on one is a tap on it)
+	button(MOUSE_BUTTON_LEFT, Vector2(3, 300), true)
 	check(v._drag == v.Drag.NONE, "portrait: a press in the deck starts no drag")
-	button(MOUSE_BUTTON_LEFT, Vector2(2 * 16 + 8, 300), false)
+	button(MOUSE_BUTTON_LEFT, Vector2(3, 300), false)
 	check(main.army.box_rect == Rect2() and not u.selected, "portrait: no selection box, nothing selected")
 	# ... while a click on a soldier inside the map selects it
 	click(MOUSE_BUTTON_LEFT, Vector2(2 * 16 + 8, 3 * 16 + 8))

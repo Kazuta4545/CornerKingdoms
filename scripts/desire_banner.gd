@@ -366,7 +366,7 @@ func toggle() -> void:
 
 
 ## Beside the banner, above or below it, always inside the window and above
-## the toolbar. Whichever side covers less of the banner wins (below on a tie);
+## the toolbar (the deck, in portrait). Whichever side covers less of the banner wins (below on a tie);
 ## it covers at most a little of the pole's foot or crossbar, never its middle,
 ## so the banner stays clickable.
 func _place_panel() -> void:
@@ -375,7 +375,8 @@ func _place_panel() -> void:
 	var top_left: Vector2 = view.get_global_transform_with_canvas() * r.position
 	var size := panel.get_combined_minimum_size()
 	panel.size = size
-	var floor_y: float = main.toolbar.get_global_rect().position.y
+	# Above the toolbar, and in the portrait layout above the deck: never below the map's bottom edge.
+	var floor_y: float = minf(main.toolbar.get_global_rect().position.y, float(main.map_bottom()))
 	var ceil_y: float = main.stock_label.get_combined_minimum_size().y + 2.0
 	var win_w := get_viewport().get_visible_rect().size.x
 	var x := clampf(top_left.x + r.size.x / 2.0 - size.x / 2.0, 2.0, maxf(2.0, win_w - 2.0 - size.x))

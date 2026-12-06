@@ -53,6 +53,7 @@ const FloatTextScript := preload("res://scripts/float_text.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
+const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -114,6 +115,11 @@ var growth: Node                      ## map_growth.gd: the home map grows when 
 var map_margin := STRIP
 var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO = the viewport's size
 var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
+var phone_deck: Control               ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
+var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = never planned: desktop)
+## Tab / the save: does the player want the toolbar? The portrait deck replaces the toolbar
+## without touching this, so a save made on a phone keeps the PC's toolbar setting.
+var toolbar_shown := true
 
 
 func _ready() -> void:
@@ -171,6 +177,11 @@ func _ready() -> void:
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
 	toolbar.build(catalog, STRIP, economy.type_details)
+	phone_deck = PhoneDeckScript.new()   # above the toolbar's place, below the HUD; hidden unless portrait
+	ui.add_child(phone_deck)
+	phone_deck.build(self)
+	phone_deck.apply_plan(phone_plan)
+	sync_toolbar()
 	if touch_mode:
 		toolbar.enable_phone_status_wrap()   # the long touch hint wraps, not clipped
 	layout_problem = check_layout(view_h, view_h - map_margin, int(toolbar.get_combined_minimum_size().y))
@@ -502,10 +513,18 @@ func map_bottom() -> int:
 func apply_phone_layout(plan: Dictionary) -> void:
 	phone_view = Vector2i(PhoneLayoutScript.BASE, int(plan.height))
 	map_margin = int(plan.deck) if plan.on else STRIP
+	phone_plan = plan
 	if camera == null:
 		return   # _ready has not built the camera yet: it starts from these values
 	camera.set_view(phone_view, map_margin)
 	_place_deck_shield()
+	phone_deck.apply_plan(plan)
+	sync_toolbar()
+
+
+## The toolbar shows when the player wants it and the portrait deck is not there instead.
+func sync_toolbar() -> void:
+	toolbar.visible = toolbar_shown and not phone_deck.visible
 
 
 ## The shield over the deck and the views' selection-box limit follow the layout.
@@ -662,24 +681,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	var k: int = event.keycode
 	var in_dungeon: bool = dungeons and dungeons.viewing != ""
 	if k >= KEY_1 and k <= KEY_9:
-		if in_dungeon:
-			show_message("Building is in the town: T for town view")
-		elif village and toolbar.is_locked(k - KEY_1) and not toolbar.is_hidden(k - KEY_1):
-			sfx.play("blocked")
-			show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[k - KEY_1]))
-		elif not toolbar.select_index(k - KEY_1) and not territory.has_keep():
-			show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
+		pick_building(k - KEY_1)
 		return
 	match k:
 		KEY_TAB:
-			toolbar.visible = not toolbar.visible
+			toolbar_shown = not toolbar_shown
+			sync_toolbar()
 			if not in_dungeon:
 				view.clear_hover()
 		KEY_X:
-			if in_dungeon:
-				show_message("Building is in the town: T for town view")
-			elif territory.has_keep():
-				toolbar.toggle_demolish()
+			pick_demolish()
 		KEY_Q:
 			select_army("melee")
 		KEY_E:
@@ -708,29 +719,57 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Building button `i` (keys 1-9, the portrait deck's grid): pick it, or say why not.
+func pick_building(i: int) -> void:
+	var in_dungeon: bool = dungeons and dungeons.viewing != ""
+	if in_dungeon:
+		show_message("Building is in the town: T for town view")
+	elif village and toolbar.is_locked(i) and not toolbar.is_hidden(i):
+		sfx.play("blocked")
+		show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[i]))
+	elif not toolbar.select_index(i) and not territory.has_keep():
+		show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
+
+
+## X / the deck's Demolish button.
+func pick_demolish() -> void:
+	if dungeons and dungeons.viewing != "":
+		show_message("Building is in the town: T for town view")
+	elif territory.has_keep():
+		toolbar.toggle_demolish()
+
+
 ## Esc drops one thing at a time: the Research panel, the building tool, the
 ## Barracks row, the soldier selection (in a dungeon only the selection); with
 ## nothing left it opens the pause menu.
 func _on_escape(in_dungeon: bool) -> void:
+	if not drop_one(in_dungeon):
+		open_menu()
+
+
+## Drops the one thing Esc would drop; false when there was nothing to drop. The
+## portrait deck's Cancel button calls it without the shop step (the deck has no
+## closed shop) and never opens the menu.
+func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 	if village and village.people_panel.is_open():
 		village.people_panel.close()
 	elif research_panel and research_panel.is_open():
 		research_panel.close()
 	elif in_dungeon:
-		if not active_army().selected_units().is_empty():
-			active_army().clear_selection()
-		else:
-			open_menu()
+		if active_army().selected_units().is_empty():
+			return false
+		active_army().clear_selection()
 	elif toolbar.has_selection():
 		toolbar.deselect()
 	elif toolbar.train_open():
 		close_barracks()
-	elif village and toolbar.shop_open and territory.has_keep():
+	elif with_shop and village and toolbar.shop_open and territory.has_keep():
 		toolbar.close_shop()
 	elif not army.selected_units().is_empty():
 		army.clear_selection()
 	else:
-		open_menu()
+		return false
+	return true
 
 
 ## Opens the pause menu (Esc with nothing selected, or the menu button).
@@ -774,7 +813,7 @@ func collect_state() -> Dictionary:
 	var s: Dictionary = towns[0].save_state()   # the home town stays at the top level
 	s.merge({
 		"stock": economy.resources.stock.duplicate(),
-		"hud_visible": hud.visible, "toolbar_visible": toolbar.visible,
+		"hud_visible": hud.visible, "toolbar_visible": toolbar_shown,
 		"play_time": play_time, "research": research.save_state(),
 	})
 	if growth.level > 0:
@@ -852,7 +891,8 @@ func apply_save(s: Dictionary) -> void:
 	dungeons.load_state(s.dungeons)
 	set_difficulty(settings.difficulty)   # saved enemies follow today's slider
 	hud.visible = bool(s.get("hud_visible", true))
-	toolbar.visible = bool(s.get("toolbar_visible", true))
+	toolbar_shown = bool(s.get("toolbar_visible", true))
+	sync_toolbar()
 	play_time = float(s.get("play_time", 0.0))
 	_autosave_left = SaveGame.AUTOSAVE_SECONDS
 	toolbar.deselect()
