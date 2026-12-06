@@ -2859,3 +2859,9 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - No known bugs: 50/50 suites, all 8 sims, and the 23-check iPhone 13 run are green.
 - **Not verified** (see the report): the Windows exe, and a real phone/Safari run.
 - Minor design notes: tree density is sparse (1 tree / 40 tiles); the wood cone uses brown4..1 (a warm tan) so it reads slightly golden next to the paler food cone.
+
+## Release to main + Windows rebuild (2026-12-06)
+- `night-work` (13 commits: trees, HUD fade, wall-fix, test fixes) fast-forwarded into `main` on top of origin/main 74730f3. Branch `claude/prompt-builder-codex-completion-150ebc` held nothing new (tip eb900f6 already in main).
+- NOT merged on purpose: `origin/claude/affectionate-brown-ebr7z2` (older competing tech tree; main already has the tech tree from `claude/tech-tree`, merge conflicts in 20+ files), `expanding-world` (design note only), `storehouse-sizes` (mockup), `codex/research-start-fix` (already in main as 646c67b).
+- Headless suites: 53 suites, 3253 checks, 0 failed.
+- `build/CornerKingdoms.exe` re-exported (standard 4.7.2 template, 110,559,176 bytes, `--quit-after 120` exit 0); `build/CornerKingdoms_win64.zip` rebuilt with a new PLAY.txt. Web build/site NOT redeployed.
