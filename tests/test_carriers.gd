@@ -644,13 +644,16 @@ func test_scene_save() -> void:
 	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 22)) == "", "Farm built")
 	main.economy.jobs.set_count("farmer", 1)
 	var farm: int = main.model.building_at(Vector2i(27, 22))
-	for i in 330:
+	var guard := 0
+	while guard < 3000 and not (main.view.carriers.carriers[0].idx >= 1 and main.view.carriers.has_item(main.view.carriers.carriers[0])):
 		main.town.tick(0.1)
+		guard += 1
 	var st: Dictionary = main.collect_state()
 	check(st.has("carry") and st.carry.carriers.size() == 1, "the state has a carry key with the Farm's carrier")
 	var buf: float = main.economy.buffer_of(farm)
 	var cs: Dictionary = main.view.carriers.carriers[0]
-	var want := [cs.idx, cs.back, cs.idle, snappedf(cs.load, 0.001)]
+	check(main.view.carriers.has_item(cs) and cs.idx >= 1 and cs.load > 0.0, "fixture: saved in the middle of a trip (idx %d, load %.1f, buffer %.2f)" % [cs.idx, cs.load, buf])
+	var want := [cs.back, cs.idle, snappedf(cs.load, 0.001)]
 	var r1 := save_roundtrip(st, SaveGame.VERSION)
 	check(r1.ok and r1.version == 10, "reads back as version 10 (%s)" % r1.get("error", ""))
 	main.free()
@@ -659,8 +662,10 @@ func test_scene_save() -> void:
 	await frames(2)
 	var farm2: int = m2.model.building_at(Vector2i(27, 22))
 	var c2: Dictionary = m2.view.carriers.carriers[0] if m2.view.carriers.carriers.size() == 1 else {}
-	check(not c2.is_empty() and farm2 == farm and near(m2.economy.buffer_of(farm2), buf, 0.001), "loaded: same Farm, buffer %.2f" % m2.economy.buffer_of(farm2))
-	check(not c2.is_empty() and [c2.idx, c2.back, c2.idle, snappedf(c2.load, 0.001)] == want, "loaded: the carrier is where it was %s" % str(want))
+	# (new_main lets the scene run 2 real frames before a test can stop it, so a little time has passed: allow 0.5 s of farming)
+	var grown: float = m2.economy.buffer_of(farm2) - buf
+	check(not c2.is_empty() and farm2 == farm and grown >= -0.001 and grown <= 0.25, "loaded: same Farm, buffer %.2f (saved %.2f)" % [m2.economy.buffer_of(farm2), buf])
+	check(not c2.is_empty() and [c2.back, c2.idle, snappedf(c2.load, 0.001)] == want and c2.idx >= cs.idx and c2.idx <= cs.idx + 3, "loaded: the carrier is on the way with its load %s (idx %d, saved at %d)" % [str(want), c2.get("idx", -1), cs.idx])
 	var old: Dictionary = st.duplicate(true)
 	old.erase("carry")
 	m2.free()
@@ -669,8 +674,8 @@ func test_scene_save() -> void:
 	SaveGame.pending = {"state": r9.state, "label": "Loaded save (test)", "scale": 1}
 	var m3: Node = await carry_main()
 	await frames(2)
-	check(m3.economy.buffers.is_empty() and m3.view.carriers.carriers.size() == 1 and m3.view.carriers.carriers[0].idle,
-		"old save: empty buffers, the carrier waits at its Farm")
+	check(m3.economy.buffer_of(farm) < 0.25 and m3.view.carriers.carriers.size() == 1 and m3.view.carriers.carriers[0].idle and m3.view.carriers.carriers[0].load == 0.0,
+		"old save: empty buffer (%.2f: only the 2 start-up frames), the carrier waits idle at its Farm" % m3.economy.buffer_of(farm))
 	m3.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_FILE))
 
