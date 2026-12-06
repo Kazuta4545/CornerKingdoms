@@ -568,6 +568,13 @@ async function checkPhone(browser, ph) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await p.waitForTimeout(1200);
       const wob = Object.keys(rects()).filter((n) => n.startsWith('Train_'));
+      if (!wob.length) {
+        console.log('DEBUG wobbly: ' + all(/./).slice(-15).join(' || '));
+        mark();
+        await p.touchscreen.tap(bx, by);
+        await p.waitForTimeout(1200);
+        console.log('DEBUG plain retry: ' + Object.keys(rects()).filter((n) => n.startsWith('Train_')).join(',') + ' status ' + statusNow() + ' || ' + since().join(' || '));
+      }
       check(wob.length >= 1, `${label}: a wobbly thumb tap (6 css px) on the Barracks opens its train row (${wob.join(', ')}; status "${statusNow()}", info "${infoNow()}", tap at game ${sx},${sy})`);
       await tapBtn('Act_cancel', 600);
       // Demolish (Jamie's iPhone, 2026-12-06: nothing could be demolished): the
