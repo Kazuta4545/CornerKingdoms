@@ -423,9 +423,15 @@ func status_text() -> String:
 	var w := viewed_world()
 	if w == null:
 		return ""
-	var n: int = w.army.selected_units().size()
-	return w.status_text() if n == 0 else "%d selected: %s" % [n,
+	var sel: Array = w.army.selected_units()
+	if sel.is_empty():
+		return w.status_text()
+	var line := "%d selected: %s" % [sel.size(),
 		"hold to move/attack" if main.touch_mode else "right click moves/attacks"]
+	# One soldier: its rank and XP to the next rank (same as the town line).
+	if sel.size() == 1 and str(sel[0].get("side", "")) == "player":
+		line = "%s  %s" % [line, w.army.rank_line(sel[0])]
+	return line
 
 
 ## Hover text for a cleared cave under the mouse in the town ("" = none).

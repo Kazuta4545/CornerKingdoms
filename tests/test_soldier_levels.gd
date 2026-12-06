@@ -282,6 +282,13 @@ func test_dungeon_kills(spot: Callable) -> void:
 	# Back to the town army the rank and XP stay.
 	var xp: float = ds.xp
 	var rank: int = ds.rank
+	w.army._select([ds], false)
+	main.dungeons.viewing = "hollow"
+	var st: String = main.dungeons.status_text()
+	check(st.contains("Shieldman") and st.contains("Recruit") and st.contains("/20 XP"),
+		"the dungeon's selected-soldier info shows rank and XP: %s" % st)
+	main.dungeons.viewing = ""
+	w.army.clear_selection()
 	w.army.remove_unit(ds)
 	main.army.adopt(ds, Vector2i(28, 28))
 	check(is_equal_approx(float(ds.xp), xp) and int(ds.rank) == rank,
