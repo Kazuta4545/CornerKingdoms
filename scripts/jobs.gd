@@ -326,7 +326,26 @@ func _tick_food(e: Economy, delta: float) -> void:
 
 
 func can_arrive(e: Economy) -> bool:
-	return welcome and _food_ok and pool < cap and e.population_capacity() - e.pop_used() >= 1
+	return bool(arrival_status(e).ok)
+
+
+## Why no newcomer is on the way, or how long until the next one:
+## {"ok": bool, "seconds": float (time to the next villager when ok), "reason":
+## plain words ("" when ok)}. Same test as can_arrive, checked in the order a
+## player meets the blockers: Houses (the usual one), then Food, then the
+## city's impressiveness cap, then the welcome gate (impress.gd). The People
+## panel shows this line (people_panel.gd).
+func arrival_status(e: Economy) -> Dictionary:
+	if e.population_capacity() - e.pop_used() < 1:
+		return {"ok": false, "seconds": 0.0, "reason": "Build a House for a new villager"}
+	if not _food_ok:
+		return {"ok": false, "seconds": 0.0, "reason": "New villagers need more Food"}
+	if pool >= cap:
+		return {"ok": false, "seconds": 0.0, "reason": "The town is full: grow the map"}
+	if not welcome:
+		return {"ok": false, "seconds": 0.0, "reason": "Make the village more impressive for newcomers"}
+	var left := (1.0 - arrive) * maxf(arrive_seconds, 0.01) / maxf(speed, 0.01)
+	return {"ok": true, "seconds": left, "reason": ""}
 
 
 func _tick_arrive(e: Economy, delta: float) -> void:
