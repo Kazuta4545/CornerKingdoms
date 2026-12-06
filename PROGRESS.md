@@ -3442,3 +3442,5 @@ The SE has 11 fewer checks because its grid pages: the corner sweep skips the di
 **6. Ports.** Everything was served on 127.0.0.1:8766 only; the `python -m http.server 8766` was stopped at the end. 8765 (Jamie's bot) was never touched.
 
 **7. All suites, one loop**, `all_out3/summary.txt`: **68 suites, 4780 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (the new `test_phone_debug` is in the loop; `test_phone_deck_states` 262, `test_phone_text` 136, `test_phone_debug` 18).
+
+- Orchestrator check (2026-12-06): `res/village_camp.png` is run-to-run noise, not a change. The kept shot runs give four different images; two runs of the same step 5 code (`shots_step5` vs `shots_step5b`) already differ (MD5 9EC9D77148 vs 6062DFF534). `task5_shots.sh` (a throwaway script for that check) removed.
