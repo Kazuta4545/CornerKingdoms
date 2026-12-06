@@ -2962,3 +2962,5 @@ Branch `trees-forest`, from main 17c5664. Jamie's choice: **Woodcutter plants fo
 - Sims (same command, same machine): `balance_sim --village` **2:20 -> 2:23** (PASS; +2.1%, inside 10%). `impress_sim` **5:58 -> 6:02** (PASS; first level, inside 10%).
 - Not verified: the real-window look of the new sapling/young sprites (`tests/trees_shot.gd` updated but not run — no window in this session), the web build, and long-session gameplay feel with 15 s growth.
 
+Re-confirmed on the same head (2026-12-06, second full pass): 54 suites / **3339 checks, 0 failed**; `test_trees` 104/0 with **0.0%** without a grown tree after 2 minutes (6 trees); `balance_sim --village` **2:23** (+2.14% on 2:20); `impress_sim` **6:02** (+1.12% on 5:58). No further tuning needed.
+
