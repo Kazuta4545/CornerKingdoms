@@ -337,7 +337,9 @@ func _process(delta: float) -> void:
 		_message_left -= delta
 		if _message_left <= 0.0:
 			_show_selection_status()
-	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL:
+	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL and touch.finger_count() == 0:
+		# (not while a finger is down: it would say "Tiles blocked" for the
+		# building the tap just put there, and stay after the finger lifts; N6)
 		var why: String = view.hover_reason()
 		toolbar.set_status(economy.type_summary(_selected) if why == "" else why)
 	elif dungeons and dungeons.viewing == "" and not view.has_tool():

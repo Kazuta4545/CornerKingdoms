@@ -75,6 +75,9 @@ func _input(event: InputEvent) -> void:
 				_press_time = -1.0
 				_two_press_time = -1.0
 				_panning = false
+				# A finger has no hover: once it lifts, no placement ghost stays
+				# at the last tap and no "Tiles blocked" for that spot (N6).
+				view.clear_hover()
 			elif _panning:
 				_two_press_time = -1.0
 				_pan_last = _centroid()   # one finger left: keep panning smoothly

@@ -47,6 +47,20 @@ func _initialize() -> void:
 	for id in main.economy.resources.ids:
 		main.economy.resources.stock[id] = 140.0
 
+	# N6: a lifted finger leaves no placement ghost behind and no "Tiles blocked"
+	# (touch used to leave the "mouse" hovering at the last tap).
+	main.toolbar.select_index(2)   # Storehouse tool
+	await tap(scr(Vector2(25 * 16 + 8, 21 * 16 + 8)))
+	await create_timer(main.MESSAGE_SECONDS + 0.3).timeout   # past the tap's own message
+	check(main.view.hover_cell == main.view.NO_CELL, "N6: no hover ghost after the finger lifts (%s)" % main.view.hover_cell)
+	check(main.toolbar._status.text != "Tiles blocked", "N6: the status line doesn't say 'Tiles blocked' after a tap ('%s')" % main.toolbar._status.text)
+	# The desktop mouse still hovers as before.
+	motion(scr(Vector2(27 * 16 + 8, 23 * 16 + 8)))
+	await frames(1)
+	check(main.view.hover_cell == Vector2i(27, 23), "N6: a mouse move still shows the hover (%s)" % main.view.hover_cell)
+	main.toolbar.deselect()
+	await frames(1)
+
 	# A tap at the window edge must not leave the camera edge-scrolling.
 	var before: Vector2i = cam.cam
 	await tap(Vector2(255, 100))
