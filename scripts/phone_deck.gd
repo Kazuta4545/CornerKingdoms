@@ -110,7 +110,8 @@ func _dbg_layout(L: Dictionary) -> void:
 		var bb: Button = n
 		if bb != null and bb.is_visible_in_tree():
 			var r: Rect2 = bb.get_global_rect()
-			_dbg("btn %s %d %d %d %d" % [bb.name, int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)])
+			_dbg("btn %s %d %d %d %d%s" % [bb.name, int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y),
+				" disabled" if bb.disabled else ""])
 	for a in ACTIONS:
 		var ab: Button = _actions[a]
 		var ar: Rect2 = ab.get_global_rect()
