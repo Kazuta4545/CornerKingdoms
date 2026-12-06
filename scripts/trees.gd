@@ -19,13 +19,15 @@ extends Node2D
 ## nothing grows back unless a Woodcutter plants it. Numbers in data/trees.json.
 ##
 ## Saplings never block a carrier (2026-12-06). A sapling is solid, so a careless
-## one could wall in a Farm or a Storehouse. _plant_one therefore skips: the door
-## tiles (the tiles touching a building that has a door: workers, residents, a
-## carried good or a depot), the ring around every depot (depot_ring tiles), and
-## every tile of a carrier route or a villager's walk. The tile it picks must
-## also leave every nearby carrying producer a walkable route to a depot with
-## that tile solid (the walkers' path grid is tried, route_check_tiles around
-## the tile); if no tile is left, it plants nothing this time.
+## one wedges a route (a Farm's walk to the Storehouse grew from 9 to 19 tiles in
+## impress_sim) or walls a building in. _plant_one therefore skips: every tile of a
+## carrier route or a villager's walk, the door tile of every building with a door
+## (walkers.door_of towards the depots, and a depot's towards each producer) and the
+## tiles right next to it, and the ring of depot_ring tiles around every depot. The
+## tile it picks must also leave every carrying producer within route_check_tiles a
+## walkable route to a depot with that tile solid (tried on the walkers' path grid);
+## a pick that fails is dropped and the RNG picks again among the rest. If no tile
+## is left it plants nothing this time.
 
 signal chopped(tile: Vector2i)   ## a grown tree was felled (its tile is free now)
 
@@ -467,12 +469,12 @@ func _plant_one(id: int, info: Dictionary) -> bool:
 	var r := radius()
 	var o: Vector2i = info.origin
 	var sz: Vector2i = info.size
-	var avoid := _keep_clear()
+	var avoid := _keep_clear(info, r + 2)
 	var cells: Array = []
 	for y in range(o.y - r, o.y + sz.y + r):
 		for x in range(o.x - r, o.x + sz.x + r):
 			var c := Vector2i(x, y)
-			if _cell_free(c) and not avoid.has(c) and not _near_door(c):
+			if _cell_free(c) and not avoid.has(c):
 				cells.append(c)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s:%d:%d" % [map_id, id, int(_plant_n.get(id, 0))])
@@ -486,8 +488,9 @@ func _plant_one(id: int, info: Dictionary) -> bool:
 
 
 ## Tiles no sapling may take: every tile of a carrier route, every tile of a
-## villager's walk, and the ring of depot_ring tiles around each depot.
-func _keep_clear() -> Dictionary:
+## villager's walk, the ring of depot_ring tiles around each depot, and the doors
+## (see _door_tiles) of the buildings within `near` tiles of Woodcutter `info`.
+func _keep_clear(info: Dictionary, near: int) -> Dictionary:
 	var out := {}
 	if carriers != null:
 		for c in carriers.carriers:
@@ -498,31 +501,51 @@ func _keep_clear() -> Dictionary:
 			for t in w.path:
 				out[t] = true
 	var ring := int(cfg.get("depot_ring", 1))
-	for id in model.buildings_view():
-		var info: Dictionary = model.buildings_view()[id]
-		if not bool(catalog.get_type(str(info.type)).get("depot", false)):
+	var all := model.buildings_view()
+	var depot_ids: Array = []
+	for id in all:
+		var b: Dictionary = all[id]
+		if not bool(catalog.get_type(str(b.type)).get("depot", false)):
 			continue
-		var o: Vector2i = info.origin
-		var sz: Vector2i = info.size
+		depot_ids.append(id)
+		var o: Vector2i = b.origin
+		var sz: Vector2i = b.size
 		for y in range(o.y - ring, o.y + sz.y + ring):
 			for x in range(o.x - ring, o.x + sz.x + ring):
 				out[Vector2i(x, y)] = true
+	if walkers != null:
+		for id in all:
+			if gap(info, all[id].origin) <= near or gap(all[id], info.origin) <= near:
+				_door_tiles(id, depot_ids, out)
 	return out
 
 
-## True when `c` touches a building that has a door: one with a villager slot,
-## residents, a carried good or a depot (walls, towers, ponds have none). Whatever
-## the walkers' door logic picks for such a building is one of these tiles.
-func _near_door(c: Vector2i) -> bool:
-	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-		var other := model.building_at(c + dir)
-		if other == GridModel.NO_BUILDING:
+## The door tile of building `id` (walkers.door_of, towards each depot; a depot's
+## door towards the building itself) and the free tiles right next to it go into
+## `out`. A building with no villager slot, residents, carried good or depot (a
+## wall, a tower, a pond) has no door.
+func _door_tiles(id: int, depot_ids: Array, out: Dictionary) -> void:
+	var info: Dictionary = model.buildings_view()[id]
+	var type: Dictionary = catalog.get_type(str(info.type))
+	var is_depot := bool(type.get("depot", false))
+	var is_producer := str(type.get("carries", "")) != ""
+	if not (is_depot or is_producer or int(type.get("workers", 0)) > 0 or int(type.get("population", 0)) > 0):
+		return
+	var here := Vector2(info.origin) + Vector2(info.size) / 2.0
+	var doors: Array = []
+	for d in depot_ids:
+		if d == id:
 			continue
-		var type: Dictionary = catalog.get_type(str(model.get_building(other).type))
-		if int(type.get("workers", 0)) > 0 or int(type.get("population", 0)) > 0 \
-				or str(type.get("carries", "")) != "" or bool(type.get("depot", false)):
-			return true
-	return false
+		var di: Dictionary = model.buildings_view()[d]
+		doors.append(walkers.door_of(id, Vector2(di.origin) + Vector2(di.size) / 2.0))
+		if is_producer:
+			doors.append(walkers.door_of(d, here))
+	for door in doors:
+		if door == walkers.NO_DOOR:
+			continue
+		out[door] = true
+		for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			out[door + dir] = true
 
 
 ## With `tile` solid, every working carrying producer near it still has a

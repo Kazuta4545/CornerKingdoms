@@ -272,6 +272,23 @@ func pocket_free(p: Pocket) -> void:
 	p.walkers.free()
 
 
+## The door tiles of the pocket's buildings (walkers.door_of towards the depot, and the
+## depot's own towards each producer) plus the tiles right next to each.
+func pocket_doors(p: Pocket) -> Dictionary:
+	var out := {}
+	var d: Dictionary = p.model.get_building(p.depot)
+	var d_mid := Vector2(d.origin) + Vector2(d.size) / 2.0
+	var doors: Array = [p.walkers.door_of(p.farm, d_mid), p.walkers.door_of(p.cutter, d_mid)]
+	for b in [p.farm, p.cutter]:
+		var bi: Dictionary = p.model.get_building(b)
+		doors.append(p.walkers.door_of(p.depot, Vector2(bi.origin) + Vector2(bi.size) / 2.0))
+	for door in doors:
+		out[door] = true
+		for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			out[door + dir] = true
+	return out
+
+
 func test_saplings_never_block() -> void:
 	print("saplings never block a carrier (one corridor between Farm and Storehouse)")
 	var p := pocket()
@@ -285,6 +302,7 @@ func test_saplings_never_block() -> void:
 	var wood0 := p.eco.resources.get_amount("wood")
 	var food0 := p.eco.resources.get_amount("food")
 	var depot_info: Dictionary = p.model.get_building(p.depot)
+	var doors := pocket_doors(p)
 	var broke := 0
 	var on_route: Array = []
 	var planted := 0
@@ -305,11 +323,7 @@ func test_saplings_never_block() -> void:
 				continue
 			seen[e.tile] = true
 			planted += 1
-			var door := false
-			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-				var nb: int = p.model.building_at(e.tile + dir)
-				door = door or nb == p.farm or nb == p.cutter or nb == p.depot
-			if routes.has(e.tile) or door or TreesScript.gap(depot_info, e.tile) <= 1:
+			if routes.has(e.tile) or doors.has(e.tile) or TreesScript.gap(depot_info, e.tile) <= 1:
 				on_route.append(e.tile)
 		if i % 10 == 0 and not (p.carriers.has_route(p.farm) and p.carriers.has_route(p.cutter)):
 			broke += 1
@@ -328,6 +342,7 @@ func test_planting_keeps_clear() -> void:
 	var info: Dictionary = p.model.get_building(p.cutter)
 	var bad: Array = []
 	var depot_info: Dictionary = p.model.get_building(p.depot)
+	var doors := pocket_doors(p)
 	var placed := 0
 	for n in 40:
 		p.trees._plant_n[p.cutter] = n
@@ -344,10 +359,8 @@ func test_planting_keeps_clear() -> void:
 			for w in p.walkers.walkers:
 				if w.path.has(t):
 					bad.append(["walk", t])
-			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-				var nb: int = p.model.building_at(t + dir)
-				if nb == p.cutter or nb == p.farm:
-					bad.append(["next to a door building", t])
+			if doors.has(t):
+				bad.append(["door or next to a door", t])
 			p.trees.clear()
 	check(placed > 0, "something was planted (%d of 40)" % placed)
 	check(bad.is_empty(), "40 plants: none on a forbidden tile %s" % str(bad.slice(0, 4)))
