@@ -3556,3 +3556,17 @@ All suites, one loop, branch head f4799e5: **69 suites, 4800 passed, 0 failed**,
 **Sims, before (a0ef629) vs after (f4799e5), byte-compared (banner lines ignored):** balance plain/--village/--village --latch, impress plain/--latch/--pure, raid, north_raid, map (20 maps), dungeon, grow - **all identical, all PASS**. raid_sim: 3 raiders, first hit 19.9 s, house lowest 36/40, 4 HP total damage, raiders killed 3, soldiers lost 1. north_raid_sim: 4 raids (240/378/516/642 s), 14 raiders killed, 0 soldiers lost, 10 -> 10 buildings, Keep lowest 142. grow_sim: lands 0-5 PASS with the same times and losses. Reason: no sim builds a wall and no sim unit stands on one, so the new rule never fires there - the sims do not exercise it, only the new suite does.
 
 **NOT verified:** a hand play-through of a real raid against a walled town (does a raider that is being shot by three archers pick the right section and does the town hold?); raiders that switch from a distant building raid to a wall section and back when it falls (unit tests cover the mechanism, not a whole raid); the same for hostile camp guards (their walls case has no test - `_think_camp` calls `_siege_wall` but no suite puts a wall next to a hostile camp); the phone/web build.
+
+## Slow after the first expansion: draw calls (2026-12-06, branch perf/terrain-atlas)
+- Jamie: "starts to chunder after the first expansion" (Firefox, Vercel and the local test).
+- tests/perf_probe.gd (village, 120 buildings, 40 villagers; real game loop): headless the frame cost is flat from
+  land 0 to 3 (7.6 ms), so the rules do not grow with the land. In a real window: **1458 draw calls a frame**, and the
+  terrain layer made 1223 of them: five grass tiles picked by hash = a texture change almost every tile = ~200 calls per
+  16x16 chunk. Forest map: 1193 at land 0 -> 1702 after the first growth; 0.5x zoom: 2464. Every WebGL call goes through
+  JavaScript, so Firefox pays for each.
+- Fix: terrain_view.gd packs every ground / water / shore / rock / decor tile into one atlas (1 px extruded border,
+  a white block for the grid lines and rock edges); the tiles are AtlasTextures into it. Draw calls 1461 -> 230
+  (meadow, land 1), 2464 -> 242 (forest, land 1, 0.5x); native frame 4.75 -> 2.53 ms.
+- Same pixels: zoom_shot 0.5x / 1x / 2x and biome_shot (11 biomes) compared pixel by pixel with the old code: 0 pixels
+  differ. All 73 suites: 4992 passed, 0 failed.
+- Left: ~180 calls from grid_view (buildings, trees, villagers: one texture each) and ~40 from the UI.
