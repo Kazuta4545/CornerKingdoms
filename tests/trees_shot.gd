@@ -4,7 +4,7 @@ extends "res://tests/test_base.gd"
 ##   godot --path . --rendering-driver opengl3 -s res://tests/trees_shot.gd
 ## Writes screenshots/trees_1_town.png and its 3x nearest-neighbour copy.
 ## Village mode with trees forced on (under -s Trees.on() is false), a Keep,
-## a Storehouse and two Woodcutters, a ring of standing trees and one stump.
+## a Storehouse and two Woodcutters, a ring of standing trees, a young tree and a sapling.
 
 const PATH := "user://test_trees_shot.cfg"
 const Village := preload("res://scripts/village.gd")
@@ -32,12 +32,14 @@ func _initialize() -> void:
 	print("trees on the map: %d" % tr.trees.size())
 	tr.generate([Vector2i(28, 20), Vector2i(29, 21), Vector2i(24, 24), Vector2i(28, 24),
 		Vector2i(23, 20), Vector2i(24, 21)])
-	var stump: Dictionary = tr.tree_at(Vector2i(23, 20))
-	stump.state = "stump"
-	stump.regrow = 30.0
-	stump.hits = int(tr.cfg.hits)
-	tr.refresh()   # an entry changed by hand: its regrow timer runs and its chunk is drawn again
-	print("trees now: %d (one a stump)" % tr.trees.size())
+	var sapling: Dictionary = tr.tree_at(Vector2i(23, 20))
+	sapling.state = "sapling"
+	sapling.grow = 0.0
+	var young: Dictionary = tr.tree_at(Vector2i(24, 21))
+	young.state = "young"
+	young.grow = float(tr.cfg.grow_seconds) * 0.6
+	tr.refresh()   # entries changed by hand: their growth timers run and their chunks are drawn again
+	print("trees now: %d (one a sapling, one young)" % tr.trees.size())
 	main.camera.jump_to(Vector2(25 * 16 + 8, 21 * 16))
 	main.show_message("", 0.0)
 	await frames(30)

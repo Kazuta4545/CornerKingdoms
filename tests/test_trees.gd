@@ -1,9 +1,12 @@
 extends "res://tests/test_base.gd"
-## Trees (village mode): the chop cycle. A Woodcutter near a Storehouse with a
-## villager at work chops the nearest standing tree within tree_radius: one hit
-## per hit_seconds, 3 hits, each flashing white and hopping the tree, then it
-## falls to a stump and regrows after regrow_seconds. The source gate is static:
-## a tree tile (standing or stump) within radius keeps the Woodcutter active.
+## Trees (village mode): the chop cycle and the Woodcutters' forest. A
+## Woodcutter near a Storehouse with a villager at work chops the nearest GROWN
+## tree within tree_radius: one hit per hit_seconds, 3 hits, each flashing white
+## and hopping the tree; the third FELLS it (it vanishes, its tile is free grass
+## again) and the Woodcutter rests. Staffed Woodcutters whose Storehouse rule is
+## met plant saplings every plant_seconds on free tiles in their radius (up to
+## max_trees_near); a sapling grows to young at half grow_seconds and grown at
+## grow_seconds. Only grown trees are chopped or count as a source.
 ##   godot --headless --path . -s res://tests/test_trees.gd
 
 const Village := preload("res://scripts/village.gd")
@@ -30,6 +33,9 @@ func _initialize() -> void:
 	test_place()
 	test_source_gate()
 	test_chop_cycle()
+	test_planting()
+	test_planting_rules()
+	test_stages()
 	test_no_worker()
 	test_no_population()
 	test_save_roundtrip()
@@ -58,8 +64,10 @@ func make_harness() -> void:
 	trees.setup(model, cat)
 	trees.economy = eco
 	trees.jobs = eco.jobs
+	trees.map_id = "meadow"
 	eco.source_check = trees.has_source
 	eco.source_need_text = trees.need_text
+	eco.source_revision = trees.get_revision
 	model.place("storehouse", Vector2i(21, 22), cat.get_type("storehouse").size)
 	wc = model.place("woodcutter", Vector2i(25, 22), Vector2i(1, 1))
 	eco.jobs.set_count("woodcutter", 1)
@@ -76,8 +84,11 @@ func test_place() -> void:
 	check(model.terrain_at(Vector2i(26, 22)) == "object", "tree tile is solid object terrain")
 	check(not trees.add_tree(Vector2i(26, 22)), "same tile refused")
 	check(trees.add_tree(Vector2i(10, 10)), "a second tree elsewhere")
-	check(trees.tree_at(Vector2i(26, 22)).state == "standing", "standing at first")
+	check(trees.tree_at(Vector2i(26, 22)).state == "grown", "a wild tree is grown at first")
 	check(not trees.add_tree(Vector2i(21, 22)), "a tree on the Storehouse is refused")
+	check(trees.add_sapling(Vector2i(27, 23)), "a sapling on free grass")
+	check(trees.tree_at(Vector2i(27, 23)).state == "sapling" and model.terrain_at(Vector2i(27, 23)) == "object",
+		"a sapling is solid object terrain too")
 
 
 func test_source_gate() -> void:
@@ -85,42 +96,133 @@ func test_source_gate() -> void:
 	make_harness()
 	check(not trees.has_source(info_at(Vector2i(25, 22))), "no tree: no source")
 	trees.add_tree(Vector2i(26, 22))
-	check(trees.has_source(info_at(Vector2i(25, 22))), "tree at gap 1: source")
+	check(trees.has_source(info_at(Vector2i(25, 22))), "grown tree at gap 1: source")
 	check(not trees.has_source(info_at(Vector2i(30, 22))), "tree at gap 4: no source (radius 3)")
-	trees.tree_at(Vector2i(26, 22)).state = "stump"
-	check(trees.has_source(info_at(Vector2i(25, 22))), "a stump still counts (static gate)")
+	trees.clear()
+	trees.add_sapling(Vector2i(26, 22))
+	check(not trees.has_source(info_at(Vector2i(25, 22))), "a sapling is not a source")
+	trees.load_state([{"tile": [26, 22], "state": "young", "grow": float(trees.cfg.grow_seconds) * 0.6, "hits": 0}])
+	check(not trees.has_source(info_at(Vector2i(25, 22))), "a young tree is not a source")
+	trees.tick(float(trees.cfg.grow_seconds))
+	check(trees.tree_at(Vector2i(26, 22)).state == "grown", "young grows to grown")
+	check(trees.has_source(info_at(Vector2i(25, 22))), "and then it is a source")
 
 
 func test_chop_cycle() -> void:
-	print("chop cycle")
+	print("chop cycle: hits, felled, rest, tile free")
 	make_harness()
 	trees.add_tree(Vector2i(26, 22))
 	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
 	var hs := float(trees.cfg.hit_seconds)
-	check(eco.is_working(wc), "Woodcutter works (Storehouse near + tree source)")
+	check(eco.is_working(wc), "Woodcutter works (Storehouse near + grown tree source)")
+	var rev: int = trees.get_revision()
 	trees.tick(hs)
-	check(int(t.hits) == 1 and t.state == "standing", "1 hit, still standing")
+	check(int(t.hits) == 1 and t.state == "grown", "1 hit, still standing")
 	check(t.flash > 0.0 and t.hop > 0.0, "flash + hop on the hit")
 	trees.tick(hs)
 	check(int(t.hits) == 2, "2 hits")
 	trees.tick(hs)
-	check(t.state == "stump", "3 hits: falls to a stump")
-	check(int(t.hits) == 3, "hit count 3")
-	var rs := float(trees.cfg.regrow_seconds)
-	trees.tick(rs - 0.1)
-	check(t.state == "stump", "still a stump just before regrow")
-	trees.tick(0.2)
-	check(t.state == "standing" and int(t.hits) == 0, "regrown to standing, hits reset")
+	check(trees.tree_at(Vector2i(26, 22)).is_empty(), "3 hits: the tree vanished")
+	check(trees.trees.filter(func(e): return e.tile == Vector2i(26, 22)).is_empty(), "no entry left in the list")
+	check(model.terrain_at(Vector2i(26, 22)) == "" and model.is_free(Vector2i(26, 22)),
+		"its tile is free grass again (walkable, buildable)")
+	check(trees.get_revision() > rev, "revision moved (economy re-reads the source)")
+	check(not eco.is_active(wc), "no grown tree left: the Woodcutter is inactive")
+	check(int(trees.cfg.rest_seconds) > 0, "there is a rest after a fell")
+
+
+func test_planting() -> void:
+	print("a Woodcutter plants saplings")
+	make_harness()
+	trees.clear()
+	var every := float(trees.cfg.plant_seconds)
+	trees.tick(every * 0.5)
+	check(trees.trees.is_empty(), "no sapling before plant_seconds")
+	trees.tick(every * 0.6)
+	check(trees.trees.size() == 1, "one sapling after plant_seconds (%d)" % trees.trees.size())
+	var t: Dictionary = trees.trees[0]
+	check(t.state == "sapling", "it is a sapling")
+	check(TreesScript.gap(info_at(Vector2i(25, 22)), t.tile) <= trees.radius(), "within tree_radius")
+	check(model.terrain_at(t.tile) == "object", "a sapling is solid")
+	check(not trees.has_source(info_at(Vector2i(25, 22))), "a sapling is not a source")
+	# planting goes on up to the cap, then stops
+	trees.tick(every * float(trees.cfg.max_trees_near + 3))
+	var n := 0
+	for e in trees.trees:
+		if TreesScript.gap(info_at(Vector2i(25, 22)), e.tile) <= trees.radius():
+			n += 1
+	check(n == int(trees.cfg.max_trees_near), "stops at max_trees_near (%d)" % n)
+
+
+func test_planting_rules() -> void:
+	print("planting: radius, exclusions, Storehouse rule, deterministic")
+	make_harness()
+	trees.clear()
+	trees.tick(float(trees.cfg.plant_seconds) * float(trees.cfg.max_trees_near + 2))
+	var ok := true
+	for e in trees.trees:
+		if TreesScript.gap(info_at(Vector2i(25, 22)), e.tile) > trees.radius():
+			ok = false
+		if model.building_at(e.tile) != GridModel.NO_BUILDING or model.terrain_at(e.tile) != "object":
+			ok = false
+	check(trees.trees.size() > 0 and ok, "every sapling within radius, off buildings/roads (%d)" % trees.trees.size())
+	# same map, same building, same counter: the same forest
+	make_harness()
+	trees.clear()
+	trees.tick(float(trees.cfg.plant_seconds) * float(trees.cfg.max_trees_near + 2))
+	var a: Array = trees.trees.map(func(e): return e.tile)
+	make_harness()
+	trees.clear()
+	trees.tick(float(trees.cfg.plant_seconds) * float(trees.cfg.max_trees_near + 2))
+	var b: Array = trees.trees.map(func(e): return e.tile)
+	check(a == b, "deterministic: same tiles on every run")
+	# a Woodcutter with no Storehouse in reach does not plant
+	make_harness()
+	trees.clear()
+	var far: int = model.place("woodcutter", Vector2i(2, 2), Vector2i(1, 1))
+	eco.jobs.set_count("woodcutter", 2)
+	trees.tick(float(trees.cfg.plant_seconds) * 3.0)
+	var near_far: Array = trees.trees.filter(func(e): return TreesScript.gap(info_at(Vector2i(2, 2)), e.tile) <= trees.radius())
+	check(near_far.is_empty(), "no Storehouse near the far Woodcutter: it plants nothing")
+	var near_near: Array = trees.trees.filter(func(e): return TreesScript.gap(info_at(Vector2i(25, 22)), e.tile) <= trees.radius())
+	check(near_near.size() > 0, "...while the one beside the Storehouse does (%d)" % near_near.size())
+	check(far > 0, "a second Woodcutter exists")
+
+
+func test_stages() -> void:
+	print("stages: sapling -> young (half) -> grown")
+	make_harness()
+	trees.clear()
+	trees.add_sapling(Vector2i(26, 22))
+	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
+	var total := float(trees.cfg.grow_seconds)
+	trees.tick(total * 0.4)
+	check(t.state == "sapling", "still a sapling before half")
+	trees.tick(total * 0.15)
+	check(t.state == "young", "young at half grow_seconds")
+	check(model.terrain_at(Vector2i(26, 22)) == "object", "a young tree is solid")
+	trees.tick(total * 0.4)
+	check(t.state == "young", "still young before grow_seconds")
+	trees.tick(total * 0.1)
+	check(t.state == "grown", "grown at grow_seconds")
+	# not choppable before grown: the Woodcutter waits
+	make_harness()
+	trees.clear()
+	trees.add_sapling(Vector2i(26, 22))
+	trees.tick(float(trees.cfg.hit_seconds) * 2.0)
+	check(int(trees.tree_at(Vector2i(26, 22)).hits) == 0, "a sapling is never chopped")
 
 
 func test_no_worker() -> void:
-	print("no worker, no chop")
+	print("no worker, no chop and no planting")
 	make_harness()
+	trees.clear()
 	trees.add_tree(Vector2i(26, 22))
 	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
 	eco.jobs.set_count("woodcutter", 0)
 	trees.tick(float(trees.cfg.hit_seconds) * 4.0)
-	check(int(t.hits) == 0 and t.state == "standing", "unchopped without a worker")
+	check(int(t.hits) == 0 and t.state == "grown", "unchopped without a worker")
+	check(trees.trees.size() == 1, "and nothing planted")
 	check(int(eco.jobs.filled(wc)) == 0, "no worker at the Woodcutter")
 
 
@@ -138,55 +240,73 @@ func test_no_population() -> void:
 
 
 func test_save_roundtrip() -> void:
-	print("save + load")
+	print("save + load: stages, growth, planting timer")
 	make_harness()
-	trees.add_tree(Vector2i(26, 22))
-	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
-	t.state = "stump"
-	t.regrow = 12.0
+	trees.load_state([
+		{"tile": [26, 22], "state": "sapling", "grow": 12.5, "hits": 0},
+		{"tile": [27, 22], "state": "young", "grow": 41.0, "hits": 0},
+		{"tile": [28, 22], "state": "grown", "grow": 60.0, "hits": 1}])
 	var s: Array = trees.save_state()
 	var t2 = TreesScript.new()
 	t2.setup(model, cat)
+	t2.map_id = "meadow"
 	t2.load_state(s)
-	check(t2.trees.size() == 1, "one tree back")
-	check(t2.tree_at(Vector2i(26, 22)).state == "stump", "state restored")
-	check(near(float(t2.tree_at(Vector2i(26, 22)).regrow), 12.0), "regrow timer restored")
+	check(t2.trees.size() == 3, "three trees back")
+	check(t2.tree_at(Vector2i(26, 22)).state == "sapling", "sapling restored")
+	check(near(float(t2.tree_at(Vector2i(26, 22)).grow), 12.5), "sapling growth restored")
+	check(t2.tree_at(Vector2i(27, 22)).state == "young", "young restored")
+	check(near(float(t2.tree_at(Vector2i(27, 22)).grow), 41.0), "young growth restored")
+	check(int(t2.tree_at(Vector2i(28, 22)).hits) == 1, "chop progress restored")
 	check(model.terrain_at(Vector2i(26, 22)) == "object", "terrain restored on load")
-
-
-## Chop progress is part of the save: a tree chopped once is still chopped once
-## after a load (it used to come back fresh, hits = 0).
-func test_save_hits() -> void:
-	print("save + load keeps chop progress")
+	# the planting timer: half way through plant_seconds after that much ticking
 	make_harness()
+	trees.clear()
+	trees.tick(float(trees.cfg.plant_seconds) * 0.5)
+	var p: Dictionary = trees.save_planting()
+	check(not p.is_empty() and p.has(str(wc)), "each Woodcutter's planting timer saved (%s)" % str(p))
+	check(near(float(p[str(wc)].t), float(trees.cfg.plant_seconds) * 0.5), "half way (%.1f)" % float(p[str(wc)].t))
+	var t3 = TreesScript.new()
+	t3.setup(model, cat)
+	t3.load_planting(p)
+	check(near(float(t3.save_planting().get(str(wc), {}).get("t", -1.0)), float(trees.cfg.plant_seconds) * 0.5),
+		"and restored")
+
+
+## A version 9 save (standing/stump + regrow) still loads: nothing vanishes.
+func test_save_hits() -> void:
+	print("save + load keeps chop progress, migrates a v9 stump")
+	make_harness()
+	trees.clear()
 	trees.add_tree(Vector2i(26, 22))
 	var t: Dictionary = trees.tree_at(Vector2i(26, 22))
 	trees.tick(float(trees.cfg.hit_seconds))
-	check(int(t.hits) == 1 and t.state == "standing", "chopped once")
+	check(int(t.hits) == 1 and t.state == "grown", "chopped once")
 	var s: Array = trees.save_state()
 	var t2 = TreesScript.new()
 	t2.setup(model, cat)
 	t2.load_state(s)
 	check(int(t2.tree_at(Vector2i(26, 22)).hits) == 1, "hits restored after load (%d)" % int(t2.tree_at(Vector2i(26, 22)).hits))
-	# A standing tree never loads at `hits` — that is the stump state.
-	t2.load_state([{"tile": [26, 22], "state": "standing", "regrow": 0.0, "hits": 99}])
+	# A grown tree never loads at `hits` — that would be felled.
+	t2.load_state([{"tile": [26, 22], "state": "grown", "grow": 60.0, "hits": 99}])
 	check(int(t2.tree_at(Vector2i(26, 22)).hits) == int(t2.cfg.hits) - 1,
-		"a standing tree clamps to hits - 1 (%d)" % int(t2.tree_at(Vector2i(26, 22)).hits))
-	# A stump loads as a full stump, whatever the stored count.
-	t2.load_state([{"tile": [26, 22], "state": "stump", "regrow": 12.0, "hits": 0}])
-	check(t2.tree_at(Vector2i(26, 22)).state == "stump" and int(t2.tree_at(Vector2i(26, 22)).hits) == int(t2.cfg.hits),
-		"a stump loads as a stump with hits = %d" % int(t2.tree_at(Vector2i(26, 22)).hits))
-	# An old save (no hits key) still loads: a fresh standing tree.
-	t2.load_state([{"tile": [26, 22], "state": "standing", "regrow": 0.0}])
-	check(int(t2.tree_at(Vector2i(26, 22)).hits) == 0, "an old save without the key loads at 0")
+		"a grown tree clamps to hits - 1 (%d)" % int(t2.tree_at(Vector2i(26, 22)).hits))
+	# A version 9 "standing" tree is grown, a "stump" is a sapling at progress 0.
+	t2.load_state([{"tile": [26, 22], "state": "standing", "regrow": 0.0},
+		{"tile": [27, 22], "state": "stump", "regrow": 12.0, "hits": 3}])
+	check(t2.tree_at(Vector2i(26, 22)).state == "grown", "a v9 standing tree loads grown")
+	var st: Dictionary = t2.tree_at(Vector2i(27, 22))
+	check(st.state == "sapling", "a v9 stump loads as a sapling (nothing vanishes)")
+	check(near(float(st.grow), 0.0), "at growth progress 0")
+	check(model.terrain_at(Vector2i(27, 22)) == "object", "and its tile is solid again")
+	check(t2.trees.size() == 2, "both trees back (%d)" % t2.trees.size())
 
 
-## The Auto panel's reason for an idle Woodcutter names BOTH rules.
+## The Auto panel's reason for an idle Woodcutter names the Storehouse and the tree.
 func test_need_text() -> void:
 	print("the reason text names the tree")
 	make_harness()
 	var why: String = eco.need_text(cat.get_type("woodcutter"))
-	check(why == "a Storehouse within 6 tiles and a tree within 3 tiles", "Woodcutter reason: '%s'" % why)
+	check(why == "a Storehouse within 6 tiles and a grown tree within 3 tiles", "Woodcutter reason: '%s'" % why)
 	check(why.find("tree") >= 0, "the reason names the tree")
 	check(eco.need_text(cat.get_type("quarry")).find("tree") == -1, "a Quarry's reason does not mention a tree")
 
@@ -254,7 +374,7 @@ func test_tree_gen() -> void:
 func test_perf_paths() -> void:
 	print("fast paths = old answers")
 	make_harness()
-	# A forest big enough that has_source / nearest_standing look at tiles, not the list.
+	# A forest big enough that has_source / nearest_grown look at tiles, not the list.
 	var n := 0
 	for y in range(0, 36, 2):
 		for x in range(0, 40, 3):
@@ -262,7 +382,7 @@ func test_perf_paths() -> void:
 				n += 1
 	check(n > 100, "a big forest (%d trees)" % n)
 	check(trees.chunk_count() >= 4, "drawn in chunks (%d)" % trees.chunk_count())
-	trees.tree_at(Vector2i(3, 4)).state = "stump"
+	trees.tree_at(Vector2i(3, 4)).state = "young"
 	var same_src := true
 	var same_near := true
 	for y in range(-2, 38):
@@ -275,20 +395,20 @@ func test_perf_paths() -> void:
 				var centre := Vector2(info.origin) + Vector2(info.size) / 2.0
 				for t in trees.trees:
 					if TreesScript.gap(info, t.tile) <= trees.radius():
-						brute = true
-						if t.state == "standing":
+						if t.state == "grown":
+							brute = true
 							var d := Vector2(t.tile).distance_to(centre)
 							if d < best_d:
 								best_d = d
 								best = t
 				if trees.has_source(info) != brute:
 					same_src = false
-				if trees.nearest_standing(info, trees.radius()) != best:
+				if trees.nearest_grown(info, trees.radius()) != best:
 					same_near = false
 	check(same_src, "has_source = walking every tree, everywhere")
-	check(same_near, "nearest_standing = walking every tree (ties to the first)")
+	check(same_near, "nearest_grown = walking every tree (ties to the first)")
 	# economy.is_active keeps its cache with the source_revision hook, and a new
-	# or removed tree still turns a Woodcutter on and off.
+	# or felled tree still turns a Woodcutter on and off.
 	make_harness()
 	eco.source_revision = trees.get_revision
 	check(not eco.is_active(wc), "no tree: Woodcutter inactive (cached)")
@@ -303,10 +423,10 @@ func test_perf_paths() -> void:
 	model.terrain_changed.connect(func(_c): singles[0] += 1)
 	trees.generate([Vector2i(30, 30), Vector2i(32, 30), Vector2i(30, 30), Vector2i(21, 22)])
 	check(got == [2] and singles[0] == 0, "one batch signal with the 2 new tiles (%s, %d singles)" % [str(got), singles[0]])
-	# a loaded stump regrows (its timer runs without walking every tree)
-	trees.load_state([{"tile": [34, 30], "state": "stump", "regrow": 1.0, "hits": 3}])
-	trees.tick(1.1)
-	check(trees.tree_at(Vector2i(34, 30)).state == "standing", "a loaded stump regrows")
+	# a loaded sapling grows (its timer runs without walking every tree)
+	trees.load_state([{"tile": [34, 30], "state": "sapling", "grow": 0.0, "hits": 0}])
+	trees.tick(float(trees.cfg.grow_seconds) + 0.1)
+	check(trees.tree_at(Vector2i(34, 30)).state == "grown", "a loaded sapling grows")
 
 
 func test_scene_generation() -> void:
@@ -321,12 +441,15 @@ func test_scene_generation() -> void:
 		if t.model.terrain_at(tree.tile) != "object":
 			ok = false
 			break
-	check(ok, "every tree on object terrain")
+		if tree.state != "grown":
+			ok = false
+			break
+	check(ok, "every generated tree is a grown tree on object terrain")
 	main.free()
 
 
 func test_army_grid() -> void:
-	print("trees block soldiers")
+	print("trees block soldiers; a felled tile is free again")
 	var main: Node = await new_main()
 	var t = main.towns[0]
 	t.trees.clear()
@@ -342,6 +465,15 @@ func test_army_grid() -> void:
 	check(tile.x >= 0, "a walkable free tile exists")
 	check(t.trees.add_tree(tile), "tree placed on it")
 	check(main.army.grid_ok(main.army.astar, tile) == false, "the tree tile is now solid for soldiers")
+	check(main.view.walkers.astar.is_point_solid(tile), "and solid for villagers")
+	# Fell it by hand: the tile must be walkable and buildable again.
+	var e: Dictionary = t.trees.tree_at(tile)
+	for i in range(int(t.trees.cfg.hits)):
+		t.trees._hit(e)
+	check(t.trees.tree_at(tile).is_empty(), "the tree is gone")
+	check(t.model.terrain_at(tile) == "" and t.model.is_free(tile), "its tile is free grass again")
+	check(main.army.grid_ok(main.army.astar, tile), "soldiers can walk on the felled tile")
+	check(not main.view.walkers.astar.is_point_solid(tile), "villagers can walk on it too")
 	# generate() puts a batch down in one go (set_terrain_many): soldiers and
 	# villagers both see every tile of it as solid.
 	var batch: Array = []
@@ -359,12 +491,18 @@ func test_army_grid() -> void:
 
 
 func test_minimap_tree() -> void:
-	print("minimap tree colour")
+	print("minimap tree colour (every stage)")
 	var main: Node = await new_main()
 	var t = main.towns[0]
 	t.trees.clear()
 	var tile := Vector2i(30, 10)
 	t.trees.add_tree(tile)
 	var col: Color = main.hud.minimap.tile_color(tile)
-	check(col.to_html(false) == "2c5534", "a tree is dark green on the minimap (%s)" % col.to_html(false))
+	check(col.to_html(false) == "2c5534", "a grown tree is dark green on the minimap (%s)" % col.to_html(false))
+	t.trees.add_sapling(Vector2i(31, 10))
+	var col2: Color = main.hud.minimap.tile_color(Vector2i(31, 10))
+	check(col2.to_html(false) == "2c5534", "a sapling uses the tree colour (%s)" % col2.to_html(false))
+	t.trees.load_state([{"tile": [32, 10], "state": "young", "grow": 40.0, "hits": 0}])
+	var col3: Color = main.hud.minimap.tile_color(Vector2i(32, 10))
+	check(col3.to_html(false) == "2c5534", "a young tree uses the tree colour (%s)" % col3.to_html(false))
 	main.free()
