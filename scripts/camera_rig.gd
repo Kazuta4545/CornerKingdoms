@@ -23,7 +23,7 @@ const KEYS_DOWN := [KEY_DOWN, KEY_S]
 var map_size := Vector2i(768, 640)   ## world pixels
 var map_origin := Vector2i.ZERO      ## world pixel of the map's top-left corner
 var view_size := Vector2i(256, 256)  ## game pixels
-var bottom_margin := 48              ## toolbar strip: the map ends above it
+var bottom_margin := 48              ## canvas rows under the map: the toolbar strip (the deck in portrait)
 var cam := Vector2i.ZERO
 var _exact := Vector2.ZERO           ## sub-pixel accumulator for smooth speed
 var _held: Dictionary = {}           ## keycode -> true
@@ -51,6 +51,14 @@ func setup(p_map_size: Vector2i, p_view_size: Vector2i, p_bottom_margin: int,
 	view_size = p_view_size
 	bottom_margin = p_bottom_margin
 	map_origin = p_map_origin
+	set_cam(cam)
+
+
+## A new canvas shape (portrait phone layout): view and bottom margin change, the
+## land stays. The camera is clamped to the new limits.
+func set_view(p_view_size: Vector2i, p_bottom_margin: int) -> void:
+	view_size = p_view_size
+	bottom_margin = p_bottom_margin
 	set_cam(cam)
 
 

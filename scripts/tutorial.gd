@@ -112,7 +112,7 @@ func _show() -> void:
 	var sz := banner.get_combined_minimum_size()
 	var view := main.get_viewport().get_visible_rect().size
 	banner.size = sz
-	banner.position = Vector2(roundf((view.x - sz.x) / 2.0), view.y - main.STRIP - sz.y - 1)
+	banner.position = Vector2(roundf((view.x - sz.x) / 2.0), main.map_bottom() - sz.y - 1)
 
 
 func text() -> String:

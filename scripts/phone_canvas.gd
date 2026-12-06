@@ -1,18 +1,17 @@
 extends Node
-## SPIKE (portrait layout, build-plan step 1): on the web build, on an upright
+## Portrait layout (build plan steps 1 and 3): on the web build, on an upright
 ## phone-sized touch page, switch the canvas from 256 x 256 to 256 x N at
-## runtime (get_window().content_scale_size) and back when the page turns.
-## There is no deck yet: below the 256 x 256 map square a coloured area (with
-## 1 px test lines) shows how far the canvas reaches. Step 2 replaces plan()
-## with the tested scripts/phone_layout.gd.
+## runtime (get_window().content_scale_size) and back when the page turns. The
+## rule is PhoneLayout.plan (scripts/phone_layout.gd, tested); the map area
+## (camera, clicks, selection box) follows through main.apply_phone_layout().
+## There is no deck yet: below the 256 x 256 map a coloured area (with 1 px
+## test lines) shows how far the canvas reaches.
 ##
 ## Nothing is saved. Every other build (exe, desktop browser, tablet, sideways
 ## phone) keeps today's 256 x 256.
 
-const BASE := 256
-const MIN_DECK := 160          ## smallest deck, game px
-const MAX_CSS_WIDTH := 600.0   ## wider pages (tablets) keep today's layout
-const MIN_TALLNESS := 1.3      ## page height / width
+const PhoneLayout := preload("res://scripts/phone_layout.gd")
+const BASE := PhoneLayout.BASE
 
 var active := false            ## true while the canvas is 256 x N
 var canvas_size := Vector2i(BASE, BASE)
@@ -20,25 +19,6 @@ var scale_px := 1              ## device px per game px of the last plan
 var _band: Control
 var _touch := false
 var _last_win := Vector2i.ZERO   ## page size (device px) the canvas was last planned for
-
-
-## `win_px` = the page in device px, `dpr` = device px per css px.
-## Returns {on, scale (device px per game px), height (canvas height, game px)}.
-static func plan(win_px: Vector2i, dpr: float, touch: bool) -> Dictionary:
-	var off := {"on": false, "scale": 1, "height": BASE}
-	if not touch or dpr <= 0.0 or win_px.x <= 0 or win_px.y <= 0:
-		return off
-	var css_w := win_px.x / dpr
-	var css_h := win_px.y / dpr
-	if css_w > MAX_CSS_WIDTH or css_h < MIN_TALLNESS * css_w:
-		return off
-	var s := mini(win_px.x / BASE, win_px.y / (BASE + MIN_DECK))
-	if s < 1:
-		return off
-	# One device px is left spare on purpose: with a canvas height that fills the page
-	# exactly (498 x 4 = 1992) Godot's integer scaling dropped to 3 device px per game
-	# px (step 1 spike, measured), while 497 x 4 = 1988 keeps 4.
-	return {"on": true, "scale": s, "height": (win_px.y - 1) / s}
 
 
 func _ready() -> void:
@@ -68,11 +48,14 @@ func _apply() -> void:
 	var win := get_window()
 	_last_win = win.size
 	var dpr := DisplayServer.screen_get_scale()
-	var p := plan(win.size, dpr, _touch)
+	var p := PhoneLayout.plan(win.size, dpr, _touch)
 	active = p.on
 	canvas_size = Vector2i(BASE, p.height)
 	scale_px = p.scale
 	win.content_scale_size = canvas_size
+	var main := get_parent()
+	if main != null and main.has_method("apply_phone_layout"):
+		main.apply_phone_layout(p)   # camera, map clicks and selection box use the 256 x 256 map area
 	_band.position = Vector2(0, BASE)
 	_band.size = Vector2(BASE, canvas_size.y - BASE)
 	_band.visible = active

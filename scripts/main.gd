@@ -51,11 +51,12 @@ const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
+const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
-const STRIP := 48             ## toolbar strip at the bottom; the map ends above it
+const STRIP := 48             ## toolbar strip at the bottom of a desktop / landscape canvas; the map ends above it
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -107,6 +108,11 @@ var town: RefCounted                  ## town.gd
 var village: Node
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
+## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
+## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
+var map_margin := STRIP
+var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO = the viewport's size
+var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
 
 
 func _ready() -> void:
@@ -139,10 +145,10 @@ func _ready() -> void:
 	add_child(growth)
 	growth.setup(self)
 
-	var view_size := Vector2i(get_viewport().get_visible_rect().size)
+	var view_size := phone_view if phone_view != Vector2i.ZERO else Vector2i(get_viewport().get_visible_rect().size)
 	camera = CameraScript.new()
 	add_child(camera)
-	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, STRIP)
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, map_margin)
 	model.bounds_changed.connect(_on_land_grown)
 	touch = TouchScript.new()
 	touch.setup(view, camera)
@@ -157,17 +163,23 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var view_h := view_size.y
+	deck_shield = Control.new()   # before the toolbar: the toolbar stays on top of it
+	deck_shield.name = "DeckShield"
+	deck_shield.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.add_child(deck_shield)
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
 	toolbar.build(catalog, STRIP, economy.type_details)
 	if touch_mode:
 		toolbar.enable_phone_status_wrap()   # the long touch hint wraps, not clipped
-	layout_problem = check_layout(view_h, view_h - STRIP, int(toolbar.get_combined_minimum_size().y))
+	layout_problem = check_layout(view_h, view_h - map_margin, int(toolbar.get_combined_minimum_size().y))
 	if layout_problem != "":
 		push_warning(layout_problem)
 	toolbar.type_selected.connect(_on_type_selected)
 	toolbar.demolish_toggled.connect(_on_demolish_toggled)
 	view.ui_blockers.append(toolbar)
+	view.ui_blockers.append(deck_shield)
+	_place_deck_shield()
 
 	# Stockpile line across the top (icons + amounts). Ignores the mouse so the
 	# map under it works. Its `text` mirrors economy.stock_text().
@@ -457,8 +469,42 @@ func _on_land_grown(_old: Rect2i, _new: Rect2i) -> void:
 
 ## Camera limits = the home land (it may start left of / above (0, 0) once grown).
 func set_camera_to_town() -> void:
-	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, camera.view_size, STRIP,
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, camera.view_size, map_margin,
 		model.origin * GridViewScript.TILE)
+
+
+## Screen row where the map ends: 208 on a desktop (the toolbar strip is below),
+## 256 in the portrait phone layout (the deck is below). Everything that used to
+## say "view height - STRIP" asks this instead.
+func map_bottom() -> int:
+	return camera.view_size.y - camera.bottom_margin
+
+
+## The portrait phone layout changed (phone_canvas.gd; `plan` is a PhoneLayout.plan
+## result): the canvas is 256 x plan.height and the rows under the map are the deck.
+## Off (a desktop, a tablet, a phone turned sideways): the old 256 x 256 canvas with
+## the 48 px toolbar strip. The camera, the clicks and the selection box follow.
+func apply_phone_layout(plan: Dictionary) -> void:
+	phone_view = Vector2i(PhoneLayoutScript.BASE, int(plan.height))
+	map_margin = int(plan.deck) if plan.on else STRIP
+	if camera == null:
+		return   # _ready has not built the camera yet: it starts from these values
+	camera.set_view(phone_view, map_margin)
+	_place_deck_shield()
+
+
+## The shield over the deck and the views' selection-box limit follow the layout.
+func _place_deck_shield() -> void:
+	var portrait := phone_view.y > PhoneLayoutScript.BASE
+	deck_shield.visible = portrait
+	deck_shield.position = Vector2(0, PhoneLayoutScript.BASE)
+	deck_shield.size = Vector2(PhoneLayoutScript.BASE, maxi(phone_view.y - PhoneLayoutScript.BASE, 0))
+	var limit := float(map_bottom()) if portrait else INF
+	for t in towns:
+		t.view.map_bottom = limit
+		if t.dungeons:
+			for w in t.dungeons.worlds.values():
+				w.view.map_bottom = limit
 
 
 ## Village UI that must stop map clicks: every city's view and dungeon worlds

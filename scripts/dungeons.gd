@@ -117,6 +117,7 @@ func world(cave_id: String) -> Node2D:
 	w.impacts.settings = main.settings
 	w.impacts.muted = true
 	w.view.ui_blockers.assign(town.view.ui_blockers)
+	w.view.map_bottom = town.view.map_bottom
 	var holder: Node = town.army.get_parent()
 	holder.add_child(w)
 	holder.move_child(w, town.army.get_index() + 1)   # under the town's UI layers
@@ -367,7 +368,7 @@ func show_view(cave_id: String) -> void:
 	if town:
 		self.town.view.set_process_input(true)
 		self.town.view.set_process_unhandled_input(true)
-		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.STRIP,
+		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.map_margin,
 			self.town.model.origin * TILE)   # a grown map starts left of / above (0, 0)
 		cam.set_cam(_town_cam)
 		main.hud.minimap.set_world(self.town.model, self.town.army, 1, Callable())
@@ -380,7 +381,7 @@ func show_view(cave_id: String) -> void:
 		w.viewed = true
 		w.impacts.muted = false
 		w.view.set_active(true)
-		cam.setup(w.map_size_px(), cam.view_size, main.STRIP)
+		cam.setup(w.map_size_px(), cam.view_size, main.map_margin)
 		if _cams.has(cave_id):
 			cam.set_cam(_cams[cave_id])
 		else:

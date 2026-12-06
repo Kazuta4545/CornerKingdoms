@@ -73,6 +73,9 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
+## Screen row where the map ends when something sits under it (the portrait phone deck);
+## a selection box stops there. INF = the whole window (desktop: unchanged).
+var map_bottom := INF
 ## Village mode: func() -> {building id: {cap, share}} of THIS city (main.yard_shares),
 ## the piles in the yard of every 4x4 Storehouse. Unset = no piles.
 var yard_shares: Callable = Callable()
@@ -301,12 +304,21 @@ func _secondary(world: Vector2, append_waypoint := false) -> void:
 				action_blocked.emit("No clear ground access to that wall")
 
 
+## `world` kept above the map's bottom edge (`map_bottom`, a screen row).
+func _above_map_bottom(world: Vector2) -> Vector2:
+	if map_bottom == INF:
+		return world
+	var limit := (get_global_transform_with_canvas().affine_inverse() * Vector2(0, map_bottom)).y
+	return Vector2(world.x, minf(world.y, limit))
+
+
 func _update_box(world: Vector2) -> void:
 	if army:
-		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(world)
+		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(_above_map_bottom(world))
 
 
 func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
+	world = _above_map_bottom(world)
 	_drag = Drag.NONE
 	if army:
 		army.box_rect = Rect2()
