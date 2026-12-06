@@ -2884,3 +2884,23 @@ Jamie's decisions ("Questions for Jamie" items 1 and 2, 2026-12-04) built. Branc
 - jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50.
 - save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 17, trees 49, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
 - Balance sims not re-run: hold-back ON was already measured in the 2026-12-04 review (balance_sim unchanged; impress_sim default Gold 112 -> 110 at 12:00, `--pure` Imp 40.6 -> 78.2), and the flag is now on, matching those "hold" runs.
+
+## N6 + N8 (2026-12-06)
+Branch `claude/n6-n8-e4a9e1`, off 80f473c. Both were approved by Jamie on 2026-12-04 (see "Jamie's decisions"). Not pushed or merged.
+
+### N6: touch leaves a ghost and "Tiles blocked" (fixed)
+- Cause: Godot turns the first finger into a mouse, and the "mouse" stayed at the last tap. So the red placement ghost stayed there. During the one frame the finger was down, the status line also said "Tiles blocked" for the building the tap had just placed, and that text stayed.
+- `touch_input.gd`: when the last finger lifts, `view.clear_hover()` runs (this covers the town view and the dungeon view, because `touch.view` follows the active view).
+- `main.gd` `_process`: the hover-reason line ("Tiles blocked" or the type summary) is skipped while a finger is down. A desktop mouse has no fingers, so desktop behaviour is unchanged. Real failures, such as not enough resources, still come through `action_blocked` messages.
+- `test_touch`: 3 new checks (no ghost after a tap, no "Tiles blocked" after a tap, a mouse move still hovers). The first 2 failed on the old code. Now 20/20.
+
+### N8: long Auto line clipped (fixed)
+- Settlements are gone on this branch (save v8), so the "Whispering: " prefix no longer exists. The plain line can still be too long, though. The status line is 213 px. "Auto: 2 Farmer, 1 Woodcutter, 2 Miner, 2 Trader (23 idle)" is 219 px, and a "(12 kept for a Farm)" tail is about 264 px.
+- `AutoJobs.run` now also returns `short`: "Auto: 7 got jobs (23 idle)" ("Auto: 1 got a job" for one villager). When nothing was assigned, `short` is the same as `text`.
+- `toolbar.status_fits(text)` measures the line with the status label's own font: 1 line on desktop, 2 wrapped lines in the phone layout (`get_multiline_string_size`). `toolbar.fit_status(full, short)` picks the full line or the short one.
+- Used for the latch news (`village._on_auto_assigned`) and for the Auto button's status-line message (`people_panel._on_auto`). The panel's own info line is unchanged. `data/auto_jobs.json` was not touched.
+- `test_auto_jobs`: 10 new checks (`test_short_line` 4, `test_latch_line_fits` 6). 5 failed on the old code. Now 317/317.
+
+### Tests
+- `--import` once in the worktree (the first run crashed on exit and left the sfx imports missing; a second run gave exit 0).
+- Every `tests/test_*.gd` suite run one at a time, headless: **53 suites, 3266 passed, 0 failed**, every exit code 0, no script errors, no reruns needed (`test_neutral_camps` 57/57 on the first try).

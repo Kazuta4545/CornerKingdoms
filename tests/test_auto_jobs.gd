@@ -52,6 +52,7 @@ func _initialize() -> void:
 	test_latch()
 	test_hold_back()
 	test_latch_save_logic()
+	test_short_line()
 	await test_off_without_village()
 	Village.forced = 1
 	main = await new_main()
@@ -60,6 +61,7 @@ func _initialize() -> void:
 	await test_hold_stops_when_disabled()
 	await test_click_auto()
 	await test_latch_button()
+	await test_latch_line_fits()
 	await test_map_ignores_button()
 	await test_no_key()
 	await test_flash_gives_way()
@@ -938,6 +940,51 @@ func test_latch_button() -> void:
 	check(panel.latch_button.text == "Always ON", "button follows the state")
 	j.auto.set_latch(false)
 	await frames(2)
+
+
+## N8: run() also gives a short form of its line ("Auto: 5 got jobs").
+func test_short_line() -> void:
+	print("short form of the Auto line")
+	var e := city(["farm", "farm2", "storehouse", "woodcutter", "quarry", "market"], 30)
+	var res := e.jobs.auto.run(e)
+	check(res.assigned.size() == 4 and res.idle_left > 0, "fixture: 4 different jobs, some idle (%s)" % str(res))
+	check(str(res.get("short", "")) == "Auto: %d got jobs (%d idle)" % [res.total, res.idle_left], "short form: '%s'" % str(res.get("short", "")))
+	var one := city(["farm", "storehouse"], 1)
+	check(str(one.jobs.auto.run(one).get("short", "")) == "Auto: 1 got a job", "one villager: 'Auto: 1 got a job'")
+	var none := city(["farm", "storehouse"], 0)
+	var r0 := none.jobs.auto.run(none)
+	check(str(r0.get("short", "")) == str(r0.text), "nothing assigned: the short form is the same line ('%s')" % str(r0.text))
+
+
+## N8: a latch line too long for the status line falls back to the short form
+## (measured with the status line's font, like the hint width checks).
+func test_latch_line_fits() -> void:
+	print("the latch line fits the status line")
+	var st: Label = main.toolbar._status
+	var font := st.get_theme_font("font")
+	var fs := st.get_theme_font_size("font_size")
+	var e := city(["farm", "farm2", "storehouse", "woodcutter", "quarry", "market"], 30)
+	var res := e.jobs.auto.run(e)
+	var full := str(res.text)
+	check(font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > st.size.x, "fixture: the full line is too long (%d > %d px: '%s')" % [int(font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x), int(st.size.x), full])
+	main.village._on_auto_assigned(res, 0)
+	await frames(1)
+	var shown := st.text
+	check(shown == "Auto: %d got jobs (%d idle)" % [res.total, res.idle_left], "too long: the short form is shown ('%s')" % shown)
+	check(font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= st.size.x, "...and it fits (%d px)" % int(font.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x))
+	var e2 := city(["farm", "storehouse", "woodcutter"], 2)
+	var res2 := e2.jobs.auto.run(e2)
+	main.village._on_auto_assigned(res2, 0)
+	await frames(1)
+	check(st.text == str(res2.text) and str(res2.text).begins_with("Auto: "), "a line that fits is shown in full ('%s')" % st.text)
+	# The phone layout wraps the status line onto 2 lines: there the full line fits.
+	st.clip_text = false
+	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	check(main.toolbar.status_fits(full), "phone (2 wrapped lines): the full line fits")
+	check(not main.toolbar.status_fits(full + ", " + full), "...but not one 3 lines long")
+	st.autowrap_mode = TextServer.AUTOWRAP_OFF
+	st.clip_text = true
+	await create_timer(main.MESSAGE_SECONDS + 0.1).timeout   # let the news line go
 
 
 func test_map_ignores_button() -> void:

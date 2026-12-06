@@ -319,12 +319,14 @@ func give_jobs() -> void:
 	if jobs == null:
 		return
 	var res := jobs.auto.run(main.economy)
+	var text := str(res.text)
 	if visible:
 		_hover = "auto"   # (a tap may arrive without a hover first)
 		_flash_owner = "auto"
-		_flash = str(res.text)
+		_flash = text
 		_flash_left = FLASH_SECONDS
-	main.show_message(str(res.text))
+	# The status line gets the short form when the whole list does not fit (N8).
+	main.show_message(main.toolbar.fit_status(text, str(res.get("short", text))))
 	refresh()
 
 
