@@ -3522,3 +3522,13 @@ Zooming out draws 4x the area for +2 ms a frame on that map: terrain and trees a
 - Screenshots `screenshots/zoom_05x.png`, `zoom_1x.png`, `zoom_2x.png` (`tests/zoom_shot.gd`), looked at: 0.5x shows small buildings, wide land, normal-size toolbar / stock bar / minimap with its big view rectangle; 1x is today's view; 2x shows chunky, sharp pixels with the UI unchanged. No blur, gaps or misalignment. The script prints the world point under the mouse at each zoom: (392, 328) at all three.
 
 **NOT verified**: the web build (perf and the Playwright run; tools/web_perf needs a web export) - the numbers above are native; Jamie's real iPhone pinch (needs the https preview); a hand play-through. At 0.5x a whole world pixel is half a screen pixel, so with nearest filtering a tile can be 7 or 8 px wide (seen in the screenshot, judged acceptable for "as clean as possible").
+
+## Merges and checks after the start screen and zoom (2026-12-06)
+- Merged `start-screen` and `camera-zoom` into claude/codemap-09bbb4. All 72 suites: 4972 passed, 0 failed.
+- Web export + 4-phone run on the merged build: 708 of 709, 0 console errors. The one miss is the iPhone 13
+  wobbly Barracks tap, which misses about 1 run in 5 in Chromium's touch emulation (5 of 5 and 4 of 5 in reruns;
+  the headless finger test passes every time). The test now prints the console tail and a plain-tap retry on a miss.
+- Soldier Pop (Jamie: "when soldiers die the pop doesnt reduce"): not reproduced. tests/test_soldier_pop.gd: town
+  deaths and a dungeon wipe both give the Pop back. Two things that look like it: a Barracks queue paused by "no Food"
+  keeps its Pop reserved; with Food to spare, new villagers fill the freed places. Waiting for Jamie's details.
+- Vercel preview branch `preview/portrait` updated with this build (site main / the live site untouched).
