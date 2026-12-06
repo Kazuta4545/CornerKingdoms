@@ -1438,9 +1438,20 @@ static func kick_offset(u: Dictionary) -> Vector2:
 var asleep := {}
 
 
+## Set once per step: true when at least one player unit stands on a standing
+## wall section. Enemies skip the wall-siege search while it is false, so a
+## town with nobody on the walls pays nothing for the sheltered rule.
+var _shelter_any := false
+
+
 ## Advance everything by `delta` seconds (tests call this directly).
 func step(delta: float) -> void:
 	time += delta
+	_shelter_any = false
+	for v in units:
+		if shelter_of(v) != GridModel.NO_BUILDING:
+			_shelter_any = true
+			break
 	for u in units.duplicate():
 		if not is_alive(u.uid):
 			continue
@@ -1518,7 +1529,7 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 			continue
 		# A soldier on a standing wall section is not a target: the section
 		# under it is (see _nearest_sheltered / _siege_wall).
-		if u.side != "player" and shelter_of(o) != GridModel.NO_BUILDING:
+		if _shelter_any and u.side != "player" and shelter_of(o) != GridModel.NO_BUILDING:
 			continue
 		var raider_targeting_camp: bool = u.side == "enemy" and u.has("raid") \
 			and str(u.get("raid_camp", "")) == str(o.get("camp", ""))
@@ -1910,6 +1921,8 @@ func _sealed_off(u: Dictionary, dest: Vector2i) -> bool:
 ## section: {"unit": u, "wall": building id}, {} when there is none.
 func _nearest_sheltered(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:
 	var best := {}
+	if not _shelter_any:
+		return best
 	var best_d := radius_px
 	for o in units:
 		if o.side == u.side or o.get("static", false):
