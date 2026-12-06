@@ -11,7 +11,17 @@ extends Camera2D
 ## go during the pause doesn't stay "stuck").
 ## Touch screens: no edge scrolling while a finger is down, and lifting the
 ## last finger counts as the mouse leaving (touch_input.gd pans with 2 fingers).
+##
+## Zoom: the scroll wheel over the map (not over UI: `ui_guard`) and a two-finger
+## pinch (touch_input.gd) step through `steps` from data/camera.json (0.5x / 1x /
+## 2x). Screen = (world - cam) * zoom, so the visible world size is
+## view_size / zoom: min_cam / max_cam, jump_to() and edge scrolling's speed
+## (SPEED in screen px) all use visible_world(). Everything that reads world
+## pixels through make_input_local() (clicks, the selection box, the ghost) and
+## every CanvasItem on the map follows the zoom without extra code; UI lives on
+## CanvasLayers and must not zoom.
 
+const DATA_PATH := "res://data/camera.json"
 const SPEED := 160.0        ## px per second for keys and edge scrolling
 const EDGE := 4             ## edge-scroll zone, in game pixels from the window edge
 const EDGE_DELAY := 0.2     ## seconds the mouse must rest on the edge first
@@ -25,6 +35,12 @@ var map_origin := Vector2i.ZERO      ## world pixel of the map's top-left corner
 var view_size := Vector2i(256, 256)  ## game pixels
 var bottom_margin := 48              ## canvas rows under the map: the toolbar strip (the deck in portrait)
 var cam := Vector2i.ZERO
+var steps: Array[float] = [0.5, 1.0, 2.0]   ## zoom factors from data/camera.json
+var pinch_step := 0.25               ## finger-distance change that pinches one step
+var zoom_index := 1                  ## index into `steps`
+## Optional: func(screen_pos: Vector2) -> bool, true = the mouse is over UI
+## (main sets it): the wheel there must not zoom.
+var ui_guard: Callable = Callable()
 var _exact := Vector2.ZERO           ## sub-pixel accumulator for smooth speed
 var _held: Dictionary = {}           ## keycode -> true
 var _mouse := Vector2(-1, -1)        ## last mouse position (game pixels)
@@ -35,14 +51,90 @@ var _dragging := false
 var _drag_last := Vector2.ZERO
 var _touches: Dictionary = {}       ## finger index -> true while it is down
 
+## The zoom stepped (index changed): the new factor.
+signal zoom_changed(z: float)
+
+
+func _init() -> void:
+	load_steps()
+
+
+## Steps and the pinch threshold from data/camera.json; a missing or broken
+## file keeps the built-in 0.5 / 1 / 2.
+func load_steps() -> void:
+	var text := FileAccess.get_file_as_string(DATA_PATH)
+	var data = JSON.parse_string(text) if not text.is_empty() else null
+	if data is Dictionary:
+		var list = data.get("steps", [])
+		var out: Array[float] = []
+		for v in list:
+			if (v is int or v is float) and float(v) > 0.0:
+				out.append(float(v))
+		if out.size() >= 2:
+			out.sort()
+			steps = out
+		var p = data.get("pinch", pinch_step)
+		if p is int or p is float:
+			pinch_step = clampf(float(p), 0.05, 1.0)
+		zoom_index = index_of(float(data.get("default", 1.0)))
+	else:
+		push_warning("camera_rig: could not read %s, using the built-in zoom steps" % DATA_PATH)
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
 	position_smoothing_enabled = false
 	enabled = true
+	zoom = Vector2(zoom_factor(), zoom_factor())
 	make_current()
 	set_cam(cam)
+
+
+## The zoom factor right now (Camera2D.zoom; 0.5 = see twice as much each way).
+func zoom_factor() -> float:
+	return steps[clampi(zoom_index, 0, steps.size() - 1)]
+
+
+## Index of the step nearest `z` (settings hold a zoom value, not an index).
+func index_of(z: float) -> int:
+	var best := 0
+	var dist := INF
+	for i in steps.size():
+		var d := absf(steps[i] - z)
+		if d < dist:
+			dist = d
+			best = i
+	return best
+
+
+## Go to step `i`. With `anchor` (a window pixel) the world point under it
+## stays under it; otherwise the top-left corner stays put. Both keep cam on
+## whole pixels and clamp to the land.
+func set_zoom_index(i: int, anchor := Vector2(-1, -1)) -> void:
+	var old := zoom_factor()
+	zoom_index = clampi(i, 0, steps.size() - 1)
+	var z := zoom_factor()
+	if is_equal_approx(z, old):
+		return
+	if anchor.x >= 0.0 and anchor.y >= 0.0:
+		var world := Vector2(cam) + anchor / old
+		zoom = Vector2(z, z)
+		set_cam(Vector2i((world - anchor / z).round()))
+	else:
+		zoom = Vector2(z, z)
+		set_cam(cam)
+	zoom_changed.emit(z)
+
+
+## One zoom step (+1 = closer, -1 = further; clamped at the ends).
+func step_zoom(dir: int, anchor := Vector2(-1, -1)) -> void:
+	set_zoom_index(zoom_index + dir, anchor)
+
+
+## The map that fits on the screen above the bottom margin, in world pixels.
+func visible_world() -> Vector2:
+	return Vector2(view_size.x, view_size.y - bottom_margin) / zoom_factor()
 
 
 func setup(p_map_size: Vector2i, p_view_size: Vector2i, p_bottom_margin: int,
@@ -69,8 +161,9 @@ func min_cam() -> Vector2i:
 
 ## Largest allowed top-left position.
 func max_cam() -> Vector2i:
-	return map_origin + Vector2i(maxi(map_size.x - view_size.x, 0),
-		maxi(map_size.y - (view_size.y - bottom_margin), 0))
+	var v := visible_world()
+	return map_origin + Vector2i(maxi(roundi(map_size.x - v.x), 0),
+		maxi(roundi(map_size.y - v.y), 0))
 
 
 func clamp_cam(p: Vector2i) -> Vector2i:
@@ -90,8 +183,7 @@ func set_cam(p: Vector2i) -> void:
 
 ## Centre the map area of the view on world pixel `world` (minimap click).
 func jump_to(world: Vector2) -> void:
-	var visible := Vector2(view_size.x, view_size.y - bottom_margin)
-	set_cam(Vector2i((world - visible / 2.0).round()))
+	set_cam(Vector2i((world - visible_world() / 2.0).round()))
 
 
 ## Which way the edge pushes for a mouse at `p` (each axis -1, 0 or 1).
@@ -152,12 +244,23 @@ func _input(event: InputEvent) -> void:
 				_mouse_inside = false   # a lifted finger is not a resting mouse
 				_edge_time = 0.0
 	elif event is InputEventMouseMotion:
+		# dragging pans; the mouse motion is in screen px, the camera in world px
+		var pan := Vector2.ZERO
+		if _dragging and not get_tree().paused:
+			pan = (event.position - _drag_last) / zoom_factor()
+			_drag_last = event.position
 		_mouse = event.position
 		_mouse_inside = _touches.is_empty()
-		if _dragging and not get_tree().paused:
-			var delta: Vector2 = event.position - _drag_last
-			_drag_last = event.position
-			set_cam(cam - Vector2i(delta.round()))
+		if pan != Vector2.ZERO:
+			set_cam(cam - Vector2i(pan.round()))
+	elif event is InputEventMouseButton and event.pressed and event.factor > 0.0 \
+			and (event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		# Wheel over the map: one step per notch, towards the point under the mouse.
+		# Over UI (toolbar, panels) and while paused it does nothing (the UI keeps
+		# whatever it does with the wheel today: nothing).
+		if not get_tree().paused and not (ui_guard.is_valid() and ui_guard.call(event.position)):
+			step_zoom(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1, event.position)
+			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_MIDDLE:
 		if event.pressed and not get_tree().paused:
 			_dragging = true
@@ -190,7 +293,9 @@ func step(delta: float) -> void:
 		_exact = Vector2(cam)
 		return
 	dir = dir.clamp(Vector2(-1, -1), Vector2(1, 1))
-	_exact += dir * SPEED * delta
+	# SPEED is in screen pixels: the land covers the same distance on screen
+	# whatever the zoom, so the camera moves SPEED / zoom world pixels a second.
+	_exact += dir * (SPEED / zoom_factor()) * delta
 	_exact = _exact.clamp(Vector2(min_cam()), Vector2(max_cam()))
 	var next := Vector2i(_exact.round())
 	if next != cam:

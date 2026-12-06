@@ -3491,3 +3491,34 @@ Jamie: "add start game button which loads into a random 1 of the 20 maps, before
 - `openGame()` now taps **Start game** first (from the deck's debug dump) and waits for the reloaded map's deck. The Keep tap had to change: Start game picks a random map, so the old fixed Meadow tile (120,90) can be a lake or a cliff — the run now taps the tile the camera starts on (136,136) and then its neighbours until the deck drops `Type_keep`.
 
 **Not verified**: Jamie's real Windows exe window (I could not put a window grab around the borderless 256 x 256 window: `MainWindowHandle` is 0 for it; the launch itself was run and printed the page), a hand play-through on a phone, `phone_grow.js` / `phone_yard.js` (updated to tap Start game from the console line, **not run**: they were already stale — they pin save version 9 and the square layout's fixed tap coordinates, both older than this branch), and the ~27-checks-per-phone difference in the phone run (above).
+## Camera zoom (2026-12-06)
+
+Branch `camera-zoom`. Jamie: "zoom in and zoom out with scroll wheel to change how much you can see on camera in game". Wheel over the map steps 0.5x / 1x / 2x, towards the point under the mouse; a two-finger pinch does the same on touch. Tests first: `tests/test_camera_zoom.gd` was written and run before the code existed (30 passed / 9 failed: minimap rect, wheel-over-toolbar guard, pinch, plus first-draft mistakes in the suite itself) and now passes 41/41.
+
+**Decisions**
+- Steps in `data/camera.json` (`steps` [0.5, 1.0, 2.0], `default` 1.0, `pinch` 0.25 = the finger-distance change that steps once); `camera_rig.load_steps()` falls back to the built-in 0.5 / 1 / 2 if the file is missing or broken.
+- Screen = (world - cam) * zoom (Camera2D `ANCHOR_MODE_FIXED_TOP_LEFT` + `zoom`): `cam` stays whole world pixels, one step per wheel notch. Visible world = `view_size / zoom` -> `camera.visible_world()`, now used by min_cam/max_cam, jump_to (minimap tap), key and edge scrolling (SPEED is screen px: the land moves the same on screen at every zoom), middle-drag, touch pan, the minimap `view_rect()`, camps' asleep-wake rect and the sfx offscreen distance.
+- Clicks, the placement ghost and the selection box needed no coordinate change: grid_view / dungeon_view already convert through make_input_local() / get_global_transform_with_canvas(), which include the camera zoom. The suite proves it at 0.5x and 2x (hover tile + Keep/House placed by clicking).
+- Selection box outline: 1 SCREEN px wide at 0.5x (army._draw asks the viewport camera), 1 world px otherwise.
+- Zoom is remembered in settings.cfg `[game] zoom` (0.25..4; the camera snaps the nearest step of data/camera.json) and saved on each step, NOT in the save file: no save version change, no migration.
+- The wheel over UI does not zoom and does nothing else either (the wheel did nothing over UI before): main sets `camera.ui_guard = _over_ui_for_zoom` (pause menu, the viewed world's blockers: toolbar, stock bar, HUD/minimap, panels, deck shield).
+- Float text (`main._float_impress`) is counter-scaled by 1/zoom so "+0.8 Imp" keeps its 8 px letters; it is the only world-space text. The desire banner's flag is a map object and zooms with the land like buildings; its panel lives on the UI CanvasLayer and never zoomed.
+- Not touched: CLICK_SLOP / _finish_box / the long press (orchestrator's tap fix), game rules, balance numbers, start screen. main.gd edits are 4 small local ones.
+
+**Performance** (real window, NVIDIA GTX 1050 Ti, 120 x 100 land, 285 buildings, 316 trees, 50 soldiers; 240 frames per zoom while panning one tile a frame; `tests/zoom_perf.gd --level=3 --city=300`, vsync off)
+
+| zoom | avg | p95 | max | drawn world |
+|---|---|---|---|---|
+| 1x | 4.68 ms | 6.32 ms | 7.85 ms | 256 x 208 |
+| 0.5x | 6.68 ms | 8.90 ms | 11.53 ms | 512 x 416 |
+| 2x | 3.54 ms | 4.81 ms | 7.37 ms | 128 x 104 |
+
+Zooming out draws 4x the area for +2 ms a frame on that map: terrain and trees are CanvasItem chunks, so the renderer culls them against the zoomed visible rect. The explicit rects (camps' doze, sfx distance) now use visible_world() too.
+
+**Tests**
+- New `tests/test_camera_zoom.gd` 41/41: wheel steps 1 -> 0.5 -> 0.5 (clamped) -> 1 -> 2 -> 2 (clamped); the world point under the mouse stays put at 2x / 0.5x / 1x; the Keep is placed at 0.5x and a House at 2x by clicking a window point; a 110 px screen drag draws a 220 world px selection box at 0.5x and selects the soldiers in it; land-edge clamp at each zoom, and zooming out at a far corner pulls the view back inside; key and edge scrolling 160 screen px/s and a 10 px middle-drag = 20 world px at 0.5x; minimap view rect 32 x 26 tiles at 0.5x, 8 x 7 at 2x; wheel over toolbar, minimap and with the pause menu open does not zoom (and does again once it closes); toolbar / stock bar / minimap rects and scale unchanged at every zoom; pinch out > 25% -> 2x, pan with the distance kept does not step, pinch in -> 1x; portrait layout: map ends at row 256 and the 256 x 256 map area shows 512 x 512 world px at 0.5x, hover lands on tile (12, 31); settings.cfg `[game] zoom` round-trip; switching to a dungeon keeps the zoom and a 0.5x click selects the soldier on the clicked dungeon tile.
+- All suites (one loop): 69 suites, 4821 passed, 0 failed. Before: 68 suites, 4780 passed, 0 failed. Only `test_camera_zoom` is new; every other suite's count is identical (test_camera 44, test_touch 20, test_settings 19, test_phone_map_area 32, test_phone_deck_states 262, test_dungeon 155, test_desire_banner 113, test_trees 114, test_walkers 14, ...). Exit-time "resources still in use" warnings come and go as before (audio thread).
+- Sims, before -> after, identical tables: balance PASS, dungeon PASS, grow PASS (2:28 / 3:16 / 9:25 / 13:46 / 27:39 / 37:00 in both runs), impress PASS (first level 6:05), map PASS (20 maps), north_raid PASS, raid PASS. Only grow_sim's machine-speed line moved (1333 -> 264 us/tick on land 0), which is other jobs' CPU load, not the code: sims never step the camera.
+- Screenshots `screenshots/zoom_05x.png`, `zoom_1x.png`, `zoom_2x.png` (`tests/zoom_shot.gd`), looked at: 0.5x shows small buildings, wide land, normal-size toolbar / stock bar / minimap with its big view rectangle; 1x is today's view; 2x shows chunky, sharp pixels with the UI unchanged. No blur, gaps or misalignment. The script prints the world point under the mouse at each zoom: (392, 328) at all three.
+
+**NOT verified**: the web build (perf and the Playwright run; tools/web_perf needs a web export) - the numbers above are native; Jamie's real iPhone pinch (needs the https preview); a hand play-through. At 0.5x a whole world pixel is half a screen pixel, so with nearest filtering a tile can be 7 or 8 px wide (seen in the screenshot, judged acceptable for "as clean as possible").

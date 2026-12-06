@@ -2422,7 +2422,12 @@ func _draw() -> void:
 		draw_bars(self, _bar_shown, sorted)
 	if box_rect.size != Vector2.ZERO:
 		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)
-		draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x + 1, 1)), COL_BOX)
-		draw_rect(Rect2(r.position, Vector2(1, r.size.y)), COL_BOX)
-		draw_rect(Rect2(r.position + Vector2(r.size.x, 0), Vector2(1, r.size.y)), COL_BOX)
+		# One SCREEN pixel wide at any zoom (2 world px at 0.5x, else 1).
+		var th := 1.0
+		var vcam := get_viewport().get_camera_2d() if is_inside_tree() else null
+		if vcam != null and vcam.zoom.x < 1.0:
+			th = 1.0 / vcam.zoom.x
+		draw_rect(Rect2(r.position, Vector2(r.size.x, th)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x + th, th)), COL_BOX)
+		draw_rect(Rect2(r.position, Vector2(th, r.size.y)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(r.size.x, 0), Vector2(th, r.size.y)), COL_BOX)
