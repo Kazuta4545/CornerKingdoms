@@ -515,6 +515,38 @@ async function checkPhone(browser, ph) {
         const after = await saveNow('after training a soldier');
         check(!!after, `${label}: the game still saves after training`);
       }
+      // A real thumb wanders a few css px between touching and lifting (Jamie's
+      // iPhone, 2026-12-06: the Barracks did not open). Touch down, move 6 css px
+      // in two steps, lift: it is still a tap.
+      await tapBtn('Act_cancel', 600);
+      const cdp = await ctx.newCDPSession(p);
+      const m = map();
+      const bx = m.offX + sx * m.cpg, by = m.offY + sy * m.cpg;
+      const pt = (x, y) => [{ x, y, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
+      mark();
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(bx, by) });
+      await p.waitForTimeout(60);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(bx + 2, by + 1.5) });
+      await p.waitForTimeout(60);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(bx + 4.5, by + 4) });
+      await p.waitForTimeout(60);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await p.waitForTimeout(1200);
+      const wob = Object.keys(rects()).filter((n) => n.startsWith('Train_'));
+      check(wob.length >= 1, `${label}: a wobbly thumb tap (6 css px) on the Barracks opens its train row (${wob.join(', ')})`);
+      await tapBtn('Act_cancel', 600);
+      // Demolish (Jamie's iPhone, 2026-12-06: nothing could be demolished): the
+      // deck's Demolish, then a tap on a House, removes it.
+      const before = await saveNow('before demolishing');
+      if (before) {
+        const house = before.list.find((b) => b.type === 'house');
+        const hx = (house.origin[0] + 1) * 16 - before.camera[0], hy = (house.origin[1] + 1) * 16 - before.camera[1];
+        await tapBtn('Demolish', 700);
+        check(/[Dd]emolish/.test(statusNow() + infoNow()), `${label}: the Demolish tool is picked (status "${statusNow()}", info "${infoNow()}")`);
+        await tapG(hx, hy, 900);
+        const gone = await saveNow('after demolishing a House');
+        check(!!gone && gone.buildings === before.buildings - 1, `${label}: a tap on a House with Demolish removes it (${before.buildings} -> ${gone && gone.buildings} buildings; status "${statusNow()}")`);
+      }
     }
   }
 

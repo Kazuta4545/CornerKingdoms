@@ -15,6 +15,7 @@ const DIR := "res://assets/sprites/dungeon/"
 const Tex := preload("res://scripts/tex_cache.gd")
 const UiKit := preload("res://scripts/ui_kit.gd")
 const CLICK_SLOP := 3.0
+const CLICK_SLOP_TOUCH := 8.0   ## a finger's tap wanders more (grid_view.gd)
 const NO_CELL := Vector2i(-1, -1)
 
 var dungeon: Node2D             ## dungeon.gd
@@ -25,6 +26,7 @@ var hover_cell := NO_CELL
 var _boxing := false
 var _box_start := Vector2.ZERO
 var _box_start_screen := Vector2.ZERO
+var _box_slop := CLICK_SLOP
 
 
 func setup(p_dungeon: Node2D) -> void:
@@ -92,6 +94,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_boxing = true
 		_box_start = world
 		_box_start_screen = event.position
+		_box_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		_secondary(world)
@@ -122,7 +125,7 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 	var army: Node2D = dungeon.army
 	_boxing = false
 	army.box_rect = Rect2()
-	if screen.distance_to(_box_start_screen) > CLICK_SLOP:
+	if screen.distance_to(_box_start_screen) > _box_slop:
 		army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
 	else:
 		army.click_select(world, additive)

@@ -31,6 +31,11 @@ const TERRAIN_DIR := "res://assets/sprites/terrain/"
 const FX_DIR := "res://assets/sprites/fx/"
 const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
+## The same for a finger (the press came from "emulate mouse from touch"): a
+## thumb wanders several css px between touching and lifting, which is 3+ game
+## px at phone scales, so a tap on a building turned into an empty box select
+## (Jamie's iPhone, 2026-12-06: the Barracks did not open).
+const CLICK_SLOP_TOUCH := 8.0
 const WalkersScript := preload("res://scripts/walkers.gd")
 const CarriersScript := preload("res://scripts/carriers.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
@@ -99,6 +104,7 @@ var anim_time := 0.0
 var _drag: Drag = Drag.NONE
 var _box_start := Vector2.ZERO      ## world px
 var _box_start_screen := Vector2.ZERO
+var _box_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when the box was started by a finger
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -276,6 +282,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag = Drag.BOX
 			_box_start = world
 			_box_start_screen = event.position
+			_box_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		_secondary(world, event.shift_pressed)
@@ -322,7 +329,7 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 	_drag = Drag.NONE
 	if army:
 		army.box_rect = Rect2()
-	if screen.distance_to(_box_start_screen) > CLICK_SLOP:
+	if screen.distance_to(_box_start_screen) > _box_slop:
 		if army:
 			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
 		return
