@@ -386,7 +386,19 @@ async function checkPhone(browser, ph) {
   // --- 2. the Keep, then Farm, House, Storehouse by touch ---------------------
   check(statusNow().includes('Place your Keep'), `${label}: the status line asks for the Keep (${statusNow()})`);
   check(!!R['Type_keep'], `${label}: the deck offers the Keep (the tool is already in hand)`);
-  await tapG(120, 90, 1200);
+  // Start game picks a RANDOM map of the 20, so the Keep is tapped at the tile
+  // the camera is centred on (canvas 136,136 = the middle of the 16 px tile the
+  // camera starts on) and then at its neighbours: a lake, a cliff or the Keep's
+  // 3 x 3 room can sit a tile off on some maps. The deck drops its Type_keep
+  // button once the Keep is down.
+  let keepOk = false;
+  const KEEP_TRIES = [[0, 0], [8, 0], [-8, 0], [0, 8], [0, -8], [16, 0], [-16, 0], [0, 16], [0, -16],
+    [16, 16], [-16, 16], [16, -16], [-16, -16], [24, 0], [-24, 0], [0, 24], [0, -24]];
+  for (const [dx, dy] of KEEP_TRIES) {
+    await tapG(136 + dx, 136 + dy, 900);
+    if (!rects()['Type_keep']) { keepOk = true; break; }
+  }
+  check(keepOk, `${label}: the Keep is placed by a map tap (the deck offers the buildings)`);
   R = rects();
   check(!R['Type_keep'] && Object.keys(R).some((n) => n.startsWith('Type_')), `${label}: the Keep is placed by a map tap and the deck offers the buildings (${Object.keys(R).filter((n) => n.startsWith('Type_')).join(', ')})`);
   let s = await saveNow('new game, Keep by touch');
