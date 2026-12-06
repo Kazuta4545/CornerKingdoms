@@ -1,0 +1,75 @@
+extends "res://tests/test_base.gd"
+## Scratch only (not in the repo): map shots for the portrait mockups.
+const PATH := "user://test_portrait_shot.cfg"
+const Village := preload("res://scripts/village.gd")
+const OUT := "C:/Users/jamie/AppData/Local/Temp/claude/s/364770821112/scratchpad/shots/"
+var main: Node
+var hide_all := false
+
+func snap(file: String) -> void:
+	motion(Vector2(128, 120))
+	main.view.clear_hover()
+	await frames(6)
+	var a = main.village.achievements
+	a._queue.clear()
+	a._toast_left = 0.0
+	a.toast.visible = false
+	await frames(2)
+	main.view.clear_hover()
+	if hide_all:
+		main.village.tutorial.banner.visible = false
+		main.village.quest_panel.visible = false
+		main.village.quest_panel.position = Vector2(-2000, -2000)
+		for n in main.village.quest_panel.get_parent().get_children():
+			if n is Control and n != main.stock_label and n.get_global_rect().position.y < 60 and n.get_global_rect().position.x < 10:
+				n.position = Vector2(-2000, -2000)
+		await frames(2)
+	root.get_texture().get_image().save_png(OUT + file + ".png")
+	print("SHOT ", file)
+
+func _initialize() -> void:
+	SettingsStore.default_path = PATH
+	Village.forced = 1
+	main = await new_main()
+	main.caves.set_process(false)
+	main.raids.set_process(false)
+	main.research.set_process(false)
+	main.economy.base_storage = -1.0
+	main.economy.update_caps()
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[r] = 140.0
+	for step in [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["house", Vector2i(19, 20)], ["storehouse", Vector2i(26, 21)],
+			["woodcutter", Vector2i(25, 21)], ["farm", Vector2i(26, 15)], ["quarry", Vector2i(18, 23)], ["road", Vector2i(23, 21)],
+			["road", Vector2i(23, 22)], ["road", Vector2i(23, 23)], ["barracks", Vector2i(20, 25)], ["house", Vector2i(16, 18)]]:
+		var why: String = main.economy.try_place(main.catalog.get_type(step[0]), step[1])
+		if why != "":
+			print("place %s: %s" % [step[0], why])
+	main.camera.jump_to(Vector2(22 * 16 + 8, 21 * 16))
+	main.show_message("", 0.0)
+	await frames(900)
+	main.toolbar.open_shop()
+	await frames(4)
+	await snap("a_full")
+	print("toolbar rect ", main.toolbar.get_global_rect(), " stock ", main.stock_label.get_global_rect(), " hud ", main.hud.get_global_rect(), " minimap ", main.hud.minimap.get_global_rect())
+	print("quest ", main.village.quest_panel.get_global_rect(), " banner ", main.village.tutorial.banner.get_global_rect(), " vis ", main.village.tutorial.banner.visible)
+	main.toolbar.visible = false
+	main.village.tutorial.banner.visible = false
+	await snap("b_no_toolbar")
+	main.stock_label.visible = false
+	main.hud.visible = false
+	hide_all = true
+	await snap("c_map_only")
+	hide_all = false
+	main.toolbar.visible = true
+	main.village.tutorial.banner.visible = true
+	main.hud.visible = true
+	main.stock_label.visible = true
+	await snap("d_full_again")
+	main.hud_fade.set_process(false)
+	for it in main.hud_fade._items:
+		it.c.modulate.a = 1.0
+	main.toolbar.visible = false
+	await snap("e_opaque")
+	main.free()
+	Village.forced = -1
+	finish("portrait shots")
