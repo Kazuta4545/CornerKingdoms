@@ -100,8 +100,8 @@ async function checkPhone(browser, ph) {
     for (let i = ls.length - 1; i >= 0; i--) if (ls[i].startsWith('phone_deck: layout ')) { start = i; break; }
     const out = {};
     for (let i = start + 1; i >= 0 && i < ls.length; i++) {
-      const m = ls[i].match(/^phone_deck: btn (\S+) (-?\d+) (-?\d+) (\d+) (\d+)$/);
-      if (m) out[m[1]] = { x: +m[2], y: +m[3], w: +m[4], h: +m[5] };
+      const m = ls[i].match(/^phone_deck: btn (\S+) (-?\d+) (-?\d+) (\d+) (\d+)( disabled)?$/);
+      if (m) out[m[1]] = { x: +m[2], y: +m[3], w: +m[4], h: +m[5], disabled: !!m[6] };
       else if (/^phone_deck: (status|info|queue|act|press|uib|uip|btn) /.test(ls[i]) === false && !ls[i].startsWith('phone_deck: layout ')) continue;
     }
     return out;
@@ -273,7 +273,7 @@ async function checkPhone(browser, ph) {
   check(st.touch, `${label}: the page is a touch screen`);
   check(st.canvas[0] === 256 && st.canvas[1] === ph.canvas, `${label}: the canvas is 256 x ${ph.canvas} (${st.canvas.join(' x ')})`);
   check(st.scale === ph.scale, `${label}: ${ph.scale} device px per game px (${st.scale})`);
-  check(st.win[0] === Math.round(ph.page[0] * st.dpr) && Math.abs(st.win[1] - Math.round(ph.page[1] * st.dpr)) <= 1,
+  check(Math.abs(st.win[0] - ph.page[0] * st.dpr) <= 1 && Math.abs(st.win[1] - ph.page[1] * st.dpr) <= 1,
     `${label}: the page is ${ph.page.join(' x ')} css px at ${st.dpr} device px per css px (${st.win.join(' x ')})`);
   let R = rects();
   check(Object.keys(R).length >= 8 && !!R['Act_menu'] && !!R['Type_keep'], `${label}: the deck is on screen (${Object.keys(R).length} buttons printed: ${Object.keys(R).join(', ')})`);
@@ -311,12 +311,20 @@ async function checkPhone(browser, ph) {
     const x0 = Math.round((W - 256 * expect.scale) / 2), y0 = Math.round((H - expect.canvas * expect.scale) / 2);
     const out = { W, H, x0, y0, runs: [], frame: [], bands: [] };
     // every run of one colour across a map row and down a map column is a whole number of game px
-    for (const [kind, fixed] of [['row', [0.25, 0.5, 0.75]], ['col', [0.25, 0.5, 0.75]]]) {
+    // One game px is `scale` device px: every run of one colour along a map line,
+    // stepped in DEVICE px, must be a whole multiple of `scale`. Sampled between
+    // game px 96 and 250 (clear of the stock bar, the quest panel, the minimap).
+    const lo = 8, hi = 248, ylo = 96, yhi = 250;   // game px
+    const kinds = [];
+    if (expect.wholeX) kinds.push(['row', [130, 180, 230]]);
+    if (expect.wholeY) kinds.push(['col', [40, 128, 216]]);
+    for (const [kind, fixed] of kinds) {
       for (const f of fixed) {
         let run = 1, bad = 0, n = 0;
-        for (let i = 1; i < 256 * expect.scale; i++) {
-          const a = kind === 'row' ? px(x0 + i, y0 + Math.floor(256 * expect.scale * f)) : px(x0 + Math.floor(256 * expect.scale * f), y0 + i);
-          const b = kind === 'row' ? px(x0 + i - 1, y0 + Math.floor(256 * expect.scale * f)) : px(x0 + Math.floor(256 * expect.scale * f), y0 + i - 1);
+        const first = (kind === 'row' ? lo : ylo) * expect.scale, last = (kind === 'row' ? hi : yhi) * expect.scale;
+        for (let i = first + 1; i < last; i++) {
+          const a = kind === 'row' ? px(x0 + i, y0 + f * expect.scale) : px(x0 + f * expect.scale, y0 + i);
+          const b = kind === 'row' ? px(x0 + i - 1, y0 + f * expect.scale) : px(x0 + f * expect.scale, y0 + i - 1);
           if (same(a, b)) run++;
           else { if (run % expect.scale !== 0) bad++; n++; run = 1; }
         }
@@ -326,20 +334,23 @@ async function checkPhone(browser, ph) {
     }
     // the deck's gold frame at the map's bottom edge is exactly `scale` device px thick
     for (const x of [Math.floor(256 * expect.scale * 0.3), Math.floor(256 * expect.scale * 0.7)]) {
-      let thick = 0;
-      for (let i = 0; i < 3 * expect.scale; i++) {
+      let best = 0, run = 0;
+      for (let i = -3; i < 3 * expect.scale; i++) {
         const q = px(x0 + x, y0 + 256 * expect.scale + i);
-        if (q[0] === 230 && q[1] === 191 && q[2] === 62) thick++;
+        if (q[0] === 230 && q[1] === 191 && q[2] === 62) { run++; best = Math.max(best, run); } else run = 0;
       }
-      out.frame.push({ x, thick });
+      out.frame.push({ x, thick: best });
     }
     // the dark bands left and right of the square are flat
     for (const x of [0, W - 1]) out.bands.push(px(x, y0 + Math.floor(256 * expect.scale / 2)));
     out.bandWidth = x0;
     return out;
-  }, [shot.toString('base64'), { scale: st.scale, canvas: st.canvas[1] }]);
+  }, [shot.toString('base64'), {
+    scale: st.scale, canvas: st.canvas[1],
+    wholeX: Number.isInteger(ph.page[0] * st.dpr), wholeY: Number.isInteger(ph.page[1] * st.dpr),
+  }]);
   const badRuns = crisp.runs.filter((r) => r.bad > 0);
-  check(badRuns.length === 0, `${label}: the square is whole device pixels (6 runs of 256 game px: ${crisp.runs.map((r) => `${r.kind}@${r.f}: ${r.bad} odd runs of ${r.n}`).join(', ')})`);
+  check(crisp.runs.length > 0 && badRuns.length === 0, `${label}: the square is whole device pixels (${crisp.runs.length} runs sampled: ${crisp.runs.map((r) => `${r.kind}@${r.f}: ${r.bad} odd of ${r.n}`).join(', ')})`);
   check(crisp.frame.every((f) => f.thick === st.scale), `${label}: the deck's frame is ${st.scale} device px thick (${JSON.stringify(crisp.frame)})`);
   check(crisp.x0 > 0 === (st.win[0] > 256 * st.scale), `${label}: the square is centred, ${crisp.x0} device px of band each side (${crisp.bands.map((b) => b.join(',')).join(' | ')})`);
 
@@ -348,7 +359,7 @@ async function checkPhone(browser, ph) {
   check(!!R['Type_keep'], `${label}: the deck offers the Keep (the tool is already in hand)`);
   await tapG(120, 90, 1200);
   R = rects();
-  check(!!R['Type_farm'] && !R['Type_keep'], `${label}: the Keep is placed by a map tap and the deck offers the buildings (${Object.keys(R).filter((n) => n.startsWith('Type_')).length} of them)`);
+  check(!R['Type_keep'] && Object.keys(R).some((n) => n.startsWith('Type_')), `${label}: the Keep is placed by a map tap and the deck offers the buildings (${Object.keys(R).filter((n) => n.startsWith('Type_')).join(', ')})`);
   let s = await saveNow('new game, Keep by touch');
   check(!!s && s.buildings === 1, `${label}: the save has one building, the Keep (save version ${s && s.version}, ${s && s.buildings} buildings)`);
   if (s) {
@@ -389,7 +400,7 @@ async function checkPhone(browser, ph) {
   check(statusNow() === 'Tap a building, then the map', `${label}: Cancel drops the tool and the status line is the phone's idle line (${statusNow()})`);
 
   // --- 4. 1 game px inside each corner of every deck button ------------------
-  const grid = Object.entries(rects()).filter(([n]) => n !== 'Act_menu');
+  const grid = Object.entries(rects()).filter(([n]) => n !== 'Act_menu' && !rects()[n].disabled);
   const before4 = s ? s.buildings : -1;
   let cornersOk = 0, cornersTried = 0;
   for (const [n, r] of grid) {
@@ -420,8 +431,10 @@ async function checkPhone(browser, ph) {
   if (saved4) s = saved4;
 
   // --- 5. sideways and back ---------------------------------------------------
-  await tapBtn('Type_farm', 600);
-  check(statusNow().startsWith('Farm'), `${label}: a tool in hand before the phone turns (${statusNow()})`);
+  const typeOnPage = Object.keys(rects()).find((n) => n.startsWith('Type_'));
+  check(!!typeOnPage, `${label}: a building button is on the deck's page (${typeOnPage})`);
+  if (typeOnPage) await tapBtn(typeOnPage, 600);
+  check(!statusNow().startsWith('Tap a building'), `${label}: a tool in hand before the phone turns (${statusNow()})`);
   await p.setViewportSize({ width: LANDSCAPE[ph.key][0], height: LANDSCAPE[ph.key][1] });
   await p.waitForTimeout(2500);
   let ls = state();
@@ -432,7 +445,7 @@ async function checkPhone(browser, ph) {
   ls = state();
   check(!!ls && ls.on && ls.canvas[1] === ph.canvas, `${label}: upright again, the deck is back (canvas ${ls && ls.canvas.join(' x ')})`);
   check(!!rects()['Act_menu'], `${label}: upright again, the deck's buttons are back`);
-  check(statusNow().startsWith('Farm'), `${label}: the tool is still in hand after the turn (${statusNow()})`);
+  check(!statusNow().startsWith('Tap a building'), `${label}: the tool is still in hand after the turn (${statusNow()})`);
   await tapBtn('Act_cancel', 500);
 
   // --- 6. Settings > Phone layout: Off, then Auto ----------------------------

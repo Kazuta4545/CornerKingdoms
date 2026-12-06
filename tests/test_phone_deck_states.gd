@@ -149,7 +149,7 @@ func test_hint_in_the_deck() -> void:
 		tut._show()
 		await frames(2)
 		check(not tut.banner.visible, "hint '%s': no banner in portrait" % h.id)
-		check(deck.info_label.text == str(h.text), "hint '%s': the deck says it" % h.id)
+		check(deck.info_label.text == tut.hint_text(h, true), "hint '%s': the deck says it, in the phone's words (%s)" % [h.id, deck.info_label.text])
 		var lines: int = deck.info_label.get_line_count()
 		longest = maxi(longest, lines)
 		check(lines <= 2 and deck.info_label.get_visible_line_count() == lines, "hint '%s': %d line(s), none cut" % [h.id, lines])
