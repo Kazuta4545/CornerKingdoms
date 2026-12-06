@@ -2859,3 +2859,23 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - No known bugs: 50/50 suites, all 8 sims, and the 23-check iPhone 13 run are green.
 - **Not verified** (see the report): the Windows exe, and a real phone/Safari run.
 - Minor design notes: tree density is sparse (1 tree / 40 tiles); the wood cone uses brown4..1 (a warm tan) so it reads slightly golden next to the paler food cone.
+
+## N6 + N8 (2026-12-06)
+Branch `claude/n6-n8-e4a9e1`, off 80f473c. Both were approved by Jamie on 2026-12-04 (see "Jamie's decisions"). Not pushed or merged.
+
+### N6: touch leaves a ghost and "Tiles blocked" (fixed)
+- Cause: Godot turns the first finger into a mouse, and the "mouse" stayed at the last tap. So the red placement ghost stayed there. During the one frame the finger was down, the status line also said "Tiles blocked" for the building the tap had just placed, and that text stayed.
+- `touch_input.gd`: when the last finger lifts, `view.clear_hover()` runs (this covers the town view and the dungeon view, because `touch.view` follows the active view).
+- `main.gd` `_process`: the hover-reason line ("Tiles blocked" or the type summary) is skipped while a finger is down. A desktop mouse has no fingers, so desktop behaviour is unchanged. Real failures, such as not enough resources, still come through `action_blocked` messages.
+- `test_touch`: 3 new checks (no ghost after a tap, no "Tiles blocked" after a tap, a mouse move still hovers). The first 2 failed on the old code. Now 20/20.
+
+### N8: long Auto line clipped (fixed)
+- Settlements are gone on this branch (save v8), so the "Whispering: " prefix no longer exists. The plain line can still be too long, though. The status line is 213 px. "Auto: 2 Farmer, 1 Woodcutter, 2 Miner, 2 Trader (23 idle)" is 219 px, and a "(12 kept for a Farm)" tail is about 264 px.
+- `AutoJobs.run` now also returns `short`: "Auto: 7 got jobs (23 idle)" ("Auto: 1 got a job" for one villager). When nothing was assigned, `short` is the same as `text`.
+- `toolbar.status_fits(text)` measures the line with the status label's own font: 1 line on desktop, 2 wrapped lines in the phone layout (`get_multiline_string_size`). `toolbar.fit_status(full, short)` picks the full line or the short one.
+- Used for the latch news (`village._on_auto_assigned`) and for the Auto button's status-line message (`people_panel._on_auto`). The panel's own info line is unchanged. `data/auto_jobs.json` was not touched.
+- `test_auto_jobs`: 10 new checks (`test_short_line` 4, `test_latch_line_fits` 6). 5 failed on the old code. Now 317/317.
+
+### Tests
+- `--import` once in the worktree (the first run crashed on exit and left the sfx imports missing; a second run gave exit 0).
+- Every `tests/test_*.gd` suite run one at a time, headless: **53 suites, 3266 passed, 0 failed**, every exit code 0, no script errors, no reruns needed (`test_neutral_camps` 57/57 on the first try).
