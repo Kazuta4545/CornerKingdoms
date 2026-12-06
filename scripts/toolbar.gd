@@ -328,6 +328,22 @@ func set_status(text: String) -> void:
 	_status.text = text
 
 
+## True when `text` fits the status line, measured with its font: one line on
+## desktop, two on the phone layout (it wraps there, see enable_phone_status_wrap).
+func status_fits(text: String) -> bool:
+	var font := _status.get_theme_font("font")
+	var fs := _status.get_theme_font_size("font_size")
+	if _status.autowrap_mode == TextServer.AUTOWRAP_OFF:
+		return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= _status.size.x
+	var h := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, _status.size.x, fs).y
+	return h <= font.get_height(fs) * 2 + 0.5
+
+
+## `full` if it fits the status line, else `short` (N8: the long Auto lines).
+func fit_status(full: String, short: String) -> String:
+	return full if status_fits(full) else short
+
+
 ## Phone layout: the long touch hint wraps onto a second line instead of being
 ## cut off at the right edge. The strip is 48 px and has room for it; desktop
 ## stays one clipped line, exactly as before.

@@ -112,9 +112,11 @@ func _goal_allowed(type: Dictionary, i: int) -> bool:
 	return i < main.towns.size() and shop.is_unlocked(main.towns[i], str(type.get("id", "")))
 
 
-## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer".
+## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer"
+## ("Auto: 5 got jobs" when the whole list does not fit the status line).
 func _on_auto_assigned(res: Dictionary, i: int) -> void:
-	main.towns[i].notify(str(res.text), main.MESSAGE_SECONDS)
+	var text := str(res.text)
+	main.towns[i].notify(main.toolbar.fit_status(text, str(res.get("short", text))), main.MESSAGE_SECONDS)
 
 
 func emit_event(n: String, data: Dictionary = {}) -> void:

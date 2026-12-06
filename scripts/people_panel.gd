@@ -321,7 +321,7 @@ func _on_auto() -> void:
 	_flash_owner = "auto"
 	_flash = str(res.text)
 	_flash_left = FLASH_SECONDS
-	main.show_message(_flash)
+	main.show_message(main.toolbar.fit_status(_flash, str(res.get("short", _flash))))
 	refresh()
 
 
