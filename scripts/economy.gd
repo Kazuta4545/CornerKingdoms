@@ -92,6 +92,13 @@ var jobs: Jobs = null:
 		jobs = v
 		if jobs:
 			jobs.active_fn = is_active
+			jobs.source_rev_fn = _source_rev
+
+
+## source_revision() or 0 when the hook is unset (jobs.gd asks it to notice a
+## Woodcutter's tree source changing without any building changing).
+func _source_rev() -> int:
+	return int(source_revision.call()) if source_revision.is_valid() else 0
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
