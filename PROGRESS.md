@@ -2859,3 +2859,35 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - No known bugs: 50/50 suites, all 8 sims, and the 23-check iPhone 13 run are green.
 - **Not verified** (see the report): the Windows exe, and a real phone/Safari run.
 - Minor design notes: tree density is sparse (1 tree / 40 tiles); the wood cone uses brown4..1 (a warm tan) so it reads slightly golden next to the paler food cone.
+
+## Tree performance (2026-12-06)
+Branch `claude/tree-perf-bdc895` (cut from `80f473c`). Goal: trees on a grown map should cost about nothing per frame.
+
+### Before / after
+`tests/grow_perf.gd -- --level=5` (168x140 land, 150 buildings, 76 units, 600 trees; trees are forced on from level 5, `--no-trees` is the A/B run). Headless, native, 3 runs each, **median** shown. "Before" = `80f473c`, "after" = this branch; the no-trees column is the after run (the before no-trees run matched it within noise: still frame 2.27 / 3.21 / 5.68, load 566).
+
+| what (ms) | trees, before | trees, after | no trees |
+|---|---|---|---|
+| frame, camera still: mean / p95 / max | 3.40 / 4.66 / 8.71 | **2.32 / 3.24 / 5.51** | 2.36 / 3.27 / 5.37 |
+| frame, camera panning: mean / p95 | 3.73 / 6.29 | **2.26 / 3.08** | 2.26 / 3.06 |
+| place a House + its frame (mean) | 13.27 | **9.44** | 9.47 |
+| frame with the whole terrain drawn again | 25.79 | **23.82** | 21.49 |
+| growth step 5 | 115 | **91** | 75 |
+| load the game from its save | 931 | **605** | 579 |
+
+Target (frame mean within ~15 % of no trees) **reached**: 2.32 vs 2.36 ms, i.e. no measurable difference. The issue list's older figures (3.13 -> 5.81 ms) were taken on a busier machine; this table is one session, same machine, runs interleaved. Note that grow_perf staffs no Woodcutter (0 villagers), so no chopping happens there; a separate check on the same map with trees ticking + drawn vs frozen + hidden gave the same frame mean (1.98 / 1.93 / 1.95 vs 1.93 / 2.02 / 1.98 ms), and redrawing every tree chunk at once costs ~0.7 ms (a hit redraws one chunk).
+
+### What was slow, what changed
+1. **economy.is_active() threw its cache away whenever a source check was set** (always, with trees), so `production_rates()` worked out every building's `needs_near` rule (all buildings x all buildings) plus `has_source` (all trees) every frame. New optional hook `economy.source_revision` (town.gd sets it to `trees.get_revision`): the cache now also keys on the trees' `revision`, which moves only when tree tiles come or go (a stump still counts as a source). Unset hook with a source check = no cache, as before (test_storehouse flips its fake source with no notice).
+2. **trees.gd tick()** walked all 600 trees twice a frame and re-found the Woodcutters (sort + catalog lookups over every building) and, for each, scanned every tree for the nearest. Now: only trees with a running timer (`_busy`: flash, hop, stump) are walked; the Woodcutter id list is cached per `buildings_revision`; each Woodcutter's trees in reach are cached per (buildings_revision, revision). `has_source` / `nearest_standing` look at the tiles of the footprint grown by the radius when that is fewer than the trees. Ties still go to the first tree in `trees` order, regrown signals still fire in `trees` order.
+3. **trees.gd _draw()** drew all 600 trees whenever any tree flashed or hopped. Trees are now drawn in 16x16-tile chunks (`TreeChunk`, like terrain_view): a hit redraws its chunk only and the renderer skips chunks off screen. Entries changed by hand (tests, shots) call `trees.refresh()` (timers + redraw) or `redraw_all()`.
+4. **Loading / generating**: each tree fired its own `terrain_changed`, so terrain_view refilled up to 5 chunks, walkers re-planned every villager and the minimap merged a rect, 600 times. New `GridModel.set_terrain_many(cells, kind)` + signal `terrain_changed_many(cells)`; terrain_view, walkers and minimap handle the batch once. `generate()`, `load_state()` and `clear()` use it (and one `army.update_cells()` call). Single `add_tree()` is unchanged.
+5. **tree_gen.place()**: same tiles (checked: identical hashes for the base map and all 5 bands at level 5), ~2.3x faster (band 5: 26 -> 11 ms): rows skip the inner rect, the cave / camp / raid circles are read once with a square test before the exact distance, and the 2-tile spacing checks the 8 neighbours instead of every tree so far.
+
+Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking (test_trees 49 -> 60 checks: the new checks compare has_source / nearest_standing with walking every tree over a 40x38 area, the economy cache turning a Woodcutter on and off, one batch signal, a loaded stump regrowing, and a generated batch being solid for soldiers and villagers).
+
+### Checks
+- All 53 suites `tests/test_*.gd`, one at a time headless: **3264 passed, 0 failed** (test_trees 60, test_storehouse 81, test_walkers 14, test_big_map 124, test_map_grow 67, test_save_v8 156, test_neutral_camps 57 first run).
+- `balance_sim --village`: PASS, Mossy Hollow cleared at **2:20** (unchanged). `impress_sim`: PASS, first level at **5:58** (unchanged).
+- Not checked: the web build / a real phone (all numbers above are native headless; the GPU side of drawing is not counted).
+- `tests/trees_shot.gd` now calls `trees.refresh()` after changing a tree by hand (`queue_redraw()` on the trees node no longer redraws the chunks).

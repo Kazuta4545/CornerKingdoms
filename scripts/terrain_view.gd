@@ -69,6 +69,7 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 	show_behind_parent = true
 	model.bounds_changed.connect(_on_grown)   # map growth
 	model.terrain_changed.connect(_on_terrain_changed)
+	model.terrain_changed_many.connect(_on_terrain_changed_many)
 	var dir := TERRAIN_DIR if biome == "" else TERRAIN_DIR + biome + "/"
 	var ground := "grass_%d.png" if biome == "" else "ground_%d.png"
 	var liquid := TERRAIN_DIR + "water_%d.png" if biome == "" else dir + "liquid_%d.png"
@@ -102,14 +103,21 @@ func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
 ## its chunk is drawn again, and the chunks of its four neighbours, whose
 ## shore and rock edges may depend on it.
 func _on_terrain_changed(cell: Vector2i) -> void:
+	_on_terrain_changed_many([cell])
+
+
+## Many tiles at once (a batch of trees): each chunk touched is refilled and
+## drawn again once.
+func _on_terrain_changed_many(cells: Array) -> void:
 	var done := {}
-	for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		var ch: Chunk = _chunks.get(chunk_key(cell + d))
-		if ch == null or done.has(ch):
-			continue
-		done[ch] = true
-		_fill_water(ch)
-		ch.queue_redraw()
+	for cell in cells:
+		for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var ch: Chunk = _chunks.get(chunk_key(cell + d))
+			if ch == null or done.has(ch):
+				continue
+			done[ch] = true
+			_fill_water(ch)
+			ch.queue_redraw()
 
 
 ## Key of the chunk holding tile `c`.
