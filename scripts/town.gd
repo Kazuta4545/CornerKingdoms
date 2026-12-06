@@ -110,6 +110,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		trees.economy = economy
 		trees.jobs = economy.jobs
 		trees.army = army
+		trees.town = self                    # tree_gen's cave / camp / raid keep-out for planted saplings
+		trees.map_id = map_id                # the planting RNG seed
 		economy.source_check = trees.has_source   # a Woodcutter needs a tree within tree_radius
 		economy.source_need_text = trees.need_text
 		economy.source_revision = trees.get_revision   # is_active() keeps its cache until tree tiles change
@@ -287,6 +289,7 @@ func _village_state() -> Dictionary:
 		out["desires"] = desires.save_state()
 	if trees != null:   # save version 9
 		out["trees"] = trees.save_state()
+		out["tree_plant"] = trees.save_planting()   # version 11: the planting timers
 	if view.carriers != null:   # save version 10: producer buffers and the carriers on their way
 		out["carry"] = view.carriers.save_state()
 	return out
@@ -308,6 +311,7 @@ func load_village(s: Dictionary) -> void:
 	if trees != null:
 		if s.has("trees"):
 			trees.load_state(s.trees)
+			trees.load_planting(s.get("tree_plant", {}))
 		else:
 			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))
 	if view.carriers != null:   # last: its routes need the trees' blocked tiles; no "carry" (a version 9 save) = empty buffers

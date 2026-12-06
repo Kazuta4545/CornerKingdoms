@@ -22,7 +22,7 @@ const EDGE_BUILDINGS := [Vector2i(0, 0), Vector2i(46, 38), Vector2i(0, 37), Vect
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	_cleanup()
-	check(SaveGame.VERSION == 10, "save version is 10")
+	check(SaveGame.VERSION == 11, "save version is 11")
 	Village.forced = 0
 	await _test_plain()
 	Village.forced = 1

@@ -631,7 +631,7 @@ func carry_main() -> Node:
 
 func test_scene_save() -> void:
 	print("the real game saves buffers and carriers (version 10) and an older save still loads")
-	check(SaveGame.VERSION == 10, "save version 10")
+	check(SaveGame.VERSION >= 10, "save version 10 or later (10 brought carrying)")
 	var main: Node = await carry_main()
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
@@ -655,7 +655,7 @@ func test_scene_save() -> void:
 	check(main.view.carriers.has_item(cs) and cs.idx >= 1 and cs.load > 0.0, "fixture: saved in the middle of a trip (idx %d, load %.1f, buffer %.2f)" % [cs.idx, cs.load, buf])
 	var want := [cs.back, cs.idle, snappedf(cs.load, 0.001)]
 	var r1 := save_roundtrip(st, SaveGame.VERSION)
-	check(r1.ok and r1.version == 10, "reads back as version 10 (%s)" % r1.get("error", ""))
+	check(r1.ok and r1.version == SaveGame.VERSION, "reads back as the current version (%s)" % r1.get("error", ""))
 	main.free()
 	SaveGame.pending = {"state": r1.state, "label": "Loaded save (test)", "scale": 1}
 	var m2: Node = await carry_main()

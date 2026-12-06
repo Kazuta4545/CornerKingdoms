@@ -62,7 +62,11 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
 ## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
-const VERSION := 10
+## Version 9: the trees. Version 10: real carrying ("carry", see above).
+## Version 11: tree stages (sapling/young/grown), growth progress and each
+## Woodcutter's planting timer ("tree_plant"); an old "stump" loads as a
+## sapling at progress 0 (trees.gd load_state).
+const VERSION := 11
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -190,6 +194,9 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	# Version 10: no "carry" = empty buffers, carriers start at their producers.
 	# Version 8: no "growth" = the map as it was (level 0). Settlements (3-7)
 	# stay in the state but nothing loads them.
+	# Version 11: the tree stages. A version 9 or 10 "stump" is read as a sapling at
+	# growth 0 and "standing" as grown (trees.gd load_state), so nothing needs
+	# re-shaping here; "tree_plant" is simply missing and starts at zero.
 	return state
 
 
@@ -212,6 +219,8 @@ static func check_state(state: Dictionary) -> String:
 	if state.has("growth") and not MapGrowthScript.check(state.growth):
 		return "Save file is broken"
 	if state.has("trees") and not _trees_ok(state.trees):
+		return "Save file is broken"
+	if state.has("tree_plant") and not _plant_ok(state.tree_plant):
 		return "Save file is broken"
 	return ""
 
@@ -303,7 +312,8 @@ static func _camps_ok(list) -> bool:
 	return true
 
 
-## Village mode (version 9): [{tile: [x, y], state: "standing" | "stump", regrow: float}]
+## Village mode (version 9): [{tile: [x, y], state, grow, hits}]. Version 10
+## adds the "sapling" / "young" / "grown" states with their growth progress.
 static func _trees_ok(list) -> bool:
 	if not list is Array:
 		return false
@@ -313,6 +323,22 @@ static func _trees_ok(list) -> bool:
 			return false
 		if t.has("regrow") and not _num(t.get("regrow")):
 			return false
+		if t.has("grow") and not _num(t.get("grow")):
+			return false
+	return true
+
+
+## Version 10: {"<building id>": {t: seconds, n: count, r: seconds}}.
+static func _plant_ok(d) -> bool:
+	if not d is Dictionary:
+		return false
+	for k in d:
+		var e = d[k]
+		if not e is Dictionary:
+			return false
+		for key in ["t", "n", "r"]:
+			if e.has(key) and not _num(e[key]):
+				return false
 	return true
 
 

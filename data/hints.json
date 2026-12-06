@@ -7,7 +7,7 @@
     { "id": "ring", "text": "Every building grows your ring of land", "show": "has_house", "done": "seen", "seconds": 6 },
     { "id": "farm", "text": "Farms make food: build one", "show": "no_farm", "done": "farm" },
     { "id": "people", "text": "Press V: send idle villagers to work", "show": "idle_slots", "done": "seen", "seconds": 8 },
-    { "id": "wood", "text": "Woodcutters chop trees near a Storehouse", "show": "no_woodcutter", "done": "woodcutter" },
+    { "id": "wood", "text": "Woodcutters chop trees, then plant new ones", "show": "no_woodcutter", "done": "woodcutter" },
     { "id": "locked", "text": "Grey buildings unlock when you meet their goal", "show": "shop_has_locks", "done": "seen", "seconds": 6 },
     { "id": "barracks", "text": "Build a Barracks to train soldiers", "show": "no_barracks", "done": "barracks" },
     { "id": "train", "text": "Click the Barracks to train soldiers", "show": "no_soldiers", "done": "soldiers" },
