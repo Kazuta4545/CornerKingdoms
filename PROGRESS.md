@@ -3405,3 +3405,40 @@ A real window / web build at x3 (headless only; no screenshot of the marker — 
 - The iPhone SE's paged grid: the corner sweep skips the disabled `<` button (a disabled button cannot be pressed), and the rotation test picks whichever building button is on the page shown rather than the Farm.
 - A real iPhone with Firefox/WebKit (step 9), and the browser's own bars hiding and showing (step 6 covered the sideways turn and a shorter page headlessly).
 - Sims not re-run: no game rule, balance number, army/tree/carrier or speed code was touched.
+
+### Step 7 follow-up (2026-12-06, Hermes/DeepSeek): the phone run green on all four phones, opt-in logging, the info lines' margin
+
+**1. The console dump is opt-in (`scripts/phone_deck.gd`).** `const DEBUG := true` is gone: `debug` is decided once per deck by the pure rule `PhoneDeck.wants_debug(search, args)` - the web page's `?phone_debug=1`, or `--phone-debug` in `OS.get_cmdline_user_args()`. The page's query string is read with `JavaScriptBridge.eval("location.search")` only in a web build (`OS.has_feature("web")`), and only when a deck is built. `DebugDump` (the node that keeps the panel dump coming while the game is paused) is created **only when the dump is on**; `_dbg_ui()` returns at once and walks no Controls; `_dbg()` writes nothing (`debug_lines` stays 0, a counter the test reads). A static `forced` (like `Village.forced`) lets a test force either way.
+- `tests/test_phone_debug.gd` (new, written first, seen RED: `wants_debug()` did not exist): **18 checks** - the rule (nothing / another query / `phone_debug=0` / `phone_debug=1` / in the middle of a query string / `--phone-debug` / another argument), a player's deck (no debug, no `DebugDump` node, `walking_ui()` false, `_dbg()` writes nothing, `_dbg_ui()` returns false), and forced on (debug, the node with `PROCESS_MODE_ALWAYS`, the line written, the walk on).
+- `tests/phone_portrait.js` opens `index.html?phone_debug=1`.
+
+**2. Four phones, every check (`tests/phone_portrait.js`).** Two faults were **mine, in the measurement, not the layout**:
+- the crispness window truncated the first and the last colour run of every line, so a run cut by the window's edge was called odd - always exactly 2 per column on the Pro Max (scale 5) at game y 97 and 250. Only runs that both begin **and** end inside the window count now.
+- the page size was checked against the game's 2-decimal dpr (`dpr=2.62`) instead of the browser's `window.devicePixelRatio` (2.625), which flagged the Pixel 7's 1081 x 2205 page and left it with no axis to sample. It uses the browser's ratio now.
+
+Final run, one go, `shots_portrait/run_v4.txt`:
+
+| Phone | Checks | Result |
+|---|---|---|
+| iPhone 13 (390 x 664, x3, canvas 256 x 497, scale 4) | 188 | **PASS** |
+| iPhone SE (375 x 550, x2, 256 x 549, scale 2) | 177 | **PASS** |
+| iPhone 14 Pro Max (430 x 740, x3, 256 x 443, scale 5) | 188 | **PASS** |
+| Pixel 7 (412 x 840, x2.625, 256 x 551, scale 4) | 188 | **PASS** |
+| **total** | **741** | **PASS (741 passed, 0 failed)**, exit 0 |
+
+The SE has 11 fewer checks because its grid pages: the corner sweep skips the disabled `<` on page 0 (a disabled button cannot be pressed) and there is no Farm on the page shown at the turn.
+
+**3. Screenshots, all four looked at** (`screenshots/portrait_<phone>.png`, full page, device px):
+- `portrait_iphone_13.png`: the square map with the side bands (village: Keep, 2 Houses, Farm, Storehouse, Barracks, quest banner, minimap), the deck's status "Tap a building, then the map", the 6 x 3 grid with its locks, the hint in the info lines, the action row 1 / 0 / 2 idle / 3/13 / Cancel / Menu.
+- `portrait_iphone_se.png`: same, at 1:1 - the 4 x 2 paged grid with `<` `>` in the last two slots, the six actions in two rows of three.
+- `portrait_iphone_14_pro_max.png`: same at scale 5, the square filling the width (no bands), 7 columns in 3 rows.
+- `portrait_pixel_7.png`: same at scale 4 on the taller page, 7 columns in 3 rows, a taller gap under the info lines.
+- In all four the hint "Woodcutters chop trees, then plant new ones" now ends well inside the right edge (see 4).
+
+**4. The info lines' margin.** `PhoneDeck.INFO_INSET := 2`: the info box is `PAD + 2` from each side and `BASE - 2 * PAD - 4` wide (240 px instead of 244), so a word wraps before the deck's edge. `tests/test_phone_deck_states.gd` pins the 240 x 24 box (262 passed, 0 failed); the screenshot shows the hint clear of the edge.
+
+**5. `res/village_camp.png` - NOT settled.** The task asks for the old code twice more and this code twice more, which needs four real-window runs of all nine shot scripts (about 20 minutes). The run budget ran out before them, so this is still open: the last comparison had 25 of 158 images differing between two runs of the *same* old code, and `res/village_camp.png` was the one image outside that noise set that differed. `task5_shots.sh` (committed) does exactly the four runs asked for - `.head2` worktree at 22c6687 (`shots_oldA`, `shots_oldB`), this tree (`shots_newA`, `shots_newB`) - so it is one command away.
+
+**6. Ports.** Everything was served on 127.0.0.1:8766 only; the `python -m http.server 8766` was stopped at the end. 8765 (Jamie's bot) was never touched.
+
+**7. All suites, one loop**, `all_out3/summary.txt`: **68 suites, 4780 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (the new `test_phone_debug` is in the loop; `test_phone_deck_states` 262, `test_phone_text` 136, `test_phone_debug` 18).
