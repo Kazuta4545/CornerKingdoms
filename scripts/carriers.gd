@@ -75,8 +75,11 @@ func _center(id: int) -> Vector2:
 
 
 ## Cheapest route from producer `src` to a depot as {depot, path}, or {} if none.
-## Depots are tried closest first; one whose straight-line gap already exceeds
-## the best path found cannot win, so it is skipped without a path search.
+## Every door of the producer is tried against every door of every depot (a
+## nearest door that is a walled pocket is not the only way out), the shortest
+## walk wins. Depots are tried closest first; one whose straight-line gap
+## already exceeds the best path found cannot win, so it is skipped without a
+## path search, and so is a door pair farther apart than the best path.
 func route_for(src: int, depot_ids: Array[int]) -> Dictionary:
 	var order: Array = depot_ids.duplicate()
 	var here := _center(src)
@@ -86,16 +89,22 @@ func route_for(src: int, depot_ids: Array[int]) -> Dictionary:
 	for d in order:
 		if _center(d).distance_to(here) > best_len + 8.0:   # + the two buildings' half sizes
 			continue
-		var a: Vector2i = walkers.door_of(src, _center(d))
-		var b: Vector2i = walkers.door_of(d, here)
-		if a == walkers.NO_DOOR or b == walkers.NO_DOOR:
+		var out_doors: Array[Vector2i] = walkers.doors_of(src, _center(d))
+		var in_doors: Array[Vector2i] = walkers.doors_of(d, here)
+		if out_doors.is_empty() or in_doors.is_empty():
 			continue
-		var path: Array[Vector2i] = walkers.path_between(a, b)
-		if path.is_empty():
-			continue
-		if float(path.size()) < best_len:
-			best_len = float(path.size())
-			best = {"depot": d, "path": path}
+		for a in out_doors:
+			if Vector2(in_doors[0] - a).length() >= best_len:
+				continue   # doors are best first: no pair from `a` can beat the best
+			for b in in_doors:
+				if Vector2(b - a).length() >= best_len:
+					continue
+				var path: Array[Vector2i] = walkers.path_between(a, b)
+				if path.is_empty():
+					continue
+				if float(path.size()) < best_len:
+					best_len = float(path.size())
+					best = {"depot": d, "path": path}
 	return best
 
 
