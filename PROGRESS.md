@@ -3336,3 +3336,45 @@ There is no `_physics_process` and no physics body/collision in the game: `Engin
 ### Not verified
 A real window / web build at x3 (headless only; no screenshot of the marker — its rect was checked inside 256 px); a phone build (no touch run; touch timing is divided but untested on hardware); long x3 sessions (performance of 3x path/budget loops, e.g. many carriers, not measured); the marker with a full stock line (Pop 18/18 etc. — the layout reserves ~25 px spare at Pop 0/0, a wider Pop leaves less margin, untested for overflow at 4-digit stocks); `Engine.time_scale` while a save file is being written mid-frame (autosave clock is real, save code has no delta).
 
+
+## Portrait layout A (2026-12-06, Hermes/DeepSeek): the "Phone layout: Auto / Off" switch and build-plan step 6
+
+### Part A: the off switch (Jamie approved it in docs/portrait_proposal.md, question 3)
+- `scripts/settings_store.gd`: `[display] phone_layout = "auto" | "off"`, default **"auto"**, written with the other settings and read back with them; `clean_phone_layout(v)` (like `clean_speed`) accepts only the exact words "auto" / "off" and sends anything else to "auto". A settings file without the line (every file until now) stays "auto", so old files keep working. **No save-file change and no save version change** (the layout is never stored in a save).
+- `scripts/phone_layout.gd`: the pure rule takes the switch as a 4th input, `plan(win_px, dpr, touch, enabled := true)`; `enabled = false` returns the off plan (256 x 256, scale 1, no deck numbers) **before** the shape test, so Off beats "upright phone" but changes nothing where the layout was already off.
+- `scripts/phone_canvas.gd`: `enabled()` reads it from `main.settings`; the plan is now `PhoneLayout.plan(win.size, dpr, touch, enabled())`. New `refresh()`, called by main when the setting changes, plans again with the same page size (no window change would trigger it), so the switch takes effect **at once, without a restart**. Tests only: `test_dpr` / `test_touch` (headless Godot reports ratio 1.0 and no touch screen).
+- `scripts/pause_menu.gd`: a "Phone layout" row right under "Game speed", the same UiKit toggle row as Game speed, Auto <-> Off per click, saved at once, `on_phone_layout_changed` -> `main.set_phone_layout`. **Decision (the brief allowed either): the row is hidden when `WindowSizer.is_web()` is false** (the Windows exe, where the layout can never be on), visible in the web build. Desktop is therefore unchanged, panel height included.
+- `scripts/main.gd`: `var phone_canvas` (the node was anonymous before), `set_phone_layout(mode)` (setting + `phone_canvas.refresh()`, nothing else; the menu saves), wired to the menu.
+- Survives the switch (checked in the test): the picked building tool (the toolbar's own selection is untouched), an open People panel, the iPhone SE's shop page. The deck is only hidden and shown; it is never rebuilt.
+
+### Part B: build-plan step 6, turning the phone and the browser's bars
+- `tests/test_phone_turn.gd` (new), 63 checks: upright (iPhone 13) -> sideways -> upright -> the page 60 css px shorter (bars hiding), with (a) a building tool in hand and the People panel open, (b) the Barracks train row open, (c) the iPhone SE shop on page 2. Each: deck size and the plan's button size, every shown grid button inside the deck, grid rows = what the plan allows, the camera's view/margin and its clamp at the land's edge, and the tool / panel / page / pick still there (and a Melee tap still queues after the turn).
+- **Nothing in the step 1-5 code had to be fixed for the turn**: the deck re-reads `toolbar.train_open()` and its page on every refresh, and `apply_phone_layout` re-does the camera and the deck. The tests are the proof (mutation M4 below shows they would catch a lost page).
+- **One real bug found and fixed (not a turn bug): the step 1 spike's coloured band covered the deck on a real web page.** `phone_canvas.gd` drew it on a CanvasLayer at layer 50, above main's UI layer (1), and left it visible whenever the plan was on; every deck shot so far called `main.apply_phone_layout` by hand and never ran `phone_canvas`, so nobody had seen it. Now `_band.visible = active and not _deck_exists()` (the deck is built after `phone_canvas` in `main._ready`), and `main._ready` calls `phone_canvas.refresh()` once the deck exists. Test + mutation M5.
+
+### Tests
+- Written first and seen RED (parse errors: `plan()` took 3 arguments, no `clean_phone_layout`, then the new API missing), then green.
+- `tests/test_phone_layout.gd`: 149 -> **165 checks** (+16): Off on the 4 table phones, the 4th input left out = Auto, Off a no-op on a desktop square.
+- `tests/test_phone_switch.gd` (new): **43 checks**. The setting (auto / off / exact word only / junk in code and in the file / an old file without the line), the menu row (under Game speed, cycles and saves, panel still fits 256 px, hidden on a non-web build), and the live switch through `phone_canvas` in a web main: Auto -> Off gives the 256 x 256 canvas, the strip and the toolbar at once; Off -> Auto gives the 256 x 241 deck back; tool, People panel and the SE shop page survive both; the spike band is not over the deck.
+- `tests/test_phone_turn.gd` (new): **63 checks** (Part B above).
+- Mutation checks (each applied alone, suite run, reverted with `git checkout`):
+  - M1 `phone_canvas.enabled()` always true -> test_phone_switch **3 FAIL** ("Off: the canvas plan is off", ...).
+  - M2 the rule ignores `enabled` -> test_phone_layout **12 FAIL** ("390x664 x3.0 with the switch Off: off", ...).
+  - M3 menu row always visible -> test_phone_switch **1 FAIL** ("the row is hidden on a non-web build").
+  - M4 deck sets `page = 0` when hidden -> test_phone_turn **5 FAIL** ("SE upright again: still page 2 (1)", ...).
+  - M5 band visible whenever the plan is on -> test_phone_switch **1 FAIL** ("the step 1 coloured band is not drawn over the deck").
+- All suites (`tests/test_*.gd`, `test_base` skipped, one at a time headless, own APPDATA): **66 suites, 4626 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (`all_out/summary.txt`; the loop includes the two new suites). Against step 5's 4447: +16 phone_layout, +43 phone_switch, +63 phone_turn, and the release merged before this job added test_game_speed 39 and test_carriers 114 -> 132; those account for all of it.
+- Desktop unchanged: `tests/menu_shot.gd` with its 4 PNGs run twice on the same code is identical (so the shots are deterministic), and run on the previous commit's `pause_menu.gd` + `main.gd` vs this tree it is **identical too** (menu, settings, dropdown, game) - the new row is hidden on a non-web build, so the Settings page does not move.
+
+### Screenshots (real window, `tests/phone_switch_shot.gd`, all four looked at)
+- `screenshots/phone_settings_256.png` + `_3x`: the Windows exe, Settings page, **no Phone layout row**, panel inside 256 x 256.
+- `screenshots/phone_settings_497.png` + `_3x`: an upright page (256 x 496 canvas, the web build stood in for with `pretend_web` + `test_dpr` 1 / `test_touch` 1), Settings page with **"Phone layout  Auto"** right under Game speed, panel fully drawn over the dimmed deck.
+- `screenshots/phone_settings_off_256.png` + `_3x`: the row pressed -> **"Off"**, canvas back to 256 x 256, the strip and the Shop button back under the map.
+- `screenshots/phone_off_256.png` + `_3x`: the same after closing the menu - today's square game with the toolbar, no deck.
+
+### Not verified
+- **No web build and no real phone / Playwright in this job** (the branch's own step 7 does that): the row on a real phone browser, touch taps on it, the browser's own device ratio, WebKit/Safari. The live switch was driven in a real 256-px window through `phone_canvas` with the ratio and touch forced (a stand-in, `pretend_web`), not in a browser.
+- The SE page check runs on a 256-px-wide 1:1 page (4 columns, 2 grid rows, 6 slots a page - the SE's paged grid) rather than a 375 css px page: with the window wider than the canvas, headless clicks do not line up, so the page check would have tested the click, not the page.
+- Sims not re-run (no game rule, balance number, army/tree/carrier or speed code touched). Game speed logic untouched; the new row only sits under it.
+- The settings panel at 256 px *in a web browser window* (where the row shows): the Off shot shows it fits with the row, but that window was a real 256-px one, not a browser.
+- `phone_switch_shot.gd` has no `.uid` yet (Godot writes it on the next import).

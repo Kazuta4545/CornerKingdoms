@@ -152,6 +152,35 @@ func test_live_switch() -> void:
 		"Auto: the House tool is still in hand, the deck shows it picked (%s)" % deck.selected_building())
 	check(main.village.people_panel.is_open(), "Auto: the People panel is still open")
 	check(main.map_bottom() == 256, "Auto: the map ends at 256 again (%d)" % main.map_bottom())
+	await test_switch_keeps_the_page()
+
+
+## Auto -> Off -> Auto on the iPhone SE (a paged shop): the page comes back.
+func test_switch_keeps_the_page() -> void:
+	print("iPhone SE: the shop page survives Auto -> Off -> Auto")
+	var canvas: Node = main.phone_canvas
+	var deck: Control = main.phone_deck
+	canvas.test_dpr = 1.0
+	root.size = Vector2i(256, 550)          # the page 1:1 with the canvas (a click lands where it is pushed)
+	canvas.refresh()
+	await frames(3)
+	check(deck.visible and deck.next_button.is_visible_in_tree(), "SE upright: the shop pages")
+	var row: Dictionary = main.phone_plan
+	check(row.columns == 4 and row.grid_rows == 2, "SE: 4 columns, 2 grid rows, so 6 slots a page (%s)" % [row])
+	main.toolbar.deselect()
+	deck.page = 0
+	click(MOUSE_BUTTON_LEFT, deck.next_button.get_global_rect().get_center())
+	await frames(2)
+	check(deck.page == 1, "SE: page 2 of the shop (%d)" % (deck.page + 1))
+	var shown: Array[int] = main.toolbar.shown_indices()
+	var on_page_2: String = str(main.catalog.types[shown[5]].id)
+	main.menu.set_phone_layout("off")
+	await frames(3)
+	check(not deck.visible, "SE Off: the deck is gone")
+	main.menu.set_phone_layout("auto")
+	await frames(3)
+	check(deck.visible and deck.page == 1, "SE Auto: still page 2 (%d)" % (deck.page + 1))
+	check(deck.building_button(on_page_2).is_visible_in_tree(), "SE Auto: %s still shows" % on_page_2)
 
 
 ## Index of a building type in the catalog (the number main.pick_building takes).
