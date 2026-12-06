@@ -1384,6 +1384,9 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 					u.guard_elevated = bool(u.get("goal_elevated", false))
 		"attack":
 			var t := get_unit(u.target)
+			if u.auto and holds_wall(u):
+				_hold_wall(u, t)      # an archer on the wall does not chase
+				return
 			var defending: bool = u.auto and bool(u.get("defending", false))
 			if t.is_empty():
 				if defending:
@@ -1408,6 +1411,16 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 			u.scan -= delta
 			if u.scan <= 0.0:
 				u.scan = SCAN
+				if holds_wall(u):
+					# On the wall: only what it can hit from where it stands.
+					var w := _foe_in_reach(u)
+					if not w.is_empty():
+						u.order = "attack"
+						u.target = w.uid
+						u.auto = true
+						u.defending = false
+						u.repath = 0.0
+					return
 				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE)
 				var defending := false
 				if t.is_empty() and defend_radius > 0.0:
@@ -1791,6 +1804,58 @@ func _hit_building(id: int, dmg: int, src: Dictionary) -> void:
 func _go_home(u: Dictionary) -> void:
 	u.guard = u.home
 	_return_to_guard(u)
+
+
+## An archer standing on a wall section (Stone Wall, Gate: anything `wall_at`)
+## holds it: it shoots what is in range and never walks off on its own to
+## chase, auto-defend or follow a target out of range. Melee units and archers
+## on the ground are unchanged. (Jamie, 2026-12-06: "archers leave the wall to
+## attack enemies, I want them to sit there and attack and not jump down and
+## die.") A player order still moves it: `order_move` and `order_attack` both
+## clear `u.auto`, which is what gates this.
+func holds_wall(u: Dictionary) -> bool:
+	return u.side == "player" and u.kind == "ranged" and bool(u.get("elevated", false)) \
+		and u.path.is_empty() and wall_at(tile_of(u))
+
+
+## The nearest foe this wall-holding archer can hit without moving (its own
+## attack range from the wall top, bonus included: no invented extra range).
+func _foe_in_reach(u: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	var from := elevated_pos(u)
+	for o in units:
+		if o.side == u.side or o.get("static", false):
+			continue
+		if o.side == "neutral" and not _camp_is_hostile(o):
+			continue   # calm camp guards, as _nearest_foe
+		var d: float = from.distance_to(elevated_pos(o))
+		if d <= attack_range(u, o) and d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+## Keep a wall-holding archer on its section: shoot if the target is in reach,
+## otherwise wait. Never takes a step.
+func _hold_wall(u: Dictionary, t: Dictionary) -> void:
+	if not u.path.is_empty():
+		u.path.clear()
+		u.path_modes.clear()
+		u.goal = tile_of(u)
+		u.goal_elevated = true
+	var in_reach := not t.is_empty() \
+		and elevated_pos(u).distance_to(elevated_pos(t)) <= attack_range(u, t)
+	if in_reach:
+		if u.cooldown <= 0.0:
+			_attack(u, t)
+		return
+	u.order = "idle"
+	u.target = 0
+	u.auto = false
+	u.defending = false
+	u.guard = tile_of(u)
+	u.guard_elevated = true
 
 
 ## Get in range of `t` and hit it.
