@@ -2859,3 +2859,28 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - No known bugs: 50/50 suites, all 8 sims, and the 23-check iPhone 13 run are green.
 - **Not verified** (see the report): the Windows exe, and a real phone/Safari run.
 - Minor design notes: tree density is sparse (1 tree / 40 tiles); the wood cone uses brown4..1 (a warm tan) so it reads slightly golden next to the paler food cone.
+
+## Hold-back ON + G key (2026-12-06, DeepSeek)
+
+Jamie's decisions ("Questions for Jamie" items 1 and 2, 2026-12-04) built. Branch `deepseek/holdback-gkey`.
+
+### Hold-back ON
+- `data/auto_jobs.json`: `"hold_back_when_food_short": true`; the `info` text now says "(ON; Jamie approved 2026-12-04)".
+- `scripts/auto_jobs.gd`: comments only (the class default stays false; the JSON sets the flag).
+- `tests/test_auto_jobs.gd`: the two default checks in `test_hold_back` now expect ON ("data: hold_back_when_food_short is there and ON", "ON by default (Jamie approved it 2026-12-04)"). Both settings are still covered: the flag-off and flag-on `hungry_city` cases are unchanged.
+- One fixture changed: `test_inactive_slots`'s "ok" city had a Storehouse + Woodcutter and no Farm. With hold-back ON, net Food is negative (no producer), no Farmer slot is free, so Auto now keeps the lone villager for a new Farm ("Food short: 1 kept idle for a new Farm") instead of staffing the Woodcutter. The city now also has a Farm with 1 farmer (pool 2), so Food is produced and the check is again about the inactive-slot logic: "Auto: 1 Woodcutter".
+
+### G key = give jobs
+- `scripts/main.gd` `_unhandled_input`: `KEY_G -> village.give_jobs()`, next to KEY_V/KEY_B.
+- `scripts/village.gd`: new `give_jobs()`: in the dungeon view shows "Villagers live in the town: T for town view" and assigns nobody (exactly like V); otherwise calls the panel.
+- `scripts/people_panel.gd`: new `give_jobs()` holds the old `_on_auto` body (same `AutoJobs.run` call, same result line on the message line, plus the panel's info line for 3 s when the panel is open); `_on_auto()` now only calls it. Header doc updated.
+- `AUTO_TIP` = "Auto (G): Food first, then what you lack" (fits the 204 px info line; checked).
+- `README.md`: "There is no shortcut key ..." replaced with "Press **G** (or the Auto button) to give jobs."
+- New suite `tests/test_g_key.gd` (uid made by `--import`): 18 checks. The Auto button's line as baseline; G with the panel open (same "Auto: 1 Farmer, 2 Miner" line, panel stays open, info line shows it); G with the panel closed (same line, panel not opened); G in the dungeon view (nobody assigned, exact V message); the tip starts "Auto (G): ".
+
+### Suites (all one at a time, 54 of them, `tests/test_base.gd` skipped: shared helper)
+- **3271 passed, 0 failed**, every exit code 0, no script errors, no reruns.
+- achievements 30, army 73, auto_defend 11, auto_jobs 307, big_map 124, building_hp 45, camera 44, carriers 74, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48.
+- jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50.
+- save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 17, trees 49, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
+- Balance sims not re-run: hold-back ON was already measured in the 2026-12-04 review (balance_sim unchanged; impress_sim default Gold 112 -> 110 at 12:00, `--pure` Imp 40.6 -> 78.2), and the flag is now on, matching those "hold" runs.

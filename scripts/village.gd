@@ -224,6 +224,15 @@ func toggle_people() -> void:
 	people_opened = true
 
 
+## G key / the Auto button: every idle villager of this city gets a job now.
+## In the dungeon view the villagers are not on screen: say so, exactly as V.
+func give_jobs() -> void:
+	if main.dungeons and main.dungeons.viewing != "":
+		main.show_message("Villagers live in the town: T for town view")
+		return
+	people_panel.give_jobs()
+
+
 func _show_impress() -> void:
 	var t: RefCounted = main.town
 	if t.impress:
