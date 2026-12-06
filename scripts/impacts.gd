@@ -202,7 +202,7 @@ func frame_of(e: Dictionary) -> int:
 
 func _process(delta: float) -> void:
 	if animating():
-		step(delta)
+		step(GameSpeed.real_delta(delta))   # hit / death effects keep real seconds
 
 
 ## Advance effects and the shake by `delta` seconds (tests call this directly).

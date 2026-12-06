@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 	if not animate:
 		return
 	var tick_before := floori(anim_time * 8.0)
-	anim_time += delta
+	anim_time += GameSpeed.real_delta(delta)   # water / sway animation keeps real seconds
 	if floori(anim_time * 8.0) != tick_before:
 		queue_redraw()   # 8 redraws a second is enough for every animation here
 

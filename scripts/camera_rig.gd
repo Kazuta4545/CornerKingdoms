@@ -170,7 +170,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		_edge_time = 0.0
 		return
-	step(delta)
+	step(GameSpeed.real_delta(delta))   # scrolling keeps real seconds at any game speed
 
 
 ## One frame of key + edge scrolling (also called by tests).

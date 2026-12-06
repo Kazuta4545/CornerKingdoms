@@ -74,7 +74,7 @@ func touch_up() -> void:
 
 
 func _process(delta: float) -> void:
-	tick(delta)
+	tick(GameSpeed.real_delta(delta))   # fades keep real seconds
 
 
 func _input(event: InputEvent) -> void:

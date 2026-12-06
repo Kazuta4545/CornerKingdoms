@@ -3263,3 +3263,76 @@ Branch `desire-banner`. Jamie's choice: "Desire banner only" (no thought bubbles
 
 ### Not verified
 Phone / portrait layout and the web build (panel clamps to the viewport width and the toolbar top, but no portrait run); a real touch tap (mouse events only; touch is emulated mouse in Godot); hover on a real mouse with a long-running game; more than one city on screen (the game has one city, the code is per city and tested for that one); the banner next to a Keep with no free tile around it (it hides; no test builds that).
+
+---
+
+## Carriers use any open door (2026-12-06)
+
+### The bug
+`carriers.route_for()` picked ONE door per building — `walkers.door_of(src, depot centre)` and `door_of(depot, farm centre)` — and gave up on that depot if `path_between()` returned nothing. A nearest door that is a walled pocket (walkable tiles with no way out) therefore produced "no carrier" and the note "No path to a Storehouse", although another door of the Farm, or another door of the Storehouse, walks there. `walkers.gd` had already been fixed for villagers (`doors_of()`, the ladder); carriers had not.
+
+### What changed (`scripts/carriers.gd`, `tests/test_carriers.gd` only)
+- `route_for()`: the nearest-door pair is still tried first (`doors_of()[0]` is `door_of()`; `tests/test_villager_fixes.gd::test_doors_agree` proves it), so every route that worked before is the same route: same carriers, same depots, same paths. Only when that walk finds no way does it search the other doors: first the walkers' ladder (`_door_route(..., false)`: doors 0..2 of each side, six pairs), then every pair (`_door_route(..., true)`), keeping the shortest walk found (`path.size()`, as before). Depots are still tried closest first and a depot whose straight gap cannot beat the best walk is still skipped; a door pair farther apart as the crow flies than the best walk so far is skipped too.
+- Deliberate relaxation: with a working nearest door the walk is NOT re-searched across every pair (that would only ever shave a tile); "cheapest wins" over all doors applies when the nearest door is sealed. Perf reason, measured: an exhaustive pair sweep is 45 ms per re-plan at 24 farms + 3 Storehouses against 3 ms before; ladder-then-all-when-failed is 3.7 ms. `replan()` runs on every building placed/removed and on every job change (`jobs.changed -> walkers.replan -> carriers.replan`), so the exhaustive version would hitch the game and much worse on a phone.
+- The class comment now says routes may use any door; no data, no save change (no version bump needed: carrier state shape unchanged), no art.
+
+### Bug 2 ("every re-plan restarts every carrier"): VERIFIED ALREADY FIXED, no change
+`replan()` was checked with new tests before touching it, and both passed on the unmodified code: a carrier mid-trip keeps its dictionary (same `pos`, `idx`, `path`, `back`, `load`) when a building is placed elsewhere; `_trip_ok()` keeps it while its depot and remaining tiles stand; a job change (`_has_worker` false) and a lost depot (no route) `economy.give_back()` the load to the producer's buffer — checked as buffer + load exactly, and the goods are delivered once a Storehouse is back. Nothing in the report's bug 2 needed a fix; the new checks now lock it in.
+
+### Tests (`tests/test_carriers.gd`, +83 lines)
+- `test_other_doors` (new): Farm at (26,20), Storehouse at (20,20), walls turn the Farm's west doors (25,20)/(25,21) and the Storehouse's east doors (22,20)/(22,21) into sealed pockets. The pocket is the closest door on both sides. FAILED on the old code with `FAIL: a carrier (no carrier)`, `FAIL: the Farm has a route (note "No path to a Storehouse")`, `FAIL: it delivers through the open door (100.0 food after 150 s)`; passes now: one carrier, route door-to-door over walkable tiles, leaves by a door that is not the pocket, 150 s of sim delivers (food > 100). "No path to a Storehouse" still appears only when nothing connects (`test_no_path`, unchanged: a fully walled Farm).
+- `test_replan_keeps_load` (new): mid-trip with a load, a wall placed elsewhere keeps `pos`/`idx`/`path`/`load`; a farmer removed gives the load back to the buffer exactly; back again = a fresh idle carrier; the only Storehouse removed mid-trip returns the load to the buffer, `has_route()` false, "No path to a Storehouse" shown; a new Storehouse = a carrier again and the buffered goods delivered.
+- No existing check was weakened or changed.
+
+### Numbers
+- Perf (ad-hoc probe, deleted, not committed): 24 farms + 3 Storehouses, 24 carriers, `replan()` average — old 2957 us, exhaustive door sweep 44858 us, final 3737 us.
+- `test_carriers`: 132 passed, 0 failed (127 passed + 3 failed on the old code).
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **59 suites, 3685 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line. `test_neutral_camps` 57/0 first try.
+- Sims, old `carriers.gd` vs new, full output diffed (exit-time ObjectDB/resource warnings ignored — they differ run to run): `balance_sim` plain (Mossy Hollow cleared 4:21, 1 of 6 lost), `--village` (3:09, 1 lost), `--village --latch`, `impress_sim` plain/`--latch`/`--pure` (first level 5:15 each), `raid_sim`, `north_raid_sim` (4 raids, 14 killed, 0 lost of 6), `map_sim`, `dungeon_sim`, `grow_sim` (levels 1-5 times, deaths, ticks) — all **IDENTICAL**; the only diff line is `grow_sim`'s "speed:" timer readout (122 -> 129 us/tick on land 0, 497 both at 5th size: measurement noise; that sim has no carriers). No sim layout has a sealed door, so nothing was expected to move.
+
+### Not verified
+The phone / web build (perf measured headless on desktop only; a 3.7 ms re-plan at 24 farms is untested on a phone); a sealed door in the real running game (tests only; no screenshot); a producer with 2+ walls of doors as pockets (only one pocket per side is tested); a road that makes a non-nearest door pair the genuinely cheapest walk (by design not searched while the nearest door works — see the relaxation above).
+
+
+## Faster opening (2026-12-06)
+
+Jamie approved bringing the village opening back near 2:20 (it had slipped to 3:09 with carrying, trees and the sapling fix together).
+
+- `data/trees.json` `depot_ring` 1 -> 0: Woodcutters may plant next to a Storehouse again. Door tiles, carrier routes, villager walks and the route check still apply, so saplings never cut a route (test_trees covers that). The ring was what starved the unstaffed second Woodcutter for about 25 s.
+- `data/buildings.json` `starting_stockpile` food 20 -> 30, wood 50 -> 55 (shared by classic and village mode).
+
+Sims on the merge of everything + carry-doors (b0692fa), before -> after:
+
+| Sim | Before | After |
+|---|---|---|
+| balance_sim --village (and --latch) | 3:09 | 2:24 |
+| balance_sim (classic) | 4:21 | 4:05 |
+| impress_sim plain / --latch / --pure | 6:37 / 5:15 / 6:37 (ring 1, pre carry-doors) | 6:05 / 6:05 / 6:05 |
+| raid, north_raid, map, dungeon, grow | PASS | PASS |
+
+Mixes tried (ring 0): 20/50 = 2:36, impress 6:04; 30/65 = 2:05, impress 5:39, classic 3:49; 25/55 = 2:24 but impress 4:55 (FAIL, under the 5:00 floor); 25/60 = 2:17, impress 5:55; 30/55 = 2:24, impress 6:05 (chosen: mid-window, impress swings a lot with small changes).
+All 59 suites: 3685 passed, 0 failed. Not verified: a hand play-through, the web build.
+---
+
+## Game speed x1 / x2 / x3 (2026-12-06)
+
+### What changed
+- `scripts/settings_store.gd`: `[game] speed = 1..3` (`DEFAULT_SPEED` 1, `SPEED_MIN`/`SPEED_MAX`, `clean_speed()`: numbers round and clamp to 1..3, junk = 1, like `clean_difficulty`). Read in `load_file()`, written in `save()`.
+- `scripts/pause_menu.gd`: a **Game speed** row under the Difficulty name: a normal menu button showing `x1` / `x2` / `x3`; each click goes up one and wraps (`press_speed()`), `set_speed(n)` stores it, tells main through `on_speed_changed` and saves at once — the same look/flow as the Difficulty row and the toggle rows (`_toggle_row`, UiKit).
+- `scripts/main.gd`: `set_speed(n)` sets `Engine.time_scale = n` and the HUD marker; `_ready()` applies the saved speed before anything is built. Every rule advances with `delta` (all game code is `_process(delta)`; there is no `_physics_process` anywhere in `scripts/`), so economy, production, carriers, walkers, trees, army fights, raids, dungeons, build/train/research timers and quest polls all scale together — one delta, no rule left behind.
+- Real-time UI (divided back with the new `scripts/game_speed.gd`, `GameSpeed.real_delta(delta)`): camera key/edge scrolling (`camera_rig.gd`), touch long-press and pan timing (`touch_input.gd`), status-line + news messages, autosave clock and recorded play time (`main.gd`), fades (`hud_fade.gd`), the desire banner's animation/refresh cadence only — its logic untouched (`desire_banner.gd`), `float_text.gd`, water/sway animation (`grid_view.gd`, `terrain_view.gd`), hit/death effects (`impacts.gd`), People panel flashing/hold-repeat (`people_panel.gd`), quest panel refresh (`quest_panel.gd`), tutorial hints (`tutorial.gd`), achievement toast (`achievements.gd`), quest check poll (`quests.gd`). The 0.15 s "let the audio go" wait in `exit_game()` is asked for as real time (`0.15 * Engine.time_scale`).
+- HUD marker: `stock_bar.gd` puts a gold 8 px `x2` / `x3` label at the far right of the stock line, after Pop; hidden (and empty) at x1. Measured in the test: inside the 256 px window, stock line still fits.
+- Pause unchanged: `get_tree().paused` still freezes everything; `Engine.time_scale` is not touched by the menu, so closing it resumes at the chosen speed. Speed is a setting, not in the save; no save version change.
+
+### Physics (asked in the brief)
+There is no `_physics_process` and no physics body/collision in the game: `Engine.physics_ticks_per_second` is 60 and `Engine.max_physics_steps_per_frame` 8, both irrelevant. Units move through an explicit path with a per-cell budget loop (`army.gd::_move`, `walkers.gd::step`, `carriers.gd::step`: `budget = speed * delta`, consume it cell by cell), so a bigger delta only means more cells walked in one frame — no tunnelling through walls at x3, no collision skipping. No change made.
+
+### Tests
+- New `tests/test_game_speed.gd` (+ .uid), **39 checks**, RED first (parse error: `clean_speed` missing; then failing row/HUD/camera checks): settings 1..3 round-trip, `[game] speed` key, junk = 1, 2.7 = 3, out-of-range clamp; the row cycles x1→x2→x3→x1, drives `Engine.time_scale` through `on_speed_changed`, saves, Settings page still fits 256 px; HUD marker hidden at x1, "x3" at x3, inside the window; a status message lasts `MESSAGE_SECONDS` **real** seconds at x3 (check: within 0.4 s); the camera pans the same px per real second at x1 and x3 (the check's tolerance is 2 px/s around the 160 px/s `SPEED`); open menu at x3 freezes `play_time` and close resumes; 10 real seconds at x2 vs 20 s at x1 (same 60 fps frame count × scaled delta) gives the same economy+carrier result (food x1 105.00 / x2 105.00, carrier walked x1 96.0 px / x2 96.0 px, positions within 8 px) and the same army result (walked x1 830.9 px / x2 830.7 px, party centre within 2 px).
+- No existing check was changed or weakened.
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **60 suites, 3724 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line.
+- Sims before (this commit's parent, script modifications stashed, untracked files kept) and after, full output diffed ignoring exit-time ObjectDB/resource warnings: `balance_sim -- --village` (3:09, Mossy Hollow cleared 30S 20G, 1 of 6 lost, F24 W33 S60 G20) and `impress_sim` (first level 5:15, Imp 75.5 at 12:00, PASS) — **IDENTICAL**. The sims run at x1 (`Engine.time_scale` default 1; they never build a Main scene).
+
+### Not verified
+A real window / web build at x3 (headless only; no screenshot of the marker — its rect was checked inside 256 px); a phone build (no touch run; touch timing is divided but untested on hardware); long x3 sessions (performance of 3x path/budget loops, e.g. many carriers, not measured); the marker with a full stock line (Pop 18/18 etc. — the layout reserves ~25 px spare at Pop 0/0, a wider Pop leaves less margin, untested for overflow at 4-digit stocks); `Engine.time_scale` while a save file is being written mid-frame (autosave clock is real, save code has no delta).
+

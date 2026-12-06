@@ -86,6 +86,7 @@ func count() -> int:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # the toast lasts real seconds
 	_left -= delta
 	if _left <= 0.0:
 		_left = CHECK_EVERY

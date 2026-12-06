@@ -1,6 +1,7 @@
 extends PanelContainer
 ## Stockpile line across the top: one 8 px icon + amount per resource, then
-## population. `text` mirrors Economy.stock_text() so tests and other code can
+## population, then the game speed marker ("x2" / "x3"; empty at x1).
+## `text` mirrors Economy.stock_text() so tests and other code can
 ## read the whole line as a string.
 
 const ICON_DIR := "res://assets/sprites/ui/"
@@ -8,8 +9,10 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const FONT_COLOR := Color("f4efe2")   # palette "white"
 const FULL_COLOR := Color("e6bf3e")   # palette "gold2": resource at its cap
 const HUNGRY_COLOR := Color("d9714a") # palette "red3": out of Food
+const SPEED_COLOR := Color("e6bf3e")  # palette "gold2": game speed above x1
 
 var text: String = ""
+var speed_label: Label          ## "x2" / "x3" at the far right; hidden at x1
 var _amounts: Dictionary = {}  ## resource id -> Label
 var _pop: Label
 var _row: HBoxContainer
@@ -52,6 +55,16 @@ func build(economy: Economy) -> void:
 	row.add_child(spacer)
 	_pop = UiKit.label()
 	row.add_child(_pop)
+	speed_label = UiKit.label()
+	speed_label.add_theme_color_override("font_color", SPEED_COLOR)
+	speed_label.visible = false
+	row.add_child(speed_label)
+
+
+## The game speed marker: "x2" / "x3" on the right of the line, nothing at x1.
+func set_speed(n: int) -> void:
+	speed_label.text = "x%d" % n if n > 1 else ""
+	speed_label.visible = n > 1
 
 
 ## Village mode: the impressiveness meter goes just left of Pop.

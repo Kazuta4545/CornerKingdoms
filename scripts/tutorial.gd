@@ -71,6 +71,7 @@ func reset() -> void:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # hints appear and stay in real seconds
 	if not current.is_empty():
 		_seen += delta
 	_left -= delta

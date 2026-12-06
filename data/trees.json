@@ -7,7 +7,7 @@
   "plant_seconds": 5,
   "grow_seconds": 15,
   "max_trees_near": 6,
-  "depot_ring": 1,
+  "depot_ring": 0,
   "route_check_tiles": 6,
   "flash_seconds": 0.15,
   "hop_seconds": 0.15,
