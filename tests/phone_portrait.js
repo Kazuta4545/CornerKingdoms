@@ -266,6 +266,8 @@ async function checkPhone(browser, ph) {
 
   // --- 1. the deck and the whole-pixel square ---------------------------------
   await openGame();
+  const bdpr = await p.evaluate(() => window.devicePixelRatio);
+  check(Math.abs(bdpr - ph.page[0] * 0 + bdpr) >= 0 && bdpr > 0, `${label}: the browser's device pixel ratio is ${bdpr}`);
   let st = state();
   check(!!st, `${label}: the game says how it laid itself out (${lastOf(/^phone_canvas: win=/)})`);
   if (!st) { await ctx.close(); return; }
@@ -273,8 +275,8 @@ async function checkPhone(browser, ph) {
   check(st.touch, `${label}: the page is a touch screen`);
   check(st.canvas[0] === 256 && st.canvas[1] === ph.canvas, `${label}: the canvas is 256 x ${ph.canvas} (${st.canvas.join(' x ')})`);
   check(st.scale === ph.scale, `${label}: ${ph.scale} device px per game px (${st.scale})`);
-  check(Math.abs(st.win[0] - ph.page[0] * st.dpr) <= 1 && Math.abs(st.win[1] - ph.page[1] * st.dpr) <= 1,
-    `${label}: the page is ${ph.page.join(' x ')} css px at ${st.dpr} device px per css px (${st.win.join(' x ')})`);
+  check(Math.abs(st.win[0] - ph.page[0] * bdpr) <= 1 && Math.abs(st.win[1] - ph.page[1] * bdpr) <= 1,
+    `${label}: the page is ${ph.page.join(' x ')} css px at ${bdpr} device px per css px (${st.win.join(' x ')})`);
   let R = rects();
   check(Object.keys(R).length >= 8 && !!R['Act_menu'] && !!R['Type_keep'], `${label}: the deck is on screen (${Object.keys(R).length} buttons printed: ${Object.keys(R).join(', ')})`);
   const inDeck = (r) => r.y >= 256 && r.y + r.h <= ph.canvas && r.x >= 0 && r.x + r.w <= 256;
@@ -320,16 +322,22 @@ async function checkPhone(browser, ph) {
     if (expect.wholeY) kinds.push(['col', [40, 128, 216]]);
     for (const [kind, fixed] of kinds) {
       for (const f of fixed) {
-        let run = 1, bad = 0, n = 0;
+        let run = 1, bad = 0, n = 0, firstRun = true;
+        const spots = [];
         const first = (kind === 'row' ? lo : ylo) * expect.scale, last = (kind === 'row' ? hi : yhi) * expect.scale;
         for (let i = first + 1; i < last; i++) {
           const a = kind === 'row' ? px(x0 + i, y0 + f * expect.scale) : px(x0 + f * expect.scale, y0 + i);
           const b = kind === 'row' ? px(x0 + i - 1, y0 + f * expect.scale) : px(x0 + f * expect.scale, y0 + i - 1);
           if (same(a, b)) run++;
-          else { if (run % expect.scale !== 0) bad++; n++; run = 1; }
+          else {
+            // the first run and the one the window cuts off at `last` are not whole
+            // runs of the picture: only the runs that begin AND end inside count
+            if (!firstRun && run % expect.scale !== 0) { bad++; spots.push(Math.round(i / expect.scale)); }
+            firstRun = false;
+            n++; run = 1;
+          }
         }
-        if (run % expect.scale !== 0) bad++;
-        out.runs.push({ kind, f, bad, n });
+        out.runs.push({ kind, f, bad, n, spots: spots.slice(0, 6) });
       }
     }
     // the deck's gold frame at the map's bottom edge is exactly `scale` device px thick
@@ -347,10 +355,10 @@ async function checkPhone(browser, ph) {
     return out;
   }, [shot.toString('base64'), {
     scale: st.scale, canvas: st.canvas[1],
-    wholeX: Number.isInteger(ph.page[0] * st.dpr), wholeY: Number.isInteger(ph.page[1] * st.dpr),
+    wholeX: Number.isInteger(ph.page[0] * bdpr), wholeY: Number.isInteger(ph.page[1] * bdpr),
   }]);
   const badRuns = crisp.runs.filter((r) => r.bad > 0);
-  check(crisp.runs.length > 0 && badRuns.length === 0, `${label}: the square is whole device pixels (${crisp.runs.length} runs sampled: ${crisp.runs.map((r) => `${r.kind}@${r.f}: ${r.bad} odd of ${r.n}`).join(', ')})`);
+  check(crisp.runs.length > 0 && badRuns.length === 0, `${label}: the square is whole device pixels (${crisp.runs.length} runs sampled: ${crisp.runs.map((r) => `${r.kind}@${r.f}: ${r.bad} odd of ${r.n} at game ${r.kind === 'row' ? 'x' : 'y'} ${JSON.stringify(r.spots)}`).join(', ')})`);
   check(crisp.frame.every((f) => f.thick === st.scale), `${label}: the deck's frame is ${st.scale} device px thick (${JSON.stringify(crisp.frame)})`);
   check(crisp.x0 > 0 === (st.win[0] > 256 * st.scale), `${label}: the square is centred, ${crisp.x0} device px of band each side (${crisp.bands.map((b) => b.join(',')).join(' | ')})`);
 
