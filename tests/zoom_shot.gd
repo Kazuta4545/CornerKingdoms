@@ -44,7 +44,7 @@ func _run() -> void:
 		main.camera.set_zoom_index(main.camera.index_of(step[0]))
 		main.camera.jump_to(center)
 		var hover := Vector2(center) - Vector2(main.camera.cam)
-		hover = hover * main.camera.zoom()
+		hover = hover * main.camera.zoom_factor()
 		var ev := InputEventMouseMotion.new()
 		ev.position = hover
 		ev.global_position = hover
@@ -53,8 +53,8 @@ func _run() -> void:
 		await process_frame
 		await shot(step[1])
 		# The camera's own check: the world point under the mouse.
-		var under: Vector2 = Vector2(main.camera.cam) + hover / main.camera.zoom()
+		var under: Vector2 = Vector2(main.camera.cam) + hover / main.camera.zoom_factor()
 		print("%s: zoom %s, cam %s, mouse %s -> world %s (want %s)" %
-			[step[1], main.camera.zoom(), main.camera.cam, hover, under, center])
+			[step[1], main.camera.zoom_factor(), main.camera.cam, hover, under, center])
 	main.camera.set_zoom_index(main.camera.index_of(1.0))
 	quit(0)
