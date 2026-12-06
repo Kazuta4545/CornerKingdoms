@@ -2513,13 +2513,15 @@ def make_objects():
 
 
 # --------------------------------------------------------------------------
-# Trees (trees.gd): standing tree + stump, 16 x 16, + hit-flash copies
+# Trees (trees.gd): grown tree, young tree, sapling + hit-flash copies
 # --------------------------------------------------------------------------
 def make_trees():
-    """objects/tree_standing.png, tree_stump.png (16 x 16) + white hit-flash
-    copies, drawn here because scripts/trees.gd used to paint hard-coded
-    off-palette rects. A chunky round-canopy tree and its sawn stump, both
-    inset 1 px from every edge so the outline and shadow stay inside the tile."""
+    """objects/tree_standing.png (grown), tree_young.png, tree_sapling.png
+    (16 x 16) + white hit-flash copies, drawn here because scripts/trees.gd
+    used to paint hard-coded off-palette rects. A chunky round-canopy tree and
+    its two younger stages, each inset from the tile edge so the outline and
+    shadow stay inside. The old stump art stays for older saves' look and for
+    nothing in the code (a felled tree now vanishes), so it is still drawn."""
     files = []
     # --- standing: round canopy over a short trunk ---------------------------
     cv = Canvas(16, 16)
@@ -2551,6 +2553,48 @@ def make_trees():
     cv.shadow()
     files.append(cv.save("objects/tree_standing.png"))
     files.append(flash_of(16, 16, cv.get).save("objects/tree_standing_w.png"))
+    # --- young: the same tree at roughly half the canopy, a shorter trunk -----
+    yg = Canvas(16, 16)
+    cx, cy, rx, ry = 7.5, 8.0, 4.4, 3.6
+    for y in range(0, 16):
+        for x in range(0, 16):
+            u, v = (x - cx) / rx, (y - cy) / ry
+            d = u * u + v * v
+            if d > 1.0:
+                continue
+            light = (u + v) * 0.5 + d * 0.4
+            c = "green4" if light < -0.45 else "green3" if light < -0.05 else \
+                "green2" if light < 0.45 else "green1"
+            if d > 0.78:
+                c = "green1"
+            yg.px(x, y, c)
+    for (lx, ly) in ((6, 6), (8, 6), (7, 8)):
+        yg.px(lx, ly, "green5")
+    yg.rect(7, 11, 8, 13, "brown2")
+    yg.vline(7, 11, 13, "brown3")
+    yg.vline(8, 11, 13, "brown1")
+    yg.px(6, 13, "brown2")
+    yg.px(9, 13, "brown1")
+    yg.outline()
+    yg.shadow()
+    files.append(yg.save("objects/tree_young.png"))
+    files.append(flash_of(16, 16, yg.get).save("objects/tree_young_w.png"))
+    # --- sapling: a two-leaf sprout on a thin stem ---------------------------
+    sp = Canvas(16, 16)
+    sp.rect(7, 10, 8, 13, "brown2")              # stem
+    sp.vline(7, 10, 13, "brown3")
+    sp.px(7, 9, "green3")                        # two small leaves
+    sp.rect(5, 8, 7, 9, "green3")
+    sp.px(5, 8, "green2")
+    sp.px(6, 8, "green4")
+    sp.rect(8, 7, 10, 8, "green3")
+    sp.px(9, 7, "green4")
+    sp.px(10, 8, "green2")
+    sp.px(8, 9, "green5")
+    sp.outline()
+    sp.shadow()
+    files.append(sp.save("objects/tree_sapling.png"))
+    files.append(flash_of(16, 16, sp.get).save("objects/tree_sapling_w.png"))
     # --- stump: a sawn trunk whose pale end-grain reads as a cut tree --------
     st = Canvas(16, 16)
     # bark body (a short, slightly tapering trunk)
@@ -3180,6 +3224,103 @@ def make_village():
 
 
 # --------------------------------------------------------------------------
+# Desire banner (scripts/desire_banner.gd): a flag on a pole beside the Keep
+# that shows the town's top wants as 8 x 8 icons on its cloth. The sizes, the
+# sway and the cloth rows come from data/desire_banner.json (one source for the
+# script and the art). Files, all in fx/:
+#   banner_pole.png                     pole, finial, crossbar and stone foot (box size)
+#   banner_cloth_<f>.png                red cloth, one file per sway frame
+#   banner_cloth_ok_<f>.png             green cloth (nothing unmet)
+#   banner_icon_<id>.png                8 x 8: home food wood safety market rest content
+# --------------------------------------------------------------------------
+BANNER_DATA = ROOT / "data" / "desire_banner.json"
+
+# 6 x 6 art, drawn at (1, 1) of the 8 x 8 icon; the outline fills the rest.
+BANNER_ICONS = {
+    "home": (["..hh..", ".hhhh.", "bbbbbb", ".wwww.", ".wkkw.", ".wkkw."],
+             {"h": "brown4", "b": "brown2", "w": "white", "k": "brown1"}),
+    "food": (["......", ".hhhh.", "mbmbmm", "mmmmmm", ".dddd.", "......"],
+             {"h": "brown5", "m": "brown4", "b": "brown2", "d": "brown3"}),
+    "wood": (["......", "hhhhss", "bbbbks", "bbbbsk", "ddddss", "......"],
+             {"h": "brown4", "b": "brown3", "d": "brown2", "s": "brown5", "k": "brown2"}),
+    "safety": (["gggggg", "gbbbbg", "gwwwwg", ".gbbg.", "..gg..", "......"],
+               {"g": "grey3", "b": "blue1", "w": "white"}),
+    "market": ([".gyyg.", "gyYYyg", "yYoyoy", "yyoyYy", "gyyyyg", ".gyyg."],
+               {"y": "gold2", "Y": "gold3", "g": "gold1", "o": "gold0"}),
+    "rest": (["..bb..", "..bb..", ".bwbb.", "bbwbbB", "bbbbBB", ".BBBB."],
+             {"b": "blue2", "w": "white", "B": "blue1"}),
+    "content": ([".yyyy.", "yyyyyy", "ykyyky", "kyyyyk", "ykkkky", ".yyyy."],
+                {"y": "gold2", "k": "brown1"}),
+}
+
+
+def _banner_cfg():
+    return json.loads(BANNER_DATA.read_text(encoding="utf-8"))
+
+
+def _banner_cloth(cfg, frame, body, light, dark):
+    bw, bh = cfg["box"]
+    cl = cfg["cloth"]
+    sway = cfg["sway"]
+    shifts = sway["frames"][frame]
+    band = sway["band_rows"]
+    cv = Canvas(bw, bh)
+    for r in range(cl["h"]):
+        sh = shifts[min(r // band, len(shifts) - 1)]
+        x0 = cl["x"] + sh
+        y = cl["y"] + r
+        for c in range(cl["w"]):
+            col = body
+            if c == 0:
+                col = light
+            elif c == cl["w"] - 1:
+                col = dark
+            if r == 0:
+                col = "gold2"
+            elif r == 1:
+                col = dark
+            cv.px(x0 + c, y, col)
+        k = r - (cl["h"] - cl["notch"])
+        if k >= 0:                      # swallow-tail notch, widening to the bottom
+            mid = cl["w"] // 2
+            for c in range(mid - 1 - k, mid + 1 + k):
+                cv.px(x0 + c, y, CLEAR)
+    cv.outline()
+    return cv
+
+
+def make_banner():
+    cfg = _banner_cfg()
+    bw, bh = cfg["box"]
+    files = []
+    # pole, finial, crossbar, stone foot
+    cv = Canvas(bw, bh)
+    cv.vline(2, 3, bh - 2, "brown3")
+    cv.vline(3, 3, bh - 2, "brown2")
+    cv.rect(2, 1, 3, 2, "gold2")
+    cv.px(2, 1, "gold3")
+    cv.px(3, 2, "gold1")
+    cv.hline(4, 16, 3, "brown3")
+    cv.hline(4, 16, 4, "brown2")
+    cv.px(16, 3, "gold2")
+    cv.px(16, 4, "gold1")
+    cv.rect(0, bh - 3, 5, bh - 2, "grey3")
+    cv.hline(0, 5, bh - 2, "grey2")
+    cv.px(0, bh - 3, "grey4")
+    cv.outline()
+    files.append(cv.save("fx/banner_pole.png"))
+    for f in range(len(cfg["sway"]["frames"])):
+        files.append(_banner_cloth(cfg, f, "red2", "red3", "red1").save(f"fx/banner_cloth_{f}.png"))
+        files.append(_banner_cloth(cfg, f, "green4", "green5", "green3").save(f"fx/banner_cloth_ok_{f}.png"))
+    for name, (rows, key) in BANNER_ICONS.items():
+        cv = Canvas(8, 8)
+        rows_to(cv, rows, key, 1, 1)
+        cv.outline()
+        files.append(cv.save(f"fx/banner_icon_{name}.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
 # Palette files + checks
 # --------------------------------------------------------------------------
 def write_palette():
@@ -3245,6 +3386,8 @@ def main(argv):
         files += make_tech_icons()
         files += make_people()
         files += make_monument()
+    if only in ("all", "banner"):
+        files += make_banner()
     if only in ("all", "village"):
         files += make_village()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")

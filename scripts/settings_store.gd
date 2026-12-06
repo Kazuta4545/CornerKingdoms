@@ -7,7 +7,13 @@ extends RefCounted
 ##             on_top = true/false          (window stays above other windows; desktop only)
 ##             window_pos = Vector2i(x, y)  (where the player dragged the window; missing =
 ##                                          bottom-right corner; desktop only)
+##             phone_layout = "auto"/"off"  (the portrait phone layout; missing = "auto",
+##                                          so old settings files keep working)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
+##             speed = 1..3                 (game speed x1 / x2 / x3; 1 = real time)
+##             zoom = 0.25..4               (the camera's zoom step: data/camera.json
+##                                          holds 0.5 / 1 / 2; missing = 1. Not in
+##                                          the save file: a view setting)
 ##   [tutorial] done = ["keep", ...]        (village mode: hints already learnt;
 ##                                          only written once there is one)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
@@ -25,6 +31,16 @@ const DEFAULT_DIFFICULTY := 100
 const DIFFICULTY_MIN := 50
 const DIFFICULTY_MAX := 200
 const DIFFICULTY_STEP := 25
+const DEFAULT_SPEED := 1
+const SPEED_MIN := 1
+const SPEED_MAX := 3
+const DEFAULT_ZOOM := 1.0
+const ZOOM_MIN := 0.25
+const ZOOM_MAX := 4.0
+## Portrait phone layout (Settings > Phone layout): "auto" = the screen decides
+## (phone_layout.gd), "off" = today's 256 x 256 square on every screen.
+const DEFAULT_PHONE_LAYOUT := "auto"
+const PHONE_LAYOUTS := ["auto", "off"]
 
 static var default_path := "user://settings.cfg"
 
@@ -35,6 +51,9 @@ var scale := DEFAULT_SCALE
 var screen_shake := DEFAULT_SHAKE
 var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
+var speed := DEFAULT_SPEED               ## 1..3: game speed (Engine.time_scale)
+var zoom := DEFAULT_ZOOM                 ## the camera zoom step (data/camera.json)
+var phone_layout := DEFAULT_PHONE_LAYOUT  ## "auto" / "off": the portrait phone layout
 var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
 var hints_done: Array = []             ## tutorial hint ids (village mode)
 
@@ -57,6 +76,9 @@ func load_file() -> bool:
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
 	on_top = top if top is bool else DEFAULT_ON_TOP
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
+	speed = clean_speed(cfg.get_value("game", "speed", DEFAULT_SPEED))
+	zoom = clean_zoom(cfg.get_value("game", "zoom", DEFAULT_ZOOM))
+	phone_layout = clean_phone_layout(cfg.get_value("display", "phone_layout", DEFAULT_PHONE_LAYOUT))
 	var wp = cfg.get_value("display", "window_pos") if cfg.has_section_key("display", "window_pos") else null
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	var hd = cfg.get_value("tutorial", "done", [])
@@ -74,6 +96,9 @@ func save() -> Error:
 	if WindowSizer.valid_pos(window_pos):
 		cfg.set_value("display", "window_pos", window_pos)
 	cfg.set_value("game", "difficulty", difficulty)
+	cfg.set_value("game", "speed", speed)
+	cfg.set_value("game", "zoom", zoom)
+	cfg.set_value("display", "phone_layout", phone_layout)
 	if not hints_done.is_empty():
 		cfg.set_value("tutorial", "done", hints_done)
 	return cfg.save(path)
@@ -85,6 +110,28 @@ static func clean_difficulty(v) -> int:
 		return DEFAULT_DIFFICULTY
 	var n := clampi(roundi(float(v) / DIFFICULTY_STEP) * DIFFICULTY_STEP, DIFFICULTY_MIN, DIFFICULTY_MAX)
 	return n
+
+
+## Any value -> a legal game speed (1..3, rounded; junk = 1).
+static func clean_speed(v) -> int:
+	if not (v is int or v is float):
+		return DEFAULT_SPEED
+	return clampi(roundi(float(v)), SPEED_MIN, SPEED_MAX)
+
+
+## Any value -> a legal camera zoom (0.25..4; junk = 1). The camera snaps it to
+## the nearest step of data/camera.json when it is applied.
+static func clean_zoom(v) -> float:
+	if not (v is int or v is float) or float(v) <= 0.0:
+		return DEFAULT_ZOOM
+	return clampf(float(v), ZOOM_MIN, ZOOM_MAX)
+
+
+## Any value -> a legal phone layout ("auto" / "off"; anything else = "auto").
+static func clean_phone_layout(v) -> String:
+	if v is String and PHONE_LAYOUTS.has(v):
+		return v
+	return DEFAULT_PHONE_LAYOUT
 
 
 ## "Normal", "Hard"... for a difficulty percent.

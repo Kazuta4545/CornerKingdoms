@@ -2865,3 +2865,714 @@ Jamie's task: cone-shaped resource piles, one per corner of the Storehouse yard,
 - NOT merged on purpose: `origin/claude/affectionate-brown-ebr7z2` (older competing tech tree; main already has the tech tree from `claude/tech-tree`, merge conflicts in 20+ files), `expanding-world` (design note only), `storehouse-sizes` (mockup), `codex/research-start-fix` (already in main as 646c67b).
 - Headless suites: 53 suites, 3253 checks, 0 failed.
 - `build/CornerKingdoms.exe` re-exported (standard 4.7.2 template, 110,559,176 bytes, `--quit-after 120` exit 0); `build/CornerKingdoms_win64.zip` rebuilt with a new PLAY.txt. Web build/site NOT redeployed.
+
+## Hold-back ON + G key (2026-12-06, DeepSeek)
+
+Jamie's decisions ("Questions for Jamie" items 1 and 2, 2026-12-04) built. Branch `deepseek/holdback-gkey`.
+
+### Hold-back ON
+- `data/auto_jobs.json`: `"hold_back_when_food_short": true`; the `info` text now says "(ON; Jamie approved 2026-12-04)".
+- `scripts/auto_jobs.gd`: comments only (the class default stays false; the JSON sets the flag).
+- `tests/test_auto_jobs.gd`: the two default checks in `test_hold_back` now expect ON ("data: hold_back_when_food_short is there and ON", "ON by default (Jamie approved it 2026-12-04)"). Both settings are still covered: the flag-off and flag-on `hungry_city` cases are unchanged.
+- One fixture changed: `test_inactive_slots`'s "ok" city had a Storehouse + Woodcutter and no Farm. With hold-back ON, net Food is negative (no producer), no Farmer slot is free, so Auto now keeps the lone villager for a new Farm ("Food short: 1 kept idle for a new Farm") instead of staffing the Woodcutter. The city now also has a Farm with 1 farmer (pool 2), so Food is produced and the check is again about the inactive-slot logic: "Auto: 1 Woodcutter".
+
+### G key = give jobs
+- `scripts/main.gd` `_unhandled_input`: `KEY_G -> village.give_jobs()`, next to KEY_V/KEY_B.
+- `scripts/village.gd`: new `give_jobs()`: in the dungeon view shows "Villagers live in the town: T for town view" and assigns nobody (exactly like V); otherwise calls the panel.
+- `scripts/people_panel.gd`: new `give_jobs()` holds the old `_on_auto` body (same `AutoJobs.run` call, same result line on the message line, plus the panel's info line for 3 s when the panel is open); `_on_auto()` now only calls it. Header doc updated.
+- `AUTO_TIP` = "Auto (G): Food first, then what you lack" (fits the 204 px info line; checked).
+- `README.md`: "There is no shortcut key ..." replaced with "Press **G** (or the Auto button) to give jobs."
+- New suite `tests/test_g_key.gd` (uid made by `--import`): 18 checks. The Auto button's line as baseline; G with the panel open (same "Auto: 1 Farmer, 2 Miner" line, panel stays open, info line shows it); G with the panel closed (same line, panel not opened); G in the dungeon view (nobody assigned, exact V message); the tip starts "Auto (G): ".
+
+### Suites (all one at a time, 54 of them, `tests/test_base.gd` skipped: shared helper)
+- **3271 passed, 0 failed**, every exit code 0, no script errors, no reruns.
+- achievements 30, army 73, auto_defend 11, auto_jobs 307, big_map 124, building_hp 45, camera 44, carriers 74, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48.
+- jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50.
+- save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 17, trees 49, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
+- Balance sims not re-run: hold-back ON was already measured in the 2026-12-04 review (balance_sim unchanged; impress_sim default Gold 112 -> 110 at 12:00, `--pure` Imp 40.6 -> 78.2), and the flag is now on, matching those "hold" runs.
+
+## N6 + N8 (2026-12-06)
+Branch `claude/n6-n8-e4a9e1`, off 80f473c. Both were approved by Jamie on 2026-12-04 (see "Jamie's decisions"). Not pushed or merged.
+
+### N6: touch leaves a ghost and "Tiles blocked" (fixed)
+- Cause: Godot turns the first finger into a mouse, and the "mouse" stayed at the last tap. So the red placement ghost stayed there. During the one frame the finger was down, the status line also said "Tiles blocked" for the building the tap had just placed, and that text stayed.
+- `touch_input.gd`: when the last finger lifts, `view.clear_hover()` runs (this covers the town view and the dungeon view, because `touch.view` follows the active view).
+- `main.gd` `_process`: the hover-reason line ("Tiles blocked" or the type summary) is skipped while a finger is down. A desktop mouse has no fingers, so desktop behaviour is unchanged. Real failures, such as not enough resources, still come through `action_blocked` messages.
+- `test_touch`: 3 new checks (no ghost after a tap, no "Tiles blocked" after a tap, a mouse move still hovers). The first 2 failed on the old code. Now 20/20.
+
+### N8: long Auto line clipped (fixed)
+- Settlements are gone on this branch (save v8), so the "Whispering: " prefix no longer exists. The plain line can still be too long, though. The status line is 213 px. "Auto: 2 Farmer, 1 Woodcutter, 2 Miner, 2 Trader (23 idle)" is 219 px, and a "(12 kept for a Farm)" tail is about 264 px.
+- `AutoJobs.run` now also returns `short`: "Auto: 7 got jobs (23 idle)" ("Auto: 1 got a job" for one villager). When nothing was assigned, `short` is the same as `text`.
+- `toolbar.status_fits(text)` measures the line with the status label's own font: 1 line on desktop, 2 wrapped lines in the phone layout (`get_multiline_string_size`). `toolbar.fit_status(full, short)` picks the full line or the short one.
+- Used for the latch news (`village._on_auto_assigned`) and for the Auto button's status-line message (`people_panel._on_auto`). The panel's own info line is unchanged. `data/auto_jobs.json` was not touched.
+- `test_auto_jobs`: 10 new checks (`test_short_line` 4, `test_latch_line_fits` 6). 5 failed on the old code. Now 317/317.
+
+### Tests
+- `--import` once in the worktree (the first run crashed on exit and left the sfx imports missing; a second run gave exit 0).
+- Every `tests/test_*.gd` suite run one at a time, headless: **53 suites, 3266 passed, 0 failed**, every exit code 0, no script errors, no reruns needed (`test_neutral_camps` 57/57 on the first try).
+
+## Tree performance (2026-12-06)
+Branch `claude/tree-perf-bdc895` (cut from `80f473c`). Goal: trees on a grown map should cost about nothing per frame.
+
+### Before / after
+`tests/grow_perf.gd -- --level=5` (168x140 land, 150 buildings, 76 units, 600 trees; trees are forced on from level 5, `--no-trees` is the A/B run). Headless, native, 3 runs each, **median** shown. "Before" = `80f473c`, "after" = this branch; the no-trees column is the after run (the before no-trees run matched it within noise: still frame 2.27 / 3.21 / 5.68, load 566).
+
+| what (ms) | trees, before | trees, after | no trees |
+|---|---|---|---|
+| frame, camera still: mean / p95 / max | 3.40 / 4.66 / 8.71 | **2.32 / 3.24 / 5.51** | 2.36 / 3.27 / 5.37 |
+| frame, camera panning: mean / p95 | 3.73 / 6.29 | **2.26 / 3.08** | 2.26 / 3.06 |
+| place a House + its frame (mean) | 13.27 | **9.44** | 9.47 |
+| frame with the whole terrain drawn again | 25.79 | **23.82** | 21.49 |
+| growth step 5 | 115 | **91** | 75 |
+| load the game from its save | 931 | **605** | 579 |
+
+Target (frame mean within ~15 % of no trees) **reached**: 2.32 vs 2.36 ms, i.e. no measurable difference. The issue list's older figures (3.13 -> 5.81 ms) were taken on a busier machine; this table is one session, same machine, runs interleaved. Note that grow_perf staffs no Woodcutter (0 villagers), so no chopping happens there; a separate check on the same map with trees ticking + drawn vs frozen + hidden gave the same frame mean (1.98 / 1.93 / 1.95 vs 1.93 / 2.02 / 1.98 ms), and redrawing every tree chunk at once costs ~0.7 ms (a hit redraws one chunk).
+
+### What was slow, what changed
+1. **economy.is_active() threw its cache away whenever a source check was set** (always, with trees), so `production_rates()` worked out every building's `needs_near` rule (all buildings x all buildings) plus `has_source` (all trees) every frame. New optional hook `economy.source_revision` (town.gd sets it to `trees.get_revision`): the cache now also keys on the trees' `revision`, which moves only when tree tiles come or go (a stump still counts as a source). Unset hook with a source check = no cache, as before (test_storehouse flips its fake source with no notice).
+2. **trees.gd tick()** walked all 600 trees twice a frame and re-found the Woodcutters (sort + catalog lookups over every building) and, for each, scanned every tree for the nearest. Now: only trees with a running timer (`_busy`: flash, hop, stump) are walked; the Woodcutter id list is cached per `buildings_revision`; each Woodcutter's trees in reach are cached per (buildings_revision, revision). `has_source` / `nearest_standing` look at the tiles of the footprint grown by the radius when that is fewer than the trees. Ties still go to the first tree in `trees` order, regrown signals still fire in `trees` order.
+3. **trees.gd _draw()** drew all 600 trees whenever any tree flashed or hopped. Trees are now drawn in 16x16-tile chunks (`TreeChunk`, like terrain_view): a hit redraws its chunk only and the renderer skips chunks off screen. Entries changed by hand (tests, shots) call `trees.refresh()` (timers + redraw) or `redraw_all()`.
+4. **Loading / generating**: each tree fired its own `terrain_changed`, so terrain_view refilled up to 5 chunks, walkers re-planned every villager and the minimap merged a rect, 600 times. New `GridModel.set_terrain_many(cells, kind)` + signal `terrain_changed_many(cells)`; terrain_view, walkers and minimap handle the batch once. `generate()`, `load_state()` and `clear()` use it (and one `army.update_cells()` call). Single `add_tree()` is unchanged.
+5. **tree_gen.place()**: same tiles (checked: identical hashes for the base map and all 5 bands at level 5), ~2.3x faster (band 5: 26 -> 11 ms): rows skip the inner rect, the cave / camp / raid circles are read once with a square test before the exact distance, and the 2-tile spacing checks the 8 neighbours instead of every tree so far.
+
+Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking (test_trees 49 -> 60 checks: the new checks compare has_source / nearest_standing with walking every tree over a 40x38 area, the economy cache turning a Woodcutter on and off, one batch signal, a loaded stump regrowing, and a generated batch being solid for soldiers and villagers).
+
+### Checks
+- All 53 suites `tests/test_*.gd`, one at a time headless: **3264 passed, 0 failed** (test_trees 60, test_storehouse 81, test_walkers 14, test_big_map 124, test_map_grow 67, test_save_v8 156, test_neutral_camps 57 first run).
+- `balance_sim --village`: PASS, Mossy Hollow cleared at **2:20** (unchanged). `impress_sim`: PASS, first level at **5:58** (unchanged).
+- Not checked: the web build / a real phone (all numbers above are native headless; the GPU side of drawing is not counted).
+- `tests/trees_shot.gd` now calls `trees.refresh()` after changing a tree by hand (`queue_redraw()` on the trees node no longer redraws the chunks).
+
+## Portrait layout A (2026-12-06, Hermes/Claude)
+
+### Steps 0 and 1: baseline and the canvas-resize spike (branch `portrait-a`)
+- **Step 0, baseline** (start commit `17c5664`): 54 suites `tests/test_*.gd`, one at a time headless: **3295 passed, 0 failed**. Sims all PASS: balance_sim (+ `--village`), impress_sim (first level 5:58), dungeon_sim, map_sim (20 maps), raid_sim, north_raid_sim, grow_sim (5th size, 37:54).
+- **Step 1, spike: PASS.** `scripts/phone_canvas.gd` (a node `main._ready` adds on the web build only) sets `get_window().content_scale_size` to 256 x N on an upright, touch, phone-sized page and back to 256 x 256 when the page turns. Below the 256 x 256 map it draws a coloured area with 1 px test lines (no deck yet). Playwright iPhone 13 (`tests/phone_portrait_spike.js`, shots measured by `tests/phone_portrait_spike.py`): upright -> sideways -> upright -> sideways -> upright.
+  - Upright: page 1170 x 1992 device px, canvas 256 x 497 at **4 device px per game px**; every 1 px stripe run (vertical and horizontal) is exactly 4 device px; frame at the canvas's edges; same in all three upright shots. Sideways: back to today's layout (768 x 768 device px square, no deck). **0 console errors.** 27 measurements, all ok.
+  - Finding 1: `Window.size_changed` did not fire on the page turning, so the canvas is re-planned from `_process` when `get_window().size` changes (the first run stayed on 256 x 498 sideways).
+  - Finding 2: a canvas height that fills the page exactly (498 x 4 = 1992) made Godot's integer scaling drop to **3** device px per game px. The height is now `(page_px - 1) / scale` (497), which keeps 4. One spare device px (4 at most); step 2's `phone_layout.gd` must keep this.
+  - Suites after the spike: same 54 suites, **3295 passed, 0 failed**, identical per-suite counts.
+- **Not verified:** sims after the change (the change is web-only code); the desktop screenshot baseline (`grow_shot` etc. need a window; not taken); WebKit / a real iPhone / Firefox (Chromium emulation only); phones other than the iPhone 13 preset; the map's camera and clicks in the taller canvas (step 3), the toolbar (still at the canvas bottom, hidden under the coloured area in the spike).
+
+### Step 2: `scripts/phone_layout.gd`, the pure rule (branch `portrait-a`)
+- `PhoneLayout.plan(win_px, dpr, touch)` (static, no scene) returns `{on, scale, height, deck, button, columns, grid_rows}`; off = 256 x 256, scale 1, rest 0. Rule: touch, page height >= 1.3 x width (integer compare, 13/10), width <= 600 css px, and a deck of >= 160 game px at the largest whole scale.
+- Both step 1 findings kept: canvas height = `(page_px - 1) / scale` (**497** on an iPhone 13, deck 241, not 498 / 242); the 160 px deck minimum is checked on that real height, so scale = min(width / 256, (page_px - 1) / 416). (`phone_canvas.gd` still re-checks the window size every frame; unchanged.)
+- Button = max(30, ceil(48 css px / css px per game px)); columns fit a 256 px deck with 6 px side margins and 3 px gaps; grid_rows = rows that fit between the 24 px status line and the 22 px info lines, above one action row. These deck constants are my reading of mockup A, tuned so the section 5 table's button and per-row numbers come out (36/6, 30/7, 48/4, 32/7); step 4 may adjust them.
+- `tests/test_phone_layout.gd` written first and seen failing (script would not load: no `phone_layout.gd`). Now **134 passed, 0 failed**: iPhone 13 / Pro Max / SE / Pixel 7, sideways phone, iPad, no touch, exactly 1.3 tall (and 1 px either side), 600 / 601 css px, deck 159 / 160, squares 256-1024 at three ratios, bad input. Mutation checks (spare px, `<` vs `<=` on 1.3, `>` vs `>=` on 600, min button 30) each make a test fail.
+- Table differences, from the spare device px: deck 241 / 187 / 293 / 295 (proposal 242 / 188 / 294 / 295). Only the SE needs paging (4 x 3 = 12 slots < 17).
+- **Not wired in:** `phone_canvas.gd` still uses its own spike `plan()` (same rule except the 160 px check uses the page height, so it would accept a 159 px deck). Swapping it to `PhoneLayout.plan` is left for step 3/4. **Not verified:** the other 53 suites after this step (only new files were added, no existing file changed, so not re-run); web build; the Auto / Off setting (not part of this step).
+
+### Step 3: the map area (branch `portrait-a`)
+- Imported the merged release first (`--import`). In portrait the canvas is 256 x N and the map is its top 256 x 256; the rows under it are the deck. The old `STRIP` is now `main.map_margin` (48 on desktop / landscape, the deck height in portrait) and `main.map_bottom()` is the row where the map ends (208 / 256).
+- `main.apply_phone_layout(plan)` (called by `phone_canvas.gd` after it sets the canvas size) sets `phone_view` and `map_margin`, moves the camera (`camera_rig.set_view`), places `main.deck_shield` and sets the views' `map_bottom`. `phone_canvas.gd` now uses `PhoneLayout.plan`; its spike `plan()` is gone.
+- Taps in the deck: `deck_shield`, a mouse-STOP Control over canvas rows 256..N (created before the toolbar so the toolbar stays on top of it until step 4) and a blocker of every view (hover, long press). A selection box dragged from the map into the deck stops at the map's bottom edge (`grid_view` / `dungeon_view` `_above_map_bottom`; `INF` = off on desktop).
+- Places that assumed viewport = map: `main.gd` camera set-up and `set_camera_to_town`, `dungeons.gd` (2 `cam.setup`), the achievement toast and the tutorial banner (both now `main.map_bottom()` instead of `view.y - STRIP`). The minimap and `sfx.gd` already used `view_size - bottom_margin` and follow with no change.
+- `tests/test_phone_map_area.gd`, **32 checks**, written first (RED on the old code: no `apply_phone_layout`, the map click at y 250 hit the toolbar), now **32 passed, 0 failed**: desktop numbers (map ends 208, camera range `(512, 432)`); iPhone 13 canvas 256 x 497 really applied to the test window; margin 241; camera range `(512, 384)`; clamps at both land edges; the last land row ends at y 256; minimap jump centres the 256 x 256 map; a Keep click at map y 250 builds; a House click on the map builds and the same taps at y 256 / 300 / 400 / 496 build nothing and show no hover; no drag or box starts in the deck; a click on a soldier in the map selects it; the box stops at 256 and does not select a soldier under the deck; toast and banner above y 256; turned sideways = desktop numbers again. Mutation checks (each reverted): shield not STOP -> 1 FAIL, no box clamp -> 2 FAILs, margin left at 48 -> 9 FAILs, old toast formula -> 1 FAIL.
+- All suites (`tests/test_*.gd`, test_base skipped): **59 suites, 3660 passed, 0 failed**, every exit 0 (`step3_out/summary.txt`). Counts that moved against the step 0 baseline are only the release's new/extended suites (test_carriers 74 -> 114, test_trees 60 -> 104, soldier_levels, villager_fixes, wall_hold) plus phone_layout 134 and phone_map_area 32.
+- Desktop screenshots, real window, before vs after the change (`shots_before/`, `shots_after/`, scripts `run_shots.sh`): 130 PNGs compared (grow, people, village, trees, yard, carriers, hud, menu, rts shots). 120 identical. 10 differ (`grow_1_before`, `grow_3_size5_city`, `village_achievements/camp/hostile/toast`, `yard_empty/full`, + the `_3x` copies), all inside the map area and the size of a walker's step / animation frame (checked one crop: a villager's legs). The unchanged code differs from ITSELF in the same shots between two runs (e.g. `village_hostile` 23,928 px, `yard_full` 5,301 px), so those shots are not pixel-stable; no UI-only region (stock bar, toolbar, HUD, toast box) changed.
+- Tracked `screenshots/` were restored after each run (`git checkout`), nothing there changed.
+- **Not verified:** the web build and a real phone / Playwright run (the headless test sets the window to 256 x 497 itself, it is not the browser); a dungeon view in portrait (only `dungeons.gd`'s `cam.setup` margin and the world views' `map_bottom` were changed; the existing dungeon suites pass); edge scrolling by a resting mouse at the canvas bottom (unchanged, touch has none); `camps.gd` `_doze` still uses the whole canvas as "on screen" (wider than the map in portrait: only wakes guards a little early); the toolbar is still drawn at the canvas bottom in portrait (step 4); sims (no game rule changed).
+
+### Step 4: the deck, mockup A (branch `portrait-a`)
+- Imported the merged release first (`--import` twice, both exit 0). New `scripts/phone_deck.gd` (a Control in main's UI layer; hidden and not processing unless the plan is on). It drives the toolbar's functions and copies none: building buttons call `main.pick_building(i)` (the code of keys 1-9, now one function: dungeon message, locked reason + `blocked` sound, `toolbar.select_index`), Demolish calls `main.pick_demolish()` (key X), Cancel calls `main.drop_one(in_dungeon, false)` (Esc's chain without the closed-shop step; never opens the menu; `_on_escape` is now `if not drop_one(): open_menu()`, same behaviour), Melee / Ranged call `select_army`, People / Quests call `village.toggle_people / toggle_quests`, Menu calls `open_menu`.
+- Layout (canvas rows 256..N), all whole pixels at scale 1: status line (2 lines, mirrors `toolbar.status_text()`), grid (Demolish + shown buildings; locked ones grey with the lock and say why in the status and info lines; 2x sprites when the button is >= 36 px, else 1x), info lines (2 lines: name, size, cost / what it gives as many detail lines as fit 244 px, or `Locked: <reason>`, or Demolish), free space, action row (Melee, Ranged, People, Quests, Cancel, Menu; counts and "N idle" / quest progress mirrored from the HUD). Positions come from the pure `PhoneDeck.compute(plan, slots)`; a button is `plan.button` px (>= 48 css px) on every table phone. The iPhone SE (4 columns) has 2 action rows and a paged grid (`<` `>` in the last two slots; the page follows a pick made by key).
+- Toolbar: hidden in portrait without touching its setting. New `main.toolbar_shown` is the player's wish (Tab, and the save's `toolbar_visible`); `main.sync_toolbar()` sets `toolbar.visible = toolbar_shown and not deck.visible`. So a save made on a phone keeps the PC's toolbar setting. `toolbar.gd` got 3 read-only helpers (`status_text`, `selected_index`, `icon_of`) and `status_width_override` (the deck's status width, so `fit_status` measures the deck, 2 lines, instead of the hidden toolbar's label).
+- Desire banner: `_place_panel` used the toolbar's top as its floor; in portrait the hidden toolbar is at the canvas bottom, so the panel could end under the map. Floor = `min(toolbar top, main.map_bottom())` (208 on desktop, same as before; 256 in portrait).
+- Font fact: the game font is 12 px tall, so 2 lines need 24 px. `phone_layout.gd` budgeted 24 + 22 (status + info). The deck uses its own 25 (24 under the 1 px frame) + 24; `phone_layout.gd` is unchanged (its test pins `grid_rows`), and `plan.grid_rows` is not used by the deck (it ignores the SE's 2 action rows).
+- `tests/test_phone_deck.gd`, **324 checks**, written first (RED: script would not load, no `phone_deck.gd`, no `main.phone_deck`), now **324 passed, 0 failed**: desktop unchanged (deck hidden, toolbar shown, Tab and the save as before); grid rule for 4 phones; iPhone 13 geometry; Keep first; every building by a real tap (select, pressed look, info line, status line, 2nd tap drops it, info lines fit 244 px and both lines drawn); locked say why; Demolish and Cancel (Cancel never opens the menu); Melee / Ranged / People / Quests / Menu; 2-line status; Tab + save in portrait; desire panel inside the 256 x 256 map at 10 camera positions; for iPhone 13, Pro Max, SE, Pixel 7: nodes sit where `compute()` says, every button >= plan.button and >= 48 css px, whole pixels, inside the deck, none overlapping, words fit buttons, every building reachable by taps (SE through paging); sideways = deck gone, toolbar back; upright again = nothing lost.
+- Mutation checks (each reverted, test fails): pressed look not recorded (18 FAIL), locked not greyed (1), Cancel = Esc (1), save writes `toolbar.visible` (1), banner floor = toolbar (1, "3 bad"), buttons 1 px small (4), no paging (10), status measured by the toolbar label (1).
+- Existing test changed: `test_phone_map_area` pressed in the deck at (40, 300); that is now the Demolish button. The press point is x 3 (the deck's side margin). Same check, same count (32).
+- All suites (`tests/test_*.gd`, test_base skipped, one at a time headless): **62 suites, 4157 passed, 0 failed**, every exit 0 (`step4_out/summary.txt`; new this step: phone_deck 324; the release added desire_banner 113, ui_info 50 since step 3).
+- Desktop screenshots, real window: `run_shots.sh` on the merge commit c437eb8 (`shots_head/`) vs this working tree (`shots_step4/`): **136 PNGs compared, 136 identical.**
+- Portrait shots (real window, `tests/phone_deck_shot.gd`), looked at all three: `screenshots/phone_deck_497.png` (iPhone 13, 256 x 497, Farm in hand), `phone_deck_551.png` (Pixel 7, 256 x 551, a locked Market tapped), `phone_deck_497_banner.png` (desire panel open low on the map, entirely above the deck), each with a `_3x`.
+- **Not verified:** the web build and a real phone / Playwright (headless and real-window Godot only; the shots set the root window's size, they are not the browser); the Barracks train row and the dungeon view in the deck (step 5: for now the Barracks cannot train on a phone, the toolbar being hidden), the tutorial hint (still over the map), the HUD's army / People buttons (still shown on the map as well as in the action row, step 5); the "Phone layout: Auto / Off" setting; touch taps (mouse events only); Pro Max and SE and Pixel 7 only through geometry tests, no shot (SE has no screenshot); 1x sprites on 30-35 px buttons (Pro Max, Pixel 7) look small, a design call.
+
+### Step 5: deck states, hint and info in the deck, HUD buttons (branch `portrait-a`)
+- **Barracks** (`phone_deck.gd`, `train_mode`): with a Barracks picked, the grid shows the toolbar's own train row instead of the buildings: Melee / Ranged buttons (sprite + word, 1x sprite so the word fits) and the queue box in the rest of the row (the toolbar's queue text, live). A tap is the toolbar entry's own `on_press` (`main._train`: cost paid, population held; refusals like `Need ...` / `Queue full` go to the status line as before). The info lines show the last tapped entry (name and cost, then time and stats). Cancel closes the row (never the menu); a tap on the ground, a building pick and demolishing the Barracks close it too and the grid comes back. A phone can now train soldiers.
+- **Dungeon view**: the same mechanism. `dungeons.show_view` fills the toolbar's train row with Town view / Leave; the deck shows them as `Town` and `Leave` buttons (key letters like `[T]` are cut from the info text), no queue box. Cancel drops the soldier selection (no menu). The HUD's own Dungeon / Town button stays on the map (it is not an army button).
+- `toolbar.gd`: `train_entries()`, `queue_text()`, `train_serial` (read-only helpers). The entries (`main.open_barracks_row`, `dungeons._dungeon_buttons`) got an optional `label` word; the desktop toolbar ignores it.
+- **Tutorial hint**: no banner over the map in portrait; when nothing is picked (no building, Demolish or Barracks state) the deck's info lines say the hint, gold, wrapped to 2 lines if it is ever wider than the box (today's 15 hints are 85-183 px, one line). A picked building's details take the place of the hint and give it back. `tutorial.gd`: `_in_deck()`, `refresh_banner()`; the `shop_closed` condition is off in portrait (the deck's shop is always open, so "Press B to open the shop" would have stayed up for ever). Decision: the proposal put the hint on the status line's 2nd line; step 4 gave that line to wrapped status text, so the hint lives in the info lines.
+- **Hover info box**: the toolbar's box stays shut in portrait (its buttons are hidden); the deck's info lines replace it (buildings since step 4, train / dungeon buttons now).
+- **HUD**: `hud.set_phone(on)` hides the army row and the People row in portrait (minimap and Dungeon / Town button stay); back when the layout is off; a People button made later is born hidden. Hidden controls do not block map taps (`over_any` checks visibility).
+- **Bug found and fixed (step 4's code, real phone start-up)**: `phone_canvas.gd` runs inside `main._ready` before the HUD exists; on a phone that starts upright `phone_deck.refresh()` read `main.hud.melee_button` on null (SCRIPT ERROR). `refresh()` now waits for the HUD, and `main._ready` calls `hud.set_phone` + `phone_deck.refresh()` once the HUD is built. Test: `test_starts_in_portrait` builds main with the plan already set.
+- **`phone_layout.gd` brought in line with the deck (orchestrator's call), numbers changed ON PURPOSE**: `STATUS_H` 24 -> **25**, `INFO_H` 22 -> **24** (the font is 12 px tall: 2 lines = 24 px), and `grid_rows` now counts the real action rows (6 buttons: 1 row at 6+ columns, 2 rows on the SE) and the 1 px frame under them. The deck uses `plan.grid_rows` again (its own sum is gone; `PhoneDeck.STATUS_H` / `INFO_H` are the layout's). `test_phone_layout` pinned numbers changed: **iPhone SE `grid_rows` 3 -> 2**, **Pixel 7 `grid_rows` 6 -> 5** (iPhone 13 = 3 and Pro Max = 3 unchanged; button / columns / deck / height unchanged for all four phones). New checks there: the two constants, grid_rows fits the deck and one more row would not (6 phones), the frame pixel at the page 513 / 514 boundary: 134 -> **149** checks. The deck draws the same as in step 4 (its own sum gave the same rows). `test_phone_deck` +13 checks (rows = `plan.grid_rows`; a plan with 1 row pages, with 9 rows does not): 324 -> **337**. The Step 2 and Step 4 notes above that say the layout budget is 24 + 22 and unused by the deck are superseded by this note.
+- **Existing test changed on purpose**: `test_phone_map_area` (32, same count) checked that the hint banner sits above the map's bottom edge IN PORTRAIT; it now checks that there is no banner on the map in portrait. The desktop banner is checked sideways in `test_phone_deck_states` and by `test_tutorial_quests` (unchanged).
+- Tests first: new `tests/test_phone_deck_states.gd` (+ .uid), **262 checks**, RED on the step 4 code (script error at start-up in portrait, ~40 FAILs, new deck API missing), GREEN now. Covers: start-up upright; HUD rows hidden / back (sideways, upright again); hint in the deck (first hint, picked building, all 15 hints in the 244 x 24 box, a long hint wraps, no `Press B`, banner back sideways); Barracks on 4 phones (train buttons >= 48 css px, words fit, sprite + word inside the button, nothing overlaps, queue box = rest of the row; train Melee and Ranged by tap: cost, population, queue text, info lines, status; the queue runs down; no stock and queue full say why; Cancel, ground tap, building pick and demolish close it; a row left open while the phone turns upright shows in the deck); dungeon (Town / Leave, no queue box, info lines, Leave with nobody and with a soldier, Cancel, building pick message, Town, the HUD button takes the deck back down, SE and Pixel 7).
+- Mutation checks (22, each reverted; FAIL lines): train state never entered 20; every button trains entry 0 9; queue text never updated 5; queue box in a dungeon 1; People row not hidden 1; army row not hidden 3; banner floats 17; hint never shown 20; HUD not told at start-up 2; no HUD guard (start-up crash) 0 FAIL lines but a SCRIPT ERROR (the suite does not turn a script error into a FAIL; reading the logs does); info does not follow the tap 2; key letters kept 3; Town button without word 1; 2x sprite on the train button 4; hint colour 1; deck ignores `plan.grid_rows` 5 (test_phone_deck); layout one action row 4, status 24 1, info 22 1 (test_phone_layout). Three mutations first SURVIVED and I strengthened the tests: "Press B" (the check ran before the Keep, so the hint could not show: moved after it), "hint not wrapped" (no real hint is wider than the box: added a long synthetic hint), "no frame pixel" in the layout (added the page 513 / 514 boundary). Each of those three now fails.
+- All suites (`tests/test_*.gd`, test_base skipped, one at a time headless): **63 suites, 4446 passed, 1 failed** on the full run (`step5_out/summary.txt`); the one FAIL was `test_phone_map_area`'s old banner check (changed on purpose, above). After that edit, re-run alone: phone_map_area 32 / 0, phone_deck_states 262 / 0. So 4447 passed, 0 failed, the last two edits covered by re-running those two suites, not by a second full loop. No SCRIPT ERROR line in any log.
+- Portrait shots (real window, `tests/phone_deck_states_shot.gd`), looked at all four: `screenshots/phone_barracks_497.png` (iPhone 13, two orders queued: status, Melee / Ranged, queue box, Archer info, action row; no army buttons under the minimap), `phone_barracks_551.png` (Pixel 7, 32 px buttons: "Ranged" fits inside the frame with about 1 px to spare), `phone_dungeon_497.png` (Town / Leave, dungeon map above), `phone_hint_497.png` (gold hint in the info lines under the full grid, no banner on the map), each with a `_3x`.
+- Desktop screenshots, real window (`run_shots.sh`): step 4 run (`shots_step4/`) vs this commit (`shots_step5/`) vs the same commit again (`shots_step5b/`), 142 PNGs: 116 identical in all three runs; 26 differ step 4 vs step 5, **24 of those also differ between the two runs of the SAME step 5 code**, so they are run-to-run noise (walkers, growth animation; step 4 had been lucky). The 2 others (`trees_1_town` + `_3x`: different trees in the map, UI identical) are noise too: the step 4 code run twice again gives two different `trees_1_town` images, neither equal to the old one. Where the differences are: all in the map area, except `grow_3_size5_city`, which also has differing pixels in the toolbar's status-line rows (y 212-221; it differs there between the two step 5 runs as well, a message / hover timing), and nothing in the stock bar, the HUD column or the toolbar buttons (`hud_shot` differences are in the map area). Not a pixel-for-pixel "136 identical" like step 4, so say if you want the shots made deterministic.
+- **Not verified**: the web build and a real phone / Playwright (step 7); touch taps (mouse events only); the Phone layout Auto / Off setting (not built; `pause_menu.gd` and `settings_store.gd` untouched as asked); sims (no game rule changed); the hint texts still talk about keys ("Press V", "Q selects soldiers"): a touch rewrite is a content job; a Barracks with more than 5 trainable units would need a second train row (today 2); in a dungeon the status line is often empty (the dungeon's own status, as on desktop).
+
+## Orchestration run (2026-12-06): Jamie's decisions and job list
+- Portrait phone layout: **mockup A, crisp whole pixels, an off switch**; build approved (Hermes on Claude, one plan step per run).
+- Trees: **a felled tree vanishes; Woodcutters plant saplings that grow into a small forest** (job `trees-forest`, DeepSeek).
+- Carrying: **real carrying, distance matters**: stock rises only when a carrier delivers a load (job `carry-real`, Hermes on Claude).
+- Desires: **a desire banner by the Keep only** (BW2-style flag, top 3 wants as icons; no thought bubbles) (job `desire-banner`, queued).
+- Next-villager line ("Next villager in 12 s" / "Build a House") + building impressiveness shown in tooltips (job `ui-info`, queued).
+- Archers on a wall hold the wall and shoot; they no longer step down to chase (job `archers-hold`, queued).
+- Villager bug hunt: a probe sim first, then fix certain bugs (job `villager-bugs`, queued).
+- Soldier levels like BW2: proposal given to Jamie, not started.
+- Rule: Claude jobs run through Hermes (Anthropic provider) on Jamie's API credit; DeepSeek jobs on deepseek-flash. Every branch is reviewed and its key tests rerun before merging into `claude/codemap-09bbb4`. Nothing goes to GitHub or Vercel without Jamie's yes.
+
+## Release check on 17c5664 (2026-12-06, DeepSeek)
+- All 54 suites (`test_base.gd` skipped), one at a time, own APPDATA: **3295 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try.
+- All 11 sim runs PASS. balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim, `--latch` and `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110 (the expected hold-back ON change: was Gold 112, `--pure` Imp 40.6 / 7 villagers); raid_sim 3 killed / 1 lost; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142; map_sim 20 maps PASS; dungeon_sim 3 levels PASS; grow_sim levels 0-5 PASS.
+- Cosmetic, not explained: grow_sim's boot line lists 17 building types (with Monument), the other sims 16.
+
+- Soldier levels (Jamie, 2026-12-06): **every soldier involved in a kill gets a share of its XP (by damage dealt), so fighting solo levels faster but is riskier.** 5 ranks (Recruit/Soldier/Veteran/Elite/Champion), +10% HP and damage per rank, chevrons, saved. Job `soldier-levels` (DeepSeek), starts after `archers-hold` is merged (same army code).
+- Hermes limits raised with Jamie's OK: max_turns 30 -> 150, run_budget_seconds 900 -> 3600.
+
+
+## Archers hold the wall (2026-12-06)
+Branch `archers-hold` (cut from `17c5664`). Jamie: "archers leave the wall to attack enemies, I want them to sit there and attack and not jump down and die."
+
+### What changed (scripts/army.gd only, +62 lines)
+New rule: a RANGED player unit standing on a wall section holds it. It shoots any foe it can reach from where it stands (its own `attack_range`, wall bonus included: no new bonus invented) and never takes a step on its own: no chase, no auto-defend walk, no following a target out of range. With nothing in reach it waits.
+- `holds_wall(u)` (army.gd:1809): player + kind "ranged" + `elevated` + `path.is_empty()` + `wall_at(tile_of(u))`. Covers Wall, Stone Wall and Gate (all `"wall": true` in data/buildings.json). Watchtower tops are NOT wall tiles in that data, so an archer there follows the old rules.
+- `_foe_in_reach(u)` (army.gd:1819): nearest foe whose elevated distance is within `attack_range(u, o)`; same skips as `_nearest_foe` (own side, `static`, calm neutral camp guards).
+- `_hold_wall(u, t)` (army.gd:1838): clears any path, shoots when the target is in reach and off cooldown, otherwise drops to idle with `auto = false` and its own tile as post.
+- `_think_soldier` idle scan (army.gd:1414): for a wall holder it scans with `_foe_in_reach` instead of aggro + `_raider_to_defend`, so `defend_radius` can never pull it off.
+- `_think_soldier` "attack" branch (army.gd:1387): `if u.auto and holds_wall(u): _hold_wall(...)` before the leash / `_raider_to_defend` logic.
+
+Decisions:
+- **`u.auto` is the "the player said so" flag.** `order_move` and `order_attack` both set `auto = false`; every automatic target (aggro scan and auto-defend) sets it true. So rule 2 (the player can still order it down) needed no new code, and a player attack order on an out-of-range target simply runs the old `_engage` (which may walk it along the wall or down to the ground).
+- Rules 3 and 4 came free: melee never matches `kind == "ranged"`, a grounded archer never matches `elevated`.
+- The optional "Holding the wall" status (rule 5) was **skipped**: it is UI text, which the brief said to skip.
+- No data change, no save change (nothing new is saved; `auto`/`order`/`target` already are).
+
+### Tests: tests/test_wall_hold.gd (+ .uid), 22 checks
+`tests/test_wall_hold.gd` (new). RED on the old code, 1 failed: `FAIL: B the archer holds the wall (tile=(22, 15) wall=true elevated=true order=attack target=14 auto=true)` - the archer leaves its section and walks along the wall toward a raider 118.9 px away (out of its 88 px reach) that is inside `defend_radius`. Green on the new code: **22 passed, 0 failed**.
+Cases: A enemy in reach (68.4 px) - it is shot (10 -> 2 HP) and the archer never leaves its tile; B the same out-of-range raid case above; C player `order_move` to a ground tile - it goes there (`(22,17)`, not elevated); D player `order_attack` on an out-of-range enemy - it leaves its section and damages the target; E a Shieldman on the wall still leaves its section to fight (unchanged); F an archer on the ground still walks 32 px to a target out of range but inside aggro (unchanged).
+`tests/test_wall_stuck.gd` unchanged and still green (31 checks): one soldier per section, walk along the top, save mid-climb.
+
+### Checks
+- All 55 suites `tests/test_*.gd` (test_base skipped), one at a time headless: **3317 passed, 0 failed**. Includes test_army 73, test_auto_defend 11, test_raids 42, test_wall_stuck 31, test_walls 48, test_wall_hold 22, test_neutral_camps 57 (no flake this run).
+- `tests/raid_sim.gd`: PASS, identical before and after (first hit on the house 19.9 s, house lowest 36/40, damage 4 HP, raiders killed 3, soldiers lost 1, raiders left 0).
+- `tests/north_raid_sim.gd`: PASS, identical before and after (raids sent 4, raiders killed 14, soldiers lost 0 of 6, buildings 10 -> 10, lowest Keep HP 142).
+  No change was expected: neither sim puts an archer on a wall (both squads stand by the Keep on open ground), so the new rule never fires there.
+- Not verified: the web/phone build, and a real player's walled town (no grown-map sim has archers stationed on walls; a raid reaching a walled archer was only exercised by the unit test above).
+- Optional "Holding the wall" status not done (UI, skipped per brief).
+
+
+## Real carrying: goods reach the stock only by carrier (2026-12-06)
+Branch `carry-real`. **Not finished** (the run hit its tool limit before any game code was changed). Only `data/carry.json` (load 5, buffer_loads 2, per-type overrides; nothing reads it yet) is added.
+- Baseline sim numbers at 17c5664 (own APPDATA): balance_sim --village and --latch: Mossy Hollow cleared at 2:20, stock F26 W20 S52 G20. impress_sim (default / --latch / --pure): first level 5:58; 12:00 stock F99 W243 S127 G110 (latch F98). raid_sim and north_raid_sim PASS.
+- The full design (economy buffers, carriers stepped from town.tick, save v10, tests to change and add) is in `JOB_REPORT.md` in the folder root (not committed).
+- NOT verified: nothing new was run beyond the baseline sims.
+
+
+### Update (same day, second run): carrying built, NOT finished
+Code: `economy.gd` (hauler, buffers, take_load / give_back, carry_note, building_status, production_rates(direct_only), buffers filled in tick), `carriers.gd` rewritten (stepped by `town.tick`, no logic cap, buffer -> load -> walk -> stock, waits at a full depot, replan keeps trips, save_state / load_state), `town.gd` (tick, `carry` key), `save_game.gd` (version 10, `_carry_ok`), `main.gd` (clicking a building shows `economy.building_status`), `data/carry.json` (load 5, buffer_loads 2; per type: farm 11, woodcutter 6, quarry 6, market 5), `WALK_SPEED` 12 -> 18 (needed: with 12 the sims were 20 % slow).
+Tests changed on purpose (rule changed): `test_carriers` (`test_production_unchanged` replaced by `test_carrying`; `test_cap` -> `test_no_cap`; trip / not-working checks tick the economy because a carrier now leaves only with a load from the buffer), `test_big_map` (carrier route check fills the Woodcutter's buffer instead of `c.wait = 0`), `test_save_v6/v7/v8` (VERSION 9 -> 10).
+Sims with the final numbers (speed 18, loads 11/6/6/5) vs baseline: balance_sim --village: cave cleared 2:37 vs 2:20 (+12 %). impress_sim (default, --latch, --pure all equal): first level 6:24 vs 5:58 (+7 %); stock at 12:00 F90 W232 S122 G100 vs F99 W243 S127 G110 (-9 %, -5 %, -4 %, -9 %). The gap is mostly goods in transit (buffers + loads in hand are not in the stock). Load 5 for everything: sims FAIL (food 0, cave not cleared). Clear time stays ~2:35-2:50 for any loads: the first delivery has to wait for a buffer to fill.
+Suites: 52 of 53 old suites 0 failed on the first full run (3097 passed) with test_big_map 123/124; test_big_map fixed afterwards (124/124). test_carriers now 111 checks: 2 FAIL (below). Not re-run as a whole after the last edits.
+KNOWN FAILING (to fix next): test_carriers `test_scene_save`: "loaded: same Farm, buffer ..." (buffer after a real save/load differs from the saved one: 5.46 vs saved) and "old save: empty buffers, the carrier waits at its Farm" (after loading a version 9 file the buffers are not empty; probably Main applies the save and the economy has already ticked / carriers replan puts a load back, or load_village runs before buildings exist). Not investigated.
+NOT run after the final numbers: raid_sim, north_raid_sim, the whole suite list again. Not verified: tests failing on the old code (the old code has no buffers, so they cannot compile there), the web build, a real game by hand.
+
+
+### Final run (third run): all green
+Cause of the two failing `test_scene_save` checks: not a load-path bug. `new_main()` lets the scene run 2 real frames before a test can stop it, so the loaded Farm had farmed ~0.08 s more (buffer 5.47 vs saved 5.39) and the "older save" buffer was 0.07 instead of 0.0. Load order is right: `apply_save` places the buildings, `village.after_load` -> `town.load_village` restores jobs, trees and then (last) `carriers.load_state`, which clears the carriers, restores buffers and carriers, and falls back to fresh carriers for anything that does not fit. The test now allows 0.25 of buffer growth, checks the old-save buffer is under 0.25 and the carrier idle with no load, and saves in the middle of a real trip (idx >= 1, has load) and checks the loaded carrier is still on the way with its load. `test_carriers` 114/114.
+All 54 suites (`tests/test_base.gd` skipped), run in parallel with one APPDATA folder each, all exit 0, no FAIL / SCRIPT ERROR: **3335 passed, 0 failed**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
+Sims (final numbers: speed 18, loads farm 11 / woodcutter 6 / quarry 6 / market 5, default 5, buffer_loads 2):
+| sim | before (17c5664) | after | change |
+|---|---|---|---|
+| balance_sim --village | cave cleared 2:20, F26 W20 S52 G20 | 2:37, F16 W21 S54 G20 | +12 % time |
+| balance_sim --village --latch | 2:20, same | 2:37, same | +12 % |
+| impress_sim | first level 5:58; 12:00 F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| impress_sim --latch | 5:58; F98 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -8 / -5 / -4 / -9 % |
+| impress_sim --pure | 5:58; F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| raid_sim | PASS (house 36/40, 3 killed, 1 soldier lost) | PASS, same numbers | none |
+| north_raid_sim | PASS (14 killed, 0 lost, Keep 142) | PASS, same numbers | none |
+All 7 PASS. Honest limits: only the cave time (+12 %) is a little over the ~10 % wish. It moves little with any loads (2:33-2:51 over every combination tried) because the first delivery waits for a buffer to fill; shorter loads or faster walkers would cost throughput on the longer routes (second Woodcutter, Quarry, Farm are 8-11 tiles from the 4x4 Storehouse). The stock gap at 12:00 is mostly goods in transit (buffers + loads in hand are not in the stock). With load 5 everywhere the sims FAIL (food 0, cave not cleared at 15:00): the Farm needs ~11 because its round trip is ~25 s at 0.5 food/s.
+Not verified: the new tests failing on the old code (it has no buffers, they cannot compile there), the web build, a hand play-through, other jobs' branches. Deliberate behaviour: a carrier whose producer is demolished loses its load; a producer losing its worker gives the load back to its buffer; a trip is kept when a better depot appears mid-walk (idle carriers re-route).
+
+## Trees vanish, Woodcutters plant a forest (2026-12-06)
+
+Branch `trees-forest`, from main 17c5664. Jamie's choice: **Woodcutter plants forest**. A felled tree no longer leaves a stump; Woodcutters plant and grow their own trees.
+
+### Decisions
+1. **Stages, not states**: a tree entry is `sapling`, `young` (at half `grow_seconds`) or `grown`. Grown trees are solid, choppable and the only wood source (`has_source`, `nearest_grown`); saplings and young trees are solid "object" terrain (nobody walks or builds on them) but cannot be chopped and do not count as a source. Wild trees from map generation are grown; nothing regrows on its own.
+2. **Felling deletes the entry**: `_fell()` erases the tile from `_by_tile`, `trees`, its chunk's list and `_busy`, rebuilds `_index`, bumps `revision` and frees the tile through one `set_terrain_many([tile], "")` + `army.update_cells([tile])`, so soldiers, walkers, the minimap and builders all see free grass. `chopped(tile)` still fires; the old `regrown` signal is gone.
+3. **Planting gate is the Storehouse rule only** (`_near_ok`, a copy of `economy._near_type`'s Chebyshev gap kept inside trees.gd, because `economy.is_active` also demands a tree and economy.gd's production code was not to be touched). "Staffed" could not use `jobs.filled()`: that counts only ACTIVE buildings, so a Woodcutter waiting on a bare spot reads as unstaffed and could never replant. `_staffed()` deals `jobs.count(job)` villagers to the job's buildings in id order, the same order `jobs.gd` uses.
+4. **Deterministic tile pick**: candidates are free tiles (model.is_free, so no road/building/water/rock/cave terrain and no tree) inside the footprint grown by `tree_radius`, further filtered by tree_gen's cave / raid-source / camp circles (`trees.town`, set in town.gd). The pick is `RandomNumberGenerator.seed = hash("map:building id:plant counter")`; counter and timer are saved.
+5. **Numbers tuned, not the suggested start**: `data/trees.json` started at hits 3 / hit_seconds 4 / rest 24 / plant 15 / grow 60 / max 6. With those, the sims (one starting tree per fixed Woodcutter) fell to 4:16 cleared and 7:25 first level — far outside the 10% band — because a 1-tree Woodcutter is idle for most of `grow_seconds`. Tuned to **rest_seconds 12, plant_seconds 5, grow_seconds 15, max_trees_near 6** (hits/hit_seconds unchanged): sims back to 2:23 / 6:02. The planting timer now keeps counting while a stand is full, so the sapling for a fell is planted in the same second.
+6. **Save version 10**: trees are `{tile, state, grow, hits}`; `tree_plant` holds `{id: {t: planting timer, n: counter, r: rest}}`; `town.gd` saves/loads it. Migration is in `trees.load_state`: a v9 `standing` loads grown, a v9 `stump` loads as a **sapling at growth 0** (nothing vanishes on load), an unknown state loads grown. `save_game._trees_ok` accepts `grow`, and `_plant_ok` validates the timers.
+7. **Art** via `tools/make_sprites.py` (palette check PASS): new `objects/tree_young.png`, `tree_sapling.png` and their white hit-flash `_w` copies. `trees.gd` draws stage sprites and no longer uses `tree_stump.png`; the stump art is still generated (nothing in the code draws it now) rather than deleted, to keep old screenshots and the hash file consistent. Note: in this project `_w` means the white hit-flash copy, not winter — there is no winter art anywhere, so the new sprites follow that convention.
+8. **Minimap** needed no change beyond keeping saplings/young in `trees`: `minimap.gd` colours any tree tile `C_TREE`, and tests now check all three stages.
+
+### Tests that changed because the rule changed on purpose
+- `tests/test_trees.gd` rewritten: 104 checks (was 60) — felled tile free and buildable, tile walkable for soldiers and villagers, saplings planted within radius, off buildings/roads, cap respected, determinism, sapling/young not a source and not choppable, stages at half/full `grow_seconds`, save round-trip with growth + planting timer, v9 `stump` -> sapling migration, minimap colours for every stage, and a 5-minute pacing check (one starting tree: **0.0%** of the time without a grown tree after 2 minutes, 6 trees standing).
+- `test_storehouse.gd` and `test_tutorial_quests.gd`: the wood hint text is now "Woodcutters chop trees, then plant new ones" (8 words, fits 256 px) — both asserted the old sentence.
+- `test_save_v6/v7/v8.gd`: the `SaveGame.VERSION == 9` assertions are now `== 10` (version bump as required).
+
+### Checks
+- `test_trees`: **104 passed, 0 failed**. The suites changed here re-run alone: test_storehouse, test_tutorial_quests (67), test_save_v6 (50), test_save_v7 (62), test_save_v8 (156) — all 0 failed.
+- A full loop over every `tests/test_*.gd` (54 suites, one at a time headless, after the last code change): **3339 passed, 0 failed**. Every suite exit code 0.
+- Sims (same command, same machine): `balance_sim --village` **2:20 -> 2:23** (PASS; +2.1%, inside 10%). `impress_sim` **5:58 -> 6:02** (PASS; first level, inside 10%).
+- Not verified: the real-window look of the new sapling/young sprites (`tests/trees_shot.gd` updated but not run — no window in this session), the web build, and long-session gameplay feel with 15 s growth.
+
+Re-confirmed on the same head (2026-12-06, second full pass): 54 suites / **3339 checks, 0 failed**; `test_trees` 104/0 with **0.0%** without a grown tree after 2 minutes (6 trees); `balance_sim --village` **2:23** (+2.14% on 2:20); `impress_sim` **6:02** (+1.12% on 5:58). No further tuning needed.
+
+
+## Villager bug hunt (2026-12-06)
+Branch `villager-bugs`. Jamie: "investigate villagers because they seem quite buggy at the moment". Full list with evidence: `JOB_REPORT.md` (not committed).
+
+### How
+`tests/villager_probe.gd` (new, an investigation tool, not a suite): village mode + trees ON, real rules, ~12 simulated minutes per seed, checks walkers, carriers and the job pool against the map every second, with pokes (tree / house on a route, demolition, save + load, map growth x2, homeless / hungry leaving) and a random fuzz. Seeds 1-6, before and after.
+
+### Fixed (each has a check in `tests/test_villager_fixes.gd`, 38 checks, RED on the old code: 7 failed, GREEN now)
+1. **jobs.gd / economy.gd: stale "who works where" when a Woodcutter's trees change** (a loaded save, a growth band, trees added later). The Woodcutter's villager did not work, walk or carry until the next job change (up to ~70 s). `Jobs.source_rev_fn` (= `economy.source_revision`): `filled()`/`working()` recompute when it moves, `Jobs.tick` touches once so walkers and carriers re-plan. Probe: `jobs_filled_cache_stale` 40-111 s per seed -> 0; save + load lost a walker/carrier in 6/6 seeds -> 0.
+2. **walkers.gd: no walker when the best door is a cut-off pocket** (`doors_of()` added, `door_of()` untouched; 3 doors per side, 9 pairs).
+3. **walkers.gd: a sealed-in nearest House cost the villager its walker** (next 3 Houses tried; a bed is used only by a real walker). Probe `walker_missing_but_a_home_is_reachable` 280-2028 s per seed -> 0.
+4. **walkers.gd: every re-plan sent every villager back indoors** (2 re-plans per placement/removal, plus arrivals, job changes, tree batches). `_plan()` now keeps a walker whose home, workplace and route are the same. Changed route / new workplace: a new walker indoors, staggered as before. (medium risk: walkers keep state across re-plans.)
+
+### Reported, NOT fixed
+- carriers.gd (another job rewrites it): C1 the same door problem, worse (producers with a worker and no carrier although another door reaches a Storehouse: 53-4612 s per seed; fix = use `walkers.doors_of()`); C2 `replan()` restarts every carrier (a carried item vanishes).
+- Walker/carrier whose home and work door are the same tile (route length 1): shows for one frame every 2-3 s. Needs a design decision.
+- Design questions for Jamie: MAX_WALKERS 16 serves workplaces in id order; manual +/- can employ a villager in an inactive Woodcutter; 2 re-plans per placement (first on the old path grid, wasteful not wrong); sealed-in workplaces get no villager and no hint; walls are solid for villagers (only Road and Gate walk).
+
+### Numbers
+- All 56 suites (`test_base` skipped), one at a time, own APPDATA: **3355 passed, 0 failed**, every exit 0, no SCRIPT ERROR (3317 before + 38 new). `test_neutral_camps` 57/0 first try.
+- Sims, before (old jobs/economy/walkers) vs after, output diffed: `balance_sim` 4:21 / 1 lost, `--village` 2:20 / 2 lost, `--village --latch` 2:20 / 2 lost, `impress_sim` + `--latch` + `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110: **all six identical** (only the exit-time "ObjectDB instances leaked" count differed once, 17 vs 16).
+- Probe, seconds failed per seed 1-6 before -> after: `jobs_filled_cache_stale` 40/111/111/111/111/48 -> 0; `walker_missing_but_a_home_is_reachable` 280/790/2028/707/1168/- -> 0; `walkers_fewer_than_filled_slots` 280/280/520/359/526/- -> 0/0/280/0/141 (what is left are workplaces with no route to any House: expected); `save_load_changed_walkers/carriers` 6 of 6 runs -> 0; `carrier_missing_but_a_depot_is_reachable` and the zero-length routes unchanged (carriers.gd / design).
+
+### Not verified
+Web/phone build and the real window (headless, walkers stepped by hand); raids destroying buildings under walkers (not in the probe); cost of the extra door/house searches on the biggest map with many sealed workplaces (not timed); `people_panel.gd` and `auto_jobs.gd` only partly read.
+
+## Soldier levels (2026-12-06)
+Branch `soldier-levels` (cut from the merged archers work, `51e81a5`). Jamie: "soldiers gain levels like Black & White 2. Whoever is involved in a kill gets a share of the XP, so fighting solo levels faster but is riskier."
+
+### What changed
+- **`data/levels.json`** (new): XP table and ranks. `base_hp` 10 (a basic raider), `base_xp` 10; `per_kind` {boss 60, door 0}; `hp_damage_per_rank` 0.1; `flash_seconds` 0.35; ranks Recruit 0, Soldier 20, Veteran 60, Elite 140, Champion 300.
+- **`scripts/army.gd`**: loads levels.json in `setup()`; `damage()` records `xp_src` (unit id string -> HP actually dealt) for any player soldier hitting a non-static enemy or camp guard (recording does not require the camp to be hostile yet: the first hit is the one that makes it hostile); `kill()` calls `_award_xp()`; `_award_xp` splits `xp_value()` among the living contributors by damage, `snapped(..., 0.1)`, a solo killer gets all of it; `add_xp`/`_grant_xp` apply a new rank through the same `_apply_hp_bonus` path as `set_soldier_bonuses` (`want` = tech flat bonus + `round(base HP x 10% x rank)`), so the two add up; `damage_of()` multiplies a soldier's damage by `1 + 10% x rank`; `step()` ticks `rank_flash`; `draw_bars()` draws 1-4 chevrons (grey4; gold2 at Champion) above the HP bar and lifts the HP text; `_draw()` uses the `_w` (white) sprite while `rank_flash` runs. New `rank_up(text)` signal, one combined line per payout. `load_state()` fills `rank` 0 / `xp` 0 (and clamps rank) for older units.
+- **`scripts/main.gd`**: town armies' `rank_up` -> `_town_at(i).notify(text, MESSAGE_SECONDS)`; the one-soldier selection status line gains `rank_line()` (`"Archer  Soldier (25/60 XP)"`) after the existing "N selected: ..." text (no new UI).
+- **`scripts/dungeons.gd`**: each dungeon world army's `rank_up` -> `main.show_message`, so rank-ups inside a dungeon are announced too; `status_text()` adds the rank/XP of one selected soldier (the dungeon's own info line).
+- **`scripts/save_game.gd`**: `VERSION` 9 -> 10 (rank + XP live on the army units). `_upgrade` 9 -> 10 is a no-op: `army.load_state` gives an old soldier Recruit / 0 XP.
+
+### Decisions
+- **Doors and static things are not worth XP.** The sealed dungeon door is `"static": true` and an obstacle, not one of the brief's enemy kinds; `per_kind` also sets `door: 0` as a second guard. Rocks/objects (`obj_*`, neutral static) give nothing.
+- **XP scales with the enemy's max HP at death** (no per-kind entry): a grown-map or deeper-dungeon skeleton is worth more than a fresh one; bosses are a fixed 60 in data.
+- **Hostile camp guards count.** Damage is recorded for any non-static camp guard (the first hit is the one that sets the camp hostile), but the payout only happens if `camp_hostile(id)` is true when it dies. Raiders killing neutral guards award no player XP because they are not player soldiers.
+- **One damage formula:** a rank's +10% is folded into `damage_of()`, so rounding per hit is the same as the enemy difficulty scaling; melee, archers and cleaves all use it.
+- **Rank/heal:** `_apply_hp_bonus` gains the rank HP on rank-up, which is exactly "heals by the HP it gained, not to full"; decreasing a bonus still never kills.
+- **Message:** one `rank_up` line per XP payout, parts joined with a space (two soldiers ranking on the same kill = one line); `main.show_message` shows it, dungeon armies route it the same way.
+- **Selected info:** appended to the existing status line for exactly one selected player soldier; multi-selection keeps the old text.
+- **New soldiers:** `spawn()` defaults a player unit to `rank` 0 / `xp` 0 (barracks training and cave/dungeon transfers all go through it).
+
+### Tests: tests/test_soldier_levels.gd (+ .uid), 55 checks
+RED on the old code (`FAIL: data/levels.json parses`, missing `ranks`/`rank`/`xp_value`/`add_xp`...), green now: **55 passed, 0 failed**. Cases: solo kill gets all 10 XP; two soldiers split 6/4 by damage; a soldier who died before the kill gets nothing (survivor gets 10); both hits on a camp guard count from the first one (5/5); rank thresholds at 0/20/60/140/300 and no next rank at Champion; message text exactly `Archer reached Soldier!`; two rank-ups in one kill = one combined line naming both; heal by the HP gained (12 -> 13 max, hp 3 -> 4) and the flash ends; tech +4 HP and Veteran (+2 from base 12) = 18 max and damage 3 -> 4; chevrons 0/1/2/3/4; battle save/load round trip keeps rank/XP/max HP; an old unit without rank/xp loads as Recruit 0; a dungeon kill counts (10 XP) and boss 60 XP split 23/23/34 of 80 HP rounds to 0.1 (total 59.9-60.0); a soldier keeps rank/XP coming back to town; the selected-soldier info line shows `Soldier` and `/60 XP` in town and in a dungeon world.
+
+Existing checks changed on purpose (rule 5 bumps the save version): `tests/test_save_v6.gd`, `tests/test_save_v7.gd` and `tests/test_save_v8.gd` each asserted `SaveGame.VERSION == 9` with "9" in the label; each now asserts and labels 10 (the labels also name the new version's rule). No other check was weakened.
+
+### Checks
+- All 56 suites `tests/test_*.gd` (test_base skipped), one at a time headless, own APPDATA: **3372 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try. Includes test_army 73, test_soldier_levels 55, test_save_v6 50, test_save_v7 62, test_save_v8 156, test_dungeon 155. (Before this job: 55 suites, 3317 passed; the new suite adds 55.)
+- Sims, before -> after (same machine, same seeds):
+  - `balance_sim`: 4:21, 1 of 6 lost, survivors ["4/12","12/12","8/8","4/8","8/8"] -> **identical**. Reason: 9 cave enemies x 10 XP split over 6 soldiers is ~15 XP each, under the 20 XP Soldier threshold, so nobody ranks before the cave is cleared.
+  - `balance_sim --village` and `--village --latch`: 2:20, 2 of 6 lost, same survivors -> **identical** (same reason).
+  - `raid_sim`: first hit 19.9 s, 4 HP damage, 3 raiders killed, 1 soldier lost -> **identical**.
+  - `north_raid_sim`: 4 raids, 14 raiders killed, 0 lost of 6, buildings 10 -> 10, lowest Keep HP 142 -> **identical**.
+  - `dungeon_sim`: PASS; L1 door 0:39 / boss 0:47 / out 1:02 / 0 lost; L2 out 1:26 / 5 lost; L3 out 2:17 / 5 lost -> **identical times and losses**. The only visible change is survivor max HP from rank-ups: L1 archers 8/8 -> 9/9 and L2/L3 survivor 8/8 -> 10/10 (Soldier rank reached inside the dungeon; 6-8 skeletons + 60 XP boss is enough to cross 20).
+  - `map_sim`: all 20 maps PASS, first cave cleared at 3:52 on every map -> **identical**.
+  - No sim's key number moved more than 10%, so no enemy was retuned (Jamie decides).
+- Not verified: the chevrons and the white flash are drawn in `army.gd` but only their data (count, timer) is tested - no screenshot comparison; the web/phone build was not run; a long campaign (where ranks actually stack) is not covered by these short sims.
+
+
+## Next-villager line + building impressiveness shown (2026-12-06)
+
+Branch `ui-info`. Jamie: "it's not clear how to get villagers in game and buildings don't show impressiveness". Code: `scripts/jobs.gd`, `scripts/people_panel.gd`, `scripts/economy.gd`, `scripts/main.gd`, `scripts/float_text.gd` (new), `scripts/tutorial.gd`, `data/hints.json`, `tests/test_ui_info.gd` (new, 50 checks).
+
+- **Why villagers do not come, in words.** `Jobs.arrival_status(e) -> {"ok", "seconds", "reason"}`. The checks are the same four `can_arrive` had, in the order a player meets them: Houses (`population_capacity() - pop_used() < 1` -> "Build a House for a new villager"), Food (`_food_ok`, the same surplus check) -> "New villagers need more Food", the impressiveness cap (`pool >= cap`) -> "The town is full: grow the map", the welcome gate (`impress.welcome()`) -> "Make the village more impressive for newcomers". `can_arrive` now returns `arrival_status(e).ok`, so the two cannot drift apart (one small Dictionary per city per frame).
+- **So many reasons to build a House first** is deliberate: the Keep alone holds 2 (pop 2/2) and a House adds 4. The Food rule is the existing one and is stricter than "Food > 0": it needs a *surplus* (`net_rates` >= upkeep per worker), so a Farm with its farmer is needed too; the panel therefore says "New villagers need more Food" until a Farm actually makes Food (up to 0.5 s after it starts, the surplus is re-checked twice a second).
+- **People panel line.** New first line under the title, `arrival: Label`: "Next villager in 12 s" (gold-dim) or the reason (warning gold). Live: refreshed every frame from `arrival_status`, text only set when it changes. Fits: `fit_text()` measures with the label's own font against `size.x` (same idea as the toolbar's `status_fits`, N8) and falls back to a short form from `ARRIVAL_SHORT` ("Build a House: no room", "New villagers need Food", "The town is full", "Not impressive enough"). Panel height 177 -> 189 px (measured; limit 190, three suites check it; it ends at y 205, the toolbar starts at 208), so its bottom edge now reaches the tutorial banner's place: the banner hides while the panel is open (`tutorial._show` -> `_covered()`, and `people_panel.open/close` call `tutorial.check()` so it moves at once, not up to 0.25 s later). Test: banner hidden with the panel open, back after it closes.
+- **Impressiveness per building.**
+  - Type info box (`Economy.type_details`, the toolbar's hover box): `+N Impressiveness` for types with `impress > 0` (House "+0.8", Monument "+25", Road "+0.05"); nothing for a type without it. `Economy.num_text()` prints 25 / 1.5 / 0.05 without trailing zeros.
+  - A placed building's status line (`type_summary`, so both a clicked building via `building_status` and a selected type): `Imp +0.8`.
+  - Placing a building with impressiveness in village mode (not on load): `float_text.gd`, a Node2D in the map view that draws "+0.8 Imp" in palette gold (gold2 `e6bf3e`), rises 12 px over 1 s and fades, then `queue_free()`. Group `float_text` for tests. No art added, so `tools/make_sprites.py` / the palette check are untouched.
+- **Hint.** `data/hints.json` had "Build a House to grow" but nothing about villagers. Added, last in the list (so it never pre-empts a hint the tutorial play-through expects): `{ "id": "villagers", "text": "Houses bring new villagers", "show": "villager_room_short", "done": "seen", "seconds": 6 }` (4 words). New condition in `tutorial.gd`: keep + a House + free population capacity < 1, i.e. exactly the "no room" case the panel names.
+- Save format: untouched (no new saved state; `Jobs.arrive`/`cap`/`welcome` were already there).
+- Data: no numbers added; impress values were already in `data/buildings.json`.
+
+Tests: `tests/test_ui_info.gd` (new, 50 checks): `arrival_status` for all four reasons plus the ok case (seconds 5 s at half of 20 s and speed 2, 10 s from the start, priority Houses-first, `can_arrive` agreeing), the panel line (reason before the Keep, "Next villager in 5 s" after House+Farm, updates live to 1 s, back to the reason when the Houses are full, measured width, inside the window), the type info (`+0.8 / +25 / +0.05 Impressiveness`, nothing for a type without, status line "Imp +0.8", hover box lines and width, `building_status` and the status line after a click), the float text (Keep +3 and House +0.8 appear on placement, one on an new Quarry, in the map view above the building, gone after 1.4 s), the Houses hint (text, words, width, condition true only when full).
+Deliberate test-setup notes: the plain `fresh()` city in the test places a Farm and one farmer, because the Food rule needs a surplus; two checks failed at first for that reason (test bug, not code). `e.free()` on RefCounted economies is a Godot error ("Can't free a RefCounted object") — removed.
+Changed on purpose: none of the old checks were weakened or changed.
+
+Suites (whole list, `tests/test_base.gd` skipped): **56 suites, 3407 checks, all exit 0, no FAIL / SCRIPT ERROR**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, ui_info 50, walkers 14, wall_hold 22, wall_stuck 31, walls 48, window 52, yards 75.
+Sims (unchanged by design — this job touches no game rule): all 7 PASS, and the numbers equal the recorded baseline to the digit: balance_sim (4:21 Mossy Hollow, 30S 20G), balance_sim --village and --village --latch (2:37, F16 W21 S54 G20), impress_sim / --latch / --pure (first level 6:24, 600 s F66 W160 S92 G75), raid_sim PASS, north_raid_sim PASS, dungeon_sim PASS, grow_sim all 5 maps PASS, map_sim all maps PASS.
+Not verified: the web/phone build (a browser pass), a hand play-through, and the tooltip's feel at 2x-4x window scale. Visual check done by screenshots from a real window (panel line "Next villager in 19 s", info box "+0.8 Impressiveness", status "House 15W +4 pop Imp +0.8", gold "+0.8 Imp" above a new Quarry); those shots went to this job's own APPDATA, not `screenshots/`.
+
+## Saplings never block carriers (2026-12-06)
+
+Branch `trees-carry-fix`, from 7926239 (real carrying + trees merged).
+
+### Cause (checked, and the brief's guess was only half right)
+In `impress_sim` on 7926239 no producer ever showed "No path to a Storehouse" (logged `economy.carry_note` for every building, every tick). What happened instead: Woodcutters planted saplings on the Farm's route, so the carrier's path to the Storehouse grew from 9 tiles (`(26,17)..(23,22)`) to a 19-tile detour round the Keep by t = 120 s and stayed 19. That halves the Farm's deliveries (food F0 from 4:30, villagers 7 -> 3), so the level never came. Control: not "trees off" (that also starves the Woodcutters).
+
+### What changed
+- `scripts/trees.gd`: new refs `walkers`, `carriers` (set in `scripts/town.gd`; null in suites without them, then the new rules simply do nothing). `_plant_one` now picks (same seeded RNG, same pick when nothing is excluded) among free tiles that are NOT: a tile of any carrier route (`carriers.carriers[].path`) or villager walk (`walkers.walkers[].path`); a door tile or the tile next to one (`walkers.door_of` of each door building towards each depot, and each depot's door towards each producer); inside `depot_ring` tiles (Chebyshev) of any depot. The picked tile must then pass `_routes_survive`: with that tile solid on the walkers' A* grid, every carrying producer within `route_check_tiles` still has `carriers.route_for(...)` to a depot; otherwise it is dropped and the RNG picks again; if nothing is left, nothing is planted (the plant timer resets, as before for "no free tile").
+- `data/trees.json`: two NEW keys only, `depot_ring` 1 and `route_check_tiles` 6, plus the info text. No existing number touched. `data/carry.json` untouched.
+- Wild trees from map generation: unchanged. No save change (no new saved state, version stays 11).
+- `tests/test_trees.gd`: +10 checks (114, was 104): a walled pocket with ONE 1-wide corridor between a Farm and the Storehouse and a Woodcutter planting next to both; 10 simulated minutes; every second both producers have a route, no sapling ever goes on a route / door / depot ring, the Woodcutter still plants a forest (> 6 trees), Farm and Woodcutter both deliver. A second test runs 40 plants and checks the same tile rules directly.
+- Failed first: on the old planting code (`_plant_one` of 7926239 with the two new vars) the new checks FAIL: 582 s without a route, 8 saplings on route/door/ring tiles, Farm delivered 0 food, and the 40-plant check found 2 forbidden tiles. With the fix: 114 passed, 0 failed.
+
+### Numbers (same machine, same commands)
+| sim | before (7926239) | after (this branch, depot_ring 1) |
+|---|---|---|
+| balance_sim | PASS 4:21 | PASS 4:21 |
+| balance_sim --village | PASS 2:36 | PASS 2:57 |
+| balance_sim --village --latch | PASS 2:36 | PASS 2:57 |
+| impress_sim | FAIL never | PASS first level 6:37 |
+| impress_sim --latch | FAIL never | PASS 5:15 |
+| impress_sim --pure | FAIL never | PASS 6:37 |
+| raid_sim | PASS | PASS |
+| north_raid_sim | PASS | PASS |
+| map_sim | PASS | PASS (same times) |
+| dungeon_sim | PASS | PASS |
+| grow_sim | PASS | PASS (same rows) |
+
+Suites: all `tests/test_*.gd` except test_base, one loop, every exit code 0: **55 suites, 3411 passed, 0 failed** (trees 114, carriers 114, walkers 14, save_v8 156, storehouse 81, ...).
+
+### Decision for the orchestrator: depot_ring 1 costs the village opening 13 %
+`depot_ring` 1 follows the brief (ring around any depot) and gives 2:57 for the cave in `balance_sim --village` (+13 % on 2:36). Cause, measured: the second Woodcutter is unstaffed for the first ~25 s and used to live off saplings the first Woodcutter planted beside the Storehouse; the ring now forbids those, so it runs out of trees for a while (army ready 2:26 instead of 2:06). With `"depot_ring": 0` (doors, routes and the route check all stay) the sims give: balance --village 2:36 (= before, food F17 vs F6), impress 5:07 in all three modes (inside 5:00-8:00, close to the lower edge), everything else PASS the same. The route check already guarantees the Storehouse stays reachable, so the ring is a belt-and-braces rule; flip the number in `data/trees.json` if the 13 % matters more than the extra margin. I did not flip it because the brief names the ring.
+
+### Not verified / notes
+- No real-window look (headless only), no web build, no hand play.
+- first-level time in `impress_sim` swings 5:07 / 5:15 / 6:02 / 6:37 / 8:09 across tiny planting changes (seen while narrowing the door rule: the first version, "every tile touching any worker/house/depot building", gave 8:09 on `--latch`, FAIL). The window is passed here but the sim is on a cliff.
+- Observed, not fixed (outside the job): `jobs.filled()` is only recomputed on a job change, so a Woodcutter that has no grown tree when it is allocated can stay "unfilled" after trees grow (my test had to touch the job count). Not what broke impress_sim.
+- While running the suites I once started another job's `runall.sh` in the shared scratch folder by mistake (it `cd`s to ck_villagers); killed it after it ran only `test_achievements` there. Nothing in ck_villagers was edited by me.
+
+
+## Desire banner (2026-12-06)
+Branch `desire-banner`. Jamie's choice: "Desire banner only" (no thought bubbles). A flag on a pole beside the Keep, like Black & White 2's desire flag, showing the town's top wants as icons. Report: `JOB_REPORT.md` (not committed).
+
+### What it does
+- `scripts/desire_banner.gd` (Node2D, child of the city's map view, so above terrain / trees / buildings and below the UI; hidden with the view in the dungeon). Made in `village.wire_town` (village mode only), stored as `Town.banner` (`town.gd`, one new var). One per city.
+- **Spot**: the first free tile (`model.is_free`: no building, no terrain feature, no tree) of a ring around the Keep, in the order east side (bottom up), south, west, north, then a second east ring. The sprite box (18 x 32) stands on the bottom of that tile, pole near its west edge, cloth to the east. It is decoration: it does not reserve the tile. If something is built there, the next refresh (0.25 s) moves it to another free tile. No Keep (never placed, or destroyed) = hidden, panel closed.
+- **Ranking** (`DesireBanner.rank(ds, counts, max)`, static, pure): for every desire, the sum over the job groups that have it unmet of `Desires.weight(group, id)` x people in the group (`Jobs.group_count`; groups with nobody do not count; weight 0 = group does not care, e.g. woodcutters and firewood). Top 3. Equal scores keep the order of `data/desires.json`. Nothing unmet: one `content` icon on a green cloth. `shown` / the icons change only when the id list changes (`changes` counter).
+- **Look**: pole + 12 x 26 cloth (red when it shows wants, green when content), 8 x 8 icons stacked at a 7 px pitch (shared outline row), centred on the cloth. Sway: 3 frames, sequence 0,1,2,1 at 1.5 fps; the cloth bands shift 0-2 px and each icon follows the band it sits in. `view.animate = false` freezes it (anim_time).
+- **Click / tap**: hit area = the whole 18 x 32 box (never below 16 x 16; `hit_min`). A left press with no tool in hand opens the panel (the press is consumed, so no selection box starts). Panel: title, one row per shown want = icon, `want_text(id)` ("a Market: build a Market"), and the groups in grey ("Farmers, Miners"). Closed by Esc (only the panel; the pause menu stays shut), a click on the banner again, or any other press on the map (consumed, nothing else happens). The panel sits under the banner or above it, whichever covers less of it, always inside the window and above the toolbar; it never covers the banner's middle.
+- **Hover** (desktop): the top want on the status line (`fit_status`: full text, else the short name); "Villagers are content" when content.
+- No save change (all derived), no version bump.
+
+### Art (`tools/make_sprites.py`, `python tools/make_sprites.py banner`, also part of `all`; palette check PASS, `tools/sprite_hashes.json` updated by the script)
+`fx/banner_pole.png`, `fx/banner_cloth_<0-2>.png`, `fx/banner_cloth_ok_<0-2>.png`, `fx/banner_icon_<home|food|wood|safety|market|rest|content>.png`. The cloth frames are drawn from `data/desire_banner.json` (sizes, sway bands, icon layout), so script and art share one source. Desire id -> icon name is in that file (`icons`); a desire without banner art falls back to its People-panel icon (`data/desires.json` `icon`). The rest icon is a water drop (the People panel has a crescent for it).
+
+### Data
+`data/desire_banner.json`: max_icons 3, refresh 0.25 s, hit_min 16, box, cloth, icon layout, sway (fps 1.5, 3 frames), icon map, group names ("Farmers"... "Idle villagers"), panel texts and width.
+
+### Tests
+- New `tests/test_desire_banner.gd` (+ .uid): **113 checks**: ranking (weights x people, empty groups ignored, inactive ignored, ties, max 3), content icon, icons untouched when the ranking is unchanged, banner tile (outside the Keep, 1-tile ring, free, walkable, not a building, no terrain written; a house can be built on it and the banner steps aside), click opens / click again closes / Esc closes without opening the menu / outside tap closes / a demolish tool in hand skips the banner, panel texts and groups equal `want_text` and the real group counts, panel inside the 256 window and above the toolbar at 9 camera positions, hover line, hidden in the dungeon view (panel closes, clicks do nothing), hidden when the Keep is removed, one banner per city under its own map view, sway frames, art files exist. RED on the old code (no hook: 4 FAIL + script errors), GREEN now.
+- Old checks changed: none.
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **57 suites, 3552 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line. (`test_neutral_camps` 57/0 first try.) Re-run alone after the last edit (viewport-width clamp): test_desire_banner 113/0, test_people_panel 51/0, test_desires 117/0, test_hud_fade 24/0.
+- Sims, run on the commit before this branch (hook reverted) and on this branch, output diffed: **identical** (`balance_sim` 4:21 / 1 lost; `--village` and `--village --latch` 2:36 / 1 lost; `impress_sim`, `--latch`, `--pure` first level 5:32, `impress_sim` Imp 68.7 at 12:00). These differ from the older numbers in the villager-bug section above because the base commit itself already differed; before and after on this base are the same.
+- Screenshots (real window, `tests/banner_shot.gd`, opengl3): `screenshots/banner_1.png` (3 wants), `banner_2.png` (panel open), `banner_3.png` (content), each with a `_3x` copy. Looked at all three.
+
+### Not verified
+Phone / portrait layout and the web build (panel clamps to the viewport width and the toolbar top, but no portrait run); a real touch tap (mouse events only; touch is emulated mouse in Godot); hover on a real mouse with a long-running game; more than one city on screen (the game has one city, the code is per city and tested for that one); the banner next to a Keep with no free tile around it (it hides; no test builds that).
+
+---
+
+## Carriers use any open door (2026-12-06)
+
+### The bug
+`carriers.route_for()` picked ONE door per building — `walkers.door_of(src, depot centre)` and `door_of(depot, farm centre)` — and gave up on that depot if `path_between()` returned nothing. A nearest door that is a walled pocket (walkable tiles with no way out) therefore produced "no carrier" and the note "No path to a Storehouse", although another door of the Farm, or another door of the Storehouse, walks there. `walkers.gd` had already been fixed for villagers (`doors_of()`, the ladder); carriers had not.
+
+### What changed (`scripts/carriers.gd`, `tests/test_carriers.gd` only)
+- `route_for()`: the nearest-door pair is still tried first (`doors_of()[0]` is `door_of()`; `tests/test_villager_fixes.gd::test_doors_agree` proves it), so every route that worked before is the same route: same carriers, same depots, same paths. Only when that walk finds no way does it search the other doors: first the walkers' ladder (`_door_route(..., false)`: doors 0..2 of each side, six pairs), then every pair (`_door_route(..., true)`), keeping the shortest walk found (`path.size()`, as before). Depots are still tried closest first and a depot whose straight gap cannot beat the best walk is still skipped; a door pair farther apart as the crow flies than the best walk so far is skipped too.
+- Deliberate relaxation: with a working nearest door the walk is NOT re-searched across every pair (that would only ever shave a tile); "cheapest wins" over all doors applies when the nearest door is sealed. Perf reason, measured: an exhaustive pair sweep is 45 ms per re-plan at 24 farms + 3 Storehouses against 3 ms before; ladder-then-all-when-failed is 3.7 ms. `replan()` runs on every building placed/removed and on every job change (`jobs.changed -> walkers.replan -> carriers.replan`), so the exhaustive version would hitch the game and much worse on a phone.
+- The class comment now says routes may use any door; no data, no save change (no version bump needed: carrier state shape unchanged), no art.
+
+### Bug 2 ("every re-plan restarts every carrier"): VERIFIED ALREADY FIXED, no change
+`replan()` was checked with new tests before touching it, and both passed on the unmodified code: a carrier mid-trip keeps its dictionary (same `pos`, `idx`, `path`, `back`, `load`) when a building is placed elsewhere; `_trip_ok()` keeps it while its depot and remaining tiles stand; a job change (`_has_worker` false) and a lost depot (no route) `economy.give_back()` the load to the producer's buffer — checked as buffer + load exactly, and the goods are delivered once a Storehouse is back. Nothing in the report's bug 2 needed a fix; the new checks now lock it in.
+
+### Tests (`tests/test_carriers.gd`, +83 lines)
+- `test_other_doors` (new): Farm at (26,20), Storehouse at (20,20), walls turn the Farm's west doors (25,20)/(25,21) and the Storehouse's east doors (22,20)/(22,21) into sealed pockets. The pocket is the closest door on both sides. FAILED on the old code with `FAIL: a carrier (no carrier)`, `FAIL: the Farm has a route (note "No path to a Storehouse")`, `FAIL: it delivers through the open door (100.0 food after 150 s)`; passes now: one carrier, route door-to-door over walkable tiles, leaves by a door that is not the pocket, 150 s of sim delivers (food > 100). "No path to a Storehouse" still appears only when nothing connects (`test_no_path`, unchanged: a fully walled Farm).
+- `test_replan_keeps_load` (new): mid-trip with a load, a wall placed elsewhere keeps `pos`/`idx`/`path`/`load`; a farmer removed gives the load back to the buffer exactly; back again = a fresh idle carrier; the only Storehouse removed mid-trip returns the load to the buffer, `has_route()` false, "No path to a Storehouse" shown; a new Storehouse = a carrier again and the buffered goods delivered.
+- No existing check was weakened or changed.
+
+### Numbers
+- Perf (ad-hoc probe, deleted, not committed): 24 farms + 3 Storehouses, 24 carriers, `replan()` average — old 2957 us, exhaustive door sweep 44858 us, final 3737 us.
+- `test_carriers`: 132 passed, 0 failed (127 passed + 3 failed on the old code).
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **59 suites, 3685 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line. `test_neutral_camps` 57/0 first try.
+- Sims, old `carriers.gd` vs new, full output diffed (exit-time ObjectDB/resource warnings ignored — they differ run to run): `balance_sim` plain (Mossy Hollow cleared 4:21, 1 of 6 lost), `--village` (3:09, 1 lost), `--village --latch`, `impress_sim` plain/`--latch`/`--pure` (first level 5:15 each), `raid_sim`, `north_raid_sim` (4 raids, 14 killed, 0 lost of 6), `map_sim`, `dungeon_sim`, `grow_sim` (levels 1-5 times, deaths, ticks) — all **IDENTICAL**; the only diff line is `grow_sim`'s "speed:" timer readout (122 -> 129 us/tick on land 0, 497 both at 5th size: measurement noise; that sim has no carriers). No sim layout has a sealed door, so nothing was expected to move.
+
+### Not verified
+The phone / web build (perf measured headless on desktop only; a 3.7 ms re-plan at 24 farms is untested on a phone); a sealed door in the real running game (tests only; no screenshot); a producer with 2+ walls of doors as pockets (only one pocket per side is tested); a road that makes a non-nearest door pair the genuinely cheapest walk (by design not searched while the nearest door works — see the relaxation above).
+
+
+## Faster opening (2026-12-06)
+
+Jamie approved bringing the village opening back near 2:20 (it had slipped to 3:09 with carrying, trees and the sapling fix together).
+
+- `data/trees.json` `depot_ring` 1 -> 0: Woodcutters may plant next to a Storehouse again. Door tiles, carrier routes, villager walks and the route check still apply, so saplings never cut a route (test_trees covers that). The ring was what starved the unstaffed second Woodcutter for about 25 s.
+- `data/buildings.json` `starting_stockpile` food 20 -> 30, wood 50 -> 55 (shared by classic and village mode).
+
+Sims on the merge of everything + carry-doors (b0692fa), before -> after:
+
+| Sim | Before | After |
+|---|---|---|
+| balance_sim --village (and --latch) | 3:09 | 2:24 |
+| balance_sim (classic) | 4:21 | 4:05 |
+| impress_sim plain / --latch / --pure | 6:37 / 5:15 / 6:37 (ring 1, pre carry-doors) | 6:05 / 6:05 / 6:05 |
+| raid, north_raid, map, dungeon, grow | PASS | PASS |
+
+Mixes tried (ring 0): 20/50 = 2:36, impress 6:04; 30/65 = 2:05, impress 5:39, classic 3:49; 25/55 = 2:24 but impress 4:55 (FAIL, under the 5:00 floor); 25/60 = 2:17, impress 5:55; 30/55 = 2:24, impress 6:05 (chosen: mid-window, impress swings a lot with small changes).
+All 59 suites: 3685 passed, 0 failed. Not verified: a hand play-through, the web build.
+---
+
+## Game speed x1 / x2 / x3 (2026-12-06)
+
+### What changed
+- `scripts/settings_store.gd`: `[game] speed = 1..3` (`DEFAULT_SPEED` 1, `SPEED_MIN`/`SPEED_MAX`, `clean_speed()`: numbers round and clamp to 1..3, junk = 1, like `clean_difficulty`). Read in `load_file()`, written in `save()`.
+- `scripts/pause_menu.gd`: a **Game speed** row under the Difficulty name: a normal menu button showing `x1` / `x2` / `x3`; each click goes up one and wraps (`press_speed()`), `set_speed(n)` stores it, tells main through `on_speed_changed` and saves at once — the same look/flow as the Difficulty row and the toggle rows (`_toggle_row`, UiKit).
+- `scripts/main.gd`: `set_speed(n)` sets `Engine.time_scale = n` and the HUD marker; `_ready()` applies the saved speed before anything is built. Every rule advances with `delta` (all game code is `_process(delta)`; there is no `_physics_process` anywhere in `scripts/`), so economy, production, carriers, walkers, trees, army fights, raids, dungeons, build/train/research timers and quest polls all scale together — one delta, no rule left behind.
+- Real-time UI (divided back with the new `scripts/game_speed.gd`, `GameSpeed.real_delta(delta)`): camera key/edge scrolling (`camera_rig.gd`), touch long-press and pan timing (`touch_input.gd`), status-line + news messages, autosave clock and recorded play time (`main.gd`), fades (`hud_fade.gd`), the desire banner's animation/refresh cadence only — its logic untouched (`desire_banner.gd`), `float_text.gd`, water/sway animation (`grid_view.gd`, `terrain_view.gd`), hit/death effects (`impacts.gd`), People panel flashing/hold-repeat (`people_panel.gd`), quest panel refresh (`quest_panel.gd`), tutorial hints (`tutorial.gd`), achievement toast (`achievements.gd`), quest check poll (`quests.gd`). The 0.15 s "let the audio go" wait in `exit_game()` is asked for as real time (`0.15 * Engine.time_scale`).
+- HUD marker: `stock_bar.gd` puts a gold 8 px `x2` / `x3` label at the far right of the stock line, after Pop; hidden (and empty) at x1. Measured in the test: inside the 256 px window, stock line still fits.
+- Pause unchanged: `get_tree().paused` still freezes everything; `Engine.time_scale` is not touched by the menu, so closing it resumes at the chosen speed. Speed is a setting, not in the save; no save version change.
+
+### Physics (asked in the brief)
+There is no `_physics_process` and no physics body/collision in the game: `Engine.physics_ticks_per_second` is 60 and `Engine.max_physics_steps_per_frame` 8, both irrelevant. Units move through an explicit path with a per-cell budget loop (`army.gd::_move`, `walkers.gd::step`, `carriers.gd::step`: `budget = speed * delta`, consume it cell by cell), so a bigger delta only means more cells walked in one frame — no tunnelling through walls at x3, no collision skipping. No change made.
+
+### Tests
+- New `tests/test_game_speed.gd` (+ .uid), **39 checks**, RED first (parse error: `clean_speed` missing; then failing row/HUD/camera checks): settings 1..3 round-trip, `[game] speed` key, junk = 1, 2.7 = 3, out-of-range clamp; the row cycles x1→x2→x3→x1, drives `Engine.time_scale` through `on_speed_changed`, saves, Settings page still fits 256 px; HUD marker hidden at x1, "x3" at x3, inside the window; a status message lasts `MESSAGE_SECONDS` **real** seconds at x3 (check: within 0.4 s); the camera pans the same px per real second at x1 and x3 (the check's tolerance is 2 px/s around the 160 px/s `SPEED`); open menu at x3 freezes `play_time` and close resumes; 10 real seconds at x2 vs 20 s at x1 (same 60 fps frame count × scaled delta) gives the same economy+carrier result (food x1 105.00 / x2 105.00, carrier walked x1 96.0 px / x2 96.0 px, positions within 8 px) and the same army result (walked x1 830.9 px / x2 830.7 px, party centre within 2 px).
+- No existing check was changed or weakened.
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **60 suites, 3724 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line.
+- Sims before (this commit's parent, script modifications stashed, untracked files kept) and after, full output diffed ignoring exit-time ObjectDB/resource warnings: `balance_sim -- --village` (3:09, Mossy Hollow cleared 30S 20G, 1 of 6 lost, F24 W33 S60 G20) and `impress_sim` (first level 5:15, Imp 75.5 at 12:00, PASS) — **IDENTICAL**. The sims run at x1 (`Engine.time_scale` default 1; they never build a Main scene).
+
+### Not verified
+A real window / web build at x3 (headless only; no screenshot of the marker — its rect was checked inside 256 px); a phone build (no touch run; touch timing is divided but untested on hardware); long x3 sessions (performance of 3x path/budget loops, e.g. many carriers, not measured); the marker with a full stock line (Pop 18/18 etc. — the layout reserves ~25 px spare at Pop 0/0, a wider Pop leaves less margin, untested for overflow at 4-digit stocks); `Engine.time_scale` while a save file is being written mid-frame (autosave clock is real, save code has no delta).
+
+
+## Portrait layout A (2026-12-06, Hermes/DeepSeek): the "Phone layout: Auto / Off" switch and build-plan step 6
+
+### Part A: the off switch (Jamie approved it in docs/portrait_proposal.md, question 3)
+- `scripts/settings_store.gd`: `[display] phone_layout = "auto" | "off"`, default **"auto"**, written with the other settings and read back with them; `clean_phone_layout(v)` (like `clean_speed`) accepts only the exact words "auto" / "off" and sends anything else to "auto". A settings file without the line (every file until now) stays "auto", so old files keep working. **No save-file change and no save version change** (the layout is never stored in a save).
+- `scripts/phone_layout.gd`: the pure rule takes the switch as a 4th input, `plan(win_px, dpr, touch, enabled := true)`; `enabled = false` returns the off plan (256 x 256, scale 1, no deck numbers) **before** the shape test, so Off beats "upright phone" but changes nothing where the layout was already off.
+- `scripts/phone_canvas.gd`: `enabled()` reads it from `main.settings`; the plan is now `PhoneLayout.plan(win.size, dpr, touch, enabled())`. New `refresh()`, called by main when the setting changes, plans again with the same page size (no window change would trigger it), so the switch takes effect **at once, without a restart**. Tests only: `test_dpr` / `test_touch` (headless Godot reports ratio 1.0 and no touch screen).
+- `scripts/pause_menu.gd`: a "Phone layout" row right under "Game speed", the same UiKit toggle row as Game speed, Auto <-> Off per click, saved at once, `on_phone_layout_changed` -> `main.set_phone_layout`. **Decision (the brief allowed either): the row is hidden when `WindowSizer.is_web()` is false** (the Windows exe, where the layout can never be on), visible in the web build. Desktop is therefore unchanged, panel height included.
+- `scripts/main.gd`: `var phone_canvas` (the node was anonymous before), `set_phone_layout(mode)` (setting + `phone_canvas.refresh()`, nothing else; the menu saves), wired to the menu.
+- Survives the switch (checked in the test): the picked building tool (the toolbar's own selection is untouched), an open People panel, the iPhone SE's shop page. The deck is only hidden and shown; it is never rebuilt.
+
+### Part B: build-plan step 6, turning the phone and the browser's bars
+- `tests/test_phone_turn.gd` (new), 63 checks: upright (iPhone 13) -> sideways -> upright -> the page 60 css px shorter (bars hiding), with (a) a building tool in hand and the People panel open, (b) the Barracks train row open, (c) the iPhone SE shop on page 2. Each: deck size and the plan's button size, every shown grid button inside the deck, grid rows = what the plan allows, the camera's view/margin and its clamp at the land's edge, and the tool / panel / page / pick still there (and a Melee tap still queues after the turn).
+- **Nothing in the step 1-5 code had to be fixed for the turn**: the deck re-reads `toolbar.train_open()` and its page on every refresh, and `apply_phone_layout` re-does the camera and the deck. The tests are the proof (mutation M4 below shows they would catch a lost page).
+- **One real bug found and fixed (not a turn bug): the step 1 spike's coloured band covered the deck on a real web page.** `phone_canvas.gd` drew it on a CanvasLayer at layer 50, above main's UI layer (1), and left it visible whenever the plan was on; every deck shot so far called `main.apply_phone_layout` by hand and never ran `phone_canvas`, so nobody had seen it. Now `_band.visible = active and not _deck_exists()` (the deck is built after `phone_canvas` in `main._ready`), and `main._ready` calls `phone_canvas.refresh()` once the deck exists. Test + mutation M5.
+
+### Tests
+- Written first and seen RED (parse errors: `plan()` took 3 arguments, no `clean_phone_layout`, then the new API missing), then green.
+- `tests/test_phone_layout.gd`: 149 -> **165 checks** (+16): Off on the 4 table phones, the 4th input left out = Auto, Off a no-op on a desktop square.
+- `tests/test_phone_switch.gd` (new): **43 checks**. The setting (auto / off / exact word only / junk in code and in the file / an old file without the line), the menu row (under Game speed, cycles and saves, panel still fits 256 px, hidden on a non-web build), and the live switch through `phone_canvas` in a web main: Auto -> Off gives the 256 x 256 canvas, the strip and the toolbar at once; Off -> Auto gives the 256 x 241 deck back; tool, People panel and the SE shop page survive both; the spike band is not over the deck.
+- `tests/test_phone_turn.gd` (new): **63 checks** (Part B above).
+- Mutation checks (each applied alone, suite run, reverted with `git checkout`):
+  - M1 `phone_canvas.enabled()` always true -> test_phone_switch **3 FAIL** ("Off: the canvas plan is off", ...).
+  - M2 the rule ignores `enabled` -> test_phone_layout **12 FAIL** ("390x664 x3.0 with the switch Off: off", ...).
+  - M3 menu row always visible -> test_phone_switch **1 FAIL** ("the row is hidden on a non-web build").
+  - M4 deck sets `page = 0` when hidden -> test_phone_turn **5 FAIL** ("SE upright again: still page 2 (1)", ...).
+  - M5 band visible whenever the plan is on -> test_phone_switch **1 FAIL** ("the step 1 coloured band is not drawn over the deck").
+- All suites (`tests/test_*.gd`, `test_base` skipped, one at a time headless, own APPDATA): **66 suites, 4626 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (`all_out/summary.txt`; the loop includes the two new suites). Against step 5's 4447: +16 phone_layout, +43 phone_switch, +63 phone_turn, and the release merged before this job added test_game_speed 39 and test_carriers 114 -> 132; those account for all of it.
+- Desktop unchanged: `tests/menu_shot.gd` with its 4 PNGs run twice on the same code is identical (so the shots are deterministic), and run on the previous commit's `pause_menu.gd` + `main.gd` vs this tree it is **identical too** (menu, settings, dropdown, game) - the new row is hidden on a non-web build, so the Settings page does not move.
+
+### Screenshots (real window, `tests/phone_switch_shot.gd`, all four looked at)
+- `screenshots/phone_settings_256.png` + `_3x`: the Windows exe, Settings page, **no Phone layout row**, panel inside 256 x 256.
+- `screenshots/phone_settings_497.png` + `_3x`: an upright page (256 x 496 canvas, the web build stood in for with `pretend_web` + `test_dpr` 1 / `test_touch` 1), Settings page with **"Phone layout  Auto"** right under Game speed, panel fully drawn over the dimmed deck.
+- `screenshots/phone_settings_off_256.png` + `_3x`: the row pressed -> **"Off"**, canvas back to 256 x 256, the strip and the Shop button back under the map.
+- `screenshots/phone_off_256.png` + `_3x`: the same after closing the menu - today's square game with the toolbar, no deck.
+
+### Not verified
+- **No web build and no real phone / Playwright in this job** (the branch's own step 7 does that): the row on a real phone browser, touch taps on it, the browser's own device ratio, WebKit/Safari. The live switch was driven in a real 256-px window through `phone_canvas` with the ratio and touch forced (a stand-in, `pretend_web`), not in a browser.
+- The SE page check runs on a 256-px-wide 1:1 page (4 columns, 2 grid rows, 6 slots a page - the SE's paged grid) rather than a 375 css px page: with the window wider than the canvas, headless clicks do not line up, so the page check would have tested the click, not the page.
+- Sims not re-run (no game rule, balance number, army/tree/carrier or speed code touched). Game speed logic untouched; the new row only sits under it.
+- The settings panel at 256 px *in a web browser window* (where the row shows): the Off shot shows it fits with the row, but that window was a real 256-px one, not a browser.
+- `phone_switch_shot.gd` has no `.uid` yet (Godot writes it on the next import).
+
+## Portrait layout A (2026-12-06, Hermes/DeepSeek): build-plan step 7, the web build + the phone run, and touch wording
+
+### Part B: the words on a phone (tests/test_phone_text.gd, new, 136 checks)
+- `scripts/main.gd`: `touch_ui()` (the phone layout is on **or** the screen is a touch screen) and `town_view_hint()` ("tap Town" / "T for town view"). The status line uses `touch_ui()` for its four wordings: no Keep "Place your Keep (free). 2 fingers scroll.", idle **"Tap a building, then the map"**, Demolish "Demolish: tap buildings (half refund)", selected units "hold to move; ... 2-finger hold queues waypoint". `apply_phone_layout` now calls `_show_selection_status()`, so turning the phone (or the switch) changes the words at once instead of at the next status change.
+- The five "Building/Villagers ... : T for town view" messages (main.gd x2, village.gd x3) go through `town_view_hint()`; `scripts/dungeons.gd` gains `queue_hint()` ("Tap Town or Leave" / "T: town  L: leave"), and its "Entered ..." message, its "no soldiers ... right click a cleared cave" message and its two status lines use `touch_ui()`.
+- `data/hints.json`: a `touch` text for the four hints that named a key or a click (shop "Tap a building, then the map", people "Tap People to send villagers to work", train "Tap the Barracks to train soldiers", attack "Tap a soldier, then tap an enemy"); every other hint reads the same on both. `scripts/tutorial.gd`: `hint_text(h, touch)` (static) and `text()` return the phone's words when the deck is on.
+- Desktop: **every string unchanged** - the test pins all 15 hint texts and the desktop status lines ("1-9 build  X demolish  Q/E army  M map", "Place your Keep (free). Arrows/WASD scroll.", "Demolish: click buildings (half refund)") and the shop button "Shop [B]". `test_tutorial_quests` (which pins "Press B ...", "Press V ...") still passes unchanged. `tests/test_phone_deck_states.gd`: one check now compares the deck's hint with `hint_text(h, true)` (the phone words): 258 passed + 4 failed -> **262 passed, 0 failed**.
+- Also asserted: every hint's phone text is at most 10 words; `keys_in()` (the same list as the JS run) finds no key name in any text shown in portrait (status, info lines, queue, both army counts, the hint), with "A"/"I" read as ordinary words.
+
+### Part A: tests/phone_portrait.js (new) - the deck driven by touch on four phones
+- Playwright, presets iPhone 13 (390 x 664), iPhone SE (375 x 550), iPhone 14 Pro Max (430 x 740), Pixel 7 (412 x 840) at 3 / 2 / 3 / 2.625 device px per css px, **touch only**. The page-to-game mapping comes from the game's own `phone_canvas` line and from the drawn integer scale, not from the plan's scale (with the switch Off the plan says 1 while the square is still drawn 4x).
+- Per phone: canvas 497 / 549 / 443 / 551 at scale 4 / 2 / 5 / 4; the deck is there; every button inside the deck, `plan.button` (36 / 48 / 30 / 32) square and at least 48 css px; 6 / 4 / 7 / 7 columns; the square whole device pixels (one-colour runs along map lines are multiples of the scale, the deck's gold frame exactly the scale thick, the side bands flat). Then: Keep by a map tap; **Farm, House, Storehouse** by deck tap + map tap, each confirmed by a save read back from IndexedDB (candidate tiles spread over the view: a blocked tile keeps the tool and builds nothing); People -> Auto -> close; Quests collapse and open again; Menu -> Save game -> Resume; Cancel -> the idle line; **a tap 1 game px inside all four corners of every deck button** (the deck prints each press; the Menu button is corner-tapped four times with a Resume between, as it is modal), and the save afterwards shows no fall-through built anything; sideways (256 x 256, deck off, toolbar back) and upright again with the tool still in hand; Settings -> "Phone layout" Off (256 x 256 + toolbar, the row says Off) then Auto (deck back); then `tests/fixtures/phone_portrait.json` (new, written by the new `tests/phone_fixture.gd`: Keep, 2 Houses, Farm, Storehouse, Barracks, 400 of each stock) loaded by touch, the Barracks tapped, `Train_0` tapped and the soldier waited for; a screenshot `screenshots/portrait_<phone>.png`; 0 console errors; and **no key name in any of the ~140 texts the deck showed** (part B, in a real browser).
+- `scripts/phone_deck.gd` (portrait only, `DEBUG`): prints the layout (every button's canvas rect, disabled ones said so), every button press (its own and any panel's, hooked once) and every status / info / queue / army-count text it shows. A `DebugDump` child with `PROCESS_MODE_ALWAYS` keeps the panel dump (`.uib` / `.uip` lines: the pause menu's Save game, Settings, Back, Resume; the People panel's Auto and x; the quest panel's rect) coming **while the game is paused** - the deck's own `_process` stops there, which is why the first run found no pause-menu buttons at all.
+
+### Tests
+- One loop over all `tests/test_*.gd` (`all_out2/summary.txt`): **67 suites, 4758 passed, 4 failed, no SCRIPT ERROR in any log.** All four were `test_phone_deck_states`'s hint checks (they compared the deck's hint with the desktop words); fixed as above and re-run alone: **262 passed, 0 failed**, so the tree's totals are 4762 passed, 0 failed.
+- `tests/test_phone_text.gd`: **136 checks**, written first (RED: parse errors, `hint_text` did not exist), now green.
+- `tests/phone_portrait.js`, iPhone 13 with the whole flow: **186 checks, PASS**. That is where `screenshots/portrait_iphone_13.png` comes from (looked at: map at the top with the side bands, status "Tap a building, then the map", the grid with its locks, the hint in the info lines, the action row 1 melee / 0 ranged / 2 idle / 3/13 / Cancel / Menu; the hint's last word touches the right edge of the info box - cosmetic).
+- **The four-phone run is not green yet.** With the last crispness measurement in place iPhone 13 was 186 pass / 1 fail and iPhone SE 119 pass / 1 fail (both only "the square is whole device pixels"), and the run had not reached the Pro Max and Pixel 7 when the session ran out of time. The crispness check has since been rewritten (it stepped in game px instead of device px; it now steps in device px between game px 96 and 250, samples a row/column only along an axis that is a whole number of device px, and takes the longest gold run near the map's edge for the frame) and **has not been re-run**. Earlier failures it is meant to fix: the Pro Max and Pixel 7 frame read one device px thin, and the Pixel 7's fractional 2.625 ratio resamples the screenshot horizontally.
+- **Desktop unchanged (screenshots):** the old code (HEAD 22c6687, in a throwaway worktree `.head_tree`) run twice through `run_shots.sh` gives 158 PNGs, **25 of which differ between the two runs of the same code** (walkers, growth, the HUD's hover). This tree: 162 PNGs (the 4 extra are the new `portrait_*.png`); **all but one are identical to an old run or inside that 25-image noise set**; `res/village_camp.png` differs where the two old runs agreed - not explained (map area, likely a walker's frame), said plainly rather than claimed pixel-identical.
+
+### Not verified
+- The four-phone phone run all green (see above): the Pro Max and Pixel 7 flows, the rewritten crispness check, and the Settings Off/Auto step on those two phones.
+- The iPhone SE's paged grid: the corner sweep skips the disabled `<` button (a disabled button cannot be pressed), and the rotation test picks whichever building button is on the page shown rather than the Farm.
+- A real iPhone with Firefox/WebKit (step 9), and the browser's own bars hiding and showing (step 6 covered the sideways turn and a shorter page headlessly).
+- Sims not re-run: no game rule, balance number, army/tree/carrier or speed code was touched.
+
+### Step 7 follow-up (2026-12-06, Hermes/DeepSeek): the phone run green on all four phones, opt-in logging, the info lines' margin
+
+**1. The console dump is opt-in (`scripts/phone_deck.gd`).** `const DEBUG := true` is gone: `debug` is decided once per deck by the pure rule `PhoneDeck.wants_debug(search, args)` - the web page's `?phone_debug=1`, or `--phone-debug` in `OS.get_cmdline_user_args()`. The page's query string is read with `JavaScriptBridge.eval("location.search")` only in a web build (`OS.has_feature("web")`), and only when a deck is built. `DebugDump` (the node that keeps the panel dump coming while the game is paused) is created **only when the dump is on**; `_dbg_ui()` returns at once and walks no Controls; `_dbg()` writes nothing (`debug_lines` stays 0, a counter the test reads). A static `forced` (like `Village.forced`) lets a test force either way.
+- `tests/test_phone_debug.gd` (new, written first, seen RED: `wants_debug()` did not exist): **18 checks** - the rule (nothing / another query / `phone_debug=0` / `phone_debug=1` / in the middle of a query string / `--phone-debug` / another argument), a player's deck (no debug, no `DebugDump` node, `walking_ui()` false, `_dbg()` writes nothing, `_dbg_ui()` returns false), and forced on (debug, the node with `PROCESS_MODE_ALWAYS`, the line written, the walk on).
+- `tests/phone_portrait.js` opens `index.html?phone_debug=1`.
+
+**2. Four phones, every check (`tests/phone_portrait.js`).** Two faults were **mine, in the measurement, not the layout**:
+- the crispness window truncated the first and the last colour run of every line, so a run cut by the window's edge was called odd - always exactly 2 per column on the Pro Max (scale 5) at game y 97 and 250. Only runs that both begin **and** end inside the window count now.
+- the page size was checked against the game's 2-decimal dpr (`dpr=2.62`) instead of the browser's `window.devicePixelRatio` (2.625), which flagged the Pixel 7's 1081 x 2205 page and left it with no axis to sample. It uses the browser's ratio now.
+
+Final run, one go, `shots_portrait/run_v4.txt`:
+
+| Phone | Checks | Result |
+|---|---|---|
+| iPhone 13 (390 x 664, x3, canvas 256 x 497, scale 4) | 188 | **PASS** |
+| iPhone SE (375 x 550, x2, 256 x 549, scale 2) | 177 | **PASS** |
+| iPhone 14 Pro Max (430 x 740, x3, 256 x 443, scale 5) | 188 | **PASS** |
+| Pixel 7 (412 x 840, x2.625, 256 x 551, scale 4) | 188 | **PASS** |
+| **total** | **741** | **PASS (741 passed, 0 failed)**, exit 0 |
+
+The SE has 11 fewer checks because its grid pages: the corner sweep skips the disabled `<` on page 0 (a disabled button cannot be pressed) and there is no Farm on the page shown at the turn.
+
+**3. Screenshots, all four looked at** (`screenshots/portrait_<phone>.png`, full page, device px):
+- `portrait_iphone_13.png`: the square map with the side bands (village: Keep, 2 Houses, Farm, Storehouse, Barracks, quest banner, minimap), the deck's status "Tap a building, then the map", the 6 x 3 grid with its locks, the hint in the info lines, the action row 1 / 0 / 2 idle / 3/13 / Cancel / Menu.
+- `portrait_iphone_se.png`: same, at 1:1 - the 4 x 2 paged grid with `<` `>` in the last two slots, the six actions in two rows of three.
+- `portrait_iphone_14_pro_max.png`: same at scale 5, the square filling the width (no bands), 7 columns in 3 rows.
+- `portrait_pixel_7.png`: same at scale 4 on the taller page, 7 columns in 3 rows, a taller gap under the info lines.
+- In all four the hint "Woodcutters chop trees, then plant new ones" now ends well inside the right edge (see 4).
+
+**4. The info lines' margin.** `PhoneDeck.INFO_INSET := 2`: the info box is `PAD + 2` from each side and `BASE - 2 * PAD - 4` wide (240 px instead of 244), so a word wraps before the deck's edge. `tests/test_phone_deck_states.gd` pins the 240 x 24 box (262 passed, 0 failed); the screenshot shows the hint clear of the edge.
+
+**5. `res/village_camp.png` - NOT settled.** The task asks for the old code twice more and this code twice more, which needs four real-window runs of all nine shot scripts (about 20 minutes). The run budget ran out before them, so this is still open: the last comparison had 25 of 158 images differing between two runs of the *same* old code, and `res/village_camp.png` was the one image outside that noise set that differed. `task5_shots.sh` (committed) does exactly the four runs asked for - `.head2` worktree at 22c6687 (`shots_oldA`, `shots_oldB`), this tree (`shots_newA`, `shots_newB`) - so it is one command away.
+
+**6. Ports.** Everything was served on 127.0.0.1:8766 only; the `python -m http.server 8766` was stopped at the end. 8765 (Jamie's bot) was never touched.
+
+**7. All suites, one loop**, `all_out3/summary.txt`: **68 suites, 4780 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (the new `test_phone_debug` is in the loop; `test_phone_deck_states` 262, `test_phone_text` 136, `test_phone_debug` 18).
+
+- Orchestrator check (2026-12-06): `res/village_camp.png` is run-to-run noise, not a change. The kept shot runs give four different images; two runs of the same step 5 code (`shots_step5` vs `shots_step5b`) already differ (MD5 9EC9D77148 vs 6062DFF534). `task5_shots.sh` (a throwaway script for that check) removed.
+
+## Release check after the portrait merge (2026-12-06)
+
+Branch `claude/codemap-09bbb4` with everything merged (trees, carrying, villagers, archers, soldier levels, desire banner, UI info, carry-doors, faster opening, game speed, portrait layout A steps 0-7 + the Auto/Off switch). Not pushed.
+- All suites: 68 suites, 4780 passed, 0 failed, no SCRIPT ERROR.
+- Sims: balance plain 4:05, --village 2:24, --village --latch 2:24; impress plain / --latch / --pure first level 6:05; raid, north_raid, map (20 maps), dungeon, grow: PASS.
+- Phone run (tests/phone_portrait.js, web build, Playwright): 4 phones, 741 passed, 0 failed (on portrait-a before the merge; the merge was fast-forward content-wise).
+- Not verified: Jamie's real iPhone (portrait step 9, needs https), a hand play-through, x3 speed late-game performance.
+- Before any web export for a deploy: delete the untracked scratch folders in a job worktree (`shots_*`, `*_out`) because `all_resources` packs them (the job saw a 17 MB .pck).
+## Vercel preview for Jamie's iPhone (2026-12-06, Jamie: "Vercel preview link")
+- Web export of af30775 (index.pck 1,388,112 bytes); `tests/phone_portrait.js` on that exact build: 4 phones, 741 passed, 0 failed, 0 console errors.
+- Site repo branch `preview/portrait` (commit f4dfcae, from site main 3755c93; only `public/game/` changed), pushed. Site `main` and the live site are untouched. Vercel: "Deployment has completed" (deployment 8wpzuYfVVaxdX7n8XWpADLZMrZtV); its address is shown in Jamie's Vercel dashboard (the branch alias is longer than 63 characters, so Vercel shortens it).
+- Next: Jamie plays 5 minutes on the iPhone (portrait step 9 checklist). Merging into the site's main = the live site, only on Jamie's yes.
+
+## Start screen (2026-12-06)
+
+Jamie: "add start game button which loads into a random 1 of the 20 maps, before anything else". A launch page now comes up before any map is played (exe and web), with **Start game**, **Load game**, **Load autosave**, **Settings** and **Exit** (desktop only).
+
+**What changed**
+- `scripts/start_screen.gd` (new): the page. Title "Corner Kingdoms" in gold, the pause menu's frame/buttons (`pause_menu.make_button` + UiKit), `get_tree().paused = true` while it shows, `mouse_filter = STOP` over the whole canvas (every tap is the page's), its own `CanvasLayer` at layer 9 (PROCESS_MODE_ALWAYS) under the pause menu's layer 10.
+- `scripts/main.gd`: after `_ready` has built everything, `if get_tree().current_scene == self and not StartScreenScript.started_session: show_start_screen()`. `show_start_screen()` wires the page to `new_game`, `load_game`, `SaveGame.exists`, `exit_game`, `open_menu_settings`; it also sets `phone_canvas.process_mode = ALWAYS` so a phone page that turns while the start screen is up still gets its 256 x N canvas. `new_game()` and `load_game()` set `StartScreenScript.started_session = true` (they reload the scene, and the reloaded Main must go straight into the game). `apply_phone_layout()` forwards the plan to the page.
+- `scripts/pause_menu.gd`: `open_settings_from_start()` (the Settings page alone, game paused), `start_back` hook and `_settings_back()`; Back and Esc on the Settings page return to the start screen while the hook is set, else the menu page as before. `close()` clears the hook.
+
+**Decisions**
+- **The switch** is `get_tree().current_scene == self`, checked in `_ready` (verified: the engine has `current_scene` set before `_ready` runs — probed with a print on a plain `godot --path .` launch: `PROBE current_scene=Main:<Node2D#...> self=Main:<Node2D#...>`), plus the static `started_session` flag so New game / Load never show it again. Tests and sims call `new_main()`, which adds main.tscn with `current_scene` null, so they never see the page.
+  - The test cannot *assign* `current_scene` before `add_child` (Godot refuses: `p_scene->get_parent() != root`), so `tests/test_start_screen.gd` launches the engine's own way: `change_scene_to_file("res://scenes/main.tscn")` — the same `_change_scene` the engine uses for the first scene and for new_game / load_game.
+- **Random map**: `start_screen.random_map()` = `MapCatalog.ids()[randi() % ids.size()]` (all 20); Start game calls `main.new_game(id)`, i.e. `MapCatalog.pending_new` + a scene reload — the pause menu's New game path (`press_new_start`). No data file touched.
+- **Load is one click** here (the pause menu asks twice because a game in progress would be lost; at launch there is none). A refused/broken file stays on the page and shows the reason.
+- **Exit** is hidden when `WindowSizer.is_web()`, like the pause menu.
+- **World stopped**: `get_tree().paused`, so no raids, no clock, no autosave, no play time (checked: play_time and wood are unchanged over 30 frames). The toolbar and the portrait deck are behind the page and get no clicks (checked: a click on the toolbar strip and on the map changes nothing).
+- **Phones**: in the portrait layout the buttons are `max(20, plan.button)` tall — `plan.button` is already the deck's ">= 48 css px" number — 152 wide, with 12 game px text (the 4 test phones: 48.0 / 48.0 / 50.0 / 48.8 css px tall, 16.0 / 12.0 / 20.0 / 18.3 css px text). Desktop keeps the pause menu's 72 x 13 and 8 px.
+- The page prints `start_screen: start <x> <y> <w> <h>` (canvas px) once per open; the two old phone scripts (`phone_grow.js`, `phone_yard.js`) tap that spot, since they have no debug dump.
+
+**Tests (written first, seen failing: the suite did not parse, and the first working build failed 5 checks with `current_scene` assigned after `add_child`)**
+- `tests/test_start_screen.gd`: **127 passed, 0 failed** (exit 0). Covers: a suite's Main gets no page; the engine's scene gets it, paused, with the right title/buttons/Load states/Exit; play time and stock frozen; Start game → a catalog id, 20 ids, 50 draws cover >= 5 maps, the callable is `main.new_game`; Load buttons follow the files (manual writes then autosave, both pressed, a broken load stays); Settings → the pause menu's page, Back and Esc both return, still paused; Exit calls the exit hook; no clicks through to the toolbar or the map; portrait sizes on the 4 phones of `test_phone_layout.gd` (>= 48 css px, text >= 10 css px, text fits, panel inside 256 x N, title fits); no Exit in a browser (`WindowSizer.pretend_web`); and after `new_game("meadow")` and a `load_game`, the reloaded Main has no page, is unpaused, and is on the right map / the loaded save.
+- `tests/start_shot.gd` (new): real-window screenshots `screenshots/start_desktop.png` (256 x 256) and `screenshots/start_portrait.png` (256 x 497, the iPhone 13 canvas). **Looked at both**: gold title, five buttons in the gold frame, greyed Load buttons, the dimmed game behind (stock bar, minimap, "Place your Keep (free)" status); the portrait one sits in the middle of the 256 x 497 canvas with 36 px buttons and 12 px text, the deck dimmed below. No text cut off.
+- A plain `godot --path .` launch (real window, not headless) prints `start_screen: start 92 89 72 16` and "map: Green Meadow": the page is up before anything is played.
+
+**All suites**: 69 suites, **4907 passed, 0 failed**, every exit 0, no FAIL / SCRIPT ERROR line. (The loop does 68 suites = 4892 passed; `test_live_production` hung in the loop after 8 min with no CPU use and was killed, then run alone: 15 passed, 0 failed, exit 0 in 61 s. Nothing in it touches the start screen, which a suite never gets.) Before this branch: 68 suites, 4780 passed; 4780 + 127 = 4907.
+
+**Sims**: `balance_sim -- --village`: Mossy Hollow CLEARED at 2:24, paid 30S 20G, 1 of 6 lost, PASS. `impress_sim`: first level at 6:05, Imp 75.1 at 12:00, PASS. Both are the documented "Release check" numbers on this branch's base (2:24 / 6:05); the sims never build a Main, and no game rule, data number, tree/carrier/army file, `grid_view.gd` or `touch_input.gd` was touched.
+
+**Phone run** (`tests/phone_portrait.js`, fresh web export of this branch: `index.pck` 1,394,600 bytes, served on 127.0.0.1:8766, server stopped after):
+- **4 phones: 633 passed, 0 failed, 0 console errors**, PASS (iPhone 13 161, SE 150, Pro Max 161, Pixel 7 161). The old portrait run had 188 per phone: the count is run-dependent (the same Pro Max gives 181 checks when run alone and 161 in the 4-phone run — some checks are per tap attempt and the deck's corner sweep covers 22 buttons); every section of the run's header ran and passed (Start game, Keep, Farm/House/Storehouse, People, Quests, Menu/Save/Resume/Cancel, the corner sweep 22 of 22, sideways, Phone layout Off/Auto, the fixture save + Barracks train row, the screenshot, no key names in 166 texts). Not diffed label by label against the old run.
+- `openGame()` now taps **Start game** first (from the deck's debug dump) and waits for the reloaded map's deck. The Keep tap had to change: Start game picks a random map, so the old fixed Meadow tile (120,90) can be a lake or a cliff — the run now taps the tile the camera starts on (136,136) and then its neighbours until the deck drops `Type_keep`.
+
+**Not verified**: Jamie's real Windows exe window (I could not put a window grab around the borderless 256 x 256 window: `MainWindowHandle` is 0 for it; the launch itself was run and printed the page), a hand play-through on a phone, `phone_grow.js` / `phone_yard.js` (updated to tap Start game from the console line, **not run**: they were already stale — they pin save version 9 and the square layout's fixed tap coordinates, both older than this branch), and the ~27-checks-per-phone difference in the phone run (above).
+## Camera zoom (2026-12-06)
+
+Branch `camera-zoom`. Jamie: "zoom in and zoom out with scroll wheel to change how much you can see on camera in game". Wheel over the map steps 0.5x / 1x / 2x, towards the point under the mouse; a two-finger pinch does the same on touch. Tests first: `tests/test_camera_zoom.gd` was written and run before the code existed (30 passed / 9 failed: minimap rect, wheel-over-toolbar guard, pinch, plus first-draft mistakes in the suite itself) and now passes 41/41.
+
+**Decisions**
+- Steps in `data/camera.json` (`steps` [0.5, 1.0, 2.0], `default` 1.0, `pinch` 0.25 = the finger-distance change that steps once); `camera_rig.load_steps()` falls back to the built-in 0.5 / 1 / 2 if the file is missing or broken.
+- Screen = (world - cam) * zoom (Camera2D `ANCHOR_MODE_FIXED_TOP_LEFT` + `zoom`): `cam` stays whole world pixels, one step per wheel notch. Visible world = `view_size / zoom` -> `camera.visible_world()`, now used by min_cam/max_cam, jump_to (minimap tap), key and edge scrolling (SPEED is screen px: the land moves the same on screen at every zoom), middle-drag, touch pan, the minimap `view_rect()`, camps' asleep-wake rect and the sfx offscreen distance.
+- Clicks, the placement ghost and the selection box needed no coordinate change: grid_view / dungeon_view already convert through make_input_local() / get_global_transform_with_canvas(), which include the camera zoom. The suite proves it at 0.5x and 2x (hover tile + Keep/House placed by clicking).
+- Selection box outline: 1 SCREEN px wide at 0.5x (army._draw asks the viewport camera), 1 world px otherwise.
+- Zoom is remembered in settings.cfg `[game] zoom` (0.25..4; the camera snaps the nearest step of data/camera.json) and saved on each step, NOT in the save file: no save version change, no migration.
+- The wheel over UI does not zoom and does nothing else either (the wheel did nothing over UI before): main sets `camera.ui_guard = _over_ui_for_zoom` (pause menu, the viewed world's blockers: toolbar, stock bar, HUD/minimap, panels, deck shield).
+- Float text (`main._float_impress`) is counter-scaled by 1/zoom so "+0.8 Imp" keeps its 8 px letters; it is the only world-space text. The desire banner's flag is a map object and zooms with the land like buildings; its panel lives on the UI CanvasLayer and never zoomed.
+- Not touched: CLICK_SLOP / _finish_box / the long press (orchestrator's tap fix), game rules, balance numbers, start screen. main.gd edits are 4 small local ones.
+
+**Performance** (real window, NVIDIA GTX 1050 Ti, 120 x 100 land, 285 buildings, 316 trees, 50 soldiers; 240 frames per zoom while panning one tile a frame; `tests/zoom_perf.gd --level=3 --city=300`, vsync off)
+
+| zoom | avg | p95 | max | drawn world |
+|---|---|---|---|---|
+| 1x | 4.68 ms | 6.32 ms | 7.85 ms | 256 x 208 |
+| 0.5x | 6.68 ms | 8.90 ms | 11.53 ms | 512 x 416 |
+| 2x | 3.54 ms | 4.81 ms | 7.37 ms | 128 x 104 |
+
+Zooming out draws 4x the area for +2 ms a frame on that map: terrain and trees are CanvasItem chunks, so the renderer culls them against the zoomed visible rect. The explicit rects (camps' doze, sfx distance) now use visible_world() too.
+
+**Tests**
+- New `tests/test_camera_zoom.gd` 41/41: wheel steps 1 -> 0.5 -> 0.5 (clamped) -> 1 -> 2 -> 2 (clamped); the world point under the mouse stays put at 2x / 0.5x / 1x; the Keep is placed at 0.5x and a House at 2x by clicking a window point; a 110 px screen drag draws a 220 world px selection box at 0.5x and selects the soldiers in it; land-edge clamp at each zoom, and zooming out at a far corner pulls the view back inside; key and edge scrolling 160 screen px/s and a 10 px middle-drag = 20 world px at 0.5x; minimap view rect 32 x 26 tiles at 0.5x, 8 x 7 at 2x; wheel over toolbar, minimap and with the pause menu open does not zoom (and does again once it closes); toolbar / stock bar / minimap rects and scale unchanged at every zoom; pinch out > 25% -> 2x, pan with the distance kept does not step, pinch in -> 1x; portrait layout: map ends at row 256 and the 256 x 256 map area shows 512 x 512 world px at 0.5x, hover lands on tile (12, 31); settings.cfg `[game] zoom` round-trip; switching to a dungeon keeps the zoom and a 0.5x click selects the soldier on the clicked dungeon tile.
+- All suites (one loop): 69 suites, 4821 passed, 0 failed. Before: 68 suites, 4780 passed, 0 failed. Only `test_camera_zoom` is new; every other suite's count is identical (test_camera 44, test_touch 20, test_settings 19, test_phone_map_area 32, test_phone_deck_states 262, test_dungeon 155, test_desire_banner 113, test_trees 114, test_walkers 14, ...). Exit-time "resources still in use" warnings come and go as before (audio thread).
+- Sims, before -> after, identical tables: balance PASS, dungeon PASS, grow PASS (2:28 / 3:16 / 9:25 / 13:46 / 27:39 / 37:00 in both runs), impress PASS (first level 6:05), map PASS (20 maps), north_raid PASS, raid PASS. Only grow_sim's machine-speed line moved (1333 -> 264 us/tick on land 0), which is other jobs' CPU load, not the code: sims never step the camera.
+- Screenshots `screenshots/zoom_05x.png`, `zoom_1x.png`, `zoom_2x.png` (`tests/zoom_shot.gd`), looked at: 0.5x shows small buildings, wide land, normal-size toolbar / stock bar / minimap with its big view rectangle; 1x is today's view; 2x shows chunky, sharp pixels with the UI unchanged. No blur, gaps or misalignment. The script prints the world point under the mouse at each zoom: (392, 328) at all three.
+
+**NOT verified**: the web build (perf and the Playwright run; tools/web_perf needs a web export) - the numbers above are native; Jamie's real iPhone pinch (needs the https preview); a hand play-through. At 0.5x a whole world pixel is half a screen pixel, so with nearest filtering a tile can be 7 or 8 px wide (seen in the screenshot, judged acceptable for "as clean as possible").
+
+## Merges and checks after the start screen and zoom (2026-12-06)
+- Merged `start-screen` and `camera-zoom` into claude/codemap-09bbb4. All 72 suites: 4972 passed, 0 failed.
+- Web export + 4-phone run on the merged build: 708 of 709, 0 console errors. The one miss is the iPhone 13
+  wobbly Barracks tap, which misses about 1 run in 5 in Chromium's touch emulation (5 of 5 and 4 of 5 in reruns;
+  the headless finger test passes every time). The test now prints the console tail and a plain-tap retry on a miss.
+- Soldier Pop (Jamie: "when soldiers die the pop doesnt reduce"): not reproduced. tests/test_soldier_pop.gd: town
+  deaths and a dungeon wipe both give the Pop back. Two things that look like it: a Barracks queue paused by "no Food"
+  keeps its Pop reserved; with Food to spare, new villagers fill the freed places. Waiting for Jamie's details.
+- Vercel preview branch `preview/portrait` updated with this build (site main / the live site untouched).
+## Archers on walls are safe until the wall breaks (2026-12-06)
+
+Jamie: "make it so that enemies have to hit walls before killing archers". Branch `wall-archers-safe`, commits f4799e5 + f661f69.
+
+**Rule as built.** A player unit standing on a tile that holds a standing wall-type building (`wall`, `stone_wall`, `gate`) cannot be damaged or targeted by enemies while that section stands. This is `army.shelter_of(u)` (a building id, or `GridModel.NO_BUILDING` on open ground): the tile under the unit decides, not `holds_wall`, so a melee soldier resting on a section is safe too. Gate tiles count: a Gate is a wall section (`"wall": true`), so a unit in the gateway is behind the gate. `walls_enabled` is false in dungeon armies, so dungeon enemies are unchanged.
+
+**Four places it is enforced** (`scripts/army.gd`):
+1. `damage()` - every enemy hit (melee, arrow, cleave/windup) on a sheltered player unit is redirected to the section under it (`_hit_building`), so it takes the same damage the soldier would have. Friendly fire (`src.side == "player"`) and `src`-less damage are untouched.
+2. `_nearest_foe()` - an enemy scanning for targets skips sheltered player units.
+3. `_nearest_sheltered()` + `_siege_wall()` - new helpers: walk to the wall under such a soldier and hit it; melee closes in, ranged stops at its own `range` and `_attack_building` fires a projectile with `bld` (the existing raider machinery). If no free approach tile and no path (`building_approach_tile` / `path_for` fail), `_siege_wall` returns false and the caller picks another target as before, so nothing waits forever.
+4. Hooks: `_think_enemy` (cave enemies: a ground target in scan range keeps priority, otherwise siege; an attack order on a unit that climbs onto a wall is dropped), `_think_camp` (hostile camp guards, leashed to their camp), `_think_raider` (a soldier who climbs a wall ends the "attack" order; a raider within `raid_notice + aggro` tiles of a sheltered soldier re-points `u.raid` at that section and keeps its real target in `raid_main` - the existing "break the wall first" mechanism, so when the section falls the raider walks on and the soldier is a normal target).
+
+**Numbers:** none added, no retune. An enemy's hit on a wall is its normal damage. `data/*.json` unchanged. Save format unchanged (the shelter is derived from the grid + the unit's tile; no new saved field, version not bumped); a save made mid-siege reloads with the soldier on its section (test 7).
+
+**Performance:** `step()` sets `army._shelter_any` once per tick (is anyone on a wall?); while false, `_nearest_sheltered` and the `_nearest_foe` skip return at once. grow_sim's speed line: before 206 us/tick (48x40) / 650 (168x140); first version without the flag 433 / 1140; with the flag 293 / 1021. Single samples, same machine, so the remaining ~90/370 us may be noise; not measured repeatedly.
+
+**Tests.** New `tests/test_wall_archers_safe.gd` (20 checks, 0 failed) on a bare 16x12 GridModel + real `army.gd` + `building_hp.gd`: melee enemy next to a wall-top archer (archer 8/8, wall 35 -> less), ranged enemy (same, shots land on the wall), a direct `damage()` hit (archer untouched, wall -3), the section destroyed (`_hit_building` 1000) -> soldier on the ground where the section stood and is hit for 2, a soldier on open ground hit as before, a solid 3x3 wall block with the archer on the middle section -> the enemy targets the ground soldier and hits it (never stalls), save/load mid-siege keeps the soldier on its section and the wall still takes hits.
+RED on the old code (`army.gd` at a0ef629): 7 FAIL lines then the suite hung (old code kept running the wall-block case until the 300 s tool timeout; this is a hang of the *test harness on old code*, not of the new code):
+`FAIL: melee enemy next to the wall: the archer takes 0 damage (0/8)`, `the wall's HP goes down (35/35)`, `ranged enemy: the archer takes 0 damage (0/8)`, `ranged enemy: the wall's HP goes down (35/35)`, `the shots really land on the wall (35 HP left)`, `a direct enemy hit costs the archer nothing`, `the same hit lands on the wall section (35 -> 35)`.
+All suites, one loop, branch head f4799e5: **69 suites, 4800 passed, 0 failed**, every exit 0, no SCRIPT ERROR. After the follow-up `_shelter_any` commit (f661f69) `test_army`, `test_walls`, `test_wall_hold`, `test_wall_stuck`, `test_raids`, `test_finish_walls`, `test_neutral_camps`, `test_auto_defend`, `test_dungeon`, `test_wall_archers_safe` were re-run: all pass. The other 59 suites were not re-run after that commit (the flag only gates a search that no other suite reaches).
+
+**Sims, before (a0ef629) vs after (f4799e5), byte-compared (banner lines ignored):** balance plain/--village/--village --latch, impress plain/--latch/--pure, raid, north_raid, map (20 maps), dungeon, grow - **all identical, all PASS**. raid_sim: 3 raiders, first hit 19.9 s, house lowest 36/40, 4 HP total damage, raiders killed 3, soldiers lost 1. north_raid_sim: 4 raids (240/378/516/642 s), 14 raiders killed, 0 soldiers lost, 10 -> 10 buildings, Keep lowest 142. grow_sim: lands 0-5 PASS with the same times and losses. Reason: no sim builds a wall and no sim unit stands on one, so the new rule never fires there - the sims do not exercise it, only the new suite does.
+
+**NOT verified:** a hand play-through of a real raid against a walled town (does a raider that is being shot by three archers pick the right section and does the town hold?); raiders that switch from a distant building raid to a wall section and back when it falls (unit tests cover the mechanism, not a whole raid); the same for hostile camp guards (their walls case has no test - `_think_camp` calls `_siege_wall` but no suite puts a wall next to a hostile camp); the phone/web build.
+
+## Slow after the first expansion: draw calls (2026-12-06, branch perf/terrain-atlas)
+- Jamie: "starts to chunder after the first expansion" (Firefox, Vercel and the local test).
+- tests/perf_probe.gd (village, 120 buildings, 40 villagers; real game loop): headless the frame cost is flat from
+  land 0 to 3 (7.6 ms), so the rules do not grow with the land. In a real window: **1458 draw calls a frame**, and the
+  terrain layer made 1223 of them: five grass tiles picked by hash = a texture change almost every tile = ~200 calls per
+  16x16 chunk. Forest map: 1193 at land 0 -> 1702 after the first growth; 0.5x zoom: 2464. Every WebGL call goes through
+  JavaScript, so Firefox pays for each.
+- Fix: terrain_view.gd packs every ground / water / shore / rock / decor tile into one atlas (1 px extruded border,
+  a white block for the grid lines and rock edges); the tiles are AtlasTextures into it. Draw calls 1461 -> 230
+  (meadow, land 1), 2464 -> 242 (forest, land 1, 0.5x); native frame 4.75 -> 2.53 ms.
+- Same pixels: zoom_shot 0.5x / 1x / 2x and biome_shot (11 biomes) compared pixel by pixel with the old code: 0 pixels
+  differ. All 73 suites: 4992 passed, 0 failed.
+- Left: ~180 calls from grid_view (buildings, trees, villagers: one texture each) and ~40 from the UI.

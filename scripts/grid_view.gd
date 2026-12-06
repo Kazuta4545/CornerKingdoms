@@ -31,6 +31,11 @@ const TERRAIN_DIR := "res://assets/sprites/terrain/"
 const FX_DIR := "res://assets/sprites/fx/"
 const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
+## The same for a finger (the press came from "emulate mouse from touch"): a
+## thumb wanders several css px between touching and lifting, which is 3+ game
+## px at phone scales, so a tap on a building turned into an empty box select
+## (Jamie's iPhone, 2026-12-06: the Barracks did not open).
+const CLICK_SLOP_TOUCH := 8.0
 const WalkersScript := preload("res://scripts/walkers.gd")
 const CarriersScript := preload("res://scripts/carriers.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
@@ -73,6 +78,9 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
+## Screen row where the map ends when something sits under it (the portrait phone deck);
+## a selection box stops there. INF = the whole window (desktop: unchanged).
+var map_bottom := INF
 ## Village mode: func() -> {building id: {cap, share}} of THIS city (main.yard_shares),
 ## the piles in the yard of every 4x4 Storehouse. Unset = no piles.
 var yard_shares: Callable = Callable()
@@ -96,6 +104,7 @@ var anim_time := 0.0
 var _drag: Drag = Drag.NONE
 var _box_start := Vector2.ZERO      ## world px
 var _box_start_screen := Vector2.ZERO
+var _box_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when the box was started by a finger
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -120,7 +129,7 @@ func _process(delta: float) -> void:
 	if not animate:
 		return
 	var tick_before := floori(anim_time * 8.0)
-	anim_time += delta
+	anim_time += GameSpeed.real_delta(delta)   # water / sway animation keeps real seconds
 	if floori(anim_time * 8.0) != tick_before:
 		queue_redraw()   # 8 redraws a second is enough for every animation here
 
@@ -273,6 +282,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag = Drag.BOX
 			_box_start = world
 			_box_start_screen = event.position
+			_box_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		_secondary(world, event.shift_pressed)
@@ -301,16 +311,25 @@ func _secondary(world: Vector2, append_waypoint := false) -> void:
 				action_blocked.emit("No clear ground access to that wall")
 
 
+## `world` kept above the map's bottom edge (`map_bottom`, a screen row).
+func _above_map_bottom(world: Vector2) -> Vector2:
+	if map_bottom == INF:
+		return world
+	var limit := (get_global_transform_with_canvas().affine_inverse() * Vector2(0, map_bottom)).y
+	return Vector2(world.x, minf(world.y, limit))
+
+
 func _update_box(world: Vector2) -> void:
 	if army:
-		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(world)
+		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(_above_map_bottom(world))
 
 
 func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
+	world = _above_map_bottom(world)
 	_drag = Drag.NONE
 	if army:
 		army.box_rect = Rect2()
-	if screen.distance_to(_box_start_screen) > CLICK_SLOP:
+	if screen.distance_to(_box_start_screen) > _box_slop:
 		if army:
 			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
 		return

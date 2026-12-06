@@ -86,6 +86,7 @@ func count() -> int:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # the toast lasts real seconds
 	_left -= delta
 	if _left <= 0.0:
 		_left = CHECK_EVERY
@@ -190,7 +191,7 @@ func _show_toast(a: Dictionary) -> void:
 	toast.size = sz
 	var view: Vector2 = main.get_viewport().get_visible_rect().size
 	# just above the hint banner, clear of the quest panel and the minimap
-	toast.position = Vector2(roundf((view.x - sz.x) / 2.0), view.y - main.STRIP - sz.y - 14)
+	toast.position = Vector2(roundf((view.x - sz.x) / 2.0), main.map_bottom() - sz.y - 14)
 	_toast_left = TOAST_SECONDS
 	main.sfx.play("research_done")
 

@@ -53,6 +53,9 @@ extends Node2D
 
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
+## A player soldier (or several in one kill, one combined line) reached a new
+## rank: "Archer reached Veteran!" (data/levels.json).
+signal rank_up(text: String)
 signal selection_changed
 ## An archer let an arrow go (sound: arrow fire).
 signal shot(unit: Dictionary, target: Dictionary)
@@ -80,6 +83,7 @@ const UNIT_DIR := "res://assets/sprites/units/"
 const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
 const DEFAULT_PATH := "res://data/units.json"
+const LEVELS_PATH := "res://data/levels.json"
 const REPATH := 0.4       ## seconds between re-plans while chasing
 const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
@@ -96,6 +100,8 @@ const COL_BAR_BG := Color("1a1420")
 const COL_BAR_EMPTY := Color("5c1f2a")
 const COL_HP_PLAYER := Color("7fa645")
 const COL_HP_ENEMY := Color("d9714a")
+const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
+const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
 const COL_BOX := Color("f4efe2")
 
 var model: GridModel
@@ -142,6 +148,13 @@ var range_bonus: Dictionary = {}
 ## is safe, also after a load) and the soldiers' regen speed multiplier.
 var hp_bonus: Dictionary = {}
 var soldier_regen_mult := 1.0
+## Soldier levels (data/levels.json): the rank table, the rank bonus per rank
+## (x base HP and damage) and the flash length. Empty = no levels (a test that
+## never calls setup still runs).
+var levels: Dictionary = {}
+var ranks: Array = []
+## Rank-up messages collected during one XP award: emitted as one line.
+var _rank_parts: Array = []
 ## Watchtowers (buildings with a "tower" entry): id -> seconds until the next shot.
 var tower_cd: Dictionary = {}
 ## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
@@ -164,14 +177,22 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH)
 		regen_every = float(data.get("regen_every", 2.0))
 	else:
 		push_error("army: could not read %s" % path)
+	var lv = JSON.parse_string(FileAccess.get_file_as_string(LEVELS_PATH))
+	if lv is Dictionary:
+		levels = lv
+		ranks = lv.get("ranks", [])
+	else:
+		push_error("army: could not read %s" % LEVELS_PATH)
 	model.building_placed.connect(_on_building_changed)
 	model.building_removed.connect(_on_building_removed)
 	model.bounds_changed.connect(_on_bounds_changed)
 	rebuild_nav()
 
 
-## Veterans + Field Medics: set the bonuses and bring every living soldier up to
-## them (gaining max HP also gives that much current HP; losing it never kills).
+## Veterans + Field Medics (and now a soldier's rank) set the max HP bonus and
+## bring every living soldier up to it (gaining max HP also gives that much
+## current HP; losing it never kills). One path for both, so the tech-tree
+## bonus and the rank bonus add up instead of overwriting each other.
 func set_soldier_bonuses(p_hp_bonus: Dictionary, regen_mult: float) -> void:
 	hp_bonus = p_hp_bonus.duplicate()
 	soldier_regen_mult = regen_mult
@@ -182,7 +203,7 @@ func set_soldier_bonuses(p_hp_bonus: Dictionary, regen_mult: float) -> void:
 
 
 func _apply_hp_bonus(u: Dictionary) -> void:
-	var want := int(hp_bonus.get(str(u.kind), 0))
+	var want := int(hp_bonus.get(str(u.kind), 0)) + max_hp_bonus(u)
 	var have := int(u.get("hp_bonus", 0))
 	if want == have:
 		return
@@ -260,6 +281,21 @@ func wall_at(c: Vector2i) -> bool:
 		return false
 	var id := model.building_at(c)
 	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("wall", false))
+
+
+## The standing wall or gate section a player unit is standing on (a building
+## id; GridModel.NO_BUILDING = it is on open ground). While the section stands
+## the unit on it can't be hit: an enemy hit goes to the section instead and
+## enemies pick the section as their target. (Jamie, 2026-12-06: "make it so
+## that enemies have to hit walls before killing archers".) Any unit standing
+## on a wall tile counts, not just an archer holding the wall.
+func shelter_of(u: Dictionary) -> int:
+	if not walls_enabled or str(u.get("side", "")) != "player":
+		return GridModel.NO_BUILDING
+	var c := tile_of(u)
+	if not wall_at(c):
+		return GridModel.NO_BUILDING
+	return model.building_at(c)
 
 
 ## True when tile `c` holds a Gate (walkable for the player, solid for raiders).
@@ -737,8 +773,12 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 	if d.has("body"):
 		u["body"] = int(d.body)
 	u.merge(extra, true)
-	if u.side == "player" and not hp_bonus.is_empty():
-		_apply_hp_bonus(u)
+	if u.side == "player":
+		u["rank"] = int(u.get("rank", 0))
+		u["xp"] = float(u.get("xp", 0.0))
+		u["rank_flash"] = 0.0
+		if not hp_bonus.is_empty():
+			_apply_hp_bonus(u)
 	if u.side == "enemy":
 		u["base_hp"] = u.max_hp
 		u.max_hp = scaled(u.base_hp, enemy_scale * float(u.get("mult", 1.0)))
@@ -791,10 +831,156 @@ func set_enemy_scale(k: float) -> void:
 
 
 ## Damage one hit of `u` does (enemies: scaled by the difficulty, and by the
-## unit's own "mult" when it has one: enemies of a grown map's newer land).
+## unit's own "mult" when it has one: enemies of a grown map's newer land;
+## soldiers: +10% per rank above Recruit).
 func damage_of(u: Dictionary) -> int:
 	var base := int(def_of(u).get("damage", 1))
-	return scaled(base, enemy_scale * float(u.get("mult", 1.0))) if u.side == "enemy" or u.has("camp") else base
+	if u.side == "enemy" or u.has("camp"):
+		return scaled(base, enemy_scale * float(u.get("mult", 1.0)))
+	var rank := int(u.get("rank", 0))
+	return scaled(base, 1.0 + rank_per() * rank) if rank > 0 else base
+
+
+# --- Soldier levels (data/levels.json) -------------------------------------------
+
+## +10% per rank (data), the same for max HP and damage.
+func rank_per() -> float:
+	return float(levels.get("hp_damage_per_rank", 0.1))
+
+
+## The rank an XP total has reached (0 = Recruit).
+func rank_index(xp: float) -> int:
+	var out := 0
+	for i in ranks.size():
+		if xp + 0.0001 >= float(ranks[i]["xp"]):
+			out = i
+	return out
+
+
+func rank_name(u: Dictionary) -> String:
+	if ranks.is_empty():
+		return ""
+	return str(ranks[clampi(int(u.get("rank", 0)), 0, ranks.size() - 1)].get("name", ""))
+
+
+## Chevrons to draw above the head: 0 (Recruit) to 4 (Champion).
+func rank_chevrons(u: Dictionary) -> int:
+	if ranks.is_empty():
+		return 0
+	return clampi(int(u.get("rank", 0)), 0, maxi(0, ranks.size() - 1))
+
+
+## XP still needed for the next rank, -1 at the top rank.
+func xp_next(u: Dictionary) -> float:
+	var r := int(u.get("rank", 0))
+	if ranks.is_empty() or r >= ranks.size() - 1:
+		return -1.0
+	return maxf(0.0, float(ranks[r + 1]["xp"]) - float(u.get("xp", 0.0)))
+
+
+## Max HP the rank alone adds (the tech-tree bonus is added on top).
+func max_hp_bonus(u: Dictionary) -> int:
+	var rank := int(u.get("rank", 0))
+	if rank <= 0:
+		return 0
+	return roundi(float(def_of(u).get("hp", 10)) * rank_per() * rank)
+
+
+## XP a kill of `u` is worth: an explicit per-kind value (bosses 60), else
+## base_xp scaled by its max HP against a basic raider.
+func xp_value(u: Dictionary) -> float:
+	var per: Dictionary = levels.get("per_kind", {})
+	if per.has(str(u.kind)):
+		return float(per[str(u.kind)])
+	var base_hp := maxf(float(levels.get("base_hp", 10)), 1.0)
+	return float(roundi(float(levels.get("base_xp", 10)) * float(u.max_hp) / base_hp))
+
+
+## Enemy units that are worth XP: raiders, cave/dungeon enemies, bosses and the
+## guards of a HOSTILE camp. Doors/rocks (static) and neutral objects are not.
+func _xp_worthy(u: Dictionary) -> bool:
+	if u.get("static", false):
+		return false
+	if str(u.get("side", "")) == "enemy":
+		return true
+	if u.has("camp"):
+		return camp_hostile.is_valid() and bool(camp_hostile.call(str(u.camp)))
+	return false
+
+
+func _is_soldier(src: Dictionary) -> bool:
+	return not src.is_empty() and str(src.get("side", "")) == "player" \
+		and _by_uid.has(int(src.get("uid", 0)))
+
+
+## Pay out `enemy`'s XP to the living soldiers that damaged it, by damage dealt
+## (rounded to 0.1; a solo killer gets all of it). Dead soldiers get nothing.
+func _award_xp(enemy: Dictionary) -> void:
+	var total := xp_value(enemy)
+	var srcs: Dictionary = enemy.get("xp_src", {})
+	if total <= 0.0 or srcs.is_empty():
+		return
+	var alive := {}
+	var sum := 0.0
+	for key in srcs:
+		var uid := int(key)
+		if is_alive(uid):
+			alive[uid] = float(srcs[key])
+			sum += float(srcs[key])
+	if sum <= 0.0:
+		return
+	_rank_parts.clear()
+	for uid in alive:
+		var share: float = total if alive.size() == 1 else snapped(total * float(alive[uid]) / sum, 0.1)
+		_grant_xp(get_unit(int(uid)), share)
+	_flush_ranks()
+
+
+## Add XP to one soldier (tests and the kill payout); a new rank applies its
+## max HP/damage at once, heals by the HP gained, flashes and says so.
+func add_xp(u: Dictionary, amount: float) -> void:
+	if u.is_empty() or not is_alive(u.uid) or amount <= 0.0:
+		return
+	_rank_parts.clear()
+	_grant_xp(u, amount)
+	_flush_ranks()
+
+
+func _grant_xp(u: Dictionary, amount: float) -> void:
+	if u.is_empty() or amount <= 0.0:
+		return
+	var old := int(u.get("rank", 0))
+	u["xp"] = float(u.get("xp", 0.0)) + amount
+	var new := rank_index(float(u["xp"]))
+	if new <= old:
+		return
+	u["rank"] = new
+	_apply_hp_bonus(u)   # +its HP share, and the soldier heals by that much
+	u["rank_flash"] = float(levels.get("flash_seconds", 0.35))
+	_rank_parts.append("%s reached %s!" % [str(def_of(u).get("name", u.kind)), rank_name(u)])
+	queue_redraw()
+
+
+## One message line for every rank-up in this payout ("if several in the same
+## tick, one combined line").
+func _flush_ranks() -> void:
+	if _rank_parts.is_empty():
+		return
+	var text := " ".join(_rank_parts)
+	_rank_parts.clear()
+	rank_up.emit(text)
+
+
+## "Archer  Veteran (60/140 XP)" for the selected-unit info line.
+func rank_line(u: Dictionary) -> String:
+	var nm := str(def_of(u).get("name", u.kind))
+	if ranks.is_empty():
+		return nm
+	var r := clampi(int(u.get("rank", 0)), 0, ranks.size() - 1)
+	var xp := int(float(u.get("xp", 0.0)))
+	if r >= ranks.size() - 1:
+		return "%s  %s (max, %d XP)" % [nm, rank_name(u), xp]
+	return "%s  %s (%d/%d XP)" % [nm, rank_name(u), xp, int(ranks[r + 1]["xp"])]
 
 
 ## Everything needed to rebuild this army exactly (save games).
@@ -819,6 +1005,12 @@ func load_state(s: Dictionary) -> void:
 			# than run it with made-up default stats (review #12).
 			push_warning("army: skipped saved unit %s of unknown type '%s'" % [d.uid, d.kind])
 			continue
+		if str(d.get("side", "")) == "player":
+			# Version 10: soldiers had no rank or XP. Old files load as Recruit
+			# with 0 XP (their max HP already has nothing to remove).
+			d["rank"] = clampi(int(d.get("rank", 0)), 0, maxi(0, ranks.size() - 1))
+			d["xp"] = float(d.get("xp", 0.0))
+			d["rank_flash"] = 0.0
 		var path: Array[Vector2i] = []
 		path.assign(d.get("path", []))
 		d.path = path
@@ -904,10 +1096,28 @@ func blocks_cells(cells: Array) -> String:
 func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	if not is_alive(t.uid):
 		return
+	# A soldier on a standing wall section: every enemy hit (melee, arrow,
+	# cleave) lands on the section under it instead. The soldier only becomes
+	# a target again once that section is gone and it is on the ground.
+	if not src.is_empty() and str(src.get("side", "")) != "player":
+		var shelter := shelter_of(t)
+		if shelter != GridModel.NO_BUILDING:
+			_hit_building(shelter, amount, src)
+			return
 	if not src.is_empty():
 		t["last_hit_side"] = str(src.get("side", ""))
 		t["last_hit_uid"] = int(src.get("uid", 0))
-	t.hp = maxi(0, t.hp - amount)
+	var before := int(t.hp)
+	t.hp = maxi(0, before - amount)
+	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
+	# kill can share the XP out by it. A camp guard counts from the FIRST hit:
+	# this same call makes a neutral camp hostile a few lines down.
+	if before > t.hp and _is_soldier(src) and not t.get("static", false) \
+			and (str(t.get("side", "")) == "enemy" or t.has("camp")):
+		var srcs: Dictionary = t.get("xp_src", {})
+		var key := str(src.uid)
+		srcs[key] = float(srcs.get(key, 0.0)) + float(before - t.hp)
+		t["xp_src"] = srcs
 	t.last_combat = time
 	if t.hp <= 0:
 		kill(t)
@@ -940,6 +1150,8 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 func kill(u: Dictionary) -> void:
 	if not is_alive(u.uid):
 		return
+	if _xp_worthy(u):
+		_award_xp(u)
 	units.erase(u)
 	_by_uid.erase(u.uid)
 	if hover_uid == u.uid:
@@ -1226,13 +1438,26 @@ static func kick_offset(u: Dictionary) -> Vector2:
 var asleep := {}
 
 
+## Set once per step: true when at least one player unit stands on a standing
+## wall section. Enemies skip the wall-siege search while it is false, so a
+## town with nobody on the walls pays nothing for the sheltered rule.
+var _shelter_any := false
+
+
 ## Advance everything by `delta` seconds (tests call this directly).
 func step(delta: float) -> void:
 	time += delta
+	_shelter_any = false
+	for v in units:
+		if shelter_of(v) != GridModel.NO_BUILDING:
+			_shelter_any = true
+			break
 	for u in units.duplicate():
 		if not is_alive(u.uid):
 			continue
 		u.cooldown = maxf(0.0, u.cooldown - delta)
+		if u.get("rank_flash", 0.0) > 0.0:
+			u.rank_flash = maxf(0.0, u.rank_flash - delta)
 		if u.get("static", false):
 			continue
 		if not asleep.is_empty() and u.has("camp") and asleep.has(u.camp):
@@ -1302,6 +1527,10 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 	for o in units:
 		if o.side == u.side or o.get("static", false):
 			continue
+		# A soldier on a standing wall section is not a target: the section
+		# under it is (see _nearest_sheltered / _siege_wall).
+		if _shelter_any and u.side != "player" and shelter_of(o) != GridModel.NO_BUILDING:
+			continue
 		var raider_targeting_camp: bool = u.side == "enemy" and u.has("raid") \
 			and str(u.get("raid_camp", "")) == str(o.get("camp", ""))
 		if o.side == "neutral" and not ((u.side == "player" and _camp_is_hostile(o)) or raider_targeting_camp):
@@ -1347,6 +1576,10 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 				u.target = t.uid
 				u.repath = 0.0
 				return
+		# A player soldier on a wall section in reach: break the section.
+		if _siege_wall(u, delta, float(def_of(u).get("aggro", 4)) * TILE,
+				func(o): return inside_leash(u, o.pos) and o.side == "player"):
+			return
 	_patrol(u)
 
 
@@ -1384,6 +1617,9 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 					u.guard_elevated = bool(u.get("goal_elevated", false))
 		"attack":
 			var t := get_unit(u.target)
+			if u.auto and holds_wall(u):
+				_hold_wall(u, t)      # an archer on the wall does not chase
+				return
 			var defending: bool = u.auto and bool(u.get("defending", false))
 			if t.is_empty():
 				if defending:
@@ -1408,6 +1644,16 @@ func _think_soldier(u: Dictionary, delta: float) -> void:
 			u.scan -= delta
 			if u.scan <= 0.0:
 				u.scan = SCAN
+				if holds_wall(u):
+					# On the wall: only what it can hit from where it stands.
+					var w := _foe_in_reach(u)
+					if not w.is_empty():
+						u.order = "attack"
+						u.target = w.uid
+						u.auto = true
+						u.defending = false
+						u.repath = 0.0
+					return
 				var t := _nearest_foe(u, float(d.get("aggro", 4)) * TILE)
 				var defending := false
 				if t.is_empty() and defend_radius > 0.0:
@@ -1529,6 +1775,16 @@ func _think_enemy(u: Dictionary, delta: float) -> void:
 			if t.is_empty() or not inside_leash(u, t.pos):
 				_go_home(u)
 				return
+			if shelter_of(t) != GridModel.NO_BUILDING:
+				# It climbed onto a standing wall: drop it and break the
+				# section instead (the scan below picks the wall).
+				u.order = "idle"
+				u.target = 0
+				u.path.clear()
+				u.path_modes.clear()
+				u.goal = tile_of(u)
+				u.repath = 0.0
+				return
 			_engage(u, t, delta)
 		"return":
 			if u.path.is_empty() and u.pos.distance_to(center_of(u.goal)) < 0.5:
@@ -1543,6 +1799,11 @@ func _think_enemy(u: Dictionary, delta: float) -> void:
 					u.order = "attack"
 					u.target = t.uid
 					u.repath = 0.0
+					return
+			# No soldier on the ground in reach: break the wall under one on
+			# top (false when that section cannot be reached -> stay home).
+			_siege_wall(u, delta, float(d.get("aggro", 4)) * TILE,
+				func(o): return inside_leash(u, o.pos))
 
 
 # --- Raiders ------------------------------------------------------------------
@@ -1551,7 +1812,10 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	var d := def_of(u)
 	if u.order == "attack":
 		var t := get_unit(u.target)
-		if t.is_empty() or t.pos.distance_to(u.pos) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+		if t.is_empty() or shelter_of(t) != GridModel.NO_BUILDING \
+				or t.pos.distance_to(u.pos) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+			# The soldier climbed onto a standing wall: back to raiding, and the
+			# scan below turns the section under it into the target.
 			u.order = "raid"
 			u.target = 0
 			u.repath = 0.0
@@ -1574,6 +1838,17 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		return
 	if u.has("raid_camp"):
 		_think_camp_raider(u, delta)
+		return
+	# Someone on a standing wall section is shooting from above: break that
+	# section (the building raid below takes over from here).
+	var sh := _nearest_sheltered(u, (raid_notice + float(d.get("aggro", 4))) * TILE)
+	if not sh.is_empty() and int(sh.wall) != int(u.raid):
+		if not u.has("raid_main"):
+			u.raid_main = u.raid
+		u.raid = int(sh.wall)
+		u.raid_stuck = 0.0
+		u.path.clear()
+		u.repath = 0.0
 		return
 	var info: Dictionary = model.get_building(int(u.raid))
 	if info.is_empty() and u.has("raid_main") and not model.get_building(int(u.raid_main)).is_empty():
@@ -1640,6 +1915,64 @@ func _sealed_off(u: Dictionary, dest: Vector2i) -> bool:
 		return false
 	var p := path_for(u, dest)
 	return p.is_empty() or p[-1] != dest
+
+
+## The nearest unit of the other side that is standing on a standing wall
+## section: {"unit": u, "wall": building id}, {} when there is none.
+func _nearest_sheltered(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:
+	var best := {}
+	if not _shelter_any:
+		return best
+	var best_d := radius_px
+	for o in units:
+		if o.side == u.side or o.get("static", false):
+			continue
+		var wall_id := shelter_of(o)
+		if wall_id == GridModel.NO_BUILDING:
+			continue
+		if filter.is_valid() and not filter.call(o):
+			continue
+		var d: float = u.pos.distance_to(o.pos)
+		if d <= best_d:
+			best_d = d
+			best = {"unit": o, "wall": wall_id}
+	return best
+
+
+## Enemy `u` wants a soldier standing on a standing wall section: walk up to
+## that section and hit it (melee closes in, ranged shoots from its range).
+## Returns true while it is doing that, false when it cannot get there (then
+## the caller picks another target as before, so nobody waits forever).
+func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable = Callable()) -> bool:
+	var sh := _nearest_sheltered(u, radius_px, filter)
+	if sh.is_empty():
+		return false
+	var id := int(sh.wall)
+	var info := model.get_building(id)
+	if info.is_empty():
+		return false
+	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	if building_distance(u.pos, info) <= rng:
+		if not u.path.is_empty():
+			# In range mid-path: stop here only on a free tile (like _engage).
+			var cur := tile_of(u)
+			if grid_ok(_grid_for(u), cur) and claimed_by(cur, u.uid) == 0 \
+					and building_distance(center_of(cur), info) <= rng:
+				u.path.clear()
+				u.path_modes.clear()
+				u.goal = cur
+		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
+			_attack_building(u, id, info)
+		return true
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
+		var dest := building_approach_tile(u, info)
+		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
+			return false
+		if dest != u.goal or u.path.is_empty():
+			_set_goal(u, dest)
+	return true
 
 
 ## Id of the wall or gate nearest to raider `u` that it can walk up to (0 = none).
@@ -1791,6 +2124,58 @@ func _hit_building(id: int, dmg: int, src: Dictionary) -> void:
 func _go_home(u: Dictionary) -> void:
 	u.guard = u.home
 	_return_to_guard(u)
+
+
+## An archer standing on a wall section (Stone Wall, Gate: anything `wall_at`)
+## holds it: it shoots what is in range and never walks off on its own to
+## chase, auto-defend or follow a target out of range. Melee units and archers
+## on the ground are unchanged. (Jamie, 2026-12-06: "archers leave the wall to
+## attack enemies, I want them to sit there and attack and not jump down and
+## die.") A player order still moves it: `order_move` and `order_attack` both
+## clear `u.auto`, which is what gates this.
+func holds_wall(u: Dictionary) -> bool:
+	return u.side == "player" and u.kind == "ranged" and bool(u.get("elevated", false)) \
+		and u.path.is_empty() and wall_at(tile_of(u))
+
+
+## The nearest foe this wall-holding archer can hit without moving (its own
+## attack range from the wall top, bonus included: no invented extra range).
+func _foe_in_reach(u: Dictionary) -> Dictionary:
+	var best := {}
+	var best_d := INF
+	var from := elevated_pos(u)
+	for o in units:
+		if o.side == u.side or o.get("static", false):
+			continue
+		if o.side == "neutral" and not _camp_is_hostile(o):
+			continue   # calm camp guards, as _nearest_foe
+		var d: float = from.distance_to(elevated_pos(o))
+		if d <= attack_range(u, o) and d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+## Keep a wall-holding archer on its section: shoot if the target is in reach,
+## otherwise wait. Never takes a step.
+func _hold_wall(u: Dictionary, t: Dictionary) -> void:
+	if not u.path.is_empty():
+		u.path.clear()
+		u.path_modes.clear()
+		u.goal = tile_of(u)
+		u.goal_elevated = true
+	var in_reach := not t.is_empty() \
+		and elevated_pos(u).distance_to(elevated_pos(t)) <= attack_range(u, t)
+	if in_reach:
+		if u.cooldown <= 0.0:
+			_attack(u, t)
+		return
+	u.order = "idle"
+	u.target = 0
+	u.auto = false
+	u.defending = false
+	u.guard = tile_of(u)
+	u.guard_elevated = true
 
 
 ## Get in range of `t` and hit it.
@@ -2093,7 +2478,20 @@ func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) 
 				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
 		if shows_hp_text(u):
 			var s := hp_text(u)
-			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H), ci)
+			var lift := 4.0 if (u.side == "player" and rank_chevrons(u) > 0) else 0.0
+			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H - lift), ci)
+		# Rank chevrons above the bar: 1 Soldier ... 4 Champion (gold).
+		var chev := rank_chevrons(u) if u.side == "player" else 0
+		if chev > 0:
+			var col := COL_CHEVRON_GOLD if chev >= maxi(1, ranks.size() - 1) else COL_CHEVRON
+			var total_w := chev * 3 + (chev - 1)
+			var x0 := p.x - floori(total_w / 2.0)
+			var y0: float = bar.position.y - 4
+			for i in chev:
+				var cx: float = x0 + i * 4
+				ci.draw_rect(Rect2(cx + 1, y0, 1, 1), col)
+				ci.draw_rect(Rect2(cx, y0 + 1, 1, 1), col)
+				ci.draw_rect(Rect2(cx + 2, y0 + 1, 1, 1), col)
 
 
 ## Town HP bars: every unit, but still things (map objects) only while hurt.
@@ -2123,8 +2521,8 @@ func _draw() -> void:
 		if u.get("windup", 0.0) > 0.0:
 			f = 3   # big swing raised
 		var tex: Texture2D = null
-		if u.get("flash", 0) > 0:
-			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
+		if u.get("flash", 0) > 0 or u.get("rank_flash", 0.0) > 0.0:
+			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit / rank-up flash
 		if tex == null:
 			tex = Tex.tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
 		if tex == null:
@@ -2153,7 +2551,12 @@ func _draw() -> void:
 		draw_bars(self, _bar_shown, sorted)
 	if box_rect.size != Vector2.ZERO:
 		var r := Rect2(box_rect.position.round(), box_rect.size.round()).abs()
-		draw_rect(Rect2(r.position, Vector2(r.size.x, 1)), COL_BOX)
-		draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x + 1, 1)), COL_BOX)
-		draw_rect(Rect2(r.position, Vector2(1, r.size.y)), COL_BOX)
-		draw_rect(Rect2(r.position + Vector2(r.size.x, 0), Vector2(1, r.size.y)), COL_BOX)
+		# One SCREEN pixel wide at any zoom (2 world px at 0.5x, else 1).
+		var th := 1.0
+		var vcam := get_viewport().get_camera_2d() if is_inside_tree() else null
+		if vcam != null and vcam.zoom.x < 1.0:
+			th = 1.0 / vcam.zoom.x
+		draw_rect(Rect2(r.position, Vector2(r.size.x, th)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(0, r.size.y), Vector2(r.size.x + th, th)), COL_BOX)
+		draw_rect(Rect2(r.position, Vector2(th, r.size.y)), COL_BOX)
+		draw_rect(Rect2(r.position + Vector2(r.size.x, 0), Vector2(th, r.size.y)), COL_BOX)

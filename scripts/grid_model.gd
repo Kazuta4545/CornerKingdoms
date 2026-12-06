@@ -10,6 +10,9 @@ signal building_placed(building_id: int)
 signal building_removed(building_id: int, info: Dictionary)
 ## A tile's terrain changed after it was set (e.g. a map object broke).
 signal terrain_changed(cell: Vector2i)
+## Many tiles changed at once (set_terrain_many: a batch of trees on a load or a
+## growth). Listeners of terrain_changed listen to this too and update once.
+signal terrain_changed_many(cells: Array)
 ## The land grew (map growth): every grid rebuilds once (see grow_to()).
 signal bounds_changed(old: Rect2i, new: Rect2i)
 
@@ -85,6 +88,23 @@ func set_terrain(cell: Vector2i, kind: String, quiet := false) -> void:
 		_terrain[cell] = kind
 	if not quiet:
 		terrain_changed.emit(cell)
+
+
+## set_terrain() for every tile in `cells`, then ONE terrain_changed_many with
+## the tiles that really changed (tree performance: 600 trees used to fire 600
+## signals, each refilling terrain chunks and re-planning every walker).
+func set_terrain_many(cells: Array, kind: String) -> void:
+	var changed: Array = []
+	for cell in cells:
+		if kind == terrain_at(cell) or (kind != "" and not in_bounds(cell)):
+			continue
+		if kind == "":
+			_terrain.erase(cell)
+		else:
+			_terrain[cell] = kind
+		changed.append(cell)
+	if not changed.is_empty():
+		terrain_changed_many.emit(changed)
 
 
 func terrain_at(cell: Vector2i) -> String:

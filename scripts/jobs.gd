@@ -41,6 +41,9 @@ var unhappy_after := 60.0
 var unhappy_seconds := 30.0
 
 var active_fn: Callable             ## func(building id) -> bool (economy.is_active)
+## func() -> int (economy._source_rev): moves when a building's source (the
+## trees of a Woodcutter) may have changed, which changes who really works.
+var source_rev_fn: Callable
 var pool := 0
 var assigned: Dictionary = {}
 var founded := false                ## the start villagers came already
@@ -61,6 +64,7 @@ var auto := AutoJobs.new()
 
 var _filled: Dictionary = {}
 var _dirty := true
+var _src_rev := 0                   ## source_rev_fn() when _filled was worked out
 var _food_left := 0.0
 var _food_ok := true
 
@@ -218,7 +222,7 @@ func _on_removed(_id: int, _info: Dictionary) -> void:
 
 ## People working in building `id` (its filled slots).
 func filled(id: int) -> int:
-	if _dirty:
+	if _dirty or _source_moved():
 		_allocate()
 	return int(_filled.get(id, 0))
 
@@ -238,8 +242,15 @@ func mood_mult(id: int) -> float:
 	return float(mult.get(job, 1.0)) if job != "" else 1.0
 
 
+## A building's source (trees) came or went since _filled was worked out: who
+## really works changed although no building and no job did.
+func _source_moved() -> bool:
+	return source_rev_fn.is_valid() and int(source_rev_fn.call()) != _src_rev
+
+
 func _allocate() -> void:
 	_dirty = false
+	_src_rev = int(source_rev_fn.call()) if source_rev_fn.is_valid() else 0
 	_filled = {}
 	var all := model.buildings_view()
 	for j in ids():
@@ -258,7 +269,7 @@ func _allocate() -> void:
 
 ## People of `job` that really work (their building is active).
 func working(job: String) -> int:
-	if _dirty:
+	if _dirty or _source_moved():
 		_allocate()
 	var n := 0
 	for id in _filled:
@@ -290,6 +301,8 @@ func groups() -> Array:
 
 ## Seconds of game time. `e` = this city's Economy.
 func tick(e: Economy, delta: float) -> void:
+	if not _dirty and _source_moved():
+		_touch()   # people start / stop working: walkers and carriers plan again
 	_tick_food(e, delta)
 	_tick_arrive(e, delta)
 	_tick_leave(e, delta)
@@ -313,7 +326,26 @@ func _tick_food(e: Economy, delta: float) -> void:
 
 
 func can_arrive(e: Economy) -> bool:
-	return welcome and _food_ok and pool < cap and e.population_capacity() - e.pop_used() >= 1
+	return bool(arrival_status(e).ok)
+
+
+## Why no newcomer is on the way, or how long until the next one:
+## {"ok": bool, "seconds": float (time to the next villager when ok), "reason":
+## plain words ("" when ok)}. Same test as can_arrive, checked in the order a
+## player meets the blockers: Houses (the usual one), then Food, then the
+## city's impressiveness cap, then the welcome gate (impress.gd). The People
+## panel shows this line (people_panel.gd).
+func arrival_status(e: Economy) -> Dictionary:
+	if e.population_capacity() - e.pop_used() < 1:
+		return {"ok": false, "seconds": 0.0, "reason": "Build a House for a new villager"}
+	if not _food_ok:
+		return {"ok": false, "seconds": 0.0, "reason": "New villagers need more Food"}
+	if pool >= cap:
+		return {"ok": false, "seconds": 0.0, "reason": "The town is full: grow the map"}
+	if not welcome:
+		return {"ok": false, "seconds": 0.0, "reason": "Make the village more impressive for newcomers"}
+	var left := (1.0 - arrive) * maxf(arrive_seconds, 0.01) / maxf(speed, 0.01)
+	return {"ok": true, "seconds": left, "reason": ""}
 
 
 func _tick_arrive(e: Economy, delta: float) -> void:

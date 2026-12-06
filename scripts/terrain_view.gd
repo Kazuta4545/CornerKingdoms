@@ -40,6 +40,14 @@ const CHUNK := 16                ## tiles per chunk side
 
 var _chunks := {}                ## Vector2i key -> Chunk
 var _water_layers: Array = []    ## WaterLayer of every chunk with water (redrawn on a water frame)
+## Every ground, rock, decor, water and shore tile in ONE texture (setup builds
+## it), each with a 1 px extruded border, plus a white block for the plain
+## rectangles (grid lines, rock edges). The tiles above are AtlasTextures into
+## it, so a chunk is drawn in a draw call or two instead of one per texture
+## change (five grass tiles picked by hash: ~200 calls a chunk, 1200+ a frame,
+## which a phone or Firefox's WebGL pays for every frame).
+var _atlas: ImageTexture = null
+var _white := Rect2()            ## region of the white block (inset)
 
 
 ## One chunk: asks the terrain view to draw its tiles (all but water).
@@ -69,6 +77,7 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 	show_behind_parent = true
 	model.bounds_changed.connect(_on_grown)   # map growth
 	model.terrain_changed.connect(_on_terrain_changed)
+	model.terrain_changed_many.connect(_on_terrain_changed_many)
 	var dir := TERRAIN_DIR if biome == "" else TERRAIN_DIR + biome + "/"
 	var ground := "grass_%d.png" if biome == "" else "ground_%d.png"
 	var liquid := TERRAIN_DIR + "water_%d.png" if biome == "" else dir + "liquid_%d.png"
@@ -91,7 +100,71 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 		for v in [1, 2, 3]:
 			if ResourceLoader.exists(dir + "decor_%d.png" % v):
 				_decor.append(load(dir + "decor_%d.png" % v))
+	_build_atlas()
 	_make_chunks()
+
+
+## Packs every tile texture into `_atlas` and swaps each for an AtlasTexture
+## into it (the same pixels, so the land looks exactly as before).
+func _build_atlas() -> void:
+	var tiles: Array[Texture2D] = []
+	for list in [_grass, _water, _rock, _decor, _shore]:
+		for t in list:
+			if t != null and not tiles.has(t):
+				tiles.append(t)
+	var cell := Vector2i(4, 4)   # at least room for the white block
+	for t in tiles:
+		cell = cell.max(Vector2i(t.get_size()))
+	cell += Vector2i(2, 2)       # 1 px border each side
+	var cols := 8
+	var rows := ceili(float(tiles.size() + 1) / cols)
+	var img := Image.create_empty(cols * cell.x, rows * cell.y, false, Image.FORMAT_RGBA8)
+	var regions := {}
+	for i in tiles.size():
+		var src := tiles[i].get_image()
+		if src == null:
+			return   # no pixels to read (should not happen): keep the plain textures
+		if src.is_compressed():
+			src.decompress()
+		src.convert(Image.FORMAT_RGBA8)
+		var at := Vector2i(i % cols, i / cols) * cell + Vector2i.ONE
+		var sz := src.get_size()
+		img.blit_rect(src, Rect2i(Vector2i.ZERO, sz), at)
+		# extrude the edges by 1 px so a zoomed-out sample never reaches the neighbour
+		img.blit_rect(src, Rect2i(0, 0, sz.x, 1), at + Vector2i(0, -1))
+		img.blit_rect(src, Rect2i(0, sz.y - 1, sz.x, 1), at + Vector2i(0, sz.y))
+		img.blit_rect(src, Rect2i(0, 0, 1, sz.y), at + Vector2i(-1, 0))
+		img.blit_rect(src, Rect2i(sz.x - 1, 0, 1, sz.y), at + Vector2i(sz.x, 0))
+		img.set_pixelv(at + Vector2i(-1, -1), src.get_pixel(0, 0))
+		img.set_pixelv(at + Vector2i(sz.x, -1), src.get_pixel(sz.x - 1, 0))
+		img.set_pixelv(at + Vector2i(-1, sz.y), src.get_pixel(0, sz.y - 1))
+		img.set_pixelv(at + sz, src.get_pixel(sz.x - 1, sz.y - 1))
+		regions[tiles[i]] = Rect2(at, sz)
+	var w := tiles.size()
+	var wat := Vector2i(w % cols, w / cols) * cell
+	img.fill_rect(Rect2i(wat, cell), Color.WHITE)
+	_white = Rect2(Vector2(wat) + Vector2(cell) / 2.0 - Vector2.ONE, Vector2(2, 2))
+	_atlas = ImageTexture.create_from_image(img)
+	var swap := func(t: Texture2D) -> Texture2D:
+		if t == null:
+			return null
+		var a := AtlasTexture.new()
+		a.atlas = _atlas
+		a.region = regions[t]
+		return a
+	for list in [_grass, _water, _rock, _decor]:
+		for i in list.size():
+			list[i] = swap.call(list[i])
+	for i in _shore.size():
+		_shore[i] = swap.call(_shore[i])
+
+
+## A plain rectangle from the atlas's white block (same draw call as the tiles).
+func _rect(ci: CanvasItem, r: Rect2, color: Color) -> void:
+	if _atlas == null:
+		ci.draw_rect(r, color)
+	else:
+		ci.draw_texture_rect_region(_atlas, r, _white, color)
 
 
 func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
@@ -102,14 +175,21 @@ func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
 ## its chunk is drawn again, and the chunks of its four neighbours, whose
 ## shore and rock edges may depend on it.
 func _on_terrain_changed(cell: Vector2i) -> void:
+	_on_terrain_changed_many([cell])
+
+
+## Many tiles at once (a batch of trees): each chunk touched is refilled and
+## drawn again once.
+func _on_terrain_changed_many(cells: Array) -> void:
 	var done := {}
-	for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-		var ch: Chunk = _chunks.get(chunk_key(cell + d))
-		if ch == null or done.has(ch):
-			continue
-		done[ch] = true
-		_fill_water(ch)
-		ch.queue_redraw()
+	for cell in cells:
+		for d in [Vector2i.ZERO, Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var ch: Chunk = _chunks.get(chunk_key(cell + d))
+			if ch == null or done.has(ch):
+				continue
+			done[ch] = true
+			_fill_water(ch)
+			ch.queue_redraw()
 
 
 ## Key of the chunk holding tile `c`.
@@ -195,7 +275,7 @@ func redraw_water() -> void:
 func _process(delta: float) -> void:
 	if not animate:
 		return
-	anim_time += delta
+	anim_time += GameSpeed.real_delta(delta)   # shimmering water keeps real seconds
 	var f := floori(anim_time * WATER_FPS) % 2
 	if f != _frame:
 		_frame = f
@@ -213,17 +293,17 @@ func grass_for(x: int, y: int) -> Texture2D:
 ## Obstacle tile: biome rock texture, dark 1 px edge on sides that end the block.
 func _draw_rock(ci: CanvasItem, c: Vector2i, at: Vector2) -> void:
 	if _rock.is_empty():
-		ci.draw_rect(Rect2(at, Vector2(TILE, TILE)), COLOR_ROCK)
+		_rect(ci, Rect2(at, Vector2(TILE, TILE)), COLOR_ROCK)
 	else:
 		ci.draw_texture(_rock[absi(hash(c)) % _rock.size()], at)
 	if model.terrain_at(c + Vector2i.DOWN) != "rock":
-		ci.draw_rect(Rect2(at + Vector2(0, TILE - 1), Vector2(TILE, 1)), COLOR_ROCK_EDGE)
+		_rect(ci, Rect2(at + Vector2(0, TILE - 1), Vector2(TILE, 1)), COLOR_ROCK_EDGE)
 	if model.terrain_at(c + Vector2i.RIGHT) != "rock":
-		ci.draw_rect(Rect2(at + Vector2(TILE - 1, 0), Vector2(1, TILE)), COLOR_ROCK_EDGE)
+		_rect(ci, Rect2(at + Vector2(TILE - 1, 0), Vector2(1, TILE)), COLOR_ROCK_EDGE)
 	if model.terrain_at(c + Vector2i.UP) != "rock":
-		ci.draw_rect(Rect2(at, Vector2(TILE, 1)), COLOR_ROCK_EDGE)
+		_rect(ci, Rect2(at, Vector2(TILE, 1)), COLOR_ROCK_EDGE)
 	if model.terrain_at(c + Vector2i.LEFT) != "rock":
-		ci.draw_rect(Rect2(at, Vector2(1, TILE)), COLOR_ROCK_EDGE)
+		_rect(ci, Rect2(at, Vector2(1, TILE)), COLOR_ROCK_EDGE)
 
 
 ## N=1 E=2 S=4 W=8 for each side that is also water.
@@ -251,7 +331,7 @@ func draw_chunk(ch: CanvasItem) -> void:
 			elif kind == "rock":
 				_draw_rock(ch, c, at)
 			elif _grass.is_empty():
-				ch.draw_rect(Rect2(at, Vector2(TILE, TILE)), COLOR_TILE_A if (x + y) % 2 == 0 else COLOR_TILE_B)
+				_rect(ch, Rect2(at, Vector2(TILE, TILE)), COLOR_TILE_A if (x + y) % 2 == 0 else COLOR_TILE_B)
 			else:
 				ch.draw_texture(grass_for(x, y), at)
 				if not _decor.is_empty() and kind == "":
@@ -261,9 +341,9 @@ func draw_chunk(ch: CanvasItem) -> void:
 	# Grid lines on every tile edge inside the land (not on its outer edge).
 	var land := model.bounds
 	for i in range(maxi(r.position.x, land.position.x + 1), r.end.x):
-		ch.draw_rect(Rect2(i * TILE, r.position.y * TILE, 1, r.size.y * TILE), COLOR_GRID_LINE)
+		_rect(ch, Rect2(i * TILE, r.position.y * TILE, 1, r.size.y * TILE), COLOR_GRID_LINE)
 	for i in range(maxi(r.position.y, land.position.y + 1), r.end.y):
-		ch.draw_rect(Rect2(r.position.x * TILE, i * TILE, r.size.x * TILE, 1), COLOR_GRID_LINE)
+		_rect(ch, Rect2(r.position.x * TILE, i * TILE, r.size.x * TILE, 1), COLOR_GRID_LINE)
 
 
 ## Draws water layer `w`: each water tile, its shore overlay and the grid
@@ -280,6 +360,6 @@ func draw_water(w: CanvasItem) -> void:
 		if s:
 			w.draw_texture(s, at)
 		if c.x > land.position.x:
-			w.draw_rect(Rect2(at, Vector2(1, TILE)), COLOR_GRID_LINE)
+			_rect(w, Rect2(at, Vector2(1, TILE)), COLOR_GRID_LINE)
 		if c.y > land.position.y:
-			w.draw_rect(Rect2(at, Vector2(TILE, 1)), COLOR_GRID_LINE)
+			_rect(w, Rect2(at, Vector2(TILE, 1)), COLOR_GRID_LINE)

@@ -11,8 +11,8 @@ extends PanelContainer
 ## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
 ## button to repeat (touch). Every button reacts in a bigger square than it is
 ## drawn (at least 16 x 16 px, `SkinBox`), so a finger on a phone finds it. `Auto` gives every idle villager a job at once and
-## `Always` keeps doing that for newcomers (auto_jobs.gd; no shortcut key: A is
-## the camera's left key). The Farm, Quarry ... only offer slots; this panel
+## `Always` keeps doing that for newcomers (auto_jobs.gd); the Auto press is
+## also the G key, the button's tip says so. The Farm, Quarry ... only offer slots; this panel
 ## is where people are assigned. The game keeps running while it is open.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
@@ -33,11 +33,19 @@ const PM_HIT := Vector2(16, 22)       ## as tall as a job row allows
 const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
 const FLASH_SECONDS := 3.0
-const AUTO_TIP := "Fills idle villagers: Food first, then what you lack"
+const AUTO_TIP := "Auto (G): Food first, then what you lack"
 const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
 const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
 const CLOSE_TIP := "Close (V or Esc)"
 const DEFAULT_TIP := "Tap or hover a job. Hold + / - to repeat."
+## The panel is 212 px wide; a reason that does not fit is said in short here
+## (measure_fit, the same way the status line is checked).
+const ARRIVAL_SHORT := {
+	"Build a House for a new villager": "Build a House: no room",
+	"New villagers need more Food": "New villagers need Food",
+	"The town is full: grow the map": "The town is full",
+	"Make the village more impressive for newcomers": "Not impressive enough",
+}
 const COL_TITLE := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_BAD := Color("d9714a")
@@ -47,6 +55,7 @@ const WANT_TINT := Color("ff8a6a")   ## unmet desire icons glow red-orange
 var main: Node
 var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row dict
 var status: Label
+var arrival: Label                 ## "Next villager in 12 s" or why nobody comes
 var info: Label
 var close_button: Button
 var auto_button: Button            ## one fill now (AutoJobs.run)
@@ -71,7 +80,7 @@ func build(p_main: Node, top: float) -> void:
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)   # (the 16 px title row has its own 2 px below the buttons; the panel stays 177 px)
+	v.add_theme_constant_override("separation", 0)   # (the 16 px title row has its own 2 px below the buttons; the panel stays 189 px, under the 190 limit)
 	add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 0)   # the hit areas touch; the drawn buttons keep 4 px gaps
@@ -99,6 +108,9 @@ func build(p_main: Node, top: float) -> void:
 	close_button.mouse_entered.connect(_set_hover.bind("close"))
 	close_button.mouse_exited.connect(_leave.bind("close"))
 	head.add_child(close_button)
+	arrival = UiKit.label("")
+	arrival.clip_text = true
+	v.add_child(arrival)
 	status = UiKit.label("")
 	status.clip_text = true
 	v.add_child(status)
@@ -311,18 +323,27 @@ func _leave(h: String) -> void:
 		_hover = ""
 
 
-## Auto: give every idle villager a job now (auto_jobs.gd), say what happened.
-func _on_auto() -> void:
+## Auto (G key or the Auto button): give every idle villager a job now
+## (auto_jobs.gd), say what happened. The panel may be closed: then only the
+## message line shows the result (no info line to keep it on).
+func give_jobs() -> void:
 	var jobs := _jobs()
 	if jobs == null:
 		return
 	var res := jobs.auto.run(main.economy)
-	_hover = "auto"   # (a tap may arrive without a hover first)
-	_flash_owner = "auto"
-	_flash = str(res.text)
-	_flash_left = FLASH_SECONDS
-	main.show_message(_flash)
+	var text := str(res.text)
+	if visible:
+		_hover = "auto"   # (a tap may arrive without a hover first)
+		_flash_owner = "auto"
+		_flash = text
+		_flash_left = FLASH_SECONDS
+	# The status line gets the short form when the whole list does not fit (N8).
+	main.show_message(main.toolbar.fit_status(text, str(res.get("short", text))))
 	refresh()
+
+
+func _on_auto() -> void:
+	give_jobs()
 
 
 func _on_latch(on: bool) -> void:
@@ -336,6 +357,7 @@ func _on_latch(on: bool) -> void:
 func open() -> void:
 	visible = true
 	refresh()
+	_hint_check()
 
 
 func close() -> void:
@@ -343,6 +365,14 @@ func close() -> void:
 	_hold = {}
 	_hover = ""
 	_flash_left = 0.0
+	_hint_check()
+
+
+## The tutorial banner sits where the panel's bottom edge is: let it move at
+## once instead of waiting for its next check (every 0.25 s, tutorial.gd).
+func _hint_check() -> void:
+	if main and main.village and main.village.tutorial:
+		main.village.tutorial.check()
 
 
 func toggle() -> void:
@@ -359,6 +389,7 @@ func is_open() -> bool:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	delta = GameSpeed.real_delta(delta)   # flashing / press-and-hold keep real seconds
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	if not _hold.is_empty():
 		_hold.t -= delta
@@ -379,6 +410,7 @@ func refresh() -> void:
 	status.text = "Pop %d/%d  Idle %d%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
 		"  Hungry!" if e.is_hungry() else ""]
 	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
+	_refresh_arrival(jobs, e)
 	latch_button.set_pressed_no_signal(jobs.auto.latch)
 	latch_button.text = "Always ON" if jobs.auto.latch else "Always OFF"
 	for g in rows:
@@ -418,6 +450,30 @@ func refresh() -> void:
 
 func _desires() -> Desires:
 	return main.town.desires if main and main.town else null
+
+
+## The line at the top: how long until the next villager, or why nobody comes
+## (Jobs.arrival_status). Updates live; a countdown changes once a second.
+func _refresh_arrival(jobs: Jobs, e: Economy) -> void:
+	var st := jobs.arrival_status(e)
+	var secs := ceili(float(st.seconds))
+	var full := ("Next villager in %d s" % secs) if bool(st.ok) else str(st.reason)
+	var short := ("Next villager %d s" % secs) if bool(st.ok) else str(ARRIVAL_SHORT.get(str(st.reason), st.reason))
+	var text := fit_text(arrival, full, short)
+	if arrival.text != text:
+		arrival.text = text
+	var col: Color = COL_DIM if bool(st.ok) else COL_WARN
+	if arrival.get_theme_color("font_color") != col:
+		arrival.add_theme_color_override("font_color", col)
+
+
+## `full` when it fits the label's width in its own font, else `short`: the
+## panel's fit check (the status line measures itself the same way, N8).
+static func fit_text(l: Label, full: String, short: String) -> String:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var w := l.size.x if l.size.x > 0.0 else float(WIDTH - 8)
+	return full if font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w else short
 
 
 ## Icons of what group `g` wants and lacks (red-orange), the group's name takes

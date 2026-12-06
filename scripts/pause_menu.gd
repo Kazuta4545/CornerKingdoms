@@ -8,7 +8,10 @@ extends Control
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
 ##                  on/off, Always on top on/off (desktop only), Window [Reset]
 ##                  (desktop only: back to the corner), Difficulty slider (50-200 %, step 25, takes effect
-##                  at once, name under it), Size dropdown
+##                  at once, name under it), Game speed button (x1 / x2 / x3,
+##                  each click goes up one and wraps, takes effect at once), Phone
+##                  layout button (Auto / Off: the portrait deck on a phone, or
+##                  today's square; web build only, takes effect at once), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
@@ -46,12 +49,20 @@ var on_load: Callable
 var has_save: Callable
 ## func(pct: int): the Difficulty slider moved.
 var on_difficulty_changed: Callable
+## func(speed: int): the Game speed button was clicked (1, 2 or 3).
+var on_speed_changed: Callable
+## func(mode: String): the Phone layout button was clicked ("auto" or "off").
+var on_phone_layout_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
 var on_window_reset: Callable
 ## func(map_id: String): start a new game ("" = same map).
 var on_new_game: Callable
+## Set by open_settings_from_start(): the start screen to go back to. Back and
+## Esc on the Settings page then return there instead of to the menu page (the
+## menu stays out of the way; the game is still paused by the start screen).
+var start_back: Callable = Callable()
 ## New game page (map picker): map name, biome, caves, preview, < > and Start.
 var new_page: VBoxContainer
 var new_button: Button            ## "New game" on the menu page
@@ -74,6 +85,9 @@ var message: Label               ## result of Save / Load on the menu page
 var difficulty_slider: HSlider
 var difficulty_value: Label
 var difficulty_name: Label
+var speed_button: Button         ## "Game speed" row: x1 -> x2 -> x3 -> x1
+var phone_button: Button         ## "Phone layout" row: Auto <-> Off (web build)
+var phone_row: HBoxContainer
 var _armed := ""                 ## slot whose Load was clicked once (asks again)
 var settings_page: VBoxContainer
 var resume_button: Button
@@ -193,6 +207,16 @@ func build(p_settings: SettingsStore) -> void:
 	_show_difficulty()
 	difficulty_slider.value_changed.connect(_on_difficulty)
 
+	speed_button = _toggle_row("Game speed", press_speed)
+	_show_speed()
+
+	# The portrait layout only exists in a browser (the Windows exe is always the
+	# 256 x 256 square), so the row is hidden on everything else.
+	phone_button = _toggle_row("Phone layout", press_phone_layout)
+	phone_row = phone_button.get_parent()
+	_show_phone_layout()
+	phone_row.visible = WindowSizer.is_web()
+
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
 	size_row.add_child(UiKit.label("Size", 22))
@@ -207,7 +231,7 @@ func build(p_settings: SettingsStore) -> void:
 		on_top_row.visible = false
 		window_row.visible = false
 
-	back_button = _button("Back", show_main)
+	back_button = _button("Back", _settings_back)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)
 
@@ -283,6 +307,7 @@ func open() -> void:
 func close() -> void:
 	if not visible or fallen:
 		return
+	start_back = Callable()
 	size_picker.get_popup().hide()
 	visible = false
 	get_tree().paused = false
@@ -356,6 +381,36 @@ func show_settings() -> void:
 	new_page.visible = false
 	refresh_sizes()
 	panel.reset_size()
+
+
+## The start screen's Settings button: this page alone, before a game is
+## running. Back (or Esc) goes to `start_back` instead of the menu page, and the
+## game stays paused. main.open_menu_settings() sets start_back and calls this.
+func open_settings_from_start() -> void:
+	visible = true
+	get_tree().paused = true
+	set_message("")
+	_hide_extra()
+	main_page.visible = false
+	fallen_page.visible = false
+	new_page.visible = false
+	settings_page.visible = true
+	refresh_sizes()
+	panel.reset_size()
+	opened.emit()
+
+
+## Settings page Back (and Esc): the start screen when it was opened from
+## there, else the menu page.
+func _settings_back() -> void:
+	if start_back.is_valid():
+		var c := start_back
+		start_back = Callable()
+		visible = false
+		settings.save()
+		c.call()
+		return
+	show_main()
 
 
 ## The Keep fell: pause and show only the fallen page (it can't be closed;
@@ -467,7 +522,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if new_page.visible:
 			new_back.pressed.emit()
 		elif settings_page.visible:
-			show_main()
+			_settings_back()
 		else:
 			close()
 		get_viewport().set_input_as_handled()
@@ -502,6 +557,43 @@ func _on_difficulty(v: float) -> void:
 func _show_difficulty() -> void:
 	_show_percent(difficulty_value, settings.difficulty)
 	difficulty_name.text = "Difficulty: " + SettingsStore.difficulty_name(settings.difficulty)
+
+
+## Game speed button: each click goes x1 -> x2 -> x3 -> x1.
+func press_speed() -> void:
+	set_speed(settings.speed % SettingsStore.SPEED_MAX + 1)
+
+
+## Store speed `n` (cleaned to 1..3), tell main at once and save.
+func set_speed(n: int) -> void:
+	settings.speed = SettingsStore.clean_speed(n)
+	_show_speed()
+	if on_speed_changed.is_valid():
+		on_speed_changed.call(settings.speed)
+	settings.save()
+
+
+func _show_speed() -> void:
+	speed_button.text = "x%d" % settings.speed
+
+
+## Phone layout button: each click goes Auto -> Off -> Auto.
+func press_phone_layout() -> void:
+	set_phone_layout("off" if settings.phone_layout != "off" else "auto")
+
+
+## Store the phone layout ("auto" = the screen decides, "off" = the square), tell
+## main at once (phone_canvas plans again) and save.
+func set_phone_layout(mode: String) -> void:
+	settings.phone_layout = SettingsStore.clean_phone_layout(mode)
+	_show_phone_layout()
+	if on_phone_layout_changed.is_valid():
+		on_phone_layout_changed.call(settings.phone_layout)
+	settings.save()
+
+
+func _show_phone_layout() -> void:
+	phone_button.text = "Off" if settings.phone_layout == "off" else "Auto"
 
 
 ## Turn the 1 px screen shake on or off (saved at once).

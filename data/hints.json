@@ -2,18 +2,19 @@
   "info": "Tutorial hints (scripts/tutorial.gd). At most one shows, the first whose 'show' condition is true and that isn't done. Done when its 'done' condition is true ('seen' = after 'seconds' on screen); done hints never come back (settings.cfg [tutorial]). Text: 10 words or fewer. Condition names are coded in tutorial.gd.",
   "hints": [
     { "id": "keep", "text": "Place your Keep on open grass", "show": "no_keep", "done": "keep" },
-    { "id": "shop", "text": "Press B to open the shop", "show": "shop_closed", "done": "shop_opened" },
+    { "id": "shop", "text": "Press B to open the shop", "touch": "Tap a building, then the map", "show": "shop_closed", "done": "shop_opened" },
     { "id": "house", "text": "Build a House to grow", "show": "no_house", "done": "house" },
     { "id": "ring", "text": "Every building grows your ring of land", "show": "has_house", "done": "seen", "seconds": 6 },
     { "id": "farm", "text": "Farms make food: build one", "show": "no_farm", "done": "farm" },
-    { "id": "people", "text": "Press V: send idle villagers to work", "show": "idle_slots", "done": "seen", "seconds": 8 },
-    { "id": "wood", "text": "Woodcutters chop trees near a Storehouse", "show": "no_woodcutter", "done": "woodcutter" },
+    { "id": "people", "text": "Press V: send idle villagers to work", "touch": "Tap People to send villagers to work", "show": "idle_slots", "done": "seen", "seconds": 8 },
+    { "id": "wood", "text": "Woodcutters chop trees, then plant new ones", "show": "no_woodcutter", "done": "woodcutter" },
     { "id": "locked", "text": "Grey buildings unlock when you meet their goal", "show": "shop_has_locks", "done": "seen", "seconds": 6 },
     { "id": "barracks", "text": "Build a Barracks to train soldiers", "show": "no_barracks", "done": "barracks" },
-    { "id": "train", "text": "Click the Barracks to train soldiers", "show": "no_soldiers", "done": "soldiers" },
-    { "id": "attack", "text": "Q selects soldiers; right click enemies to attack", "show": "first_cave", "done": "cave" },
+    { "id": "train", "text": "Click the Barracks to train soldiers", "touch": "Tap the Barracks to train soldiers", "show": "no_soldiers", "done": "soldiers" },
+    { "id": "attack", "text": "Q selects soldiers; right click enemies to attack", "touch": "Tap a soldier, then tap an enemy", "show": "first_cave", "done": "cave" },
     { "id": "caves", "text": "Clear every cave to grow the land", "show": "more_caves", "done": "grown" },
     { "id": "edge", "text": "New caves wait at the edge", "show": "grown", "done": "seen", "seconds": 6 },
-    { "id": "camp", "text": "Beat a camp's six guards to win it", "show": "camp_near", "done": "camp_won" }
+    { "id": "camp", "text": "Beat a camp's six guards to win it", "show": "camp_near", "done": "camp_won" },
+    { "id": "villagers", "text": "Houses bring new villagers", "show": "villager_room_short", "done": "seen", "seconds": 6 }
   ]
 }

@@ -242,7 +242,7 @@ func test_texts() -> void:
 	for h in hints.hints:
 		if h.id == "wood":
 			wood_hint = h.text
-	check(wood_hint == "Woodcutters chop trees near a Storehouse" and wood_hint.split(" ").size() <= 10, "tutorial hint: '%s'" % wood_hint)
+	check(wood_hint == "Woodcutters chop trees, then plant new ones" and wood_hint.split(" ").size() <= 10, "tutorial hint: '%s'" % wood_hint)
 
 
 func test_plain_catalog() -> void:

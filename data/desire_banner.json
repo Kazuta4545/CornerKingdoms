@@ -1,0 +1,41 @@
+{
+  "info": "Desire banner (scripts/desire_banner.gd, village mode): a flag next to the Keep that shows the town's top unmet wants as icons (data/desires.json decides what a want is). Rank of a want = sum over the groups that miss it of desire weight x people in that group (empty groups do not count). Sizes are game px. box = the sprite box (pole + cloth + sway room), anchored on the bottom of the spot tile; cloth = where the cloth sits inside the box; icon_area = the rows (inside the box) the icon stack is centred in; icon pitch 7 lets neighbouring 8 px icons share their outline row. sway: frames[f][band] = x shift of cloth band `band` (band_rows tall) in frame f; sequence = the frame order played at fps. tools/make_sprites.py draws the cloth frames from this file, keep it the only place for these numbers. hit_min = the click / tap area is never smaller than this on either side.",
+  "max_icons": 3,
+  "refresh": 0.25,
+  "hit_min": 16,
+  "box": [18, 32],
+  "box_dx": 1,
+  "cloth": { "x": 4, "y": 5, "w": 12, "h": 26, "notch": 3 },
+  "icon_size": 8,
+  "icon_pitch": 7,
+  "icon_x": 2,
+  "icon_area": [6, 27],
+  "sway": {
+    "fps": 1.5,
+    "sequence": [0, 1, 2, 1],
+    "band_rows": 9,
+    "frames": [[0, 0, 0], [0, 1, 1], [0, 1, 2]]
+  },
+  "icons": {
+    "shelter": "home",
+    "food": "food",
+    "wood": "wood",
+    "safety": "safety",
+    "market": "market",
+    "rest": "rest"
+  },
+  "group_names": {
+    "farmer": "Farmers",
+    "woodcutter": "Woodcutters",
+    "miner": "Miners",
+    "trader": "Traders",
+    "idle": "Idle villagers"
+  },
+  "text": {
+    "title_wants": "Villagers want",
+    "title_content": "Villagers are content",
+    "content_line": "Nothing is missing.",
+    "hover_content": "Villagers are content"
+  },
+  "panel": { "width": 200, "text_width": 178 }
+}

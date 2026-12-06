@@ -8,6 +8,13 @@ const port=+process.argv[2], d=process.argv[3], waitTotal=+process.argv[4];
       return {n:f.length,mean:dl.reduce((a,b)=>a+b,0)/dl.length,p50:dl[Math.floor(dl.length/2)],p95:dl[Math.floor(dl.length*0.95)],max:dl[dl.length-1]}});
     console.log('FRAME', label, JSON.stringify(r)); };
   await probe('title/empty', 8000);
+  // The start screen comes up before any map: tap Start game (a new game on a
+  // random map). The page prints the button's spot in canvas px.
+  const start = g.logs.filter(([t, m]) => m.startsWith('start_screen: start ')).pop();
+  if (start) {
+    const [sx, sy, sw, sh] = start[1].slice('start_screen: start '.length).trim().split(' ').map(Number);
+    await g.tap(sx + sw / 2, sy + sh / 2, 4000);
+  } else console.log('START: the page never printed start_screen: start');
   await g.tap(120,90,1500); await g.tap(36,234,1000);
   await g.tap(47,234,500); await g.tap(185,130,900);   // House
   await g.tap(70,234,500); await g.tap(185,172,900);   // Farm

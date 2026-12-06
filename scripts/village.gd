@@ -22,6 +22,7 @@ const TutorialScript := preload("res://scripts/tutorial.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const CampsScript := preload("res://scripts/camps.gd")
 const PeoplePanelScript := preload("res://scripts/people_panel.gd")
+const DesireBannerScript := preload("res://scripts/desire_banner.gd")
 const ImpressMeterScript := preload("res://scripts/impress_meter.gd")
 const DATA_PATH := "res://data/village.json"
 
@@ -104,6 +105,10 @@ func wire_town(t: RefCounted) -> void:
 		t.view.add_child(t.camps)
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
+	if t.banner == null and t.desires:   # the flag beside the Keep that shows what the villagers want
+		t.banner = DesireBannerScript.new()
+		t.view.add_child(t.banner)
+		t.banner.setup(main, t)
 	shop.evaluate(t, true)
 
 
@@ -112,9 +117,11 @@ func _goal_allowed(type: Dictionary, i: int) -> bool:
 	return i < main.towns.size() and shop.is_unlocked(main.towns[i], str(type.get("id", "")))
 
 
-## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer".
+## The Always switch gave idle villagers jobs in city `i`: "Auto: 2 Farmer"
+## ("Auto: 5 got jobs" when the whole list does not fit the status line).
 func _on_auto_assigned(res: Dictionary, i: int) -> void:
-	main.towns[i].notify(str(res.text), main.MESSAGE_SECONDS)
+	var text := str(res.text)
+	main.towns[i].notify(main.toolbar.fit_status(text, str(res.get("short", text))), main.MESSAGE_SECONDS)
 
 
 func emit_event(n: String, data: Dictionary = {}) -> void:
@@ -167,7 +174,7 @@ func _on_trained(_id: int, units: Array, i: int) -> void:
 ## B key / shop buttons.
 func toggle_shop() -> void:
 	if main.dungeons and main.dungeons.viewing != "":
-		main.show_message("Building is in the town: T for town view")
+		main.show_message("Building is in the town: " + main.town_view_hint())
 		return
 	main.toolbar.toggle_shop()
 
@@ -217,11 +224,20 @@ func toggle_people() -> void:
 		people_panel.close()
 		return
 	if main.dungeons and main.dungeons.viewing != "":
-		main.show_message("Villagers live in the town: T for town view")
+		main.show_message("Villagers live in the town: " + main.town_view_hint())
 		return
 	main.research_panel.close()
 	people_panel.open()
 	people_opened = true
+
+
+## G key / the Auto button: every idle villager of this city gets a job now.
+## In the dungeon view the villagers are not on screen: say so, exactly as V.
+func give_jobs() -> void:
+	if main.dungeons and main.dungeons.viewing != "":
+		main.show_message("Villagers live in the town: " + main.town_view_hint())
+		return
+	people_panel.give_jobs()
 
 
 func _show_impress() -> void:

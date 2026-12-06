@@ -29,6 +29,7 @@ var model: GridModel
 var catalog: BuildingCatalog
 var animate := true          ## false = freeze (screenshots / pixel tests)
 var walkers: Array[Dictionary] = []
+var _old: Dictionary = {}   ## during _plan(): the villagers of the last plan, by Vector2i(home, work)
 var jobs: Jobs = null        ## village mode: villagers = filled job slots
 var astar := AStarGrid2D.new()
 var _frames: Array = []      ## [variant][frame] -> Texture2D
@@ -46,6 +47,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	model.building_placed.connect(_on_building_placed)
 	model.building_removed.connect(_on_building_removed)
 	model.terrain_changed.connect(_on_terrain_changed)
+	model.terrain_changed_many.connect(_on_terrain_changed_many)
 	model.bounds_changed.connect(func(_o, _n): rebuild())   # map growth
 	rebuild()
 
@@ -72,6 +74,13 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 ## A map object broke (its "object" terrain cleared): paths may open up.
 func _on_terrain_changed(cell: Vector2i) -> void:
 	_cell(cell)
+	replan()
+
+
+## Many tiles at once (a batch of trees): every tile set, then one re-plan.
+func _on_terrain_changed_many(cells: Array) -> void:
+	for c in cells:
+		_cell(c)
 	replan()
 
 
@@ -173,6 +182,32 @@ func door_of(id: int, toward: Vector2) -> Vector2i:
 	return best
 
 
+## Every walkable tile next to building `id`, best first (door_of() is the
+## first one): a front tile that is a cut-off pocket is not the only way in.
+func doors_of(id: int, toward: Vector2) -> Array[Vector2i]:
+	var info := model.get_building(id)
+	var found: Dictionary = {}   # tile -> [score, order]
+	var order := 0
+	for cell in model.footprint(info.origin, info.size):
+		for dir in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP]:
+			var n: Vector2i = cell + dir
+			order += 1
+			if model.building_at(n) == id or not is_walkable(n):
+				continue
+			var d := Vector2(n).distance_to(toward) + (0.0 if dir == Vector2i.DOWN else 0.5)
+			if not found.has(n) or d < found[n][0]:
+				found[n] = [d, order]
+	var tiles: Array = found.keys()
+	tiles.sort_custom(func(a, b):
+		var fa: Array = found[a]
+		var fb: Array = found[b]
+		return fa[0] < fb[0] or (fa[0] == fb[0] and fa[1] < fb[1]))
+	var out: Array[Vector2i] = []
+	for t in tiles:
+		out.append(t)
+	return out
+
+
 # --- Villagers ----------------------------------------------------------------
 
 ## Re-plan everyone (called whenever a building is placed or removed).
@@ -185,10 +220,18 @@ func rebuild() -> void:
 ## Village mode: one walker per FILLED slot (jobs.gd), not per slot.
 func replan() -> void:
 	_plan()
+	_old = {}   # (the villagers of the last plan were only kept for _add_walker)
 	replanned.emit()
 
 
 func _plan() -> void:
+	# Villagers whose route did not change keep walking (see _add_walker).
+	_old = {}
+	for w in walkers:
+		var key := Vector2i(int(w.home), int(w.work))
+		if not _old.has(key):
+			_old[key] = []
+		_old[key].append(w)
 	walkers.clear()
 	var all := model.get_all_buildings()
 	var homes: Array = []   # [id, free beds]
@@ -203,27 +246,24 @@ func _plan() -> void:
 		for k in workers:
 			if walkers.size() >= MAX_WALKERS:
 				return
-			var home := _nearest_home(homes, all[id])
-			if home < 0:
-				continue
-			_add_walker(home, id)
+			# The nearest House first; a sealed-in one is skipped for the next.
+			var order := _homes_by_distance(homes, all[id])
+			for h in order.slice(0, 3):
+				if _add_walker(homes[h][0], id):
+					homes[h][1] -= 1
+					break
 
 
-func _nearest_home(homes: Array, work_info: Dictionary) -> int:
-	var best := -1
-	var best_d := INF
-	for h in homes:
-		if h[1] <= 0:
-			continue
-		var hi := model.get_building(h[0])
-		var d := Vector2(hi.origin).distance_to(Vector2(work_info.origin))
-		if d < best_d:
-			best_d = d
-			best = h[0]
-	for h in homes:
-		if h[0] == best:
-			h[1] -= 1
-	return best
+## Indexes into `homes` of the Houses with a free bed, nearest first (a tie
+## goes to the earlier House).
+func _homes_by_distance(homes: Array, work_info: Dictionary) -> Array:
+	var order: Array = []
+	for i in homes.size():
+		if homes[i][1] > 0:
+			var hi := model.get_building(homes[i][0])
+			order.append([Vector2(hi.origin).distance_to(Vector2(work_info.origin)), i])
+	order.sort_custom(func(a, b): return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	return order.map(func(p): return p[1])
 
 
 func _center(id: int) -> Vector2:
@@ -231,20 +271,42 @@ func _center(id: int) -> Vector2:
 	return Vector2(info.origin) + Vector2(info.size) / 2.0
 
 
-func _add_walker(home: int, work: int) -> void:
-	var a := door_of(home, _center(work))
-	var b := door_of(work, _center(home))
-	if a == NO_DOOR or b == NO_DOOR:
-		return
-	var path := path_between(a, b)
+## Adds the villager of `work` living in `home`; false when there is no route.
+## The best doors first; if they are cut off, the next ones (3 per side).
+func _add_walker(home: int, work: int) -> bool:
+	var doors_a := doors_of(home, _center(work))
+	var doors_b := doors_of(work, _center(home))
+	if doors_a.is_empty() or doors_b.is_empty():
+		return false
+	var path: Array[Vector2i] = []
+	for total in range(0, 5):
+		for i in range(mini(total, 2) + 1):
+			var j := total - i
+			if i > 2 or j > 2 or i >= doors_a.size() or j >= doors_b.size():
+				continue
+			path = path_between(doors_a[i], doors_b[j])
+			if not path.is_empty():
+				break
+		if not path.is_empty():
+			break
 	if path.is_empty():
-		return
+		return false
+	var key := Vector2i(home, work)
+	if _old.has(key) and not _old[key].is_empty():
+		var kept: Dictionary = _old[key].pop_front()
+		var was: Array[Vector2i] = kept.path.duplicate()
+		if kept.back:
+			was.reverse()   # a villager on the way home walks the route backwards
+		if was == path:
+			walkers.append(kept)   # same route: it keeps walking where it is
+			return true
 	var n := walkers.size()
 	walkers.append({
 		"home": home, "work": work, "path": path, "back": false,
 		"idx": 0, "pos": _foot(path[0]), "wait": float(n) * 0.7,  # stagger starts
 		"walked": 0.0, "variant": n % VARIANTS,
 	})
+	return true
 
 
 func _foot(cell: Vector2i) -> Vector2:

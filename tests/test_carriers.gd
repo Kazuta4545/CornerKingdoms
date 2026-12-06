@@ -1,8 +1,10 @@
 extends "res://tests/test_base.gd"
-## Villagers carrying a log, stone, sack or coin from a Farm, Woodcutter, Quarry
-## or Market to the nearest reachable Storehouse and back (village mode). Looks
-## only: production and the stock never change. Capped (MAX_CARRIERS), gone with
-## the producer or the Storehouse, absent in the plain game.
+## Villagers who really carry a log, stone, sack or coin from a Farm, Woodcutter,
+## Quarry or Market to the nearest reachable Storehouse and back (village mode):
+## goods reach the stock only by carrier (buffer -> load -> walk -> stock), so
+## distance, roads and a full Storehouse change the income. One carrier per
+## working producer (no cap), gone with the producer or the Storehouse, absent
+## and flat production in the plain game, saved and restored mid-trip.
 ##   godot --headless --path . -s res://tests/test_carriers.gd
 
 const Village := preload("res://scripts/village.gd")
@@ -46,7 +48,25 @@ func rig(pool := 30) -> Rig:
 	r.carriers = CarriersScript.new()
 	r.carriers.setup(r.walkers, r.model, cat)
 	r.carriers.economy = r.economy
+	r.economy.carry_cfg = {"load": 5, "buffer_loads": 2, "types": {}}   # fixed numbers: these checks do not follow the tuning in data/carry.json
+	r.economy.upkeep_per_worker = {}                                     # nobody eats: stock changes come from deliveries only
 	return r
+
+
+## Economy and carriers for `seconds` of game time (what town.tick does).
+func sim(r: Rig, seconds: float) -> void:
+	for i in roundi(seconds * 10.0):
+		r.economy.tick(0.1)
+		r.carriers.tick(0.1)
+
+
+func food(r: Rig) -> float:
+	return r.economy.resources.get_amount("food")
+
+
+func free_rig(r: Rig) -> void:
+	r.carriers.free()
+	r.walkers.free()
 
 
 func put(r: Rig, type: String, at: Vector2i) -> int:
@@ -74,15 +94,18 @@ func _initialize() -> void:
 	test_data()
 	test_one_carrier_each()
 	test_nearest_reachable()
-	test_cap()
+	test_other_doors()
+	test_no_cap()
 	test_removal()
+	test_replan_keeps_load()
 	test_needs_a_worker()
 	test_trip()
 	test_speed_on_roads()
 	test_not_working_waits()
-	test_production_unchanged()
+	test_carrying()
 	test_cost()
 	await test_scene()
+	await test_scene_save()
 	Village.forced = 0
 	cat = CatalogScript.load_from(CatalogScript.DEFAULT_PATH)
 	await test_plain()
@@ -187,8 +210,89 @@ func test_nearest_reachable() -> void:
 	q.walkers.free()
 
 
-func test_cap() -> void:
-	print("capped like MAX_WALKERS")
+## A Farm's nearest door and a Storehouse's nearest door are each a walled
+## pocket: the walkers' rule (doors_of) lets the carrier out of another door.
+func test_other_doors() -> void:
+	print("best doors walled in as pockets: the carrier uses the next doors")
+	var r := rig()
+	var depot := put(r, "storehouse", Vector2i(20, 20))
+	var farm := put(r, "farm", Vector2i(26, 20))
+	# The Farm's west side is its nearest way out; walls make it a dead pocket.
+	for p in [Vector2i(24, 19), Vector2i(25, 19), Vector2i(24, 20), Vector2i(24, 21), Vector2i(25, 22), Vector2i(24, 22)]:
+		put(r, "wall", p)
+	# Same for the Storehouse's east side, toward the Farm.
+	for p in [Vector2i(22, 19), Vector2i(23, 19), Vector2i(23, 20), Vector2i(23, 21), Vector2i(22, 22), Vector2i(23, 22)]:
+		put(r, "wall", p)
+	staff(r, "farmer", 1)
+	var why := "no carrier"
+	if r.carriers.carriers.size() == 1:
+		var c: Dictionary = r.carriers.carriers[0]
+		why = "depot %d, from %s" % [c.depot, c.path[0]]
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].depot == depot, "a carrier (%s)" % why)
+	check(r.carriers.has_route(farm) and r.economy.carry_note(farm) == "", "the Farm has a route (note \"%s\")" % r.economy.carry_note(farm))
+	if r.carriers.carriers.size() == 1:
+		var c2: Dictionary = r.carriers.carriers[0]
+		var ok := touches(r, c2.path[0], farm) and touches(r, c2.path[c2.path.size() - 1], depot)
+		for cell in c2.path:
+			ok = ok and r.walkers.is_walkable(cell)
+		check(ok, "the route is still door to door, over walkable tiles only (%s .. %s)" % [c2.path[0], c2.path[c2.path.size() - 1]])
+		check(c2.path[0] not in [Vector2i(25, 20), Vector2i(25, 21)], "it leaves by a door that is not the dead pocket (%s)" % c2.path[0])
+	sim(r, 150.0)
+	check(food(r) > 100.0, "it delivers through the open door (%.1f food after 150 s)" % food(r))
+	free_rig(r)
+
+
+## Re-planning (a building elsewhere, a job change, a lost depot) must not lose
+## a carried load: the carrier keeps it and its place, or the buffer gets it back.
+func test_replan_keeps_load() -> void:
+	print("a re-plan keeps the load and the place of a carrier on its way")
+	var r := farm_rig(Vector2i(8, 20))
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var c: Dictionary = r.carriers.carriers[0]
+	var guard := 0
+	while guard < 2000 and not (c.idx > 6 and r.carriers.has_item(c)):
+		sim(r, 0.1)
+		guard += 1
+	check(c.idx > 6 and c.load > 0.0, "fixture: carrying, %d tiles along (load %.1f)" % [c.idx, c.load])
+	var pos: Vector2 = c.pos
+	var idx: int = c.idx
+	var load: float = c.load
+	var was: String = str(c.path)
+	put(r, "wall", Vector2i(34, 34))   # a building elsewhere entirely: re-plans
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].src == farm, "still one carrier for the Farm")
+	var c1: Dictionary = r.carriers.carriers[0]
+	check(c1.pos == pos and c1.idx == idx and near(c1.load, load) and not c1.back and str(c1.path) == was,
+		"the same spot (%s -> %s), index %d, load %.1f, same route" % [pos, c1.pos, c1.idx, c1.load])
+	sim(r, 0.1)
+	check(r.carriers.has_item(c1), "still carrying")
+	# A job change takes the farmer away: the load goes back to the Farm's buffer.
+	var buf: float = r.economy.buffer_of(farm)
+	staff(r, "farmer", 0)
+	check(r.carriers.carriers.is_empty(), "no farmer: no carrier")
+	check(near(r.economy.buffer_of(farm), buf + c1.load, 0.0001), "the load went back to the Farm's buffer (%.2f -> %.2f)" % [buf, r.economy.buffer_of(farm)])
+	staff(r, "farmer", 1)
+	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].idle and near(r.carriers.carriers[0].load, 0.0), "the farmer is back: a fresh carrier waits inside")
+	# On the road again, then its only Storehouse is removed: still nothing lost.
+	var c2: Dictionary = r.carriers.carriers[0]
+	guard = 0
+	while guard < 2000 and not r.carriers.has_item(c2):
+		sim(r, 0.1)
+		guard += 1
+	check(r.carriers.has_item(c2) and c2.load > 0.0, "fixture: out again with a load")
+	buf = r.economy.buffer_of(farm)
+	r.model.remove_at(Vector2i(8, 20))   # the only depot: the route is truly gone
+	check(r.carriers.carriers.is_empty() and not r.carriers.has_route(farm), "no Storehouse: no route, no carrier")
+	check(near(r.economy.buffer_of(farm), buf + c2.load, 0.0001), "the load is back in the buffer (%.2f -> %.2f)" % [buf, r.economy.buffer_of(farm)])
+	check(r.economy.carry_note(farm) == "No path to a Storehouse", "and the Farm says why")
+	put(r, "storehouse", Vector2i(8, 20))
+	check(r.carriers.has_route(farm) and r.carriers.carriers.size() == 1, "a Storehouse again: a carrier again")
+	sim(r, 200.0)
+	check(food(r) > 100.0, "the goods that waited in the buffer are delivered (%.1f food)" % food(r))
+	free_rig(r)
+
+
+func test_no_cap() -> void:
+	print("no cap on the logic: every staffed producer has its carrier")
 	var r := rig(100)
 	put(r, "storehouse", Vector2i(20, 20))
 	var n := 0
@@ -199,10 +303,8 @@ func test_cap() -> void:
 				n += 1
 	staff(r, "farmer", n)
 	check(n >= 12, "fixture: %d farms" % n)
-	check(r.carriers.carriers.size() == CarriersScript.MAX_CARRIERS, "%d staffed farms -> exactly MAX_CARRIERS (%d) carriers" % [n, CarriersScript.MAX_CARRIERS])
-	check(CarriersScript.MAX_CARRIERS <= WalkersScript.MAX_WALKERS, "the cap is not above the walkers' cap")
-	r.carriers.free()
-	r.walkers.free()
+	check(r.carriers.carriers.size() == n, "%d staffed farms -> %d carriers (got %d)" % [n, n, r.carriers.carriers.size()])
+	free_rig(r)
 
 
 func test_removal() -> void:
@@ -262,6 +364,7 @@ func test_trip() -> void:
 	var at_depot := false
 	var on_solid := false
 	while t < 90.0:
+		r.economy.tick(0.1)   # the farm fills its buffer, the carrier waits for a full load
 		r.carriers.step(c, 0.1)
 		t += 0.1
 		if r.carriers.is_outside(c):
@@ -283,6 +386,7 @@ func test_trip() -> void:
 	# the item is shown only on the way out
 	var d: Dictionary = r.carriers.carriers[0]
 	d.wait = 0.0
+	d.idle = false
 	d.back = true
 	check(not r.carriers.has_item(d), "walking back: no item")
 	d.back = false
@@ -333,6 +437,7 @@ func test_not_working_waits() -> void:
 	c.wait = 0.05
 	var left := false
 	for i in 400:
+		r.economy.tick(0.1)   # not working: its buffer stays empty, so there is nothing to carry
 		r.carriers.step(c, 0.1)
 		left = left or r.carriers.is_outside(c)
 	check(not left and c.idx == 0, "40 s later it never left the Woodcutter")
@@ -340,41 +445,190 @@ func test_not_working_waits() -> void:
 	c.wait = 0.05
 	var out := false
 	for i in 400:
+		r.economy.tick(0.1)
 		r.carriers.step(c, 0.1)
 		out = out or r.carriers.is_outside(c)
-	check(out, "trees are back (hook cleared): it walks out")
+	check(out, "trees are back (hook cleared): the buffer fills and it walks out")
 	r.carriers.free()
 	r.walkers.free()
 
 
-func test_production_unchanged() -> void:
-	print("production and stock unchanged")
-	var a := rig()
-	var b := rig()
-	for r in [a, b]:
-		put(r, "storehouse", Vector2i(20, 20))
-		put(r, "farm", Vector2i(26, 20))
-		put(r, "woodcutter", Vector2i(18, 25))
-		put(r, "quarry", Vector2i(26, 24))
-		staff(r, "farmer", 1)
-		staff(r, "woodcutter", 1)
-		staff(r, "miner", 2)
-	# b has its carriers stopped for good; a walks them for a minute
-	b.carriers.carriers.clear()
+## The rules of real carrying (j: Jamie's "distance matters").
+func test_carrying() -> void:
+	test_no_gain_before_delivery()
+	test_distance_and_roads()
+	test_no_path()
+	test_waiting_and_full_stock()
+	test_save_mid_trip()
+	test_old_mode()
+
+
+func farm_rig(depot_at: Vector2i) -> Rig:
+	var r := rig()
+	put(r, "storehouse", depot_at)
+	put(r, "farm", Vector2i(26, 20))
+	staff(r, "farmer", 1)
+	return r
+
+
+func test_no_gain_before_delivery() -> void:
+	print("no stock gain before the first delivery; a delivery adds exactly one load")
+	var r := farm_rig(Vector2i(20, 20))
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var gains: Array = []
+	var t := 0.0
+	var first := -1.0
+	while t < 120.0:
+		var before := food(r)
+		sim(r, 0.1)
+		t += 0.1
+		if food(r) - before > 0.00001:
+			gains.append(food(r) - before)
+			if first < 0.0:
+				first = t
+	check(first > 10.0 + CarriersScript.LOAD_SECONDS, "first gain only after the buffer filled (10 s) and the load was taken: %.1f s" % first)
+	check(gains.size() >= 3, "then a load every trip: %d deliveries in 2 minutes" % gains.size())
+	var exact := not gains.is_empty()
+	for g in gains:
+		exact = exact and near(g, 5.0, 0.001)
+	check(exact, "every delivery is exactly one load (5): %s" % str(gains.slice(0, 4)))
+	check(r.economy.buffers.get(farm, 0.0) <= 10.0001, "the buffer never passes buffer_loads x load (10)")
+	var z := rig()
+	var f2 := put(z, "farm", Vector2i(26, 20))
+	staff(z, "farmer", 1)
+	check(z.economy.production_rates().get("food", 0.0) > 0.0 and f2 >= 0, "(with no Storehouse the farm still counts as working)")
+	free_rig(z)
+	free_rig(r)
+
+
+func test_distance_and_roads() -> void:
+	print("a farther Storehouse gives less per minute; a road speeds it up")
+	var near_r := farm_rig(Vector2i(20, 20))
+	var far_r := farm_rig(Vector2i(2, 20))
+	sim(near_r, 300.0)
+	sim(far_r, 300.0)
+	var gain_near := food(near_r) - 100.0
+	var gain_far := food(far_r) - 100.0
+	print("  near %.0f, far %.0f food in 5 minutes" % [gain_near, gain_far])
+	check(gain_far > 0.0 and gain_near > gain_far * 1.5, "near Storehouse %.0f vs far %.0f in 5 minutes" % [gain_near, gain_far])
+	var grass := farm_rig(Vector2i(8, 20))
+	var road := farm_rig(Vector2i(8, 20))
+	for x in range(12, 28):
+		put(road, "road", Vector2i(x, 22))
+	road.walkers.replan()
+	sim(grass, 300.0)
+	sim(road, 300.0)
+	var gain_grass := food(grass) - 100.0
+	var gain_road := food(road) - 100.0
+	print("  grass %.0f, road %.0f food in 5 minutes" % [gain_grass, gain_road])
+	check(gain_grass > 0.0 and gain_road > gain_grass * 1.3, "a road on the way: %.0f vs %.0f on grass" % [gain_road, gain_grass])
+	for r in [near_r, far_r, grass, road]:
+		free_rig(r)
+
+
+func test_no_path() -> void:
+	print("no way to a Storehouse: the buffer fills, the producer pauses, the status says so")
+	var r := farm_rig(Vector2i(20, 20))
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var walls: Array[int] = []
+	for y in range(19, 23):
+		for x in range(25, 29):
+			if not (x in [26, 27] and y in [20, 21]):
+				walls.append(put(r, "wall", Vector2i(x, y)))
+	check(r.carriers.carriers.is_empty() and not r.carriers.has_route(farm), "walled in: no carrier, no route")
+	check(r.economy.carry_note(farm) == "No path to a Storehouse", "the problem is shown at once, before the buffer is even full")
+	sim(r, 60.0)
+	check(near(food(r), 100.0, 0.0001), "60 s later the stock never moved")
+	check(near(r.economy.buffer_of(farm), 10.0, 0.0001), "the buffer is full (10)")
+	check(r.economy.production_rates().get("food", 0.0) == 0.0, "the full farm is paused: it makes nothing")
+	check(r.economy.carry_note(farm) == "No path to a Storehouse", "the message: \"%s\"" % r.economy.carry_note(farm))
+	check(r.economy.building_status(farm).contains("No path to a Storehouse"), "the building's status line says it too")
+	r.model.remove_at(Vector2i(25, 21))   # a gap
+	check(r.carriers.has_route(farm) and r.carriers.carriers.size() == 1, "a gap in the wall: a carrier is back")
+	sim(r, 60.0)
+	check(food(r) > 100.0 and r.economy.carry_note(farm) == "", "it delivers again and the message is gone")
+	free_rig(r)
+
+
+func test_waiting_and_full_stock() -> void:
+	print("a busy carrier: \"Waiting for a carrier\"; a full stock makes it wait at the depot")
+	var r := farm_rig(Vector2i(2, 20))   # far: the farm out-produces its carrier
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var seen := false
+	var over := false
 	for i in 600:
-		a.economy.tick(0.1)
-		b.economy.tick(0.1)
-		for c in a.carriers.carriers:
-			a.carriers.step(c, 0.1)
-	var same := true
-	for res in a.economy.resources.ids:
-		same = same and near(a.economy.resources.get_amount(res), b.economy.resources.get_amount(res), 0.0001)
-	check(a.carriers.carriers.size() == 3, "fixture: 3 carriers walked")
-	check(same, "after 60 s the stock is identical with and without carriers")
-	check(a.economy.production_rates() == b.economy.production_rates(), "production_rates identical")
-	for r in [a, b]:
-		r.carriers.free()
-		r.walkers.free()
+		sim(r, 0.5)
+		seen = seen or r.economy.carry_note(farm) == "Waiting for a carrier"
+		over = over or r.economy.buffer_of(farm) > 10.0001
+	check(seen, "a full buffer with a carrier on the road says \"Waiting for a carrier\"")
+	check(not over, "the buffer never goes over its cap")
+	free_rig(r)
+	var q := farm_rig(Vector2i(20, 20))
+	q.economy.resources.caps["food"] = 100.0   # the stock is 100: full
+	sim(q, 80.0)
+	var c: Dictionary = q.carriers.carriers[0]
+	check(c.halt and q.carriers.has_item(c) and near(c.load, 5.0, 0.001), "the stock is full: the carrier stands at the depot with its load")
+	check(near(food(q), 100.0, 0.0001), "and the stock did not move")
+	q.economy.resources.caps["food"] = 1000.0
+	sim(q, 0.2)
+	check(not c.halt and near(food(q), 105.0, 0.001), "room again: it delivers at once (%.2f)" % food(q))
+	free_rig(q)
+	var p := farm_rig(Vector2i(20, 20))
+	p.economy.resources.caps["food"] = 102.0   # room for 2 of the 5
+	sim(p, 60.0)
+	var pc: Dictionary = p.carriers.carriers[0]
+	check(near(food(p), 102.0, 0.0001) and near(pc.load, 3.0, 0.001) and pc.halt, "room for 2: it delivers 2 and keeps 3 (nothing is lost)")
+	free_rig(p)
+
+
+func roundtrip(st: Dictionary) -> Dictionary:
+	return JSON.to_native(JSON.parse_string(JSON.stringify(JSON.from_native(st))))
+
+
+func test_save_mid_trip() -> void:
+	print("save round-trip in the middle of a trip")
+	var a := farm_rig(Vector2i(8, 20))
+	var farm := a.model.building_at(Vector2i(26, 20))
+	var t := 0.0
+	while t < 60.0 and not (a.carriers.carriers[0].idx > 4 and a.carriers.has_item(a.carriers.carriers[0])):
+		sim(a, 0.1)
+		t += 0.1
+	var ca: Dictionary = a.carriers.carriers[0]
+	check(a.carriers.has_item(ca) and ca.idx > 4 and ca.load > 0.0, "fixture: carrying, well on the way (idx %d, load %.1f)" % [ca.idx, ca.load])
+	var st: Dictionary = roundtrip(a.carriers.save_state())
+	check(SaveGame._carry_ok(st), "the saved shape passes the save check")
+	check(not SaveGame._carry_ok({"buffers": {1: "x"}, "carriers": []}) and not SaveGame._carry_ok({"carriers": [{"src": 1}]}), "a broken one does not")
+	var b := farm_rig(Vector2i(8, 20))
+	b.economy.resources.stock = a.economy.resources.stock.duplicate()
+	b.carriers.load_state(st)
+	var cb: Dictionary = b.carriers.carriers[0]
+	check(cb.idx == ca.idx and cb.pos.distance_to(ca.pos) < 0.01 and cb.back == ca.back and near(cb.load, ca.load) and near(cb.wait, ca.wait) and cb.idle == ca.idle,
+		"the carrier comes back where it was (idx %d, load %.1f)" % [cb.idx, cb.load])
+	check(near(b.economy.buffer_of(farm), a.economy.buffer_of(farm), 0.0001), "and so does the buffer")
+	sim(a, 90.0)
+	sim(b, 90.0)
+	check(near(food(a), food(b), 0.001) and food(a) > 100.0, "90 s later both have the same stock (%.2f / %.2f)" % [food(a), food(b)])
+	# an older save has no \"carry\": empty buffers and a carrier at its producer
+	b.carriers.load_state({})
+	check(b.economy.buffers.is_empty() and b.carriers.carriers.size() == 1 and b.carriers.carriers[0].idle and b.carriers.carriers[0].load == 0.0,
+		"no carry key (an older save): empty buffers, a fresh carrier at the producer")
+	free_rig(a)
+	free_rig(b)
+
+
+func test_old_mode() -> void:
+	print("old (non-village) mode: production goes straight to the stock")
+	var model := GridModelScript.new(cat.grid_size.x, cat.grid_size.y)
+	var e := EconomyScript.new(model, cat)
+	e.upkeep_per_worker = {}
+	for res in e.resources.ids:
+		e.resources.caps.erase(res)
+	check(not e.hauling() and e.hauler == null, "no hauler: not hauling")
+	model.place("farm", Vector2i(26, 20), cat.get_type("farm").size)
+	var before := e.resources.get_amount("food")
+	e.tick(10.0)
+	check(near(e.resources.get_amount("food") - before, 5.0, 0.0001), "a Farm adds 0.5/s straight to the stock (+%.2f in 10 s)" % (e.resources.get_amount("food") - before))
+	check(e.buffers.is_empty() and e.carry_note(model.building_at(Vector2i(26, 20))) == "", "no buffers, no carry message")
 
 
 func test_cost() -> void:
@@ -422,20 +676,91 @@ func test_scene() -> void:
 	check(why == "", "Farm built (%s)" % why)
 	main.economy.jobs.set_count("farmer", 1)
 	check(v.carriers.carriers.size() == 1 and v.carriers.carriers[0].item == "sack", "a staffed Farm: one carrier with a sack")
+	check(main.economy.hauler == v.carriers and main.economy.hauling(), "the economy hauls through it")
 	v.animate = true
-	for i in 300:
-		v.carriers._process(0.1)
 	var out := false
-	for i in 400:
-		v.carriers._process(0.1)
+	for i in 700:
+		main.town.tick(0.1)   # town.tick steps the economy and then the carriers
 		out = out or v.carriers.is_outside(v.carriers.carriers[0])
-	check(out, "it leaves the Farm in the running scene")
+	check(out, "it leaves the Farm in the running scene (the town's tick moves it)")
+	v.carriers._process(0.1)
 	v.carriers.queue_redraw()
 	await frames(3)
 	v.animate = false
 	check(not v.carriers.animate, "freezing the view (screenshots) freezes the carriers too")
 	v.animate = true
 	main.free()
+
+
+const SAVE_FILE := "user://test_carriers_save.json"
+
+
+## Write `st` as a save file of `version` and read it back like a Load does.
+func save_roundtrip(st: Dictionary, version: int) -> Dictionary:
+	var f := FileAccess.open(SAVE_FILE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"game": "Corner Kingdoms", "version": version, "saved_at": "2026-12-06 12:00:00",
+		"play_time": 5.0, "state": JSON.from_native(st)}))
+	f.close()
+	return SaveGame.read(SAVE_FILE)
+
+
+func carry_main() -> Node:
+	var main: Node = await new_main()
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	return main
+
+
+func test_scene_save() -> void:
+	print("the real game saves buffers and carriers (version 10) and an older save still loads")
+	check(SaveGame.VERSION >= 10, "save version 10 or later (10 brought carrying)")
+	var main: Node = await carry_main()
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.caps.erase(r)
+		main.economy.resources.stock[r] = 100.0
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	main.economy.jobs.pool = 10
+	main.economy.jobs.welcome = false
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "Storehouse built")
+	main.economy.resources.stock["wood"] = 100.0
+	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 22)) == "", "Farm built")
+	main.economy.jobs.set_count("farmer", 1)
+	var farm: int = main.model.building_at(Vector2i(27, 22))
+	var guard := 0
+	while guard < 3000 and not (main.view.carriers.carriers[0].idx >= 1 and main.view.carriers.has_item(main.view.carriers.carriers[0])):
+		main.town.tick(0.1)
+		guard += 1
+	var st: Dictionary = main.collect_state()
+	check(st.has("carry") and st.carry.carriers.size() == 1, "the state has a carry key with the Farm's carrier")
+	var buf: float = main.economy.buffer_of(farm)
+	var cs: Dictionary = main.view.carriers.carriers[0]
+	check(main.view.carriers.has_item(cs) and cs.idx >= 1 and cs.load > 0.0, "fixture: saved in the middle of a trip (idx %d, load %.1f, buffer %.2f)" % [cs.idx, cs.load, buf])
+	var want := [cs.back, cs.idle, snappedf(cs.load, 0.001)]
+	var r1 := save_roundtrip(st, SaveGame.VERSION)
+	check(r1.ok and r1.version == SaveGame.VERSION, "reads back as the current version (%s)" % r1.get("error", ""))
+	main.free()
+	SaveGame.pending = {"state": r1.state, "label": "Loaded save (test)", "scale": 1}
+	var m2: Node = await carry_main()
+	await frames(2)
+	var farm2: int = m2.model.building_at(Vector2i(27, 22))
+	var c2: Dictionary = m2.view.carriers.carriers[0] if m2.view.carriers.carriers.size() == 1 else {}
+	# (new_main lets the scene run 2 real frames before a test can stop it, so a little time has passed: allow 0.5 s of farming)
+	var grown: float = m2.economy.buffer_of(farm2) - buf
+	check(not c2.is_empty() and farm2 == farm and grown >= -0.001 and grown <= 0.25, "loaded: same Farm, buffer %.2f (saved %.2f)" % [m2.economy.buffer_of(farm2), buf])
+	check(not c2.is_empty() and [c2.back, c2.idle, snappedf(c2.load, 0.001)] == want and c2.idx >= cs.idx and c2.idx <= cs.idx + 3, "loaded: the carrier is on the way with its load %s (idx %d, saved at %d)" % [str(want), c2.get("idx", -1), cs.idx])
+	var old: Dictionary = st.duplicate(true)
+	old.erase("carry")
+	m2.free()
+	var r9 := save_roundtrip(old, 9)
+	check(r9.ok and r9.version == 9, "a version 9 file (no carry key) is accepted (%s)" % r9.get("error", ""))
+	SaveGame.pending = {"state": r9.state, "label": "Loaded save (test)", "scale": 1}
+	var m3: Node = await carry_main()
+	await frames(2)
+	check(m3.economy.buffer_of(farm) < 0.25 and m3.view.carriers.carriers.size() == 1 and m3.view.carriers.carriers[0].idle and m3.view.carriers.carriers[0].load == 0.0,
+		"old save: empty buffer (%.2f: only the 2 start-up frames), the carrier waits idle at its Farm" % m3.economy.buffer_of(farm))
+	m3.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_FILE))
 
 
 func test_plain() -> void:
@@ -445,4 +770,5 @@ func test_plain() -> void:
 	var main: Node = await new_main()
 	main.set_process(false)
 	check(main.view.carriers == null, "no carriers node outside village mode")
+	check(not main.economy.hauling() and main.economy.hauler == null, "and the economy is not hauling (flat production)")
 	main.free()

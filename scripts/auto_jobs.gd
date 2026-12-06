@@ -42,9 +42,10 @@ var goal_buildings: Array = []
 var full_fraction := 0.98
 var mood_weight := 0.5
 var latch_seconds := 3.0
-## "hold_back_when_food_short" (OFF by default; Jamie decides): while Food is
-## short and no Farmer slot is free, keep one Farm's worth of idle villagers
-## back so the next Farm gets them (see hold_count).
+## "hold_back_when_food_short" (ON by default since Jamie approved it 2026-12-04;
+## data/auto_jobs.json): while Food is short and no Farmer slot is free, keep one
+## Farm's worth of idle villagers back so the next Farm gets them (see
+## hold_count).
 var hold_back := false
 
 var latch := false              ## the "Always" switch
@@ -185,7 +186,7 @@ func food_warning(e: Economy) -> String:
 	return ""
 
 
-## Idle villagers to keep back right now (flag `hold_back`, OFF by default):
+## Idle villagers to keep back right now (flag `hold_back`, ON in the data):
 ## while Food is short and no Farmer slot is free, the slots of one Farm (1),
 ## so the next Farm finds somebody (Auto never takes anybody off a job, so
 ## without this a village whose villagers all work elsewhere can starve when
@@ -277,11 +278,13 @@ func explain(e: Economy) -> String:
 # --- One press -----------------------------------------------------------------
 
 ## Gives idle villagers to jobs, one at a time, re-reading the state after each.
-## Returns {"assigned": {job: n}, "total": n, "idle_left": n, "held": n, "reason": "", "text": "..."}
+## Returns {"assigned": {job: n}, "total": n, "idle_left": n, "held": n, "reason": "", "text": "...",
+## "short": "..."}; `short` is `text` with the job list cut to a count ("Auto: 5 got
+## jobs (2 idle)") for a line too narrow for the whole of it (N8).
 ## reason: "" (ok), "nobody_idle", "no_slot", "inactive", "full", "off", "hold"
 ## (`held` villagers kept idle for the next Farm: flag hold_back only).
 func run(e: Economy) -> Dictionary:
-	var res := {"assigned": {}, "total": 0, "idle_left": 0, "held": 0, "reason": "", "text": ""}
+	var res := {"assigned": {}, "total": 0, "idle_left": 0, "held": 0, "reason": "", "text": "", "short": ""}
 	var j: Jobs = e.jobs
 	if j == null:
 		res.reason = "off"
@@ -289,6 +292,7 @@ func run(e: Economy) -> Dictionary:
 	if j.idle() <= 0:
 		res.reason = "nobody_idle"
 		res.text = "Nobody idle"
+		res.short = res.text
 		return res
 	while j.idle() > 0:
 		var keep := hold_count(e)
@@ -313,6 +317,7 @@ func run(e: Economy) -> Dictionary:
 		elif res.idle_left > 0:
 			tail = " (%d idle)" % res.idle_left
 		res.text = "Auto: " + ", ".join(parts) + tail
+		res.short = ("Auto: 1 got a job" if res.total == 1 else "Auto: %d got jobs" % res.total) + tail
 	if res.held > 0:
 		res.reason = "hold"
 		if res.total == 0:
@@ -322,6 +327,8 @@ func run(e: Economy) -> Dictionary:
 		res.reason = why.reason
 		if res.total == 0:
 			res.text = why.text
+	if res.short == "":
+		res.short = res.text
 	return res
 
 

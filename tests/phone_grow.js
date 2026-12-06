@@ -115,7 +115,20 @@ const check = (ok, what) => { checks.push([!!ok, what]); console.log(ok ? 'PASS'
     return key ? new TextDecoder().decode((await req(os.get(key))).contents) : null;
   });
   let lastSave = null;   // the save file's text as last read
-  const openGame = async () => { await g.p.goto(ORIGIN + '/index.html'); await g.p.waitForTimeout(8000); };
+  const openGame = async () => { await g.p.goto(ORIGIN + '/index.html'); await g.p.waitForTimeout(8000); await enterGame(); };
+  // The start screen comes up before any map: tap Start game (a new game on a
+  // random map). The page prints the button's spot in canvas px.
+  const enterGame = async () => {
+    let line = null;
+    for (let i = 0; i < 20 && !line; i++) {
+      line = g.logs.filter(([t, m]) => m.startsWith('start_screen: start ')).pop() || null;
+      if (!line) await g.p.waitForTimeout(250);
+    }
+    if (!line) { console.log('START: the page never printed start_screen: start'); return false; }
+    const [x, y, w, h] = line[1].slice('start_screen: start '.length).trim().split(' ').map(Number);
+    await g.tap(x + w / 2, y + h / 2, 4000);
+    return true;
+  };
   // Put `file` into the save slot while the game is closed (a same-origin page: the game's icon).
   const inject = async (file) => {
     await g.p.goto(ORIGIN + '/index.icon.png');
@@ -197,6 +210,7 @@ const check = (ok, what) => { checks.push([!!ok, what]); console.log(ok ? 'PASS'
   };
 
   // 1. A new game: the Keep by touch, then Save game.
+  await enterGame();                     // the start screen comes first
   await g.tap(120, 90, 1500);
   let s = await saveNow('new game', 'phone_0_saved.png');
   check(s && s.version === 9 && s.level === 0 && s.land.join('x') === '48x40' && s.buildings === 1,

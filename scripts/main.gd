@@ -49,12 +49,17 @@ const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
+const FloatTextScript := preload("res://scripts/float_text.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
+const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
+const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
+const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
+const StartScreenScript := preload("res://scripts/start_screen.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
-const STRIP := 48             ## toolbar strip at the bottom; the map ends above it
+const STRIP := 48             ## toolbar strip at the bottom of a desktop / landscape canvas; the map ends above it
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -106,18 +111,34 @@ var town: RefCounted                  ## town.gd
 var village: Node
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
+## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
+## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
+var map_margin := STRIP
+var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO = the viewport's size
+var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
+var phone_deck: Control                 ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
+var phone_canvas: Node                  ## phone_canvas.gd: web build only; plans the canvas from the page
+var start_screen: Control                ## start_screen.gd: the launch page (null in tests/sims, and after Start)
+var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = never planned: desktop)
+## Tab / the save: does the player want the toolbar? The portrait deck replaces the toolbar
+## without touching this, so a save made on a phone keeps the PC's toolbar setting.
+var toolbar_shown := true
 
 
 func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
 	settings.apply_audio()
+	Engine.time_scale = float(settings.speed)   # game speed x1 / x2 / x3
 	var loading := not SaveGame.pending.is_empty()
 	if loading:
 		window_scale = int(SaveGame.pending.get("scale", settings.scale))   # window stays put
 	else:
 		window_scale = set_window_scale(settings.scale)
 	WindowSizer.set_on_top(get_window(), settings.on_top)
+	if WindowSizer.is_web():   # (portrait step 1): 256 x N canvas on an upright phone
+		phone_canvas = PhoneCanvasScript.new()
+		add_child(phone_canvas)
 	sfx = SfxScript.new()
 	add_child(sfx)
 
@@ -136,10 +157,13 @@ func _ready() -> void:
 	add_child(growth)
 	growth.setup(self)
 
-	var view_size := Vector2i(get_viewport().get_visible_rect().size)
+	var view_size := phone_view if phone_view != Vector2i.ZERO else Vector2i(get_viewport().get_visible_rect().size)
 	camera = CameraScript.new()
 	add_child(camera)
-	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, STRIP)
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, map_margin)
+	camera.ui_guard = _over_ui_for_zoom
+	camera.set_zoom_index(camera.index_of(settings.zoom))
+	camera.zoom_changed.connect(_on_zoom_changed)
 	model.bounds_changed.connect(_on_land_grown)
 	touch = TouchScript.new()
 	touch.setup(view, camera)
@@ -154,23 +178,35 @@ func _ready() -> void:
 	var ui := CanvasLayer.new()
 	add_child(ui)
 	var view_h := view_size.y
+	deck_shield = Control.new()   # before the toolbar: the toolbar stays on top of it
+	deck_shield.name = "DeckShield"
+	deck_shield.mouse_filter = Control.MOUSE_FILTER_STOP
+	ui.add_child(deck_shield)
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
 	toolbar.build(catalog, STRIP, economy.type_details)
+	phone_deck = PhoneDeckScript.new()   # above the toolbar's place, below the HUD; hidden unless portrait
+	ui.add_child(phone_deck)
+	phone_deck.build(self)
+	phone_deck.apply_plan(phone_plan)
+	sync_toolbar()
 	if touch_mode:
 		toolbar.enable_phone_status_wrap()   # the long touch hint wraps, not clipped
-	layout_problem = check_layout(view_h, view_h - STRIP, int(toolbar.get_combined_minimum_size().y))
+	layout_problem = check_layout(view_h, view_h - map_margin, int(toolbar.get_combined_minimum_size().y))
 	if layout_problem != "":
 		push_warning(layout_problem)
 	toolbar.type_selected.connect(_on_type_selected)
 	toolbar.demolish_toggled.connect(_on_demolish_toggled)
 	view.ui_blockers.append(toolbar)
+	view.ui_blockers.append(deck_shield)
+	_place_deck_shield()
 
 	# Stockpile line across the top (icons + amounts). Ignores the mouse so the
 	# map under it works. Its `text` mirrors economy.stock_text().
 	stock_label = StockBarScript.new()
 	ui.add_child(stock_label)
 	stock_label.build(economy)
+	stock_label.set_speed(settings.speed)
 	economy.resources.changed.connect(_refresh_stock)
 	_wire_town(home)
 	_refresh_stock()
@@ -192,6 +228,10 @@ func _ready() -> void:
 	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
+	hud.set_phone(bool(phone_plan.get("on", false)))   # a phone that starts upright (phone_canvas ran before the HUD existed)
+	phone_deck.refresh()
+	if phone_canvas != null:
+		phone_canvas.refresh()   # the deck is here now: the spike's coloured band is not needed
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
@@ -232,6 +272,8 @@ func _ready() -> void:
 	menu.on_load = load_game
 	menu.has_save = SaveGame.exists
 	menu.on_difficulty_changed = set_difficulty
+	menu.on_speed_changed = set_speed
+	menu.on_phone_layout_changed = set_phone_layout
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
@@ -259,6 +301,48 @@ func _ready() -> void:
 		apply_save(p.state)
 		var note := storehouse_note()
 		show_message(note if note != "" else str(p.get("label", "Game loaded")), NEWS_SECONDS)
+
+	# Launch: nothing is played until Start game / Load. Only when the engine
+	# started this scene (tests and sims add main.tscn themselves) and no game
+	# has been started or loaded this run (those reload the scene).
+	if get_tree().current_scene == self and not StartScreenScript.started_session:
+		show_start_screen()
+
+
+## The start screen (see start_screen.gd): pauses the world until Start / Load.
+func show_start_screen() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "StartLayer"
+	layer.layer = 9                     # under the pause menu (layer 10)
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	start_screen = StartScreenScript.new()
+	start_screen.name = "StartScreen"
+	start_screen.menu = menu
+	start_screen.on_new_game = new_game
+	start_screen.on_load = func(slot): return load_game(slot)
+	start_screen.has_save = SaveGame.exists
+	start_screen.on_exit = exit_game
+	start_screen.on_settings = open_menu_settings
+	start_screen.phone_plan = phone_plan
+	layer.add_child(start_screen)
+	start_screen.build()
+	start_screen.open()
+	if phone_canvas != null:
+		# The tree is paused: a phone page that turns while the start screen is
+		# up must still get its 256 x N canvas.
+		phone_canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Start screen > Settings: the pause menu's Settings page; Back returns here.
+func open_menu_settings() -> void:
+	if start_screen == null:
+		return
+	start_screen.visible = false
+	menu.start_back = func():
+		if start_screen != null:
+			start_screen.open()
+	menu.open_settings_from_start()
 
 
 ## Point main's aliases (model, army, ...) at city `t`.
@@ -293,6 +377,7 @@ func _wire_town(t: RefCounted) -> void:
 	t.model.building_removed.connect(_on_building_removed.bind(i))
 	t.army.soldiers_changed.connect(_on_soldiers_changed.bind(i))
 	t.army.selection_changed.connect(_on_town_selection.bind(i))
+	t.army.rank_up.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.map_objects.broken.connect(_on_object_broken.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
@@ -319,9 +404,13 @@ func _on_town_selection(i: int) -> void:
 
 
 func _process(delta: float) -> void:
-	play_time += delta
+	# `delta` is already multiplied by the game speed (Engine.time_scale): only
+	# the game rules below use it. The status line, the autosave clock and the
+	# recorded play time stay in real seconds.
+	var real := GameSpeed.real_delta(delta)
+	play_time += real
 	if territory.has_keep():
-		_autosave_left -= delta
+		_autosave_left -= real
 		if _autosave_left <= 0.0:
 			_autosave_left = SaveGame.AUTOSAVE_SECONDS
 			var why := save_game(SaveGame.AUTO)
@@ -334,10 +423,12 @@ func _process(delta: float) -> void:
 	if open_barracks != GridModel.NO_BUILDING:
 		toolbar.set_queue_text(_queue_text(open_barracks))
 	if _message_left > 0.0:
-		_message_left -= delta
+		_message_left -= real
 		if _message_left <= 0.0:
 			_show_selection_status()
-	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL:
+	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL and touch.finger_count() == 0:
+		# (not while a finger is down: it would say "Tiles blocked" for the
+		# building the tap just put there, and stay after the finger lifts; N6)
 		var why: String = view.hover_reason()
 		toolbar.set_status(economy.type_summary(_selected) if why == "" else why)
 	elif dungeons and dungeons.viewing == "" and not view.has_tool():
@@ -377,8 +468,24 @@ func _on_building_placed(id: int, i = -1) -> void:
 		_update_keep_buttons()
 		toolbar.deselect()
 		show_message("%s built! Build inside the ring." % type.get("name", "Keep"), NEWS_SECONDS)
+	var imp := float(type.get("impress", 0.0))
+	if imp > 0.0 and town.impress and not applying_save:
+		_float_impress(id, imp)
 	if placed_town.raids and not applying_save:
 		placed_town.raids.on_building_placed(id)
+
+
+## A "+0.8 Imp" rises from the new building for a second (float_text.gd).
+func _float_impress(id: int, imp: float) -> void:
+	var info := model.get_building(id)
+	var tile := float(GridViewScript.TILE)
+	var top := Vector2((float(info.origin.x) + float(info.size.x) * 0.5) * tile,
+		float(info.origin.y) * tile - 2.0)
+	var ft := FloatTextScript.new()
+	view.add_child(ft)
+	ft.setup("+%s Imp" % Economy.num_text(imp), top)
+	# A float text is UI, not land: the same 8 px letters at every zoom.
+	ft.scale = Vector2.ONE / camera.zoom_factor()
 
 
 func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:
@@ -407,6 +514,7 @@ func _on_keep_fell(_i = -1) -> void:
 ## the new Main starts on that map with a fresh town.
 func new_game(id := "") -> void:
 	MapCatalog.pending_new = id if id != "" else map_id
+	StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
 	sfx.stop_all()
 	get_tree().paused = false
 	get_tree().reload_current_scene.call_deferred()
@@ -451,8 +559,73 @@ func _on_land_grown(_old: Rect2i, _new: Rect2i) -> void:
 
 ## Camera limits = the home land (it may start left of / above (0, 0) once grown).
 func set_camera_to_town() -> void:
-	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, camera.view_size, STRIP,
+	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, camera.view_size, map_margin,
 		model.origin * GridViewScript.TILE)
+
+
+## Screen row where the map ends: 208 on a desktop (the toolbar strip is below),
+## 256 in the portrait phone layout (the deck is below). Everything that used to
+## say "view height - STRIP" asks this instead.
+func map_bottom() -> int:
+	return camera.view_size.y - camera.bottom_margin
+
+
+## Wheel / pinch zoom must not fire over UI (camera_rig.gd asks this): the
+## toolbar, the stock bar and HUD, the panels, the deck, the pause menu.
+func _over_ui_for_zoom(p: Vector2) -> bool:
+	if is_instance_valid(menu) and menu.is_open():
+		return true
+	if dungeons and dungeons.viewing != "":
+		var w = dungeons.worlds.get(dungeons.viewing)
+		return w != null and w.view.over_ui(p)
+	return view != null and view.over_ui(p)
+
+
+## The camera zoomed (wheel / pinch): it is a view setting, so it goes in
+## settings.cfg, never in the save file.
+func _on_zoom_changed(z: float) -> void:
+	settings.zoom = z
+	settings.save()
+
+
+## The portrait phone layout changed (phone_canvas.gd; `plan` is a PhoneLayout.plan
+## result): the canvas is 256 x plan.height and the rows under the map are the deck.
+## Off (a desktop, a tablet, a phone turned sideways): the old 256 x 256 canvas with
+## the 48 px toolbar strip. The camera, the clicks and the selection box follow.
+func apply_phone_layout(plan: Dictionary) -> void:
+	phone_view = Vector2i(PhoneLayoutScript.BASE, int(plan.height))
+	map_margin = int(plan.deck) if plan.on else STRIP
+	phone_plan = plan
+	if camera == null:
+		return   # _ready has not built the camera yet: it starts from these values
+	camera.set_view(phone_view, map_margin)
+	_place_deck_shield()
+	if hud != null:
+		hud.set_phone(bool(plan.on))
+	phone_deck.apply_plan(plan)
+	if start_screen != null:
+		start_screen.apply_plan(plan)   # the page's buttons follow the phone layout
+	sync_toolbar()
+	_show_selection_status()   # the words follow the layout ("Tap a building" / "1-9 build")
+
+
+## The toolbar shows when the player wants it and the portrait deck is not there instead.
+func sync_toolbar() -> void:
+	toolbar.visible = toolbar_shown and not phone_deck.visible
+
+
+## The shield over the deck and the views' selection-box limit follow the layout.
+func _place_deck_shield() -> void:
+	var portrait := phone_view.y > PhoneLayoutScript.BASE
+	deck_shield.visible = portrait
+	deck_shield.position = Vector2(0, PhoneLayoutScript.BASE)
+	deck_shield.size = Vector2(PhoneLayoutScript.BASE, maxi(phone_view.y - PhoneLayoutScript.BASE, 0))
+	var limit := float(map_bottom()) if portrait else INF
+	for t in towns:
+		t.view.map_bottom = limit
+		if t.dungeons:
+			for w in t.dungeons.worlds.values():
+				w.view.map_bottom = limit
 
 
 ## Village UI that must stop map clicks: every city's view and dungeon worlds
@@ -539,7 +712,7 @@ func _on_building_clicked(id: int) -> void:
 		open_barracks_row(id)
 	else:
 		close_barracks()
-		show_message(economy.type_summary(catalog.get_type(model.get_building(id).type)))
+		show_message(economy.building_status(id))
 
 
 func open_barracks_row(id: int) -> void:
@@ -558,6 +731,7 @@ func open_barracks_row(id: int) -> void:
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
 			]),
 			"on_press": func(): _train(id, str(p.id)),
+			"label": str(p.id).capitalize(),
 		})
 	toolbar.show_train(entries)
 	toolbar.set_queue_text(_queue_text(id))
@@ -595,24 +769,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	var k: int = event.keycode
 	var in_dungeon: bool = dungeons and dungeons.viewing != ""
 	if k >= KEY_1 and k <= KEY_9:
-		if in_dungeon:
-			show_message("Building is in the town: T for town view")
-		elif village and toolbar.is_locked(k - KEY_1) and not toolbar.is_hidden(k - KEY_1):
-			sfx.play("blocked")
-			show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[k - KEY_1]))
-		elif not toolbar.select_index(k - KEY_1) and not territory.has_keep():
-			show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
+		pick_building(k - KEY_1)
 		return
 	match k:
 		KEY_TAB:
-			toolbar.visible = not toolbar.visible
+			toolbar_shown = not toolbar_shown
+			sync_toolbar()
 			if not in_dungeon:
 				view.clear_hover()
 		KEY_X:
-			if in_dungeon:
-				show_message("Building is in the town: T for town view")
-			elif territory.has_keep():
-				toolbar.toggle_demolish()
+			pick_demolish()
 		KEY_Q:
 			select_army("melee")
 		KEY_E:
@@ -630,6 +796,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_V:
 			if village:
 				village.toggle_people()
+		KEY_G:
+			if village:
+				village.give_jobs()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()
@@ -638,29 +807,57 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Building button `i` (keys 1-9, the portrait deck's grid): pick it, or say why not.
+func pick_building(i: int) -> void:
+	var in_dungeon: bool = dungeons and dungeons.viewing != ""
+	if in_dungeon:
+		show_message("Building is in the town: " + town_view_hint())
+	elif village and toolbar.is_locked(i) and not toolbar.is_hidden(i):
+		sfx.play("blocked")
+		show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[i]))
+	elif not toolbar.select_index(i) and not territory.has_keep():
+		show_message("Place your %s first" % territory.keep_type().get("name", "Keep"))
+
+
+## X / the deck's Demolish button.
+func pick_demolish() -> void:
+	if dungeons and dungeons.viewing != "":
+		show_message("Building is in the town: " + town_view_hint())
+	elif territory.has_keep():
+		toolbar.toggle_demolish()
+
+
 ## Esc drops one thing at a time: the Research panel, the building tool, the
 ## Barracks row, the soldier selection (in a dungeon only the selection); with
 ## nothing left it opens the pause menu.
 func _on_escape(in_dungeon: bool) -> void:
+	if not drop_one(in_dungeon):
+		open_menu()
+
+
+## Drops the one thing Esc would drop; false when there was nothing to drop. The
+## portrait deck's Cancel button calls it without the shop step (the deck has no
+## closed shop) and never opens the menu.
+func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 	if village and village.people_panel.is_open():
 		village.people_panel.close()
 	elif research_panel and research_panel.is_open():
 		research_panel.close()
 	elif in_dungeon:
-		if not active_army().selected_units().is_empty():
-			active_army().clear_selection()
-		else:
-			open_menu()
+		if active_army().selected_units().is_empty():
+			return false
+		active_army().clear_selection()
 	elif toolbar.has_selection():
 		toolbar.deselect()
 	elif toolbar.train_open():
 		close_barracks()
-	elif village and toolbar.shop_open and territory.has_keep():
+	elif with_shop and village and toolbar.shop_open and territory.has_keep():
 		toolbar.close_shop()
 	elif not army.selected_units().is_empty():
 		army.clear_selection()
 	else:
-		open_menu()
+		return false
+	return true
 
 
 ## Opens the pause menu (Esc with nothing selected, or the menu button).
@@ -679,7 +876,8 @@ func open_menu() -> void:
 func exit_game() -> void:
 	settings.save()
 	sfx.stop_all()
-	await get_tree().create_timer(0.15).timeout
+	# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
+	await get_tree().create_timer(0.15 * Engine.time_scale).timeout
 	get_tree().quit()
 
 
@@ -697,6 +895,31 @@ func set_difficulty(pct: int) -> void:
 		t.set_enemy_scale(difficulty_scale())
 
 
+# --- Game speed -----------------------------------------------------------------
+
+## Settings > Game speed: every game rule (towns' economy, carriers, walkers,
+## trees, army, raids, dungeons, build/research timers) ticks with delta x
+## Engine.time_scale, so they all speed up together. UI keeps real time
+## (GameSpeed.real_delta). Pausing still freezes everything (get_tree().paused).
+func set_speed(n: int) -> void:
+	settings.speed = SettingsStore.clean_speed(n)
+	Engine.time_scale = float(settings.speed)
+	if stock_label:
+		stock_label.set_speed(settings.speed)
+
+
+# --- Portrait phone layout -------------------------------------------------------
+
+## Settings > Phone layout: "auto" (the screen's shape decides, phone_layout.gd) or
+## "off" (today's 256 x 256 square even on an upright phone). Takes effect at once:
+## phone_canvas.gd plans again with the same page size. Nothing is saved here (the
+## menu does that) and nothing goes into a save file.
+func set_phone_layout(mode: String) -> void:
+	settings.phone_layout = SettingsStore.clean_phone_layout(mode)
+	if phone_canvas != null:
+		phone_canvas.refresh()
+
+
 # --- Save / Load ----------------------------------------------------------------
 
 ## Everything needed to continue this game (see save_game.gd for the file).
@@ -704,7 +927,7 @@ func collect_state() -> Dictionary:
 	var s: Dictionary = towns[0].save_state()   # the home town stays at the top level
 	s.merge({
 		"stock": economy.resources.stock.duplicate(),
-		"hud_visible": hud.visible, "toolbar_visible": toolbar.visible,
+		"hud_visible": hud.visible, "toolbar_visible": toolbar_shown,
 		"play_time": play_time, "research": research.save_state(),
 	})
 	if growth.level > 0:
@@ -782,7 +1005,8 @@ func apply_save(s: Dictionary) -> void:
 	dungeons.load_state(s.dungeons)
 	set_difficulty(settings.difficulty)   # saved enemies follow today's slider
 	hud.visible = bool(s.get("hud_visible", true))
-	toolbar.visible = bool(s.get("toolbar_visible", true))
+	toolbar_shown = bool(s.get("toolbar_visible", true))
+	sync_toolbar()
 	play_time = float(s.get("play_time", 0.0))
 	_autosave_left = SaveGame.AUTOSAVE_SECONDS
 	toolbar.deselect()
@@ -817,6 +1041,7 @@ func load_game(slot: String) -> String:
 		return r.error
 	if get_tree().current_scene != self:
 		return "Can't load here"
+	StartScreenScript.started_session = true   # a Load never shows the launch page
 	SaveGame.pending = {"state": r.state, "scale": window_scale,
 		"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
 	sfx.stop_all()
@@ -884,6 +1109,17 @@ func _on_demolish_toggled(on: bool) -> void:
 	_show_selection_status()
 
 
+## A finger, not a mouse or a keyboard: the portrait deck is on screen, or the
+## screen is a touch screen. Only the words follow this; the input rules stay.
+func touch_ui() -> bool:
+	return touch_mode or (phone_deck != null and phone_deck.active)
+
+
+## "Town view" is the T key on a desktop and the deck's Town button on a phone.
+func town_view_hint() -> String:
+	return "tap Town" if touch_ui() else "T for town view"
+
+
 func _show_selection_status() -> void:
 	if toolbar == null or _message_left > 0.0:
 		return
@@ -892,18 +1128,23 @@ func _show_selection_status() -> void:
 		return
 	if not territory.has_keep():
 		var kn: String = territory.keep_type().get("name", "Keep")
-		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_mode
+		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_ui()
 			else "Place your %s (free). Arrows/WASD scroll.") % kn)
 	elif view.demolish:
-		toolbar.set_status("Demolish: click buildings (half refund)")
+		toolbar.set_status("Demolish: tap buildings (half refund)" if touch_ui()
+			else "Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
 	elif not army.selected_units().is_empty():
 		var selected: Array = army.selected_units()
-		toolbar.set_status(("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_mode
-			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size())
+		var line := ("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_ui()
+			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size()
+		# One soldier: add its rank and XP to the next rank after the orders.
+		if selected.size() == 1 and str(selected[0].get("side", "")) == "player":
+			line = "%s  %s" % [line, army.rank_line(selected[0])]
+		toolbar.set_status(line)
 	else:
-		toolbar.set_status("Tap build  Hold order  2-finger hold queues  2-finger drag pans" if touch_mode
+		toolbar.set_status("Tap a building, then the map" if touch_ui()
 			else "1-9 build  X demolish  Q/E army  M map")
 
 

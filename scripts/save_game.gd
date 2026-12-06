@@ -50,6 +50,14 @@ extends RefCounted
 ## back. Tiles may be negative (land added on the left / top). Settlements are
 ## gone: an older file's "settlements", "view_town" and "unlocked" are read but
 ## ignored (the home city loads whole); version 8 files have none of them.
+## 10 (real carrying) adds optional "carry" ({buffers: {producer id: amount},
+## carriers: [{src, depot, path, idx, pos, back, wait, idle, halt, load,
+## walked, variant}]}, carriers.gd save_state): what waits in each producer's
+## buffer and the carriers on their way. 9 -> 10: nothing to convert, a file
+## without it starts with empty buffers and a fresh carrier at every producer.
+## 12 (soldier levels) adds "rank" and "xp" to every player army unit. An older
+## load needs nothing on the state: army.load_state fills both in (Recruit,
+## 0 XP), so older soldiers start at the bottom rank.
 
 const GAME := "Corner Kingdoms"
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
@@ -57,7 +65,11 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
 ## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
-const VERSION := 9
+## Version 9: the trees. Version 10: real carrying ("carry", see above).
+## Version 11: tree stages (sapling/young/grown), growth progress and each
+## Woodcutter's planting timer ("tree_plant"); an old "stump" loads as a
+## sapling at progress 0 (trees.gd load_state). Version 12: soldier rank and XP.
+const VERSION := 12
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -182,8 +194,16 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	if from_version < 7:
 		# 1x1 Storehouses: replaced when the buildings are placed (village mode only).
 		state["storehouse_upgrade"] = true
+	# Version 10: no "carry" = empty buffers, carriers start at their producers.
+	if from_version < 12:
+		# Soldier rank and XP live on the army units; army.load_state gives an
+		# old soldier rank 0 and 0 XP (nothing to change on the state).
+		pass
 	# Version 8: no "growth" = the map as it was (level 0). Settlements (3-7)
 	# stay in the state but nothing loads them.
+	# Version 11: the tree stages. A version 9 or 10 "stump" is read as a sapling at
+	# growth 0 and "standing" as grown (trees.gd load_state), so nothing needs
+	# re-shaping here; "tree_plant" is simply missing and starts at zero.
 	return state
 
 
@@ -206,6 +226,8 @@ static func check_state(state: Dictionary) -> String:
 	if state.has("growth") and not MapGrowthScript.check(state.growth):
 		return "Save file is broken"
 	if state.has("trees") and not _trees_ok(state.trees):
+		return "Save file is broken"
+	if state.has("tree_plant") and not _plant_ok(state.tree_plant):
 		return "Save file is broken"
 	return ""
 
@@ -236,7 +258,7 @@ static func _town_check(state: Dictionary) -> String:
 	if not (_shop_ok(state.get("shop", [])) and _camps_ok(state.get("camps", []))):
 		return "Save file is broken"
 	if not (_jobs_ok(state.get("jobs", {})) and _impress_ok(state.get("impress", {}))
-			and _desires_ok(state.get("desires", {}))):
+			and _desires_ok(state.get("desires", {})) and _carry_ok(state.get("carry", {}))):
 		return "Save file is broken"
 	return ""
 
@@ -261,6 +283,24 @@ static func _desires_ok(d) -> bool:
 		and _num(d.get("raid_left", 0))
 
 
+## Village mode (version 10): {buffers: {id: amount}, carriers: [{src, depot, path, idx, pos, back, wait, idle, halt, load, walked, variant}]}
+static func _carry_ok(c) -> bool:
+	if not (c is Dictionary and c.get("buffers", {}) is Dictionary and c.get("carriers", []) is Array):
+		return false
+	var buf: Dictionary = c.get("buffers", {})
+	if not (buf.keys().all(func(k): return k is int) and buf.values().all(func(v): return _num(v))):
+		return false
+	for s in c.get("carriers", []):
+		if not (s is Dictionary and s.get("src") is int and s.get("depot") is int and s.get("idx") is int
+				and s.get("path") is Array and s.get("pos") is Vector2 and s.get("variant") is int
+				and _num(s.get("wait")) and _num(s.get("load")) and _num(s.get("walked"))
+				and s.get("back") is bool and s.get("idle") is bool and s.get("halt") is bool):
+			return false
+		if not s.path.all(func(p): return p is Vector2i):
+			return false
+	return true
+
+
 ## Village mode (version 4): ["market", ...]
 static func _shop_ok(s) -> bool:
 	return s is Array and s.all(func(v): return v is String)
@@ -279,7 +319,8 @@ static func _camps_ok(list) -> bool:
 	return true
 
 
-## Village mode (version 9): [{tile: [x, y], state: "standing" | "stump", regrow: float}]
+## Village mode (version 9): [{tile: [x, y], state, grow, hits}]. Version 10
+## adds the "sapling" / "young" / "grown" states with their growth progress.
 static func _trees_ok(list) -> bool:
 	if not list is Array:
 		return false
@@ -289,6 +330,22 @@ static func _trees_ok(list) -> bool:
 			return false
 		if t.has("regrow") and not _num(t.get("regrow")):
 			return false
+		if t.has("grow") and not _num(t.get("grow")):
+			return false
+	return true
+
+
+## Version 10: {"<building id>": {t: seconds, n: count, r: seconds}}.
+static func _plant_ok(d) -> bool:
+	if not d is Dictionary:
+		return false
+	for k in d:
+		var e = d[k]
+		if not e is Dictionary:
+			return false
+		for key in ["t", "n", "r"]:
+			if e.has(key) and not _num(e[key]):
+				return false
 	return true
 
 

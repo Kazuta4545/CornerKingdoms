@@ -46,6 +46,7 @@ var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
 var impress: Impress = null      ## impress.gd (village mode only)
 var desires: Desires = null      ## desires.gd (village mode only)
+var banner: Node2D = null        ## desire_banner.gd: the flag beside the Keep (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -110,8 +111,13 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		trees.economy = economy
 		trees.jobs = economy.jobs
 		trees.army = army
+		trees.town = self                    # tree_gen's cave / camp / raid keep-out for planted saplings
+		trees.map_id = map_id                # the planting RNG seed
+		trees.walkers = view.walkers         # saplings keep clear of the villagers' walks (path grid)
+		trees.carriers = view.carriers       # ...and never block a carrier's way to a Storehouse (null in the plain game)
 		economy.source_check = trees.has_source   # a Woodcutter needs a tree within tree_radius
 		economy.source_need_text = trees.need_text
+		economy.source_revision = trees.get_revision   # is_active() keeps its cache until tree tiles change
 		if SaveGame.pending.is_empty():   # a new game: trees now; a load: the migration adds them after the buildings
 			trees.generate(TreeGen.base_tiles(self, trees.cfg))
 	if economy.jobs:   # one walker per filled slot, re-planned when the jobs change
@@ -214,6 +220,8 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
+	if view.carriers:   # real carrying: after the economy filled the buffers
+		view.carriers.tick(delta)
 	if desires:
 		desires.tick(self, delta)
 	if impress:
@@ -284,6 +292,9 @@ func _village_state() -> Dictionary:
 		out["desires"] = desires.save_state()
 	if trees != null:   # save version 9
 		out["trees"] = trees.save_state()
+		out["tree_plant"] = trees.save_planting()   # version 11: the planting timers
+	if view.carriers != null:   # save version 10: producer buffers and the carriers on their way
+		out["carry"] = view.carriers.save_state()
 	return out
 
 
@@ -303,5 +314,8 @@ func load_village(s: Dictionary) -> void:
 	if trees != null:
 		if s.has("trees"):
 			trees.load_state(s.trees)
+			trees.load_planting(s.get("tree_plant", {}))
 		else:
 			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))
+	if view.carriers != null:   # last: its routes need the trees' blocked tiles; no "carry" (a version 9 save) = empty buffers
+		view.carriers.load_state(s.get("carry", {}))
