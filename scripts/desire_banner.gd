@@ -365,7 +365,10 @@ func toggle() -> void:
 		open()
 
 
-## Under the banner, else above it, always inside the window and above the toolbar.
+## Beside the banner, above or below it, always inside the window and above
+## the toolbar. Whichever side covers less of the banner wins (below on a tie);
+## it covers at most a little of the pole's foot or crossbar, never its middle,
+## so the banner stays clickable.
 func _place_panel() -> void:
 	var view: Node2D = get_parent()
 	var r := hit_rect()
@@ -375,10 +378,13 @@ func _place_panel() -> void:
 	var floor_y: float = main.toolbar.get_global_rect().position.y
 	var ceil_y: float = main.stock_label.get_combined_minimum_size().y + 2.0
 	var x := clampf(top_left.x + r.size.x / 2.0 - size.x / 2.0, 2.0, 254.0 - size.x)
-	var y := top_left.y + r.size.y + 2.0
-	if y + size.y > floor_y:
-		y = top_left.y - size.y - 2.0
-	panel.position = Vector2(x, clampf(y, ceil_y, maxf(ceil_y, floor_y - size.y)))
+	var top := top_left.y
+	var bottom := top_left.y + r.size.y
+	var below := clampf(bottom + 2.0, ceil_y, maxf(ceil_y, floor_y - size.y))
+	var above := clampf(top - size.y - 2.0, ceil_y, maxf(ceil_y, floor_y - size.y))
+	var cover_below := maxf(0.0, minf(below + size.y, bottom) - maxf(below, top))
+	var cover_above := maxf(0.0, minf(above + size.y, bottom) - maxf(above, top))
+	panel.position = Vector2(x, below if cover_below <= cover_above else above)
 
 
 # --- Input ---------------------------------------------------------------------------

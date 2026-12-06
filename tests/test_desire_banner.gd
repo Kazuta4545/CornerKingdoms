@@ -29,6 +29,7 @@ func _initialize() -> void:
 	await _test_live_ranking()
 	await _test_sway_and_art()
 	await _test_click_panel()
+	await _test_panel_everywhere()
 	await _test_hover()
 	await _test_dungeon_view()
 	await _test_keep_gone()
@@ -300,7 +301,10 @@ func _test_click_panel() -> void:
 	var pr: Rect2 = b.panel.get_global_rect()
 	check(win.encloses(pr), "panel inside the 256 window: %s" % pr)
 	check(pr.end.y <= main.toolbar.get_global_rect().position.y, "panel ends above the toolbar")
-	check(not pr.intersects(Rect2(p - hr.size / 2.0, hr.size)), "panel does not cover the banner (so clicking it again works)")
+	check(not pr.has_point(p), "panel does not cover the banner's middle (so clicking it again works)")
+	var banner_screen := Rect2(p - hr.size / 2.0, hr.size)
+	var cover := pr.intersection(banner_screen)
+	check(cover.size.x * cover.size.y <= banner_screen.size.x * banner_screen.size.y * 0.4, "panel covers at most 40%% of the banner (%s)" % [cover.size])
 	check(b.panel in main.town.view.ui_blockers, "the map ignores clicks on the panel")
 	# click again closes
 	click(MOUSE_BUTTON_LEFT, p)
@@ -344,6 +348,40 @@ func _test_click_panel() -> void:
 	check(b.panel.get_global_rect().size.y > 0, "content panel has a size")
 	b.close()
 	await frames(1)
+
+
+## The panel stays in the window, above the toolbar and off the banner's middle wherever the camera puts the banner.
+func _test_panel_everywhere() -> void:
+	var b: Node2D = main.town.banner
+	var ds: Desires = main.town.desires
+	for d in ds.defs:
+		ds.active[str(d.id)] = true
+		ds.met[str(d.id)] = false   # all six unmet: the tallest panel
+	b.refresh()
+	check(b.shown.size() == 3, "tallest case: 3 wants")
+	var bad := 0
+	var tried := 0
+	for off in [Vector2(0, 0), Vector2(0, 40), Vector2(0, -40), Vector2(0, 70), Vector2(0, -70), Vector2(-90, 0), Vector2(90, 0), Vector2(100, 60), Vector2(-100, -50)]:
+		main.camera.jump_to(b.hit_rect().get_center() + off)
+		await frames(2)
+		b.open()
+		await frames(2)
+		var pr: Rect2 = b.panel.get_global_rect()
+		var c := scr(b.hit_rect().get_center())
+		var ok: bool = Rect2(0, 0, 256, 256).encloses(pr) and pr.end.y <= main.toolbar.get_global_rect().position.y + 0.5
+		# (banner centred on screen +- off: only judge the middle when it is on screen)
+		if Rect2(0, 0, 256, 256).has_point(c):
+			ok = ok and not pr.has_point(c)
+		tried += 1
+		if not ok:
+			bad += 1
+			print("  panel %s banner centre %s (camera offset %s)" % [pr, c, off])
+		b.close()
+	check(bad == 0, "panel placement fine at %d camera positions (%d bad)" % [tried, bad])
+	check(b.panel.get_global_rect().size.y <= 100.0, "tallest panel is %s px high" % b.panel.get_global_rect().size.y)
+	for d in ds.defs:
+		ds.met[str(d.id)] = true
+	b.refresh()
 
 
 func _test_hover() -> void:
