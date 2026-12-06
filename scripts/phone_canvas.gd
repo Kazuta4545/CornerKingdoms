@@ -19,10 +19,14 @@ var scale_px := 1              ## device px per game px of the last plan
 var _band: Control
 var _touch := false
 var _last_win := Vector2i.ZERO   ## page size (device px) the canvas was last planned for
+## Tests only: the page ratio and touch screen to plan with instead of the real
+## ones (headless Godot reports 1.0 and no touch). 0 / -1 = use the real ones.
+var test_dpr := 0.0
+var test_touch := -1
 
 
 func _ready() -> void:
-	_touch = DisplayServer.is_touchscreen_available()
+	_touch = is_touch()
 	_band = Control.new()
 	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_band.draw.connect(_draw_band)
@@ -44,11 +48,28 @@ func _process(_delta: float) -> void:
 		_apply()
 
 
+## Called by main when Settings > Phone layout changes: plan again now, with the
+## same page size (no window change would trigger it).
+func refresh() -> void:
+	_touch = is_touch()
+	_apply()
+
+
+func is_touch() -> bool:
+	if test_touch >= 0:
+		return test_touch == 1
+	return DisplayServer.is_touchscreen_available()
+
+
+func dpr_now() -> float:
+	return test_dpr if test_dpr > 0.0 else DisplayServer.screen_get_scale()
+
+
 func _apply() -> void:
 	var win := get_window()
 	_last_win = win.size
-	var dpr := DisplayServer.screen_get_scale()
-	var p := PhoneLayout.plan(win.size, dpr, _touch)
+	var dpr := dpr_now()
+	var p := PhoneLayout.plan(win.size, dpr, _touch, enabled())
 	active = p.on
 	canvas_size = Vector2i(BASE, p.height)
 	scale_px = p.scale
@@ -58,11 +79,27 @@ func _apply() -> void:
 		main.apply_phone_layout(p)   # camera, map clicks and selection box use the 256 x 256 map area
 	_band.position = Vector2(0, BASE)
 	_band.size = Vector2(BASE, canvas_size.y - BASE)
-	_band.visible = active
+	_band.visible = active and not _deck_exists()
 	_band.queue_redraw()
 	print("phone_canvas: win=%s dpr=%.2f touch=%s -> on=%s scale=%d canvas=%s viewport=%s" % [
 		win.size, dpr, _touch, active, scale_px, canvas_size,
 		get_viewport().get_visible_rect().size])
+
+
+## Settings > Phone layout: "auto" (the rule decides) or "off" (always today's
+## 256 x 256). A missing store or a non-web main means auto.
+func enabled() -> bool:
+	var main := get_parent()
+	if main != null and "settings" in main and main.settings != null:
+		return str(main.settings.phone_layout) != "off"
+	return true
+
+
+## The deck (built after this node, main._ready) fills the rows under the map;
+## the step 1 coloured band was only a spike aid and must not cover it.
+func _deck_exists() -> bool:
+	var main := get_parent()
+	return main != null and "phone_deck" in main and main.phone_deck != null
 
 
 func _draw_band() -> void:

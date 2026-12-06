@@ -115,7 +115,8 @@ var growth: Node                      ## map_growth.gd: the home map grows when 
 var map_margin := STRIP
 var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO = the viewport's size
 var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
-var phone_deck: Control               ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
+var phone_deck: Control                 ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
+var phone_canvas: Node                  ## phone_canvas.gd: web build only; plans the canvas from the page
 var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = never planned: desktop)
 ## Tab / the save: does the player want the toolbar? The portrait deck replaces the toolbar
 ## without touching this, so a save made on a phone keeps the PC's toolbar setting.
@@ -133,8 +134,9 @@ func _ready() -> void:
 	else:
 		window_scale = set_window_scale(settings.scale)
 	WindowSizer.set_on_top(get_window(), settings.on_top)
-	if WindowSizer.is_web():   # SPIKE (portrait step 1): 256 x N canvas on an upright phone
-		add_child(PhoneCanvasScript.new())
+	if WindowSizer.is_web():   # (portrait step 1): 256 x N canvas on an upright phone
+		phone_canvas = PhoneCanvasScript.new()
+		add_child(phone_canvas)
 	sfx = SfxScript.new()
 	add_child(sfx)
 
@@ -223,6 +225,8 @@ func _ready() -> void:
 		view.ui_blockers.append(c)
 	hud.set_phone(bool(phone_plan.get("on", false)))   # a phone that starts upright (phone_canvas ran before the HUD existed)
 	phone_deck.refresh()
+	if phone_canvas != null:
+		phone_canvas.refresh()   # the deck is here now: the spike's coloured band is not needed
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
@@ -264,6 +268,7 @@ func _ready() -> void:
 	menu.has_save = SaveGame.exists
 	menu.on_difficulty_changed = set_difficulty
 	menu.on_speed_changed = set_speed
+	menu.on_phone_layout_changed = set_phone_layout
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
@@ -830,6 +835,18 @@ func set_speed(n: int) -> void:
 	Engine.time_scale = float(settings.speed)
 	if stock_label:
 		stock_label.set_speed(settings.speed)
+
+
+# --- Portrait phone layout -------------------------------------------------------
+
+## Settings > Phone layout: "auto" (the screen's shape decides, phone_layout.gd) or
+## "off" (today's 256 x 256 square even on an upright phone). Takes effect at once:
+## phone_canvas.gd plans again with the same page size. Nothing is saved here (the
+## menu does that) and nothing goes into a save file.
+func set_phone_layout(mode: String) -> void:
+	settings.phone_layout = SettingsStore.clean_phone_layout(mode)
+	if phone_canvas != null:
+		phone_canvas.refresh()
 
 
 # --- Save / Load ----------------------------------------------------------------

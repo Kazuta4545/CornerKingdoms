@@ -9,7 +9,9 @@ extends Control
 ##                  on/off, Always on top on/off (desktop only), Window [Reset]
 ##                  (desktop only: back to the corner), Difficulty slider (50-200 %, step 25, takes effect
 ##                  at once, name under it), Game speed button (x1 / x2 / x3,
-##                  each click goes up one and wraps, takes effect at once), Size dropdown
+##                  each click goes up one and wraps, takes effect at once), Phone
+##                  layout button (Auto / Off: the portrait deck on a phone, or
+##                  today's square; web build only, takes effect at once), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
@@ -49,6 +51,8 @@ var has_save: Callable
 var on_difficulty_changed: Callable
 ## func(speed: int): the Game speed button was clicked (1, 2 or 3).
 var on_speed_changed: Callable
+## func(mode: String): the Phone layout button was clicked ("auto" or "off").
+var on_phone_layout_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
@@ -78,6 +82,8 @@ var difficulty_slider: HSlider
 var difficulty_value: Label
 var difficulty_name: Label
 var speed_button: Button         ## "Game speed" row: x1 -> x2 -> x3 -> x1
+var phone_button: Button         ## "Phone layout" row: Auto <-> Off (web build)
+var phone_row: HBoxContainer
 var _armed := ""                 ## slot whose Load was clicked once (asks again)
 var settings_page: VBoxContainer
 var resume_button: Button
@@ -199,6 +205,13 @@ func build(p_settings: SettingsStore) -> void:
 
 	speed_button = _toggle_row("Game speed", press_speed)
 	_show_speed()
+
+	# The portrait layout only exists in a browser (the Windows exe is always the
+	# 256 x 256 square), so the row is hidden on everything else.
+	phone_button = _toggle_row("Phone layout", press_phone_layout)
+	phone_row = phone_button.get_parent()
+	_show_phone_layout()
+	phone_row.visible = WindowSizer.is_web()
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -527,6 +540,25 @@ func set_speed(n: int) -> void:
 
 func _show_speed() -> void:
 	speed_button.text = "x%d" % settings.speed
+
+
+## Phone layout button: each click goes Auto -> Off -> Auto.
+func press_phone_layout() -> void:
+	set_phone_layout("off" if settings.phone_layout != "off" else "auto")
+
+
+## Store the phone layout ("auto" = the screen decides, "off" = the square), tell
+## main at once (phone_canvas plans again) and save.
+func set_phone_layout(mode: String) -> void:
+	settings.phone_layout = SettingsStore.clean_phone_layout(mode)
+	_show_phone_layout()
+	if on_phone_layout_changed.is_valid():
+		on_phone_layout_changed.call(settings.phone_layout)
+	settings.save()
+
+
+func _show_phone_layout() -> void:
+	phone_button.text = "Off" if settings.phone_layout == "off" else "Auto"
 
 
 ## Turn the 1 px screen shake on or off (saved at once).

@@ -11,8 +11,8 @@ const SLOTS := 17   ## Demolish + every building (proposal section 3)
 
 
 ## The page of a phone, from css size and pixel ratio.
-func _plan_css(css_w: float, css_h: float, dpr: float, touch := true) -> Dictionary:
-	return Layout.plan(Vector2i(roundi(css_w * dpr), roundi(css_h * dpr)), dpr, touch)
+func _plan_css(css_w: float, css_h: float, dpr: float, touch := true, enabled := true) -> Dictionary:
+	return Layout.plan(Vector2i(roundi(css_w * dpr), roundi(css_h * dpr)), dpr, touch, enabled)
 
 
 func _expect_off(p: Dictionary, label: String) -> void:
@@ -81,6 +81,20 @@ func _initialize() -> void:
 	_expect_off(_plan_css(844, 340, 3.0), "iPhone 13 sideways")
 	_expect_off(_plan_css(820, 1100, 2.0), "iPad upright (820 css wide)")
 	_expect_off(_plan_css(390, 664, 3.0, false), "iPhone 13 page, no touch screen")
+
+	# --- the off switch (Settings > Phone layout: Auto / Off): Off beats the rule ---
+	# The 4th input, `enabled`: false = the player chose Off, so every phone that
+	# would otherwise be on is today's 256 x 256 (auto = the default, checked above).
+	for ph in [[390, 664, 3.0], [430, 740, 3.0], [375, 550, 2.0], [412, 840, 2.625]]:
+		var tag := "%dx%d x%s" % [ph[0], ph[1], ph[2]]
+		_expect_off(_plan_css(ph[0], ph[1], ph[2], true, false), tag + " with the switch Off")
+	# and Auto is unchanged: the same page is on with the switch left out
+	var dflt := Layout.plan(Vector2i(1170, 1992), 3.0, true)
+	var auto := Layout.plan(Vector2i(1170, 1992), 3.0, true, true)
+	check(dflt.on == auto.on and dflt.height == auto.height and dflt.button == auto.button,
+		"the 4th input left out means Auto")
+	# Off is a no-op where the layout was already off (desktop, sideways)
+	_expect_off(Layout.plan(Vector2i(512, 512), 1.0, false, false), "desktop square with the switch Off")
 
 	# --- exactly 1.3 tall (integer device px, so no rounding doubt) ---
 	var at13 := Layout.plan(Vector2i(1000, 1300), 2.0, true)      # 500 x 650 css

@@ -5,7 +5,8 @@ extends RefCounted
 ##
 ## Rule (docs/portrait_proposal.md section 5): touch screen, page at least 1.3 x
 ## taller than wide, at most 600 css px wide, and a deck of at least MIN_DECK
-## game px at the chosen whole-number scale. Anything else is today's 256 x 256.
+## game px at the chosen whole-number scale. Anything else is today's 256 x 256,
+## and so is the player's Settings > Phone layout switch set to Off.
 ##
 ## Canvas height = (page_px - 1) / scale, not page_px / scale: a canvas that
 ## fills the page exactly made Godot's integer scaling drop a step (step 1
@@ -26,14 +27,18 @@ const STATUS_H := 25            ## status line, 2 lines (mockup A)
 const INFO_H := 24              ## info lines (mockup A)
 
 
-## `win_px` = the page in device px, `dpr` = device px per css px.
+## `win_px` = the page in device px, `dpr` = device px per css px, `enabled` =
+## the player's Settings > Phone layout switch (false = Off: today's square even
+## on an upright phone).
 ## Returns {on, scale (device px per game px), height (canvas, game px),
 ## deck (canvas height - 256), button (game px, square), columns (buttons per
 ## row), grid_rows (building-grid rows that fit between the status line and the
 ## info lines, above the action rows)}. Off: 256 x 256, scale 1, the rest 0.
-static func plan(win_px: Vector2i, dpr: float, touch: bool) -> Dictionary:
+static func plan(win_px: Vector2i, dpr: float, touch: bool, enabled := true) -> Dictionary:
 	var off := {"on": false, "scale": 1, "height": BASE, "deck": 0,
 		"button": 0, "columns": 0, "grid_rows": 0}
+	if not enabled:   # Settings > Phone layout: Off
+		return off
 	if not touch or dpr <= 0.0 or win_px.x <= 0 or win_px.y <= 0:
 		return off
 	if win_px.x > MAX_CSS_WIDTH * dpr or win_px.y * TALL_DEN < win_px.x * TALL_NUM:
