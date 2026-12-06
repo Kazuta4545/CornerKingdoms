@@ -54,6 +54,7 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
+const StartScreenScript := preload("res://scripts/start_screen.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -117,6 +118,7 @@ var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO 
 var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
 var phone_deck: Control                 ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
 var phone_canvas: Node                  ## phone_canvas.gd: web build only; plans the canvas from the page
+var start_screen: Control                ## start_screen.gd: the launch page (null in tests/sims, and after Start)
 var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = never planned: desktop)
 ## Tab / the save: does the player want the toolbar? The portrait deck replaces the toolbar
 ## without touching this, so a save made on a phone keeps the PC's toolbar setting.
@@ -297,6 +299,48 @@ func _ready() -> void:
 		var note := storehouse_note()
 		show_message(note if note != "" else str(p.get("label", "Game loaded")), NEWS_SECONDS)
 
+	# Launch: nothing is played until Start game / Load. Only when the engine
+	# started this scene (tests and sims add main.tscn themselves) and no game
+	# has been started or loaded this run (those reload the scene).
+	if get_tree().current_scene == self and not StartScreenScript.started_session:
+		show_start_screen()
+
+
+## The start screen (see start_screen.gd): pauses the world until Start / Load.
+func show_start_screen() -> void:
+	var layer := CanvasLayer.new()
+	layer.name = "StartLayer"
+	layer.layer = 9                     # under the pause menu (layer 10)
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	start_screen = StartScreenScript.new()
+	start_screen.name = "StartScreen"
+	start_screen.menu = menu
+	start_screen.on_new_game = new_game
+	start_screen.on_load = func(slot): return load_game(slot)
+	start_screen.has_save = SaveGame.exists
+	start_screen.on_exit = exit_game
+	start_screen.on_settings = open_menu_settings
+	start_screen.phone_plan = phone_plan
+	layer.add_child(start_screen)
+	start_screen.build()
+	start_screen.open()
+	if phone_canvas != null:
+		# The tree is paused: a phone page that turns while the start screen is
+		# up must still get its 256 x N canvas.
+		phone_canvas.process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+## Start screen > Settings: the pause menu's Settings page; Back returns here.
+func open_menu_settings() -> void:
+	if start_screen == null:
+		return
+	start_screen.visible = false
+	menu.start_back = func():
+		if start_screen != null:
+			start_screen.open()
+	menu.open_settings_from_start()
+
 
 ## Point main's aliases (model, army, ...) at city `t`.
 func _bind_town(t: RefCounted) -> void:
@@ -465,6 +509,7 @@ func _on_keep_fell(_i = -1) -> void:
 ## the new Main starts on that map with a fresh town.
 func new_game(id := "") -> void:
 	MapCatalog.pending_new = id if id != "" else map_id
+	StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
 	sfx.stop_all()
 	get_tree().paused = false
 	get_tree().reload_current_scene.call_deferred()
@@ -535,6 +580,8 @@ func apply_phone_layout(plan: Dictionary) -> void:
 	if hud != null:
 		hud.set_phone(bool(plan.on))
 	phone_deck.apply_plan(plan)
+	if start_screen != null:
+		start_screen.apply_plan(plan)   # the page's buttons follow the phone layout
 	sync_toolbar()
 	_show_selection_status()   # the words follow the layout ("Tap a building" / "1-9 build")
 
@@ -971,6 +1018,7 @@ func load_game(slot: String) -> String:
 		return r.error
 	if get_tree().current_scene != self:
 		return "Can't load here"
+	StartScreenScript.started_session = true   # a Load never shows the launch page
 	SaveGame.pending = {"state": r.state, "scale": window_scale,
 		"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
 	sfx.stop_all()
