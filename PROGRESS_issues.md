@@ -8,15 +8,15 @@ Format: evidence → cause → fix → files → effort (S/M/L) → risk → how
 ## FIX RUN (branch `issues`) — progress
 
 - **Base decision:** `main` has moved since the audit (`7e8c974`, merge of `claude/adoring-goldberg-3y6tvf`) and that line no longer contains `scripts/trees.gd` / `tests/test_trees.gd`. Branch `issues` is therefore cut from `74730f3` — the commit the brief names as "main (2x2 Storehouse)".
-- [ ] 1 (audit 2) `trees.gd` save/load drops `hits`
-- [ ] 2 (audit 3) tree art off-palette, code-drawn rects
-- [ ] 3 (audit 4) `need_text` omits the tree
-- [ ] 4 (audit 5) `tiles_per_tree` 40 -> 30
-- [ ] 5 (audit 7) Windows exe is the Mono template (136 MB)
-- [ ] 6 (audit 1) `test_building_hp` flakes in the suite loop
-- [ ] 7 (audit 11) frame time with trees unmeasured
-- [ ] 8 (audit 10) real phone / Safari — not verified, Jamie must test
-- [ ] 9 (audit 12) dead `jobs == null` population gate in `check_place`
+- [x] 1 (audit 2) `trees.gd` save/load keeps `hits` — `test_trees: 49 passed, 0 failed` (chop once → save → load → 1; clamp to `hits-1`; stump full; old save at 0)
+- [x] 2 (audit 3) palette tree art — `make_sprites.py` palette check PASS; `screenshots/trees_1_town_3x.png` shows them in game
+- [x] 3 (audit 4) `need_text` names the tree — `test_trees` + `test_auto_jobs: 307 passed, 0 failed`; "a Storehouse within 6 tiles and a tree within 3 tiles"
+- [x] 4 (audit 5) `tiles_per_tree` 30 — base map 64 trees; balance A/B 40 vs 30 identical (0:43 / 1:49 / 2:07 / 2:20), impress 5:58 both, both PASS
+- [~] 5 (audit 7) exe: official non-Mono template installed (SHA-512 matched), `build/CornerKingdoms.exe` 110,555,176 B (was 136 MB), `--quit-after 120` exit 0 — **but the template itself is 109 MB, so ~50-60 MB is unreachable on 4.7.2**
+- [x] 6 (audit 1) `_test_pause` deterministic + the real flake: `test_building_hp: 45/0` in 10/10 isolated runs. The loop failure was **not** the regen timer — the FAIL line was "Load buttons greyed out with no saves": another suite's `user://test_savegame.json` left the fallen page's Load buttons live. The suite now clears both save slots first; the timer assertion also ticks by hand.
+- [x] 7 (audit 11) perf with trees, level 5, same commit: still frame 3.13 → 5.81 ms mean (p95 4.29 → 9.10), terrain redraw 21.34 → 31.96 ms, load 1059 → 1572 ms, 600 trees
+- [ ] 8 (audit 10) real phone / Safari — still unverified, Jamie must test
+- [x] 9 (audit 12) population gate: **kept, with the reason in a comment** (the brief allows this). Removing it failed `test_economy` 9 checks and `test_jobs` 1 ("old rules: a Farm needs free population") — the gate is unreachable in the real game but is asserted by the Village-off suites. `test_economy: 81/0`, `test_jobs: 95/0`
 
 ### Session facts (verified this run)
 - Godot `4.7.2.stable.official.ed1daf0bf`; python 3.12.10; 73 GB free on C:.
