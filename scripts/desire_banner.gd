@@ -377,7 +377,8 @@ func _place_panel() -> void:
 	panel.size = size
 	var floor_y: float = main.toolbar.get_global_rect().position.y
 	var ceil_y: float = main.stock_label.get_combined_minimum_size().y + 2.0
-	var x := clampf(top_left.x + r.size.x / 2.0 - size.x / 2.0, 2.0, 254.0 - size.x)
+	var win_w := get_viewport().get_visible_rect().size.x
+	var x := clampf(top_left.x + r.size.x / 2.0 - size.x / 2.0, 2.0, maxf(2.0, win_w - 2.0 - size.x))
 	var top := top_left.y
 	var bottom := top_left.y + r.size.y
 	var below := clampf(bottom + 2.0, ceil_y, maxf(ceil_y, floor_y - size.y))
