@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_planting()
 	test_planting_rules()
 	test_stages()
+	test_sustainable()
 	test_no_worker()
 	test_no_population()
 	test_save_roundtrip()
@@ -213,6 +214,31 @@ func test_stages() -> void:
 	check(int(trees.tree_at(Vector2i(26, 22)).hits) == 0, "a sapling is never chopped")
 
 
+## Rule 5: one Woodcutter with one starting grown tree keeps producing. Over
+## five minutes it must be without a grown tree for less than 10% of the time
+## after the first two minutes (measured in 0.1 s steps).
+func test_sustainable() -> void:
+	print("pacing: a one-tree Woodcutter keeps producing")
+	make_harness()
+	trees.clear()
+	trees.add_tree(Vector2i(26, 22))
+	var info := info_at(Vector2i(25, 22))
+	var idle := 0
+	var total := 0
+	var t := 0.0
+	while t < 300.0:
+		trees.tick(0.1)
+		t += 0.1
+		if t > 120.0:
+			total += 1
+			if not trees.has_source(info):
+				idle += 1
+	var out := float(idle) / float(maxi(total, 1)) * 100.0
+	print("  out of grown trees after 2 min: %.1f%% (%d trees standing)" % [out, trees.trees.size()])
+	check(out < 10.0, "out of grown trees %.1f%% of the time after 2 minutes (wanted under 10%%)" % out)
+	check(trees.grown().size() > 0, "the Woodcutter's forest stands (%d trees)" % trees.trees.size())
+
+
 func test_no_worker() -> void:
 	print("no worker, no chop and no planting")
 	make_harness()
@@ -242,10 +268,11 @@ func test_no_population() -> void:
 func test_save_roundtrip() -> void:
 	print("save + load: stages, growth, planting timer")
 	make_harness()
+	var total := float(trees.cfg.grow_seconds)
 	trees.load_state([
-		{"tile": [26, 22], "state": "sapling", "grow": 12.5, "hits": 0},
-		{"tile": [27, 22], "state": "young", "grow": 41.0, "hits": 0},
-		{"tile": [28, 22], "state": "grown", "grow": 60.0, "hits": 1}])
+		{"tile": [26, 22], "state": "sapling", "grow": total * 0.4, "hits": 0},
+		{"tile": [27, 22], "state": "young", "grow": total * 0.75, "hits": 0},
+		{"tile": [28, 22], "state": "grown", "grow": total, "hits": 1}])
 	var s: Array = trees.save_state()
 	var t2 = TreesScript.new()
 	t2.setup(model, cat)
@@ -253,9 +280,9 @@ func test_save_roundtrip() -> void:
 	t2.load_state(s)
 	check(t2.trees.size() == 3, "three trees back")
 	check(t2.tree_at(Vector2i(26, 22)).state == "sapling", "sapling restored")
-	check(near(float(t2.tree_at(Vector2i(26, 22)).grow), 12.5), "sapling growth restored")
+	check(near(float(t2.tree_at(Vector2i(26, 22)).grow), total * 0.4), "sapling growth restored")
 	check(t2.tree_at(Vector2i(27, 22)).state == "young", "young restored")
-	check(near(float(t2.tree_at(Vector2i(27, 22)).grow), 41.0), "young growth restored")
+	check(near(float(t2.tree_at(Vector2i(27, 22)).grow), total * 0.75), "young growth restored")
 	check(int(t2.tree_at(Vector2i(28, 22)).hits) == 1, "chop progress restored")
 	check(model.terrain_at(Vector2i(26, 22)) == "object", "terrain restored on load")
 	# the planting timer: half way through plant_seconds after that much ticking

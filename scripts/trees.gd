@@ -423,8 +423,7 @@ func _plant(delta: float, all: Dictionary) -> void:
 		if not _near_ok(id, info):
 			continue
 		if _reach_of(id, info).size() >= cap:
-			_plant_t[id] = 0.0   # a full stand: count again from the next fell
-			continue
+			continue   # a full stand: keep the timer so the next fell replants at once
 		_plant_t[id] = float(_plant_t.get(id, 0.0)) + delta
 		while float(_plant_t[id]) >= every and _reach_of(id, info).size() < cap:
 			_plant_t[id] = float(_plant_t[id]) - every
