@@ -283,6 +283,21 @@ func wall_at(c: Vector2i) -> bool:
 	return id != GridModel.NO_BUILDING and bool(catalog.get_type(model.get_building(id).type).get("wall", false))
 
 
+## The standing wall or gate section a player unit is standing on (a building
+## id; GridModel.NO_BUILDING = it is on open ground). While the section stands
+## the unit on it can't be hit: an enemy hit goes to the section instead and
+## enemies pick the section as their target. (Jamie, 2026-12-06: "make it so
+## that enemies have to hit walls before killing archers".) Any unit standing
+## on a wall tile counts, not just an archer holding the wall.
+func shelter_of(u: Dictionary) -> int:
+	if not walls_enabled or str(u.get("side", "")) != "player":
+		return GridModel.NO_BUILDING
+	var c := tile_of(u)
+	if not wall_at(c):
+		return GridModel.NO_BUILDING
+	return model.building_at(c)
+
+
 ## True when tile `c` holds a Gate (walkable for the player, solid for raiders).
 func gate_at(c: Vector2i) -> bool:
 	if not model.in_bounds(c):
@@ -1081,6 +1096,14 @@ func blocks_cells(cells: Array) -> String:
 func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	if not is_alive(t.uid):
 		return
+	# A soldier on a standing wall section: every enemy hit (melee, arrow,
+	# cleave) lands on the section under it instead. The soldier only becomes
+	# a target again once that section is gone and it is on the ground.
+	if not src.is_empty() and str(src.get("side", "")) != "player":
+		var shelter := shelter_of(t)
+		if shelter != GridModel.NO_BUILDING:
+			_hit_building(shelter, amount, src)
+			return
 	if not src.is_empty():
 		t["last_hit_side"] = str(src.get("side", ""))
 		t["last_hit_uid"] = int(src.get("uid", 0))
@@ -1493,6 +1516,10 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 	for o in units:
 		if o.side == u.side or o.get("static", false):
 			continue
+		# A soldier on a standing wall section is not a target: the section
+		# under it is (see _nearest_sheltered / _siege_wall).
+		if u.side != "player" and shelter_of(o) != GridModel.NO_BUILDING:
+			continue
 		var raider_targeting_camp: bool = u.side == "enemy" and u.has("raid") \
 			and str(u.get("raid_camp", "")) == str(o.get("camp", ""))
 		if o.side == "neutral" and not ((u.side == "player" and _camp_is_hostile(o)) or raider_targeting_camp):
@@ -1538,6 +1565,10 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 				u.target = t.uid
 				u.repath = 0.0
 				return
+		# A player soldier on a wall section in reach: break the section.
+		if _siege_wall(u, delta, float(def_of(u).get("aggro", 4)) * TILE,
+				func(o): return inside_leash(u, o.pos) and o.side == "player"):
+			return
 	_patrol(u)
 
 
@@ -1733,6 +1764,16 @@ func _think_enemy(u: Dictionary, delta: float) -> void:
 			if t.is_empty() or not inside_leash(u, t.pos):
 				_go_home(u)
 				return
+			if shelter_of(t) != GridModel.NO_BUILDING:
+				# It climbed onto a standing wall: drop it and break the
+				# section instead (the scan below picks the wall).
+				u.order = "idle"
+				u.target = 0
+				u.path.clear()
+				u.path_modes.clear()
+				u.goal = tile_of(u)
+				u.repath = 0.0
+				return
 			_engage(u, t, delta)
 		"return":
 			if u.path.is_empty() and u.pos.distance_to(center_of(u.goal)) < 0.5:
@@ -1747,6 +1788,11 @@ func _think_enemy(u: Dictionary, delta: float) -> void:
 					u.order = "attack"
 					u.target = t.uid
 					u.repath = 0.0
+					return
+			# No soldier on the ground in reach: break the wall under one on
+			# top (false when that section cannot be reached -> stay home).
+			_siege_wall(u, delta, float(d.get("aggro", 4)) * TILE,
+				func(o): return inside_leash(u, o.pos))
 
 
 # --- Raiders ------------------------------------------------------------------
@@ -1755,7 +1801,10 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	var d := def_of(u)
 	if u.order == "attack":
 		var t := get_unit(u.target)
-		if t.is_empty() or t.pos.distance_to(u.pos) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+		if t.is_empty() or shelter_of(t) != GridModel.NO_BUILDING \
+				or t.pos.distance_to(u.pos) > (float(d.get("aggro", 4)) + 3.0) * TILE:
+			# The soldier climbed onto a standing wall: back to raiding, and the
+			# scan below turns the section under it into the target.
 			u.order = "raid"
 			u.target = 0
 			u.repath = 0.0
@@ -1778,6 +1827,17 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		return
 	if u.has("raid_camp"):
 		_think_camp_raider(u, delta)
+		return
+	# Someone on a standing wall section is shooting from above: break that
+	# section (the building raid below takes over from here).
+	var sh := _nearest_sheltered(u, (raid_notice + float(d.get("aggro", 4))) * TILE)
+	if not sh.is_empty() and int(sh.wall) != int(u.raid):
+		if not u.has("raid_main"):
+			u.raid_main = u.raid
+		u.raid = int(sh.wall)
+		u.raid_stuck = 0.0
+		u.path.clear()
+		u.repath = 0.0
 		return
 	var info: Dictionary = model.get_building(int(u.raid))
 	if info.is_empty() and u.has("raid_main") and not model.get_building(int(u.raid_main)).is_empty():
@@ -1844,6 +1904,62 @@ func _sealed_off(u: Dictionary, dest: Vector2i) -> bool:
 		return false
 	var p := path_for(u, dest)
 	return p.is_empty() or p[-1] != dest
+
+
+## The nearest unit of the other side that is standing on a standing wall
+## section: {"unit": u, "wall": building id}, {} when there is none.
+func _nearest_sheltered(u: Dictionary, radius_px: float, filter: Callable = Callable()) -> Dictionary:
+	var best := {}
+	var best_d := radius_px
+	for o in units:
+		if o.side == u.side or o.get("static", false):
+			continue
+		var wall_id := shelter_of(o)
+		if wall_id == GridModel.NO_BUILDING:
+			continue
+		if filter.is_valid() and not filter.call(o):
+			continue
+		var d: float = u.pos.distance_to(o.pos)
+		if d <= best_d:
+			best_d = d
+			best = {"unit": o, "wall": wall_id}
+	return best
+
+
+## Enemy `u` wants a soldier standing on a standing wall section: walk up to
+## that section and hit it (melee closes in, ranged shoots from its range).
+## Returns true while it is doing that, false when it cannot get there (then
+## the caller picks another target as before, so nobody waits forever).
+func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable = Callable()) -> bool:
+	var sh := _nearest_sheltered(u, radius_px, filter)
+	if sh.is_empty():
+		return false
+	var id := int(sh.wall)
+	var info := model.get_building(id)
+	if info.is_empty():
+		return false
+	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	if building_distance(u.pos, info) <= rng:
+		if not u.path.is_empty():
+			# In range mid-path: stop here only on a free tile (like _engage).
+			var cur := tile_of(u)
+			if grid_ok(_grid_for(u), cur) and claimed_by(cur, u.uid) == 0 \
+					and building_distance(center_of(cur), info) <= rng:
+				u.path.clear()
+				u.path_modes.clear()
+				u.goal = cur
+		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
+			_attack_building(u, id, info)
+		return true
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
+		var dest := building_approach_tile(u, info)
+		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
+			return false
+		if dest != u.goal or u.path.is_empty():
+			_set_goal(u, dest)
+	return true
 
 
 ## Id of the wall or gate nearest to raider `u` that it can walk up to (0 = none).
