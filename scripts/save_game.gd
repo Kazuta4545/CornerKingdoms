@@ -50,6 +50,10 @@ extends RefCounted
 ## back. Tiles may be negative (land added on the left / top). Settlements are
 ## gone: an older file's "settlements", "view_town" and "unlocked" are read but
 ## ignored (the home city loads whole); version 8 files have none of them.
+## 9 (trees chat) adds "trees" (the standing/stump state of every tree).
+## 10 (soldier levels chat) adds "rank" and "xp" to every player army unit.
+## A 9 -> 10 load needs nothing on the state: army.load_state fills both in
+## (Recruit, 0 XP), so older soldiers start at the bottom rank.
 
 const GAME := "Corner Kingdoms"
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
@@ -57,7 +61,8 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
 ## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
-const VERSION := 9
+## Version 9: trees. Version 10: soldier rank and XP.
+const VERSION := 10
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -182,6 +187,10 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	if from_version < 7:
 		# 1x1 Storehouses: replaced when the buildings are placed (village mode only).
 		state["storehouse_upgrade"] = true
+	if from_version < 10:
+		# Soldier rank and XP live on the army units; army.load_state gives an
+		# old soldier rank 0 and 0 XP (nothing to change on the state).
+		pass
 	# Version 8: no "growth" = the map as it was (level 0). Settlements (3-7)
 	# stay in the state but nothing loads them.
 	return state

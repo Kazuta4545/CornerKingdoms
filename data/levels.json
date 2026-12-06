@@ -1,0 +1,18 @@
+{
+  "_notes": "Soldier levels (scripts/army.gd). Every enemy is worth XP: an explicit per_kind value, else base_xp scaled by the enemy's max HP against a basic raider (base_hp). Player soldiers that damaged it split that XP by damage dealt when it dies. A soldier's rank is the highest rank whose xp threshold it reached; each rank above Recruit adds hp_damage_per_rank of its base HP and damage. flash_seconds = the white rank-up flash.",
+  "base_hp": 10,
+  "base_xp": 10,
+  "per_kind": {
+    "boss": 60,
+    "door": 0
+  },
+  "hp_damage_per_rank": 0.1,
+  "flash_seconds": 0.35,
+  "ranks": [
+    { "name": "Recruit", "xp": 0 },
+    { "name": "Soldier", "xp": 20 },
+    { "name": "Veteran", "xp": 60 },
+    { "name": "Elite", "xp": 140 },
+    { "name": "Champion", "xp": 300 }
+  ]
+}

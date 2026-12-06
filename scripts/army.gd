@@ -53,6 +53,9 @@ extends Node2D
 
 signal unit_died(unit: Dictionary)
 signal soldiers_changed(count: int)
+## A player soldier (or several in one kill, one combined line) reached a new
+## rank: "Archer reached Veteran!" (data/levels.json).
+signal rank_up(text: String)
 signal selection_changed
 ## An archer let an arrow go (sound: arrow fire).
 signal shot(unit: Dictionary, target: Dictionary)
@@ -80,6 +83,7 @@ const UNIT_DIR := "res://assets/sprites/units/"
 const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
 const DEFAULT_PATH := "res://data/units.json"
+const LEVELS_PATH := "res://data/levels.json"
 const REPATH := 0.4       ## seconds between re-plans while chasing
 const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
@@ -96,6 +100,8 @@ const COL_BAR_BG := Color("1a1420")
 const COL_BAR_EMPTY := Color("5c1f2a")
 const COL_HP_PLAYER := Color("7fa645")
 const COL_HP_ENEMY := Color("d9714a")
+const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
+const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
 const COL_BOX := Color("f4efe2")
 
 var model: GridModel
@@ -142,6 +148,13 @@ var range_bonus: Dictionary = {}
 ## is safe, also after a load) and the soldiers' regen speed multiplier.
 var hp_bonus: Dictionary = {}
 var soldier_regen_mult := 1.0
+## Soldier levels (data/levels.json): the rank table, the rank bonus per rank
+## (x base HP and damage) and the flash length. Empty = no levels (a test that
+## never calls setup still runs).
+var levels: Dictionary = {}
+var ranks: Array = []
+## Rank-up messages collected during one XP award: emitted as one line.
+var _rank_parts: Array = []
 ## Watchtowers (buildings with a "tower" entry): id -> seconds until the next shot.
 var tower_cd: Dictionary = {}
 ## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
@@ -164,14 +177,22 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH)
 		regen_every = float(data.get("regen_every", 2.0))
 	else:
 		push_error("army: could not read %s" % path)
+	var lv = JSON.parse_string(FileAccess.get_file_as_string(LEVELS_PATH))
+	if lv is Dictionary:
+		levels = lv
+		ranks = lv.get("ranks", [])
+	else:
+		push_error("army: could not read %s" % LEVELS_PATH)
 	model.building_placed.connect(_on_building_changed)
 	model.building_removed.connect(_on_building_removed)
 	model.bounds_changed.connect(_on_bounds_changed)
 	rebuild_nav()
 
 
-## Veterans + Field Medics: set the bonuses and bring every living soldier up to
-## them (gaining max HP also gives that much current HP; losing it never kills).
+## Veterans + Field Medics (and now a soldier's rank) set the max HP bonus and
+## bring every living soldier up to it (gaining max HP also gives that much
+## current HP; losing it never kills). One path for both, so the tech-tree
+## bonus and the rank bonus add up instead of overwriting each other.
 func set_soldier_bonuses(p_hp_bonus: Dictionary, regen_mult: float) -> void:
 	hp_bonus = p_hp_bonus.duplicate()
 	soldier_regen_mult = regen_mult
@@ -182,7 +203,7 @@ func set_soldier_bonuses(p_hp_bonus: Dictionary, regen_mult: float) -> void:
 
 
 func _apply_hp_bonus(u: Dictionary) -> void:
-	var want := int(hp_bonus.get(str(u.kind), 0))
+	var want := int(hp_bonus.get(str(u.kind), 0)) + max_hp_bonus(u)
 	var have := int(u.get("hp_bonus", 0))
 	if want == have:
 		return
@@ -737,8 +758,12 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 	if d.has("body"):
 		u["body"] = int(d.body)
 	u.merge(extra, true)
-	if u.side == "player" and not hp_bonus.is_empty():
-		_apply_hp_bonus(u)
+	if u.side == "player":
+		u["rank"] = int(u.get("rank", 0))
+		u["xp"] = float(u.get("xp", 0.0))
+		u["rank_flash"] = 0.0
+		if not hp_bonus.is_empty():
+			_apply_hp_bonus(u)
 	if u.side == "enemy":
 		u["base_hp"] = u.max_hp
 		u.max_hp = scaled(u.base_hp, enemy_scale * float(u.get("mult", 1.0)))
@@ -791,10 +816,156 @@ func set_enemy_scale(k: float) -> void:
 
 
 ## Damage one hit of `u` does (enemies: scaled by the difficulty, and by the
-## unit's own "mult" when it has one: enemies of a grown map's newer land).
+## unit's own "mult" when it has one: enemies of a grown map's newer land;
+## soldiers: +10% per rank above Recruit).
 func damage_of(u: Dictionary) -> int:
 	var base := int(def_of(u).get("damage", 1))
-	return scaled(base, enemy_scale * float(u.get("mult", 1.0))) if u.side == "enemy" or u.has("camp") else base
+	if u.side == "enemy" or u.has("camp"):
+		return scaled(base, enemy_scale * float(u.get("mult", 1.0)))
+	var rank := int(u.get("rank", 0))
+	return scaled(base, 1.0 + rank_per() * rank) if rank > 0 else base
+
+
+# --- Soldier levels (data/levels.json) -------------------------------------------
+
+## +10% per rank (data), the same for max HP and damage.
+func rank_per() -> float:
+	return float(levels.get("hp_damage_per_rank", 0.1))
+
+
+## The rank an XP total has reached (0 = Recruit).
+func rank_index(xp: float) -> int:
+	var out := 0
+	for i in ranks.size():
+		if xp + 0.0001 >= float(ranks[i]["xp"]):
+			out = i
+	return out
+
+
+func rank_name(u: Dictionary) -> String:
+	if ranks.is_empty():
+		return ""
+	return str(ranks[clampi(int(u.get("rank", 0)), 0, ranks.size() - 1)].get("name", ""))
+
+
+## Chevrons to draw above the head: 0 (Recruit) to 4 (Champion).
+func rank_chevrons(u: Dictionary) -> int:
+	if ranks.is_empty():
+		return 0
+	return clampi(int(u.get("rank", 0)), 0, maxi(0, ranks.size() - 1))
+
+
+## XP still needed for the next rank, -1 at the top rank.
+func xp_next(u: Dictionary) -> float:
+	var r := int(u.get("rank", 0))
+	if ranks.is_empty() or r >= ranks.size() - 1:
+		return -1.0
+	return maxf(0.0, float(ranks[r + 1]["xp"]) - float(u.get("xp", 0.0)))
+
+
+## Max HP the rank alone adds (the tech-tree bonus is added on top).
+func max_hp_bonus(u: Dictionary) -> int:
+	var rank := int(u.get("rank", 0))
+	if rank <= 0:
+		return 0
+	return roundi(float(def_of(u).get("hp", 10)) * rank_per() * rank)
+
+
+## XP a kill of `u` is worth: an explicit per-kind value (bosses 60), else
+## base_xp scaled by its max HP against a basic raider.
+func xp_value(u: Dictionary) -> float:
+	var per: Dictionary = levels.get("per_kind", {})
+	if per.has(str(u.kind)):
+		return float(per[str(u.kind)])
+	var base_hp := maxf(float(levels.get("base_hp", 10)), 1.0)
+	return float(roundi(float(levels.get("base_xp", 10)) * float(u.max_hp) / base_hp))
+
+
+## Enemy units that are worth XP: raiders, cave/dungeon enemies, bosses and the
+## guards of a HOSTILE camp. Doors/rocks (static) and neutral objects are not.
+func _xp_worthy(u: Dictionary) -> bool:
+	if u.get("static", false):
+		return false
+	if str(u.get("side", "")) == "enemy":
+		return true
+	if u.has("camp"):
+		return camp_hostile.is_valid() and bool(camp_hostile.call(str(u.camp)))
+	return false
+
+
+func _is_soldier(src: Dictionary) -> bool:
+	return not src.is_empty() and str(src.get("side", "")) == "player" \
+		and _by_uid.has(int(src.get("uid", 0)))
+
+
+## Pay out `enemy`'s XP to the living soldiers that damaged it, by damage dealt
+## (rounded to 0.1; a solo killer gets all of it). Dead soldiers get nothing.
+func _award_xp(enemy: Dictionary) -> void:
+	var total := xp_value(enemy)
+	var srcs: Dictionary = enemy.get("xp_src", {})
+	if total <= 0.0 or srcs.is_empty():
+		return
+	var alive := {}
+	var sum := 0.0
+	for key in srcs:
+		var uid := int(key)
+		if is_alive(uid):
+			alive[uid] = float(srcs[key])
+			sum += float(srcs[key])
+	if sum <= 0.0:
+		return
+	_rank_parts.clear()
+	for uid in alive:
+		var share: float = total if alive.size() == 1 else snapped(total * float(alive[uid]) / sum, 0.1)
+		_grant_xp(get_unit(int(uid)), share)
+	_flush_ranks()
+
+
+## Add XP to one soldier (tests and the kill payout); a new rank applies its
+## max HP/damage at once, heals by the HP gained, flashes and says so.
+func add_xp(u: Dictionary, amount: float) -> void:
+	if u.is_empty() or not is_alive(u.uid) or amount <= 0.0:
+		return
+	_rank_parts.clear()
+	_grant_xp(u, amount)
+	_flush_ranks()
+
+
+func _grant_xp(u: Dictionary, amount: float) -> void:
+	if u.is_empty() or amount <= 0.0:
+		return
+	var old := int(u.get("rank", 0))
+	u["xp"] = float(u.get("xp", 0.0)) + amount
+	var new := rank_index(float(u["xp"]))
+	if new <= old:
+		return
+	u["rank"] = new
+	_apply_hp_bonus(u)   # +its HP share, and the soldier heals by that much
+	u["rank_flash"] = float(levels.get("flash_seconds", 0.35))
+	_rank_parts.append("%s reached %s!" % [str(def_of(u).get("name", u.kind)), rank_name(u)])
+	queue_redraw()
+
+
+## One message line for every rank-up in this payout ("if several in the same
+## tick, one combined line").
+func _flush_ranks() -> void:
+	if _rank_parts.is_empty():
+		return
+	var text := " ".join(_rank_parts)
+	_rank_parts.clear()
+	rank_up.emit(text)
+
+
+## "Archer  Veteran (60/140 XP)" for the selected-unit info line.
+func rank_line(u: Dictionary) -> String:
+	var nm := str(def_of(u).get("name", u.kind))
+	if ranks.is_empty():
+		return nm
+	var r := clampi(int(u.get("rank", 0)), 0, ranks.size() - 1)
+	var xp := int(float(u.get("xp", 0.0)))
+	if r >= ranks.size() - 1:
+		return "%s  %s (max, %d XP)" % [nm, rank_name(u), xp]
+	return "%s  %s (%d/%d XP)" % [nm, rank_name(u), xp, int(ranks[r + 1]["xp"])]
 
 
 ## Everything needed to rebuild this army exactly (save games).
@@ -819,6 +990,12 @@ func load_state(s: Dictionary) -> void:
 			# than run it with made-up default stats (review #12).
 			push_warning("army: skipped saved unit %s of unknown type '%s'" % [d.uid, d.kind])
 			continue
+		if str(d.get("side", "")) == "player":
+			# Version 10: soldiers had no rank or XP. Old files load as Recruit
+			# with 0 XP (their max HP already has nothing to remove).
+			d["rank"] = clampi(int(d.get("rank", 0)), 0, maxi(0, ranks.size() - 1))
+			d["xp"] = float(d.get("xp", 0.0))
+			d["rank_flash"] = 0.0
 		var path: Array[Vector2i] = []
 		path.assign(d.get("path", []))
 		d.path = path
@@ -907,7 +1084,15 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	if not src.is_empty():
 		t["last_hit_side"] = str(src.get("side", ""))
 		t["last_hit_uid"] = int(src.get("uid", 0))
-	t.hp = maxi(0, t.hp - amount)
+	var before := int(t.hp)
+	t.hp = maxi(0, before - amount)
+	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
+	# kill can share the XP out by it.
+	if before > t.hp and _is_soldier(src) and _xp_worthy(t):
+		var srcs: Dictionary = t.get("xp_src", {})
+		var key := str(src.uid)
+		srcs[key] = float(srcs.get(key, 0.0)) + float(before - t.hp)
+		t["xp_src"] = srcs
 	t.last_combat = time
 	if t.hp <= 0:
 		kill(t)
@@ -940,6 +1125,8 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 func kill(u: Dictionary) -> void:
 	if not is_alive(u.uid):
 		return
+	if _xp_worthy(u):
+		_award_xp(u)
 	units.erase(u)
 	_by_uid.erase(u.uid)
 	if hover_uid == u.uid:
@@ -1233,6 +1420,8 @@ func step(delta: float) -> void:
 		if not is_alive(u.uid):
 			continue
 		u.cooldown = maxf(0.0, u.cooldown - delta)
+		if u.get("rank_flash", 0.0) > 0.0:
+			u.rank_flash = maxf(0.0, u.rank_flash - delta)
 		if u.get("static", false):
 			continue
 		if not asleep.is_empty() and u.has("camp") and asleep.has(u.camp):
@@ -2158,7 +2347,20 @@ func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) 
 				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
 		if shows_hp_text(u):
 			var s := hp_text(u)
-			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H), ci)
+			var lift := 4.0 if (u.side == "player" and rank_chevrons(u) > 0) else 0.0
+			_draw_text(s, p + Vector2(-floori(text_width(s) / 2.0), by - 2 - GLYPH_H - lift), ci)
+		# Rank chevrons above the bar: 1 Soldier ... 4 Champion (gold).
+		var chev := rank_chevrons(u) if u.side == "player" else 0
+		if chev > 0:
+			var col := COL_CHEVRON_GOLD if chev >= maxi(1, ranks.size() - 1) else COL_CHEVRON
+			var total_w := chev * 3 + (chev - 1)
+			var x0 := p.x - floori(total_w / 2.0)
+			var y0: float = bar.position.y - 4
+			for i in chev:
+				var cx: float = x0 + i * 4
+				ci.draw_rect(Rect2(cx + 1, y0, 1, 1), col)
+				ci.draw_rect(Rect2(cx, y0 + 1, 1, 1), col)
+				ci.draw_rect(Rect2(cx + 2, y0 + 1, 1, 1), col)
 
 
 ## Town HP bars: every unit, but still things (map objects) only while hurt.
@@ -2188,8 +2390,8 @@ func _draw() -> void:
 		if u.get("windup", 0.0) > 0.0:
 			f = 3   # big swing raised
 		var tex: Texture2D = null
-		if u.get("flash", 0) > 0:
-			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit flash
+		if u.get("flash", 0) > 0 or u.get("rank_flash", 0.0) > 0.0:
+			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit / rank-up flash
 		if tex == null:
 			tex = Tex.tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
 		if tex == null:

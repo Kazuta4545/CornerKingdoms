@@ -127,6 +127,7 @@ func world(cave_id: String) -> Node2D:
 	w.door_broken.connect(func(_w): main.hud.minimap.mark_dirty())
 	w.army.soldiers_changed.connect(func(_n): main._on_soldiers_changed(0, -1 if town == main else town.index))
 	w.army.selection_changed.connect(func(): if _on_screen(): main._show_selection_status())
+	w.army.rank_up.connect(func(text): main.show_message(text, main.MESSAGE_SECONDS))
 	return w
 
 

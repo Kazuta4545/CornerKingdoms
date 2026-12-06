@@ -293,6 +293,7 @@ func _wire_town(t: RefCounted) -> void:
 	t.model.building_removed.connect(_on_building_removed.bind(i))
 	t.army.soldiers_changed.connect(_on_soldiers_changed.bind(i))
 	t.army.selection_changed.connect(_on_town_selection.bind(i))
+	t.army.rank_up.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.map_objects.broken.connect(_on_object_broken.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
@@ -905,8 +906,12 @@ func _show_selection_status() -> void:
 		toolbar.set_status(economy.type_summary(_selected))
 	elif not army.selected_units().is_empty():
 		var selected: Array = army.selected_units()
-		toolbar.set_status(("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_mode
-			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size())
+		var line := ("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_mode
+			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size()
+		# One soldier: add its rank and XP to the next rank after the orders.
+		if selected.size() == 1 and str(selected[0].get("side", "")) == "player":
+			line = "%s  %s" % [line, army.rank_line(selected[0])]
+		toolbar.set_status(line)
 	else:
 		toolbar.set_status("Tap build  Hold order  2-finger hold queues  2-finger drag pans" if touch_mode
 			else "1-9 build  X demolish  Q/E army  M map")
