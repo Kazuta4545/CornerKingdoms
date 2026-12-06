@@ -541,7 +541,7 @@ func _on_building_clicked(id: int) -> void:
 		open_barracks_row(id)
 	else:
 		close_barracks()
-		show_message(economy.type_summary(catalog.get_type(model.get_building(id).type)))
+		show_message(economy.building_status(id))
 
 
 func open_barracks_row(id: int) -> void:

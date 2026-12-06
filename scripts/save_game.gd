@@ -50,6 +50,11 @@ extends RefCounted
 ## back. Tiles may be negative (land added on the left / top). Settlements are
 ## gone: an older file's "settlements", "view_town" and "unlocked" are read but
 ## ignored (the home city loads whole); version 8 files have none of them.
+## 10 (real carrying) adds optional "carry" ({buffers: {producer id: amount},
+## carriers: [{src, depot, path, idx, pos, back, wait, idle, halt, load,
+## walked, variant}]}, carriers.gd save_state): what waits in each producer's
+## buffer and the carriers on their way. 9 -> 10: nothing to convert, a file
+## without it starts with empty buffers and a fresh carrier at every producer.
 
 const GAME := "Corner Kingdoms"
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
@@ -57,7 +62,7 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## progression and overrun state for neutral camps. Version 6 adds the villager
 ## pool, impressiveness and desires of each city (village mode). Version 7: the
 ## Storehouse is 4x4 in village mode (see _upgrade). Version 8: map growth.
-const VERSION := 9
+const VERSION := 10
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -182,6 +187,7 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	if from_version < 7:
 		# 1x1 Storehouses: replaced when the buildings are placed (village mode only).
 		state["storehouse_upgrade"] = true
+	# Version 10: no "carry" = empty buffers, carriers start at their producers.
 	# Version 8: no "growth" = the map as it was (level 0). Settlements (3-7)
 	# stay in the state but nothing loads them.
 	return state
@@ -236,7 +242,7 @@ static func _town_check(state: Dictionary) -> String:
 	if not (_shop_ok(state.get("shop", [])) and _camps_ok(state.get("camps", []))):
 		return "Save file is broken"
 	if not (_jobs_ok(state.get("jobs", {})) and _impress_ok(state.get("impress", {}))
-			and _desires_ok(state.get("desires", {}))):
+			and _desires_ok(state.get("desires", {})) and _carry_ok(state.get("carry", {}))):
 		return "Save file is broken"
 	return ""
 
@@ -259,6 +265,24 @@ static func _impress_ok(i) -> bool:
 static func _desires_ok(d) -> bool:
 	return d is Dictionary and d.get("mood", {}) is Dictionary and d.get("mood", {}).values().all(func(v): return _num(v)) \
 		and _num(d.get("raid_left", 0))
+
+
+## Village mode (version 10): {buffers: {id: amount}, carriers: [{src, depot, path, idx, pos, back, wait, idle, halt, load, walked, variant}]}
+static func _carry_ok(c) -> bool:
+	if not (c is Dictionary and c.get("buffers", {}) is Dictionary and c.get("carriers", []) is Array):
+		return false
+	var buf: Dictionary = c.get("buffers", {})
+	if not (buf.keys().all(func(k): return k is int) and buf.values().all(func(v): return _num(v))):
+		return false
+	for s in c.get("carriers", []):
+		if not (s is Dictionary and s.get("src") is int and s.get("depot") is int and s.get("idx") is int
+				and s.get("path") is Array and s.get("pos") is Vector2 and s.get("variant") is int
+				and _num(s.get("wait")) and _num(s.get("load")) and _num(s.get("walked"))
+				and s.get("back") is bool and s.get("idle") is bool and s.get("halt") is bool):
+			return false
+		if not s.path.all(func(p): return p is Vector2i):
+			return false
+	return true
 
 
 ## Village mode (version 4): ["market", ...]

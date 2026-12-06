@@ -495,7 +495,7 @@ func _test_paths() -> void:
 		check(chain_ok(p2, wk.door_of(cutter, Vector2(store_at) + Vector2(2, 2)), wk.door_of(store, Vector2(cutter_at) + Vector2(0.5, 0.5)), wk.astar) and negative(p2) == p2.size(),
 			"its route: door to door, %d neighbouring open tiles, all negative" % p2.size())
 		var c: Dictionary = cs[0]
-		c.wait = 0.0
+		e.buffers[cutter] = 100.0   # real carrying: the carrier leaves only with a load from the buffer
 		var outside := true
 		var back := false
 		for i in 3000:

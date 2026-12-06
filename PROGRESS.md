@@ -2986,3 +2986,36 @@ Cases: A enemy in reach (68.4 px) - it is shot (10 -> 2 HP) and the archer never
   No change was expected: neither sim puts an archer on a wall (both squads stand by the Keep on open ground), so the new rule never fires there.
 - Not verified: the web/phone build, and a real player's walled town (no grown-map sim has archers stationed on walls; a raid reaching a walled archer was only exercised by the unit test above).
 - Optional "Holding the wall" status not done (UI, skipped per brief).
+
+
+## Real carrying: goods reach the stock only by carrier (2026-12-06)
+Branch `carry-real`. **Not finished** (the run hit its tool limit before any game code was changed). Only `data/carry.json` (load 5, buffer_loads 2, per-type overrides; nothing reads it yet) is added.
+- Baseline sim numbers at 17c5664 (own APPDATA): balance_sim --village and --latch: Mossy Hollow cleared at 2:20, stock F26 W20 S52 G20. impress_sim (default / --latch / --pure): first level 5:58; 12:00 stock F99 W243 S127 G110 (latch F98). raid_sim and north_raid_sim PASS.
+- The full design (economy buffers, carriers stepped from town.tick, save v10, tests to change and add) is in `JOB_REPORT.md` in the folder root (not committed).
+- NOT verified: nothing new was run beyond the baseline sims.
+
+
+### Update (same day, second run): carrying built, NOT finished
+Code: `economy.gd` (hauler, buffers, take_load / give_back, carry_note, building_status, production_rates(direct_only), buffers filled in tick), `carriers.gd` rewritten (stepped by `town.tick`, no logic cap, buffer -> load -> walk -> stock, waits at a full depot, replan keeps trips, save_state / load_state), `town.gd` (tick, `carry` key), `save_game.gd` (version 10, `_carry_ok`), `main.gd` (clicking a building shows `economy.building_status`), `data/carry.json` (load 5, buffer_loads 2; per type: farm 11, woodcutter 6, quarry 6, market 5), `WALK_SPEED` 12 -> 18 (needed: with 12 the sims were 20 % slow).
+Tests changed on purpose (rule changed): `test_carriers` (`test_production_unchanged` replaced by `test_carrying`; `test_cap` -> `test_no_cap`; trip / not-working checks tick the economy because a carrier now leaves only with a load from the buffer), `test_big_map` (carrier route check fills the Woodcutter's buffer instead of `c.wait = 0`), `test_save_v6/v7/v8` (VERSION 9 -> 10).
+Sims with the final numbers (speed 18, loads 11/6/6/5) vs baseline: balance_sim --village: cave cleared 2:37 vs 2:20 (+12 %). impress_sim (default, --latch, --pure all equal): first level 6:24 vs 5:58 (+7 %); stock at 12:00 F90 W232 S122 G100 vs F99 W243 S127 G110 (-9 %, -5 %, -4 %, -9 %). The gap is mostly goods in transit (buffers + loads in hand are not in the stock). Load 5 for everything: sims FAIL (food 0, cave not cleared). Clear time stays ~2:35-2:50 for any loads: the first delivery has to wait for a buffer to fill.
+Suites: 52 of 53 old suites 0 failed on the first full run (3097 passed) with test_big_map 123/124; test_big_map fixed afterwards (124/124). test_carriers now 111 checks: 2 FAIL (below). Not re-run as a whole after the last edits.
+KNOWN FAILING (to fix next): test_carriers `test_scene_save`: "loaded: same Farm, buffer ..." (buffer after a real save/load differs from the saved one: 5.46 vs saved) and "old save: empty buffers, the carrier waits at its Farm" (after loading a version 9 file the buffers are not empty; probably Main applies the save and the economy has already ticked / carriers replan puts a load back, or load_village runs before buildings exist). Not investigated.
+NOT run after the final numbers: raid_sim, north_raid_sim, the whole suite list again. Not verified: tests failing on the old code (the old code has no buffers, so they cannot compile there), the web build, a real game by hand.
+
+
+### Final run (third run): all green
+Cause of the two failing `test_scene_save` checks: not a load-path bug. `new_main()` lets the scene run 2 real frames before a test can stop it, so the loaded Farm had farmed ~0.08 s more (buffer 5.47 vs saved 5.39) and the "older save" buffer was 0.07 instead of 0.0. Load order is right: `apply_save` places the buildings, `village.after_load` -> `town.load_village` restores jobs, trees and then (last) `carriers.load_state`, which clears the carriers, restores buffers and carriers, and falls back to fresh carriers for anything that does not fit. The test now allows 0.25 of buffer growth, checks the old-save buffer is under 0.25 and the carrier idle with no load, and saves in the middle of a real trip (idx >= 1, has load) and checks the loaded carrier is still on the way with its load. `test_carriers` 114/114.
+All 54 suites (`tests/test_base.gd` skipped), run in parallel with one APPDATA folder each, all exit 0, no FAIL / SCRIPT ERROR: **3335 passed, 0 failed**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, walkers 14, wall_stuck 31, walls 48, window 52, yards 75.
+Sims (final numbers: speed 18, loads farm 11 / woodcutter 6 / quarry 6 / market 5, default 5, buffer_loads 2):
+| sim | before (17c5664) | after | change |
+|---|---|---|---|
+| balance_sim --village | cave cleared 2:20, F26 W20 S52 G20 | 2:37, F16 W21 S54 G20 | +12 % time |
+| balance_sim --village --latch | 2:20, same | 2:37, same | +12 % |
+| impress_sim | first level 5:58; 12:00 F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| impress_sim --latch | 5:58; F98 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -8 / -5 / -4 / -9 % |
+| impress_sim --pure | 5:58; F99 W243 S127 G110 | 6:24; F90 W232 S122 G100 | +7 %; -9 / -5 / -4 / -9 % |
+| raid_sim | PASS (house 36/40, 3 killed, 1 soldier lost) | PASS, same numbers | none |
+| north_raid_sim | PASS (14 killed, 0 lost, Keep 142) | PASS, same numbers | none |
+All 7 PASS. Honest limits: only the cave time (+12 %) is a little over the ~10 % wish. It moves little with any loads (2:33-2:51 over every combination tried) because the first delivery waits for a buffer to fill; shorter loads or faster walkers would cost throughput on the longer routes (second Woodcutter, Quarry, Farm are 8-11 tiles from the 4x4 Storehouse). The stock gap at 12:00 is mostly goods in transit (buffers + loads in hand are not in the stock). With load 5 everywhere the sims FAIL (food 0, cave not cleared at 15:00): the Farm needs ~11 because its round trip is ~25 s at 0.5 food/s.
+Not verified: the new tests failing on the old code (it has no buffers, they cannot compile there), the web build, a hand play-through, other jobs' branches. Deliberate behaviour: a carrier whose producer is demolished loses its load; a producer losing its worker gives the load back to its buffer; a trip is kept when a better depot appears mid-walk (idle carriers re-route).

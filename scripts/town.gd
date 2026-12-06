@@ -215,6 +215,8 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
+	if view.carriers:   # real carrying: after the economy filled the buffers
+		view.carriers.tick(delta)
 	if desires:
 		desires.tick(self, delta)
 	if impress:
@@ -285,6 +287,8 @@ func _village_state() -> Dictionary:
 		out["desires"] = desires.save_state()
 	if trees != null:   # save version 9
 		out["trees"] = trees.save_state()
+	if view.carriers != null:   # save version 10: producer buffers and the carriers on their way
+		out["carry"] = view.carriers.save_state()
 	return out
 
 
@@ -306,3 +310,5 @@ func load_village(s: Dictionary) -> void:
 			trees.load_state(s.trees)
 		else:
 			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))
+	if view.carriers != null:   # last: its routes need the trees' blocked tiles; no "carry" (a version 9 save) = empty buffers
+		view.carriers.load_state(s.get("carry", {}))
