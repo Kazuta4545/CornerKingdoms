@@ -3453,3 +3453,7 @@ Branch `claude/codemap-09bbb4` with everything merged (trees, carrying, villager
 - Phone run (tests/phone_portrait.js, web build, Playwright): 4 phones, 741 passed, 0 failed (on portrait-a before the merge; the merge was fast-forward content-wise).
 - Not verified: Jamie's real iPhone (portrait step 9, needs https), a hand play-through, x3 speed late-game performance.
 - Before any web export for a deploy: delete the untracked scratch folders in a job worktree (`shots_*`, `*_out`) because `all_resources` packs them (the job saw a 17 MB .pck).
+## Vercel preview for Jamie's iPhone (2026-12-06, Jamie: "Vercel preview link")
+- Web export of af30775 (index.pck 1,388,112 bytes); `tests/phone_portrait.js` on that exact build: 4 phones, 741 passed, 0 failed, 0 console errors.
+- Site repo branch `preview/portrait` (commit f4dfcae, from site main 3755c93; only `public/game/` changed), pushed. Site `main` and the live site are untouched. Vercel: "Deployment has completed" (deployment 8wpzuYfVVaxdX7n8XWpADLZMrZtV); its address is shown in Jamie's Vercel dashboard (the branch alias is longer than 63 characters, so Vercel shortens it).
+- Next: Jamie plays 5 minutes on the iPhone (portrait step 9 checklist). Merging into the site's main = the live site, only on Jamie's yes.
