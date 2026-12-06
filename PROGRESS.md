@@ -3072,3 +3072,40 @@ Branch `villager-bugs`. Jamie: "investigate villagers because they seem quite bu
 
 ### Not verified
 Web/phone build and the real window (headless, walkers stepped by hand); raids destroying buildings under walkers (not in the probe); cost of the extra door/house searches on the biggest map with many sealed workplaces (not timed); `people_panel.gd` and `auto_jobs.gd` only partly read.
+
+## Soldier levels (2026-12-06)
+Branch `soldier-levels` (cut from the merged archers work, `51e81a5`). Jamie: "soldiers gain levels like Black & White 2. Whoever is involved in a kill gets a share of the XP, so fighting solo levels faster but is riskier."
+
+### What changed
+- **`data/levels.json`** (new): XP table and ranks. `base_hp` 10 (a basic raider), `base_xp` 10; `per_kind` {boss 60, door 0}; `hp_damage_per_rank` 0.1; `flash_seconds` 0.35; ranks Recruit 0, Soldier 20, Veteran 60, Elite 140, Champion 300.
+- **`scripts/army.gd`**: loads levels.json in `setup()`; `damage()` records `xp_src` (unit id string -> HP actually dealt) for any player soldier hitting a non-static enemy or camp guard (recording does not require the camp to be hostile yet: the first hit is the one that makes it hostile); `kill()` calls `_award_xp()`; `_award_xp` splits `xp_value()` among the living contributors by damage, `snapped(..., 0.1)`, a solo killer gets all of it; `add_xp`/`_grant_xp` apply a new rank through the same `_apply_hp_bonus` path as `set_soldier_bonuses` (`want` = tech flat bonus + `round(base HP x 10% x rank)`), so the two add up; `damage_of()` multiplies a soldier's damage by `1 + 10% x rank`; `step()` ticks `rank_flash`; `draw_bars()` draws 1-4 chevrons (grey4; gold2 at Champion) above the HP bar and lifts the HP text; `_draw()` uses the `_w` (white) sprite while `rank_flash` runs. New `rank_up(text)` signal, one combined line per payout. `load_state()` fills `rank` 0 / `xp` 0 (and clamps rank) for older units.
+- **`scripts/main.gd`**: town armies' `rank_up` -> `_town_at(i).notify(text, MESSAGE_SECONDS)`; the one-soldier selection status line gains `rank_line()` (`"Archer  Soldier (25/60 XP)"`) after the existing "N selected: ..." text (no new UI).
+- **`scripts/dungeons.gd`**: each dungeon world army's `rank_up` -> `main.show_message`, so rank-ups inside a dungeon are announced too; `status_text()` adds the rank/XP of one selected soldier (the dungeon's own info line).
+- **`scripts/save_game.gd`**: `VERSION` 9 -> 10 (rank + XP live on the army units). `_upgrade` 9 -> 10 is a no-op: `army.load_state` gives an old soldier Recruit / 0 XP.
+
+### Decisions
+- **Doors and static things are not worth XP.** The sealed dungeon door is `"static": true` and an obstacle, not one of the brief's enemy kinds; `per_kind` also sets `door: 0` as a second guard. Rocks/objects (`obj_*`, neutral static) give nothing.
+- **XP scales with the enemy's max HP at death** (no per-kind entry): a grown-map or deeper-dungeon skeleton is worth more than a fresh one; bosses are a fixed 60 in data.
+- **Hostile camp guards count.** Damage is recorded for any non-static camp guard (the first hit is the one that sets the camp hostile), but the payout only happens if `camp_hostile(id)` is true when it dies. Raiders killing neutral guards award no player XP because they are not player soldiers.
+- **One damage formula:** a rank's +10% is folded into `damage_of()`, so rounding per hit is the same as the enemy difficulty scaling; melee, archers and cleaves all use it.
+- **Rank/heal:** `_apply_hp_bonus` gains the rank HP on rank-up, which is exactly "heals by the HP it gained, not to full"; decreasing a bonus still never kills.
+- **Message:** one `rank_up` line per XP payout, parts joined with a space (two soldiers ranking on the same kill = one line); `main.show_message` shows it, dungeon armies route it the same way.
+- **Selected info:** appended to the existing status line for exactly one selected player soldier; multi-selection keeps the old text.
+- **New soldiers:** `spawn()` defaults a player unit to `rank` 0 / `xp` 0 (barracks training and cave/dungeon transfers all go through it).
+
+### Tests: tests/test_soldier_levels.gd (+ .uid), 55 checks
+RED on the old code (`FAIL: data/levels.json parses`, missing `ranks`/`rank`/`xp_value`/`add_xp`...), green now: **55 passed, 0 failed**. Cases: solo kill gets all 10 XP; two soldiers split 6/4 by damage; a soldier who died before the kill gets nothing (survivor gets 10); both hits on a camp guard count from the first one (5/5); rank thresholds at 0/20/60/140/300 and no next rank at Champion; message text exactly `Archer reached Soldier!`; two rank-ups in one kill = one combined line naming both; heal by the HP gained (12 -> 13 max, hp 3 -> 4) and the flash ends; tech +4 HP and Veteran (+2 from base 12) = 18 max and damage 3 -> 4; chevrons 0/1/2/3/4; battle save/load round trip keeps rank/XP/max HP; an old unit without rank/xp loads as Recruit 0; a dungeon kill counts (10 XP) and boss 60 XP split 23/23/34 of 80 HP rounds to 0.1 (total 59.9-60.0); a soldier keeps rank/XP coming back to town; the selected-soldier info line shows `Soldier` and `/60 XP` in town and in a dungeon world.
+
+Existing checks changed on purpose (rule 5 bumps the save version): `tests/test_save_v6.gd`, `tests/test_save_v7.gd` and `tests/test_save_v8.gd` each asserted `SaveGame.VERSION == 9` with "9" in the label; each now asserts and labels 10 (the labels also name the new version's rule). No other check was weakened.
+
+### Checks
+- All 56 suites `tests/test_*.gd` (test_base skipped), one at a time headless, own APPDATA: **3372 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try. Includes test_army 73, test_soldier_levels 55, test_save_v6 50, test_save_v7 62, test_save_v8 156, test_dungeon 155. (Before this job: 55 suites, 3317 passed; the new suite adds 55.)
+- Sims, before -> after (same machine, same seeds):
+  - `balance_sim`: 4:21, 1 of 6 lost, survivors ["4/12","12/12","8/8","4/8","8/8"] -> **identical**. Reason: 9 cave enemies x 10 XP split over 6 soldiers is ~15 XP each, under the 20 XP Soldier threshold, so nobody ranks before the cave is cleared.
+  - `balance_sim --village` and `--village --latch`: 2:20, 2 of 6 lost, same survivors -> **identical** (same reason).
+  - `raid_sim`: first hit 19.9 s, 4 HP damage, 3 raiders killed, 1 soldier lost -> **identical**.
+  - `north_raid_sim`: 4 raids, 14 raiders killed, 0 lost of 6, buildings 10 -> 10, lowest Keep HP 142 -> **identical**.
+  - `dungeon_sim`: PASS; L1 door 0:39 / boss 0:47 / out 1:02 / 0 lost; L2 out 1:26 / 5 lost; L3 out 2:17 / 5 lost -> **identical times and losses**. The only visible change is survivor max HP from rank-ups: L1 archers 8/8 -> 9/9 and L2/L3 survivor 8/8 -> 10/10 (Soldier rank reached inside the dungeon; 6-8 skeletons + 60 XP boss is enough to cross 20).
+  - `map_sim`: all 20 maps PASS, first cave cleared at 3:52 on every map -> **identical**.
+  - No sim's key number moved more than 10%, so no enemy was retuned (Jamie decides).
+- Not verified: the chevrons and the white flash are drawn in `army.gd` but only their data (count, timer) is tested - no screenshot comparison; the web/phone build was not run; a long campaign (where ranks actually stack) is not covered by these short sims.
