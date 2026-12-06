@@ -20,15 +20,17 @@ const MIN_BUTTON_CSS := 48.0    ## every deck button at least this many css px
 const MIN_BUTTON := 30          ## and never under this many game px
 const MARGIN := 6               ## deck side margin, game px
 const GAP := 3                  ## gap between deck buttons and rows, game px
-const STATUS_H := 24            ## status line, 2 lines (mockup A)
-const INFO_H := 22              ## info lines (mockup A)
+## The font is 12 px tall, so two lines need 24 px: the status box is 24 px under a
+## 1 px frame, the info box 24 (step 4 found the old 24 + 22 too small; step 5 pinned it).
+const STATUS_H := 25            ## status line, 2 lines (mockup A)
+const INFO_H := 24              ## info lines (mockup A)
 
 
 ## `win_px` = the page in device px, `dpr` = device px per css px.
 ## Returns {on, scale (device px per game px), height (canvas, game px),
 ## deck (canvas height - 256), button (game px, square), columns (buttons per
 ## row), grid_rows (building-grid rows that fit between the status line and the
-## info lines, above the action row)}. Off: 256 x 256, scale 1, the rest 0.
+## info lines, above the action rows)}. Off: 256 x 256, scale 1, the rest 0.
 static func plan(win_px: Vector2i, dpr: float, touch: bool) -> Dictionary:
 	var off := {"on": false, "scale": 1, "height": BASE, "deck": 0,
 		"button": 0, "columns": 0, "grid_rows": 0}
@@ -46,8 +48,11 @@ static func plan(win_px: Vector2i, dpr: float, touch: bool) -> Dictionary:
 	var css_per_gp := s / dpr
 	var button := maxi(MIN_BUTTON, ceili(MIN_BUTTON_CSS / css_per_gp - 0.0001))
 	var columns := (BASE - 2 * MARGIN + GAP) / (button + GAP)
-	# deck = status + gap + grid + gap + info + gap + action row (one button row)
-	var free := deck - STATUS_H - INFO_H - button - 3 * GAP
+	# deck = status + gap + grid + gap + info + gap + action rows + 1 px of frame under
+	# them; the 6 actions are one row when the columns allow, else as many as they need
+	var act_rows := ceili(6.0 / columns)
+	var act_h := act_rows * button + (act_rows - 1) * GAP
+	var free := deck - STATUS_H - INFO_H - act_h - 3 * GAP - 1
 	var grid_rows := maxi(0, (free + GAP) / (button + GAP))
 	return {"on": true, "scale": s, "height": height, "deck": deck,
 		"button": button, "columns": columns, "grid_rows": grid_rows}

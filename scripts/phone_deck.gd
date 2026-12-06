@@ -4,6 +4,9 @@ extends Control
 ## building grid (Demolish + every building, paged only when the rows do not fit:
 ## the iPhone SE), the info lines (cost / size / what it gives, or why it is locked),
 ## free space, and the action row (Melee, Ranged, People, Quests, Cancel, Menu).
+## Step 5 adds the other states: with a Barracks picked, or a dungeon on screen, the
+## grid shows the toolbar's train row instead (Melee / Ranged and the queue box; Town and
+## Leave), and when nothing is picked the info lines carry the tutorial hint.
 ##
 ## It drives the toolbar's own functions (main.pick_building, toolbar.select_index,
 ## locks, hidden buttons, Demolish, the status text) and copies none of them; the
@@ -18,15 +21,16 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const BASE := PhoneLayout.BASE
 const GAP := PhoneLayout.GAP
 const PAD := PhoneLayout.MARGIN            ## side margin of the status and info lines
-## The font is 12 px tall, so two lines need 24 px (plan.gd budgeted 24 + 22 with a
-## smaller font in mind): the status box is 24 px under a 1 px frame, the info box 24.
-const STATUS_H := 25
-const INFO_H := 24
+## The font is 12 px tall, so two lines need 24 px: the status box is 24 px under a
+## 1 px frame, the info box 24. One budget, kept in phone_layout.gd with plan.grid_rows.
+const STATUS_H := PhoneLayout.STATUS_H
+const INFO_H := PhoneLayout.INFO_H
 const ACTIONS := ["melee", "ranged", "people", "quests", "cancel", "menu"]
 const UI_DIR := "res://assets/sprites/ui/"
 const GOLD := Color8(230, 191, 62)         # palette gold2
 const SHADOW := Color8(43, 36, 51)         # palette shadow
 const GREY := Color(0.5, 0.5, 0.55)
+const HINT_COLOR := Color("f6e49a")        ## the tutorial banner's text colour
 
 var main: Node
 var toolbar: PanelContainer
@@ -38,6 +42,8 @@ var info_label: Label
 var demolish_button: Button
 var prev_button: Button
 var next_button: Button
+var train_mode := false                   ## the grid shows the toolbar's train row (Barracks, dungeon)
+var queue_label: Label                    ## the Barracks queue, the rest of the train buttons' row
 
 var _back: Control
 var _type_buttons: Array[Button] = []     ## one per catalog type, same order as the toolbar's
@@ -50,6 +56,10 @@ var _font_h := 10
 var _sig := ""                            ## what the grid was laid out for
 var _last_sel := -2                       ## picked building / Demolish (-1) of the last refresh
 var _peek := ""                           ## a locked building the player tapped: the info lines tell why
+var _entry_buttons: Array[Button] = []    ## the toolbar's train entries, as deck buttons
+var _entry_serial := -1                   ## toolbar.train_serial the entry buttons were made for
+var _focus := 0                           ## the train entry the info lines talk about (the last one tapped)
+var _hinting := false                     ## the info lines show the tutorial hint (gold, wrapped)
 
 
 ## Where everything goes, in canvas coordinates, for `plan` and `slots` grid slots
@@ -66,9 +76,8 @@ static func compute(p: Dictionary, slots: int) -> Dictionary:
 	var per_row := ceili(float(ACTIONS.size()) / act_rows)
 	var act_h := act_rows * b + (act_rows - 1) * GAP
 	var act_y := height - 1 - act_h               # 1 px of frame under the row
-	# grid rows: what is left between the status line and the info lines
-	var avail := height - BASE - STATUS_H - 3 * GAP - INFO_H - act_h - 1
-	var rows_max := maxi(1, (avail + GAP) / (b + GAP))
+	# grid rows: what the plan says fits between the status line and the info lines
+	var rows_max := maxi(1, int(p.grid_rows))
 	var needed := maxi(1, ceili(float(slots) / cols))
 	var paged := needed > rows_max
 	var rows := rows_max if paged else needed
@@ -118,6 +127,14 @@ func build(p_main: Node) -> void:
 	info_label.max_lines_visible = 2
 	add_child(info_label)
 	_font_h = int(status_label.get_theme_font("font").get_height(UiKit.FONT_SIZE))
+	queue_label = UiKit.label()
+	queue_label.name = "Queue"
+	queue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	queue_label.clip_text = true
+	queue_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	queue_label.add_theme_stylebox_override("normal", UiKit.tex_box("bar.png", 2, 3, 2))
+	queue_label.visible = false
+	add_child(queue_label)
 
 	demolish_button = _make_button(toolbar.demolish_button.icon, "", "Demolish")
 	demolish_button.pressed.connect(_on_demolish)
@@ -217,7 +234,9 @@ func apply_plan(p: Dictionary) -> void:
 	visible = active
 	set_process(active)
 	toolbar.status_width_override = float(BASE - 2 * PAD) if active else 0.0
+	_refresh_hint_banner()
 	if not active:
+		train_mode = false
 		return
 	position = Vector2(0, BASE)
 	size = Vector2(BASE, int(p.deck))
@@ -239,7 +258,32 @@ func apply_plan(p: Dictionary) -> void:
 	_place(info_label, L.info)
 	_sig = ""
 	_last_sel = -2
+	_entry_serial = -1   # (the train buttons are made again at the new size)
 	refresh()
+
+
+## One deck button per entry of the toolbar's train row (see toolbar.show_train).
+func _sync_entries() -> void:
+	for b in _entry_buttons:
+		remove_child(b)
+		b.queue_free()
+	_entry_buttons.clear()
+	var entries: Array = toolbar.train_entries()
+	for k in entries.size():
+		var e: Dictionary = entries[k]
+		var b := _make_button(e.get("icon"), str(e.get("label", "")), "Train_%d" % k)
+		_fit_button(b, int(plan.button), 1)    # a 1x sprite: the word fits under it
+		b.pressed.connect(_on_entry.bind(k))
+		_entry_buttons.append(b)
+	_entry_serial = toolbar.train_serial
+	_focus = 0
+
+
+## The hint banner floats over the map only when the deck is not there to say it.
+func _refresh_hint_banner() -> void:
+	var village: Node = main.village if main != null else null
+	if village != null and village.tutorial != null:
+		village.tutorial.refresh_banner()
 
 
 func _local(canvas_pos: Vector2i) -> Vector2:
@@ -269,7 +313,7 @@ func _process(_delta: float) -> void:
 ## show, which one is picked or locked, the info lines, the army counts. Only changes
 ## are written.
 func refresh() -> void:
-	if not active or main == null:
+	if not active or main == null or main.hud == null:   # (hud: not built yet when a phone starts upright)
 		return
 	var st: String = toolbar.status_text()
 	if status_label.text != st:
@@ -281,6 +325,12 @@ func refresh() -> void:
 	if sel >= 0 or toolbar.is_demolish():
 		_peek = ""
 	var L := compute(plan, slots)
+	var training: bool = toolbar.train_open()
+	if training != train_mode or (training and toolbar.train_serial != _entry_serial):
+		train_mode = training
+		_sig = ""
+		if training:
+			_sync_entries()
 	if cur != _last_sel:
 		_last_sel = cur
 		if L.paged and cur != -2:    # follow a pick made by key or by the toolbar to its page
@@ -288,7 +338,7 @@ func refresh() -> void:
 			if slot >= 0:
 				page = slot / int(L.per_page)
 	page = clampi(page, 0, int(L.pages) - 1)
-	var sig := "%s|%d" % [",".join(shown.map(func(i): return str(i))), page]
+	var sig := "%s|%d|%s" % [",".join(shown.map(func(i): return str(i))), page, "train" if train_mode else ""]
 	if sig != _sig:
 		_sig = sig
 		_layout_grid(L, shown)
@@ -304,6 +354,10 @@ func refresh() -> void:
 	var no_keep: bool = not main.territory.has_keep()   # before the Keep Demolish does nothing
 	demolish_button.modulate = GREY if no_keep else Color.WHITE
 	_refresh_info(sel)
+	if train_mode and queue_label.visible:
+		var qt: String = toolbar.queue_text()
+		if queue_label.text != qt:
+			queue_label.text = qt
 	_refresh_actions()
 
 
@@ -315,6 +369,23 @@ func _layout_grid(L: Dictionary, shown: Array[int]) -> void:
 	var cols: int = L.cols
 	var step: int = int(plan.button) + GAP
 	var slots := 1 + shown.size()
+	for b in _entry_buttons:
+		b.visible = false
+	queue_label.visible = false
+	if train_mode:   # the toolbar's train row: its buttons, then the queue box in the rest of the row
+		prev_button.visible = false
+		next_button.visible = false
+		for k in _entry_buttons.size():
+			_entry_buttons[k].position = _local(Vector2i(L.grid_x + (k % cols) * step, L.grid_y + (k / cols) * step))
+			_entry_buttons[k].visible = true
+		var n := _entry_buttons.size()
+		var in_dungeon: bool = main.dungeons != null and main.dungeons.viewing != ""
+		if not in_dungeon and n % cols != 0:    # (a dungeon has no queue: Town and Leave only)
+			var span := cols - n % cols
+			_place(queue_label, Rect2i(L.grid_x + (n % cols) * step, L.grid_y + (n / cols) * step, span * int(plan.button) + (span - 1) * GAP, int(plan.button)))
+			queue_label.visible = true
+		_place(info_label, L.info)
+		return
 	for k in range(per_page):
 		var slot: int = page * per_page + k
 		if slot >= slots:
@@ -359,7 +430,9 @@ func _set_locked(b: Button, locked: bool) -> void:
 ## the player tapped (and why), or Demolish. Two lines.
 func _refresh_info(sel: int) -> void:
 	var text := ""
-	if toolbar.is_demolish():
+	if train_mode:
+		text = _train_info()
+	elif toolbar.is_demolish():
 		text = "Demolish  Tap buildings to remove them\nRefund: half the cost"
 	else:
 		var i := sel
@@ -379,8 +452,52 @@ func _refresh_info(sel: int) -> void:
 						break
 					second = more
 			text = first + "\n" + second
+	# nothing to tell about: the tutorial hint (it floats over the map on a desktop)
+	var hint := _hint_text() if text == "" else ""
+	if hint != "":
+		text = hint
+	if (hint != "") != _hinting:
+		_hinting = hint != ""
+		info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _hinting else TextServer.AUTOWRAP_OFF
+		info_label.add_theme_color_override("font_color", HINT_COLOR if _hinting else UiKit.TEXT_COLOR)
 	if info_label.text != text:
 		info_label.text = text
+
+
+func _hint_text() -> String:
+	var village: Node = main.village
+	if village == null or village.tutorial == null:
+		return ""
+	return village.tutorial.text()
+
+
+## The train entry the info lines talk about: its lines packed into two (name and cost,
+## then the rest as far as it fits). "[T] " key letters mean nothing on a phone.
+func _train_info() -> String:
+	var entries: Array = toolbar.train_entries()
+	if entries.is_empty():
+		return ""
+	var e: Dictionary = entries[clampi(_focus, 0, entries.size() - 1)]
+	var rx := RegEx.create_from_string("^\\[\\w\\]\\s*")
+	var parts := PackedStringArray()
+	for line in e.lines:
+		parts.append(rx.sub(str(line), "") if parts.is_empty() else str(line))
+	var first := ""
+	var i := 0
+	while i < parts.size():
+		var more: String = first + ("  " if first != "" else "") + parts[i]
+		if first != "" and not _info_fits(more):
+			break
+		first = more
+		i += 1
+	var second := ""
+	while i < parts.size():
+		var more2: String = second + ("  " if second != "" else "") + parts[i]
+		if second != "" and not _info_fits(more2):
+			break
+		second = more2
+		i += 1
+	return first + "\n" + second
 
 
 func _info_fits(text: String) -> bool:
@@ -426,6 +543,15 @@ func _on_demolish() -> void:
 	main.pick_demolish()
 
 
+## A train button (Melee / Ranged, Town / Leave): the toolbar's own action for it.
+func _on_entry(k: int) -> void:
+	var entries: Array = toolbar.train_entries()
+	if k >= entries.size():
+		return
+	_focus = k
+	entries[k].on_press.call()
+
+
 func _turn_page(step: int) -> void:
 	page += step
 	_sig = ""   # (laid out again on the next refresh)
@@ -456,6 +582,16 @@ func _on_action(a: String) -> void:
 func building_button(id: String) -> Button:
 	var i: int = toolbar.type_ids().find(id)
 	return _type_buttons[i] if i >= 0 else null
+
+
+## The train buttons showing now (Barracks / dungeon state), in order.
+func train_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if train_mode:
+		for b in _entry_buttons:
+			if b.visible:
+				out.append(b)
+	return out
 
 
 func action_button(a: String) -> Button:

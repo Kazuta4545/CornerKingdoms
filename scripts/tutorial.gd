@@ -103,8 +103,19 @@ func check() -> void:
 	_show()
 
 
+## Portrait phone layout: the deck's info lines say the hint, the banner stays away.
+func _in_deck() -> bool:
+	var d = main.get("phone_deck")
+	return d != null and d.active
+
+
+## The layout changed (phone_deck.apply_plan): put the banner away or back.
+func refresh_banner() -> void:
+	_show()
+
+
 func _show() -> void:
-	banner.visible = not current.is_empty() and not _covered()
+	banner.visible = not current.is_empty() and not _covered() and not _in_deck()
 	if not banner.visible:
 		return
 	label.text = str(current.text)
@@ -152,7 +163,7 @@ func cond(n: String) -> bool:
 	match n:
 		"no_keep": return not keep
 		"keep": return main.towns[0].territory.has_keep()
-		"shop_closed": return keep and not main.toolbar.shop_open
+		"shop_closed": return keep and not main.toolbar.shop_open and not _in_deck()   # the deck's shop is always open
 		"shop_opened": return _shop_opened and main.towns[0].territory.has_keep()
 		"no_house": return keep and _count("house") == 0
 		"house": return _count("house") > 0

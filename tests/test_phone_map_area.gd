@@ -172,9 +172,10 @@ func test_toast_and_banner() -> void:
 	var t = main.village.tutorial
 	t.current = {"id": "probe", "text": "Place your Keep on open grass"}
 	t._show()
-	var b: Rect2 = t.banner.get_global_rect()
-	check(t.banner.visible and b.end.y <= main.map_bottom() and b.position.y >= 0.0,
-		"portrait: the hint banner sits above the map's bottom edge (%s)" % b)
+	# Step 5 (on purpose): in portrait the deck's info lines say the hint, so no banner floats
+	# over the map (it used to sit above the map's bottom edge; the desktop placement is
+	# unchanged and still uses map_bottom(); test_phone_deck_states checks it back on the map when turned sideways).
+	check(not t.banner.visible, "portrait: the hint is in the deck, no banner on the map (%s)" % t.banner.get_global_rect())
 
 
 func test_back_to_desktop() -> void:

@@ -57,6 +57,8 @@ var _hidden: Dictionary = {}     ## type id -> true
 var _row: HBoxContainer
 var _train_row: HBoxContainer
 var _train_buttons: Array[Button] = []
+var _train_entries: Array = []      ## what show_train was given (the portrait deck draws the same)
+var train_serial := 0               ## counts show_train calls: the deck rebuilds its buttons when it changes
 var _queue_label: Label
 var _inner := 0
 var _hover_button: Control
@@ -408,6 +410,8 @@ func _emit_current() -> void:
 ## lines: PackedStringArray, on_press: Callable}].
 func show_train(entries: Array) -> void:
 	deselect()
+	_train_entries = entries
+	train_serial += 1
 	for c in _train_row.get_children():
 		_train_row.remove_child(c)
 		c.queue_free()
@@ -451,6 +455,16 @@ func train_buttons() -> Array[Button]:
 func set_queue_text(t: String) -> void:
 	if _queue_label:
 		_queue_label.text = t
+
+
+## The train row's entries ({icon, lines, on_press, label (optional: one short word)}),
+## and what its queue box says now. The portrait deck shows both.
+func train_entries() -> Array:
+	return _train_entries
+
+
+func queue_text() -> String:
+	return _queue_label.text if _queue_label else ""
 
 
 # --- Hover info box ---------------------------------------------------------

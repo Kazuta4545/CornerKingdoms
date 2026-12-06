@@ -112,6 +112,19 @@ func test_rule_of_the_grid() -> void:
 	check(PhoneDeck.compute(plan_of("iPhone SE"), n).paged, "iPhone SE: the grid pages")
 	check(not PhoneDeck.compute(plan_of("iPhone 13"), n).paged, "iPhone 13: no paging, 17 buttons in 3 rows")
 	check(PhoneDeck.compute(plan_of("iPhone 13"), n).rows == 3, "iPhone 13: 3 rows")
+	# step 5: the rows come from plan.grid_rows (one rule, in phone_layout.gd), not a second sum
+	check(PhoneDeck.STATUS_H == PhoneLayout.STATUS_H and PhoneDeck.INFO_H == PhoneLayout.INFO_H, "the deck uses the layout's status 25 / info 24")
+	for name in PHONES:
+		var p2 := plan_of(name)
+		var L2: Dictionary = PhoneDeck.compute(p2, n)
+		check(L2.rows == mini(p2.grid_rows, ceili(float(n) / p2.columns)), "%s: %d grid rows = plan.grid_rows %d (or fewer slots)" % [name, L2.rows, p2.grid_rows])
+		var fewer := p2.duplicate()
+		fewer.grid_rows = 1
+		var L3: Dictionary = PhoneDeck.compute(fewer, n)
+		check(L3.paged and L3.rows == 1, "%s: a plan with 1 grid row pages the grid at 1 row" % name)
+		var more := p2.duplicate()
+		more.grid_rows = 9
+		check(PhoneDeck.compute(more, n).rows == ceili(float(n) / p2.columns) and not PhoneDeck.compute(more, n).paged, "%s: a plan with 9 grid rows never pages" % name)
 
 
 # --- iPhone 13: the picture of mockup A -------------------------------------------------

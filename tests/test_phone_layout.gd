@@ -47,15 +47,35 @@ func _initialize() -> void:
 	_phone("iPhone Pro Max (430x740, x3)", 430, 740, 3.0,
 		{"scale": 5, "height": 443, "deck": 187, "button": 30, "columns": 7, "grid_rows": 3})
 	_phone("iPhone SE (375x550, x2)", 375, 550, 2.0,
-		{"scale": 2, "height": 549, "deck": 293, "button": 48, "columns": 4, "grid_rows": 3})
+		{"scale": 2, "height": 549, "deck": 293, "button": 48, "columns": 4, "grid_rows": 2})
 	_phone("Pixel 7 (412x840, x2.625)", 412, 840, 2.625,
-		{"scale": 4, "height": 551, "deck": 295, "button": 32, "columns": 7, "grid_rows": 6})
+		{"scale": 4, "height": 551, "deck": 295, "button": 32, "columns": 7, "grid_rows": 5})
 
 	# the whole grid fits without paging on every phone but the SE
 	check(_plan_css(390, 664, 3.0).columns * _plan_css(390, 664, 3.0).grid_rows >= SLOTS, "iPhone 13: no paging")
 	check(_plan_css(430, 740, 3.0).columns * _plan_css(430, 740, 3.0).grid_rows >= SLOTS, "Pro Max: no paging")
 	check(_plan_css(412, 840, 2.625).columns * _plan_css(412, 840, 2.625).grid_rows >= SLOTS, "Pixel 7: no paging")
 	check(_plan_css(375, 550, 2.0).columns * _plan_css(375, 550, 2.0).grid_rows < SLOTS, "iPhone SE: pages")
+
+	# --- the budget is the deck's real one (step 5): the font is 12 px tall, so two lines
+	# need 24 px; the status box has a 1 px frame above it (25), the info box 24 ---
+	check(Layout.STATUS_H == 25 and Layout.INFO_H == 24, "status line 25 px, info lines 24 px")
+	# grid_rows = the rows that fit between the status line and the info lines, above the
+	# action rows (6 buttons: one row when the columns are 6+, else as many as needed),
+	# with 1 px of frame under the last row; one more row would not fit.
+	for ph in [[390, 664, 3.0], [430, 740, 3.0], [375, 550, 2.0], [412, 840, 2.625], [320, 568, 1.0], [360, 780, 2.0]]:
+		var q := _plan_css(ph[0], ph[1], ph[2])
+		var act_rows := ceili(6.0 / q.columns)
+		var act_h: int = act_rows * q.button + (act_rows - 1) * 3
+		var fixed: int = Layout.STATUS_H + Layout.INFO_H + act_h + 3 * 3 + 1
+		var tag := "%dx%d x%s" % [ph[0], ph[1], ph[2]]
+		check(q.grid_rows * q.button + (q.grid_rows - 1) * 3 + fixed <= q.deck, tag + ": grid_rows fit the deck (%d rows, deck %d)" % [q.grid_rows, q.deck])
+		check((q.grid_rows + 1) * q.button + q.grid_rows * 3 + fixed > q.deck, tag + ": one more row would not fit")
+
+	# the 1 px of frame under the action row decides a row at the boundary (scale 1, ratio 1:
+	# button 48, 4 columns, 2 action rows of 99 px; page 513 -> deck 256, 514 -> deck 257)
+	check(Layout.plan(Vector2i(256, 513), 1.0, true).grid_rows == 1, "deck 256: 1 grid row (the frame pixel takes the second)")
+	check(Layout.plan(Vector2i(256, 514), 1.0, true).grid_rows == 2, "deck 257: 2 grid rows")
 
 	# --- off: sideways phone, tablet, no touch ---
 	_expect_off(_plan_css(844, 340, 3.0), "iPhone 13 sideways")

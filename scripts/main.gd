@@ -219,6 +219,8 @@ func _ready() -> void:
 	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
+	hud.set_phone(bool(phone_plan.get("on", false)))   # a phone that starts upright (phone_canvas ran before the HUD existed)
+	phone_deck.refresh()
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
@@ -518,6 +520,8 @@ func apply_phone_layout(plan: Dictionary) -> void:
 		return   # _ready has not built the camera yet: it starts from these values
 	camera.set_view(phone_view, map_margin)
 	_place_deck_shield()
+	if hud != null:
+		hud.set_phone(bool(plan.on))
 	phone_deck.apply_plan(plan)
 	sync_toolbar()
 
@@ -644,6 +648,7 @@ func open_barracks_row(id: int) -> void:
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
 			]),
 			"on_press": func(): _train(id, str(p.id)),
+			"label": str(p.id).capitalize(),
 		})
 	toolbar.show_train(entries)
 	toolbar.set_queue_text(_queue_text(id))

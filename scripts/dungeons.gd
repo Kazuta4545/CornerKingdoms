@@ -401,9 +401,9 @@ func _dungeon_buttons() -> Array:
 		return load(p) if ResourceLoader.exists(p) else null
 	return [
 		{"icon": icon.call("town_view.png"), "lines": PackedStringArray(["[T] Town view",
-			"Look at the town. Fights", "down here keep going."]), "on_press": func(): show_view("")},
+			"Look at the town. Fights", "down here keep going."]), "on_press": func(): show_view(""), "label": "Town"},
 		{"icon": icon.call("leave.png"), "lines": PackedStringArray(["[L] Leave",
-			"Selected soldiers walk to", "the stair and go up."]), "on_press": leave_selected},
+			"Selected soldiers walk to", "the stair and go up."]), "on_press": leave_selected, "label": "Leave"},
 	]
 
 
