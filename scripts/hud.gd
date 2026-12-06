@@ -15,6 +15,9 @@ var ranged_button: Button
 ## "Dungeon" / "Town" view button under the army buttons. Hidden until a
 ## dungeon has soldiers inside (scripts/dungeons.gd shows it).
 var view_button: Button
+## Portrait phone layout: the army and People buttons are in the deck's action row, so
+## their rows are hidden here (the minimap and the Dungeon / Town button stay).
+var phone := false
 
 
 func build(top: float, on_army: Callable) -> void:
@@ -45,6 +48,15 @@ func setup_minimap(model, catalog, territory, army, caves, camera) -> void:
 	var w := minimap.custom_minimum_size.x
 	melee_button.custom_minimum_size.x = floorf((w - 1) / 2.0)
 	ranged_button.custom_minimum_size.x = ceilf((w - 1) / 2.0)
+	_place()
+
+
+## The portrait layout turned on or off (main.apply_phone_layout).
+func set_phone(on: bool) -> void:
+	phone = on
+	melee_button.get_parent().visible = not on
+	if people_button != null:
+		people_button.get_parent().visible = not on
 	_place()
 
 
@@ -93,6 +105,7 @@ func add_people_button(on_press: Callable) -> Button:
 	people_button.text = "People"
 	people_button.clip_text = true
 	people_button.custom_minimum_size.x = minimap.custom_minimum_size.x
+	row.visible = not phone
 	_place()
 	return people_button
 

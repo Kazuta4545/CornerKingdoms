@@ -117,6 +117,7 @@ func world(cave_id: String) -> Node2D:
 	w.impacts.settings = main.settings
 	w.impacts.muted = true
 	w.view.ui_blockers.assign(town.view.ui_blockers)
+	w.view.map_bottom = town.view.map_bottom
 	var holder: Node = town.army.get_parent()
 	holder.add_child(w)
 	holder.move_child(w, town.army.get_index() + 1)   # under the town's UI layers
@@ -232,7 +233,7 @@ func _go_down(u: Dictionary, cave: Dictionary) -> void:
 	if was_inside == 0 and viewing == "" and _follow == cave.id and _on_screen() and not town.view.has_tool():
 		_follow = ""
 		show_view(cave.id)
-		main.show_message("Entered %s (level %d). T: town view" % [w.title, w.level], main.NEWS_SECONDS)
+		main.show_message("Entered %s (level %d). %s" % [w.title, w.level, "Tap Town to see the town" if main.touch_ui() else "T: town view"], main.NEWS_SECONDS)
 	elif was_inside == 0:
 		_say("Soldiers entered %s. T: view it" % w.title, main.NEWS_SECONDS)
 
@@ -332,7 +333,7 @@ func toggle_view() -> void:
 				pick = id
 				break
 	if pick == "":
-		main.show_message("No soldiers in a dungeon: select some, right click a cleared cave")
+		main.show_message("No soldiers in a dungeon: select some, " + ("tap a cleared cave" if main.touch_ui() else "right click a cleared cave"))
 		return
 	show_view(pick)
 
@@ -367,7 +368,7 @@ func show_view(cave_id: String) -> void:
 	if town:
 		self.town.view.set_process_input(true)
 		self.town.view.set_process_unhandled_input(true)
-		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.STRIP,
+		cam.setup(Vector2i(self.town.model.width, self.town.model.height) * TILE, cam.view_size, main.map_margin,
 			self.town.model.origin * TILE)   # a grown map starts left of / above (0, 0)
 		cam.set_cam(_town_cam)
 		main.hud.minimap.set_world(self.town.model, self.town.army, 1, Callable())
@@ -380,7 +381,7 @@ func show_view(cave_id: String) -> void:
 		w.viewed = true
 		w.impacts.muted = false
 		w.view.set_active(true)
-		cam.setup(w.map_size_px(), cam.view_size, main.STRIP)
+		cam.setup(w.map_size_px(), cam.view_size, main.map_margin)
 		if _cams.has(cave_id):
 			cam.set_cam(_cams[cave_id])
 		else:
@@ -388,7 +389,7 @@ func show_view(cave_id: String) -> void:
 		main.hud.minimap.set_world(w.model, w.army, 2, w.minimap_color)
 		main.touch.view = w.view
 		main.toolbar.show_train(_dungeon_buttons())
-		main.toolbar.set_queue_text("T: town  L: leave")
+		main.toolbar.set_queue_text(queue_hint())
 	main.hud.set_view_button(not town or soldiers_inside() > 0, "Town" if not town else "Dungeon")
 	main._on_soldiers_changed(0)
 	main._show_selection_status()
@@ -400,9 +401,9 @@ func _dungeon_buttons() -> Array:
 		return load(p) if ResourceLoader.exists(p) else null
 	return [
 		{"icon": icon.call("town_view.png"), "lines": PackedStringArray(["[T] Town view",
-			"Look at the town. Fights", "down here keep going."]), "on_press": func(): show_view("")},
+			"Look at the town. Fights", "down here keep going."]), "on_press": func(): show_view(""), "label": "Town"},
 		{"icon": icon.call("leave.png"), "lines": PackedStringArray(["[L] Leave",
-			"Selected soldiers walk to", "the stair and go up."]), "on_press": leave_selected},
+			"Selected soldiers walk to", "the stair and go up."]), "on_press": leave_selected, "label": "Leave"},
 	]
 
 
@@ -419,6 +420,12 @@ func leave_selected() -> void:
 	main.show_message("%d soldiers heading for the stair" % sel.size())
 
 
+## The words under the dungeon's two buttons: key letters on a desktop, the
+## deck's own buttons on a phone.
+func queue_hint() -> String:
+	return "Tap Town or Leave" if main.touch_ui() else "T: town  L: leave"
+
+
 func status_text() -> String:
 	var w := viewed_world()
 	if w == null:
@@ -427,7 +434,7 @@ func status_text() -> String:
 	if sel.is_empty():
 		return w.status_text()
 	var line := "%d selected: %s" % [sel.size(),
-		"hold to move/attack" if main.touch_mode else "right click moves/attacks"]
+		"hold to move/attack" if main.touch_ui() else "right click moves/attacks"]
 	# One soldier: its rank and XP to the next rank (same as the town line).
 	if sel.size() == 1 and str(sel[0].get("side", "")) == "player":
 		line = "%s  %s" % [line, w.army.rank_line(sel[0])]
@@ -442,4 +449,4 @@ func hover_hint(cell: Vector2i) -> String:
 	var w: Node2D = worlds.get(c.id)
 	var lvl: int = w.level if w else 1
 	return "%s Lv%d: %s to send selected" % [def_for(c.id).get("name", c.name), lvl,
-		"hold" if main.touch_mode else "right click"]
+		"hold" if main.touch_ui() else "right click"]
