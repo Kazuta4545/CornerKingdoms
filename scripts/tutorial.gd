@@ -119,7 +119,7 @@ func _show() -> void:
 	banner.visible = not current.is_empty() and not _covered() and not _in_deck()
 	if not banner.visible:
 		return
-	label.text = str(current.text)
+	label.text = text()
 	banner.reset_size()
 	var sz := banner.get_combined_minimum_size()
 	var view := main.get_viewport().get_visible_rect().size
@@ -127,8 +127,17 @@ func _show() -> void:
 	banner.position = Vector2(roundf((view.x - sz.x) / 2.0), main.map_bottom() - sz.y - 1)
 
 
+## A hint's words: "text" on a desktop, "touch" on the phone layout (a hint with
+## no "touch" reads the same both ways). "Press B" means nothing to a finger.
+static func hint_text(h: Dictionary, touch: bool) -> String:
+	var t := str(h.get("touch", "")) if touch else ""
+	return t if t != "" else str(h.get("text", ""))
+
+
+## The words of the hint on screen, as the player sees them (the deck's info
+## lines on a phone).
 func text() -> String:
-	return str(current.get("text", ""))
+	return hint_text(current, _in_deck())
 
 
 ## The People panel reaches lower than the hint's place just above the toolbar,

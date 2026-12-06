@@ -174,7 +174,7 @@ func _on_trained(_id: int, units: Array, i: int) -> void:
 ## B key / shop buttons.
 func toggle_shop() -> void:
 	if main.dungeons and main.dungeons.viewing != "":
-		main.show_message("Building is in the town: T for town view")
+		main.show_message("Building is in the town: " + main.town_view_hint())
 		return
 	main.toolbar.toggle_shop()
 
@@ -224,7 +224,7 @@ func toggle_people() -> void:
 		people_panel.close()
 		return
 	if main.dungeons and main.dungeons.viewing != "":
-		main.show_message("Villagers live in the town: T for town view")
+		main.show_message("Villagers live in the town: " + main.town_view_hint())
 		return
 	main.research_panel.close()
 	people_panel.open()
@@ -235,7 +235,7 @@ func toggle_people() -> void:
 ## In the dungeon view the villagers are not on screen: say so, exactly as V.
 func give_jobs() -> void:
 	if main.dungeons and main.dungeons.viewing != "":
-		main.show_message("Villagers live in the town: T for town view")
+		main.show_message("Villagers live in the town: " + main.town_view_hint())
 		return
 	people_panel.give_jobs()
 

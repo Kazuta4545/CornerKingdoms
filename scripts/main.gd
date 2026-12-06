@@ -536,6 +536,7 @@ func apply_phone_layout(plan: Dictionary) -> void:
 		hud.set_phone(bool(plan.on))
 	phone_deck.apply_plan(plan)
 	sync_toolbar()
+	_show_selection_status()   # the words follow the layout ("Tap a building" / "1-9 build")
 
 
 ## The toolbar shows when the player wants it and the portrait deck is not there instead.
@@ -740,7 +741,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func pick_building(i: int) -> void:
 	var in_dungeon: bool = dungeons and dungeons.viewing != ""
 	if in_dungeon:
-		show_message("Building is in the town: T for town view")
+		show_message("Building is in the town: " + town_view_hint())
 	elif village and toolbar.is_locked(i) and not toolbar.is_hidden(i):
 		sfx.play("blocked")
 		show_message("Locked: " + toolbar.lock_reason(toolbar.type_ids()[i]))
@@ -751,7 +752,7 @@ func pick_building(i: int) -> void:
 ## X / the deck's Demolish button.
 func pick_demolish() -> void:
 	if dungeons and dungeons.viewing != "":
-		show_message("Building is in the town: T for town view")
+		show_message("Building is in the town: " + town_view_hint())
 	elif territory.has_keep():
 		toolbar.toggle_demolish()
 
@@ -1037,6 +1038,17 @@ func _on_demolish_toggled(on: bool) -> void:
 	_show_selection_status()
 
 
+## A finger, not a mouse or a keyboard: the portrait deck is on screen, or the
+## screen is a touch screen. Only the words follow this; the input rules stay.
+func touch_ui() -> bool:
+	return touch_mode or (phone_deck != null and phone_deck.active)
+
+
+## "Town view" is the T key on a desktop and the deck's Town button on a phone.
+func town_view_hint() -> String:
+	return "tap Town" if touch_ui() else "T for town view"
+
+
 func _show_selection_status() -> void:
 	if toolbar == null or _message_left > 0.0:
 		return
@@ -1045,22 +1057,23 @@ func _show_selection_status() -> void:
 		return
 	if not territory.has_keep():
 		var kn: String = territory.keep_type().get("name", "Keep")
-		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_mode
+		toolbar.set_status(("Place your %s (free). 2 fingers scroll." if touch_ui()
 			else "Place your %s (free). Arrows/WASD scroll.") % kn)
 	elif view.demolish:
-		toolbar.set_status("Demolish: click buildings (half refund)")
+		toolbar.set_status("Demolish: tap buildings (half refund)" if touch_ui()
+			else "Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
 	elif not army.selected_units().is_empty():
 		var selected: Array = army.selected_units()
-		var line := ("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_mode
+		var line := ("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_ui()
 			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size()
 		# One soldier: add its rank and XP to the next rank after the orders.
 		if selected.size() == 1 and str(selected[0].get("side", "")) == "player":
 			line = "%s  %s" % [line, army.rank_line(selected[0])]
 		toolbar.set_status(line)
 	else:
-		toolbar.set_status("Tap build  Hold order  2-finger hold queues  2-finger drag pans" if touch_mode
+		toolbar.set_status("Tap a building, then the map" if touch_ui()
 			else "1-9 build  X demolish  Q/E army  M map")
 
 

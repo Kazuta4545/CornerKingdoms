@@ -25,6 +25,10 @@ const PAD := PhoneLayout.MARGIN            ## side margin of the status and info
 ## 1 px frame, the info box 24. One budget, kept in phone_layout.gd with plan.grid_rows.
 const STATUS_H := PhoneLayout.STATUS_H
 const INFO_H := PhoneLayout.INFO_H
+## Console lines for the phone run (tests/phone_portrait.js): where every deck
+## button is, what each tap reached, and every text the player can read. The deck
+## only exists in the portrait layout, so a desktop never prints them.
+const DEBUG := true
 const ACTIONS := ["melee", "ranged", "people", "quests", "cancel", "menu"]
 const UI_DIR := "res://assets/sprites/ui/"
 const GOLD := Color8(230, 191, 62)         # palette gold2
@@ -60,6 +64,101 @@ var _entry_buttons: Array[Button] = []    ## the toolbar's train entries, as dec
 var _entry_serial := -1                   ## toolbar.train_serial the entry buttons were made for
 var _focus := 0                           ## the train entry the info lines talk about (the last one tapped)
 var _hinting := false                     ## the info lines show the tutorial hint (gold, wrapped)
+var _dbg_ui_sig := ""                     ## the panel/button dump the last console line was for
+var _dbg_left := 0.0                      ## seconds until the next dump
+var _dbg_acts := {}                       ## action text last printed (melee / ranged / ...)
+var _told := {}                           ## what the console was last told (status / info / queue)
+var _ever_active := false                 ## the phone layout has been on: keep the console dump going
+
+
+## The console dump keeps going while the game is paused (the pause menu's own
+## buttons are what the phone run taps next: Resume, Save game, Settings).
+class DebugDump extends Node:
+	var deck: Node
+
+	func _process(delta: float) -> void:
+		deck._dbg_tick(delta)
+
+
+func _dbg(s: String) -> void:
+	if DEBUG:
+		print("phone_deck: " + s)
+
+
+## A tap that reached a button (any button, the deck's own or a panel's).
+func _dbg_press(b: Button) -> void:
+	_dbg("press %s|%s" % [b.name, b.text])
+
+
+## A word on screen changed (status / info / queue / an action button's count).
+func _dbg_text(kind: String, text: String) -> void:
+	if not DEBUG or str(_told.get(kind, "")) == text:
+		return
+	_told[kind] = text
+	_dbg("%s %s" % [kind, text.replace("
+", " / ")])
+
+
+## Where every button on screen now is, in canvas coordinates (the phone run taps
+## plan.button - 2 px inside each corner of each one).
+func _dbg_layout(L: Dictionary) -> void:
+	if not DEBUG:
+		return
+	_dbg("layout rows=%d cols=%d page=%d per_page=%d pages=%d grid=%d,%d" % [
+		int(L.rows), int(L.cols), page, int(L.per_page), int(L.pages), int(L.grid_x), int(L.grid_y)])
+	for n in ([demolish_button] as Array) + _type_buttons + _entry_buttons + ([prev_button, next_button] as Array):
+		var bb: Button = n
+		if bb != null and bb.is_visible_in_tree():
+			var r: Rect2 = bb.get_global_rect()
+			_dbg("btn %s %d %d %d %d" % [bb.name, int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)])
+	for a in ACTIONS:
+		var ab: Button = _actions[a]
+		var ar: Rect2 = ab.get_global_rect()
+		_dbg("btn Act_%s %d %d %d %d" % [a, int(ar.position.x), int(ar.position.y), int(ar.size.x), int(ar.size.y)])
+	if queue_label.is_visible_in_tree():
+		var qr: Rect2 = queue_label.get_global_rect()
+		_dbg("box Queue %d %d %d %d" % [int(qr.position.x), int(qr.position.y), int(qr.size.x), int(qr.size.y)])
+
+
+## Panels and their buttons (the pause menu, the People panel, the Quests panel):
+## printed when the set on screen changes, so the phone run can tap them.
+func _dbg_ui() -> void:
+	if not DEBUG:
+		return
+	var rows := PackedStringArray()
+	for n in get_tree().root.find_children("*", "Control", true, false):
+		if n == self or is_ancestor_of(n) or not n.is_visible_in_tree():
+			continue
+		if n is Button:
+			var b: Button = n
+			if not b.has_meta("dbg_press"):
+				b.set_meta("dbg_press", true)
+				b.pressed.connect(_dbg_press.bind(b))
+			var r := b.get_global_rect()
+			rows.append("uib %s|%s|%s|%d,%d,%d,%d" % [b.name, b.text, _near_label(b),
+				int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)])
+		elif n is PanelContainer:
+			var p: PanelContainer = n
+			var pr := p.get_global_rect()
+			rows.append("uip %s|%d,%d,%d,%d" % [p.name, int(pr.position.x), int(pr.position.y), int(pr.size.x), int(pr.size.y)])
+	var sig := "
+".join(rows)
+	if sig == _dbg_ui_sig:
+		return
+	_dbg_ui_sig = sig
+	for r in rows:
+		_dbg(r)
+
+
+## The word beside a button whose own text is empty (the Settings rows: "Phone layout").
+func _near_label(b: Button) -> String:
+	var par := b.get_parent()
+	if par == null:
+		return ""
+	for c in par.get_children():
+		if c is Label and str(c.text) != "":
+			return str(c.text)
+	return ""
 
 
 ## Where everything goes, in canvas coordinates, for `plan` and `slots` grid slots
@@ -135,6 +234,12 @@ func build(p_main: Node) -> void:
 	queue_label.add_theme_stylebox_override("normal", UiKit.tex_box("bar.png", 2, 3, 2))
 	queue_label.visible = false
 	add_child(queue_label)
+	if DEBUG:
+		var dump := DebugDump.new()
+		dump.name = "DebugDump"
+		dump.process_mode = Node.PROCESS_MODE_ALWAYS
+		dump.deck = self
+		add_child(dump)
 
 	demolish_button = _make_button(toolbar.demolish_button.icon, "", "Demolish")
 	demolish_button.pressed.connect(_on_demolish)
@@ -198,6 +303,8 @@ func _make_button(icon: Texture2D, text: String, node_name: String) -> Button:
 		l.clip_text = true
 		b.add_child(l)
 	b.set_meta("sel", false)
+	if DEBUG:
+		b.pressed.connect(_dbg_press.bind(b))
 	add_child(b)
 	return b
 
@@ -237,7 +344,11 @@ func apply_plan(p: Dictionary) -> void:
 	_refresh_hint_banner()
 	if not active:
 		train_mode = false
+		if _ever_active:
+			_dbg("mode off canvas=256x256")
 		return
+	_ever_active = true
+	_dbg("mode on canvas=256x%d deck=%d button=%d" % [int(p.height), int(p.deck), int(p.button)])
 	position = Vector2(0, BASE)
 	size = Vector2(BASE, int(p.deck))
 	_back.size = size
@@ -309,6 +420,16 @@ func _process(_delta: float) -> void:
 	refresh()
 
 
+## Called by the DebugDump child every frame, paused or not.
+func _dbg_tick(delta: float) -> void:
+	if not DEBUG or not _ever_active:
+		return
+	_dbg_left -= delta
+	if _dbg_left <= 0.0:
+		_dbg_left = 0.4
+		_dbg_ui()
+
+
 ## Keeps the deck in step with the game: the toolbar's status text, which buttons
 ## show, which one is picked or locked, the info lines, the army counts. Only changes
 ## are written.
@@ -318,6 +439,7 @@ func refresh() -> void:
 	var st: String = toolbar.status_text()
 	if status_label.text != st:
 		status_label.text = st
+		_dbg_text("status", st)
 	var shown: Array[int] = toolbar.shown_indices()
 	var slots := 1 + shown.size()
 	var sel: int = toolbar.selected_index()
@@ -358,6 +480,7 @@ func refresh() -> void:
 		var qt: String = toolbar.queue_text()
 		if queue_label.text != qt:
 			queue_label.text = qt
+			_dbg_text("queue", qt)
 	_refresh_actions()
 
 
@@ -385,6 +508,7 @@ func _layout_grid(L: Dictionary, shown: Array[int]) -> void:
 			_place(queue_label, Rect2i(L.grid_x + (n % cols) * step, L.grid_y + (n / cols) * step, span * int(plan.button) + (span - 1) * GAP, int(plan.button)))
 			queue_label.visible = true
 		_place(info_label, L.info)
+		_dbg_layout(L)
 		return
 	for k in range(per_page):
 		var slot: int = page * per_page + k
@@ -400,6 +524,7 @@ func _layout_grid(L: Dictionary, shown: Array[int]) -> void:
 		prev_button.position = _local(Vector2i(L.grid_x + ((total - 2) % cols) * step, L.grid_y + ((total - 2) / cols) * step))
 		next_button.position = _local(Vector2i(L.grid_x + ((total - 1) % cols) * step, L.grid_y + ((total - 1) / cols) * step))
 	_place(info_label, L.info)
+	_dbg_layout(L)
 
 
 func _set_selected(b: Button, on: bool) -> void:
@@ -462,6 +587,7 @@ func _refresh_info(sel: int) -> void:
 		info_label.add_theme_color_override("font_color", HINT_COLOR if _hinting else UiKit.TEXT_COLOR)
 	if info_label.text != text:
 		info_label.text = text
+		_dbg_text("info", text)
 
 
 func _hint_text() -> String:
@@ -529,6 +655,7 @@ func _set_text(action: String, text: String) -> void:
 	var l: Label = _actions[action].get_node("Text")
 	if l.text != text:
 		l.text = text
+		_dbg_text("act " + action, text)
 
 
 # --- Taps ---------------------------------------------------------------------
