@@ -16,6 +16,8 @@ const EconomyScript := preload("res://scripts/economy.gd")
 const JobsScript := preload("res://scripts/jobs.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const TreeGen := preload("res://scripts/tree_gen.gd")
+const WalkersScript := preload("res://scripts/walkers.gd")
+const CarriersScript := preload("res://scripts/carriers.gd")
 
 var cat: BuildingCatalog
 var model: GridModel
@@ -35,6 +37,8 @@ func _initialize() -> void:
 	test_chop_cycle()
 	test_planting()
 	test_planting_rules()
+	test_saplings_never_block()
+	test_planting_keeps_clear()
 	test_stages()
 	test_sustainable()
 	test_no_worker()
@@ -188,6 +192,179 @@ func test_planting_rules() -> void:
 	var near_near: Array = trees.trees.filter(func(e): return TreesScript.gap(info_at(Vector2i(25, 22)), e.tile) <= trees.radius())
 	check(near_near.size() > 0, "...while the one beside the Storehouse does (%d)" % near_near.size())
 	check(far > 0, "a second Woodcutter exists")
+
+
+## A walled pocket with ONE way between a Farm and a Storehouse: a 1-wide
+## corridor (y = 21, x = 17..21). A Woodcutter in the Storehouse pocket plants
+## within 3 tiles of itself, which includes the corridor and the Storehouse's
+## door tiles. Walls everywhere else, so a sapling on a route tile would leave
+## the Farm with no way to the Storehouse.
+class Pocket:
+	extends RefCounted
+	var model: GridModel
+	var eco: Economy
+	var walkers: Node2D
+	var carriers: Node2D
+	var trees: Node2D
+	var farm := -1
+	var cutter := -1
+	var depot := -1
+
+
+func pocket() -> Pocket:
+	var p := Pocket.new()
+	p.model = GridModelScript.new(cat.grid_size.x, cat.grid_size.y)
+	p.eco = EconomyScript.new(p.model, cat)
+	p.eco.base_population = 60
+	p.eco.jobs = JobsScript.new(p.model, cat)
+	p.eco.jobs.welcome = false
+	p.eco.jobs.founded = true
+	p.eco.jobs.pool = 30
+	for res in p.eco.resources.ids:
+		p.eco.resources.caps.erase(res)
+		p.eco.resources.stock[res] = 0.0
+	p.eco.upkeep_per_worker = {}
+	p.walkers = WalkersScript.new()
+	p.walkers.setup(p.model, cat)
+	p.walkers.jobs = p.eco.jobs
+	p.eco.jobs.changed.connect(p.walkers.replan)
+	p.carriers = CarriersScript.new()
+	p.carriers.setup(p.walkers, p.model, cat)
+	p.carriers.economy = p.eco
+	p.trees = TreesScript.new()
+	p.trees.setup(p.model, cat)
+	p.trees.economy = p.eco
+	p.trees.jobs = p.eco.jobs
+	p.trees.walkers = p.walkers
+	p.trees.carriers = p.carriers
+	p.trees.map_id = "pocket"
+	p.eco.source_check = p.trees.has_source
+	p.eco.source_need_text = p.trees.need_text
+	p.eco.source_revision = p.trees.get_revision
+	var free: Array = []
+	for x in range(12, 17):
+		for y in range(20, 23):
+			free.append(Vector2i(x, y))
+	free.append_array([Vector2i(13, 23), Vector2i(14, 23), Vector2i(15, 23)])
+	for x in range(17, 22):
+		free.append(Vector2i(x, 21))
+	for x in range(9, 25):
+		for y in range(19, 28):   # walls to y = 27: the Woodcutter's radius (to y = 26) holds no open grass outside the pocket
+			var c := Vector2i(x, y)
+			var in_box := x >= 10 and x <= 23 and y >= 20 and y <= 23
+			var sh := x >= 10 and x <= 11 and y >= 20 and y <= 21
+			var fm := x >= 22 and x <= 23 and y >= 20 and y <= 21
+			var wc := c == Vector2i(16, 23)
+			if in_box and (sh or fm or wc or free.has(c)):
+				continue
+			p.model.place("wall", c, Vector2i(1, 1))
+	p.depot = p.model.place("storehouse", Vector2i(10, 20), cat.get_type("storehouse").size)
+	p.farm = p.model.place("farm", Vector2i(22, 20), cat.get_type("farm").size)
+	p.cutter = p.model.place("woodcutter", Vector2i(16, 23), Vector2i(1, 1))
+	p.eco.jobs.set_count("farmer", 1)
+	p.eco.jobs.set_count("woodcutter", 1)
+	return p
+
+
+func pocket_free(p: Pocket) -> void:
+	p.trees.free()
+	p.carriers.free()
+	p.walkers.free()
+
+
+## The door tiles of the pocket's buildings (walkers.door_of towards the depot, and the
+## depot's own towards each producer) plus the tiles right next to each.
+func pocket_doors(p: Pocket) -> Dictionary:
+	var out := {}
+	var d: Dictionary = p.model.get_building(p.depot)
+	var d_mid := Vector2(d.origin) + Vector2(d.size) / 2.0
+	var doors: Array = [p.walkers.door_of(p.farm, d_mid), p.walkers.door_of(p.cutter, d_mid)]
+	for b in [p.farm, p.cutter]:
+		var bi: Dictionary = p.model.get_building(b)
+		doors.append(p.walkers.door_of(p.depot, Vector2(bi.origin) + Vector2(bi.size) / 2.0))
+	for door in doors:
+		out[door] = true
+		for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			out[door + dir] = true
+	return out
+
+
+func test_saplings_never_block() -> void:
+	print("saplings never block a carrier (one corridor between Farm and Storehouse)")
+	var p := pocket()
+	check(cat.get_type("storehouse").size == Vector2i(2, 2), "fixture: the village Storehouse is 2x2")
+	check(p.depot >= 0 and p.farm >= 0 and p.cutter >= 0, "fixture: buildings placed")
+	p.trees.clear()
+	p.trees.add_tree(Vector2i(15, 22))   # a first grown tree, so the Woodcutter works
+	p.eco.jobs.set_count("woodcutter", 0)   # (jobs.filled is only worked out again when a count changes)
+	p.eco.jobs.set_count("woodcutter", 1)
+	check(p.carriers.has_route(p.farm) and p.carriers.has_route(p.cutter), "fixture: both producers have a route")
+	var wood0 := p.eco.resources.get_amount("wood")
+	var food0 := p.eco.resources.get_amount("food")
+	var depot_info: Dictionary = p.model.get_building(p.depot)
+	var doors := pocket_doors(p)
+	var broke := 0
+	var on_route: Array = []
+	var planted := 0
+	var seen: Dictionary = {}
+	for e in p.trees.trees:
+		seen[e.tile] = true   # the wild tree was there from the start (map generation is not changed)
+	for i in 6000:   # 10 simulated minutes
+		# The routes as they stand before this step: nothing may be planted on them.
+		var routes: Dictionary = {}
+		for c in p.carriers.carriers:
+			for t in c.path:
+				routes[t] = true
+		p.eco.tick(0.1)
+		p.carriers.tick(0.1)
+		p.trees.tick(0.1)
+		for e in p.trees.trees:
+			if seen.has(e.tile):
+				continue
+			seen[e.tile] = true
+			planted += 1
+			if routes.has(e.tile) or doors.has(e.tile) or TreesScript.gap(depot_info, e.tile) <= 1:
+				on_route.append(e.tile)
+		if i % 10 == 0 and not (p.carriers.has_route(p.farm) and p.carriers.has_route(p.cutter)):
+			broke += 1
+	check(broke == 0, "the Farm and the Woodcutter always had a way to the Storehouse (%d seconds without)" % broke)
+	check(on_route.is_empty(), "no sapling ever went on a route, a door tile or the depot ring (%s did)" % str(on_route))
+	check(planted > 6, "...while the Woodcutter still planted a forest (%d trees stood over the run)" % planted)
+	check(p.eco.resources.get_amount("food") > food0 + 20.0, "the Farm delivered (%.0f food)" % (p.eco.resources.get_amount("food") - food0))
+	check(p.eco.resources.get_amount("wood") > wood0 + 10.0, "the Woodcutter delivered (%.0f wood)" % (p.eco.resources.get_amount("wood") - wood0))
+	pocket_free(p)
+
+
+func test_planting_keeps_clear() -> void:
+	print("planting: never on a door tile, a carrier route, a walk, or the depot ring")
+	var p := pocket()
+	p.trees.clear()
+	var info: Dictionary = p.model.get_building(p.cutter)
+	var bad: Array = []
+	var depot_info: Dictionary = p.model.get_building(p.depot)
+	var doors := pocket_doors(p)
+	var placed := 0
+	for n in 40:
+		p.trees._plant_n[p.cutter] = n
+		var before: int = p.trees.trees.size()
+		p.trees._plant_one(p.cutter, info)
+		if p.trees.trees.size() > before:
+			placed += 1
+			var t: Vector2i = p.trees.trees[p.trees.trees.size() - 1].tile
+			if TreesScript.gap(depot_info, t) <= 1:
+				bad.append(["depot ring", t])
+			for c in p.carriers.carriers:
+				if c.path.has(t):
+					bad.append(["route", t])
+			for w in p.walkers.walkers:
+				if w.path.has(t):
+					bad.append(["walk", t])
+			if doors.has(t):
+				bad.append(["door or next to a door", t])
+			p.trees.clear()
+	check(placed > 0, "something was planted (%d of 40)" % placed)
+	check(bad.is_empty(), "40 plants: none on a forbidden tile %s" % str(bad.slice(0, 4)))
+	pocket_free(p)
 
 
 func test_stages() -> void:

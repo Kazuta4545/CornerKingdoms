@@ -1,5 +1,5 @@
 {
-  "info": "Trees (scripts/trees.gd, village mode only). Solid 'object' terrain tiles a Woodcutter chops. A Woodcutter (its type has needs_source: 'tree') is active while a GROWN tree is within tree_radius tiles of its footprint (Chebyshev gap), so its wood rate stays the flat 0.3/s while it works. Each working Woodcutter hits the nearest grown tree in that radius once per hit_seconds; each hit flashes the tree white and hops it; after `hits` hits the tree is felled: it VANISHES, its tile becomes free grass again, and the Woodcutter rests rest_seconds (hauling the logs) before the next tree. Every staffed Woodcutter whose Storehouse rule (needs_near) is met plants a sapling every plant_seconds on a free tile within tree_radius while fewer than max_trees_near trees of any stage stand there. A sapling becomes young at half grow_seconds and grown at grow_seconds; only grown trees are chopped and count as a source.",
+  "info": "Trees (scripts/trees.gd, village mode only). Solid 'object' terrain tiles a Woodcutter chops. A Woodcutter (its type has needs_source: 'tree') is active while a GROWN tree is within tree_radius tiles of its footprint (Chebyshev gap), so its wood rate stays the flat 0.3/s while it works. Each working Woodcutter hits the nearest grown tree in that radius once per hit_seconds; each hit flashes the tree white and hops it; after `hits` hits the tree is felled: it VANISHES, its tile becomes free grass again, and the Woodcutter rests rest_seconds (hauling the logs) before the next tree. Every staffed Woodcutter whose Storehouse rule (needs_near) is met plants a sapling every plant_seconds on a free tile within tree_radius while fewer than max_trees_near trees of any stage stand there. A sapling becomes young at half grow_seconds and grown at grow_seconds; only grown trees are chopped and count as a source. A sapling never lands on a door tile (or the tile next to one), within depot_ring tiles of a depot, or on a carrier route or villager walk, and only where every carrying producer within route_check_tiles keeps a walkable route to a depot.",
   "tree_radius": 3,
   "hits": 3,
   "hit_seconds": 4,
@@ -7,6 +7,8 @@
   "plant_seconds": 5,
   "grow_seconds": 15,
   "max_trees_near": 6,
+  "depot_ring": 1,
+  "route_check_tiles": 6,
   "flash_seconds": 0.15,
   "hop_seconds": 0.15,
   "hop_px": 2,

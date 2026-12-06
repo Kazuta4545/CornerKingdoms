@@ -3133,3 +3133,43 @@ Changed on purpose: none of the old checks were weakened or changed.
 Suites (whole list, `tests/test_base.gd` skipped): **56 suites, 3407 checks, all exit 0, no FAIL / SCRIPT ERROR**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, ui_info 50, walkers 14, wall_hold 22, wall_stuck 31, walls 48, window 52, yards 75.
 Sims (unchanged by design — this job touches no game rule): all 7 PASS, and the numbers equal the recorded baseline to the digit: balance_sim (4:21 Mossy Hollow, 30S 20G), balance_sim --village and --village --latch (2:37, F16 W21 S54 G20), impress_sim / --latch / --pure (first level 6:24, 600 s F66 W160 S92 G75), raid_sim PASS, north_raid_sim PASS, dungeon_sim PASS, grow_sim all 5 maps PASS, map_sim all maps PASS.
 Not verified: the web/phone build (a browser pass), a hand play-through, and the tooltip's feel at 2x-4x window scale. Visual check done by screenshots from a real window (panel line "Next villager in 19 s", info box "+0.8 Impressiveness", status "House 15W +4 pop Imp +0.8", gold "+0.8 Imp" above a new Quarry); those shots went to this job's own APPDATA, not `screenshots/`.
+
+## Saplings never block carriers (2026-12-06)
+
+Branch `trees-carry-fix`, from 7926239 (real carrying + trees merged).
+
+### Cause (checked, and the brief's guess was only half right)
+In `impress_sim` on 7926239 no producer ever showed "No path to a Storehouse" (logged `economy.carry_note` for every building, every tick). What happened instead: Woodcutters planted saplings on the Farm's route, so the carrier's path to the Storehouse grew from 9 tiles (`(26,17)..(23,22)`) to a 19-tile detour round the Keep by t = 120 s and stayed 19. That halves the Farm's deliveries (food F0 from 4:30, villagers 7 -> 3), so the level never came. Control: not "trees off" (that also starves the Woodcutters).
+
+### What changed
+- `scripts/trees.gd`: new refs `walkers`, `carriers` (set in `scripts/town.gd`; null in suites without them, then the new rules simply do nothing). `_plant_one` now picks (same seeded RNG, same pick when nothing is excluded) among free tiles that are NOT: a tile of any carrier route (`carriers.carriers[].path`) or villager walk (`walkers.walkers[].path`); a door tile or the tile next to one (`walkers.door_of` of each door building towards each depot, and each depot's door towards each producer); inside `depot_ring` tiles (Chebyshev) of any depot. The picked tile must then pass `_routes_survive`: with that tile solid on the walkers' A* grid, every carrying producer within `route_check_tiles` still has `carriers.route_for(...)` to a depot; otherwise it is dropped and the RNG picks again; if nothing is left, nothing is planted (the plant timer resets, as before for "no free tile").
+- `data/trees.json`: two NEW keys only, `depot_ring` 1 and `route_check_tiles` 6, plus the info text. No existing number touched. `data/carry.json` untouched.
+- Wild trees from map generation: unchanged. No save change (no new saved state, version stays 11).
+- `tests/test_trees.gd`: +10 checks (114, was 104): a walled pocket with ONE 1-wide corridor between a Farm and the Storehouse and a Woodcutter planting next to both; 10 simulated minutes; every second both producers have a route, no sapling ever goes on a route / door / depot ring, the Woodcutter still plants a forest (> 6 trees), Farm and Woodcutter both deliver. A second test runs 40 plants and checks the same tile rules directly.
+- Failed first: on the old planting code (`_plant_one` of 7926239 with the two new vars) the new checks FAIL: 582 s without a route, 8 saplings on route/door/ring tiles, Farm delivered 0 food, and the 40-plant check found 2 forbidden tiles. With the fix: 114 passed, 0 failed.
+
+### Numbers (same machine, same commands)
+| sim | before (7926239) | after (this branch, depot_ring 1) |
+|---|---|---|
+| balance_sim | PASS 4:21 | PASS 4:21 |
+| balance_sim --village | PASS 2:36 | PASS 2:57 |
+| balance_sim --village --latch | PASS 2:36 | PASS 2:57 |
+| impress_sim | FAIL never | PASS first level 6:37 |
+| impress_sim --latch | FAIL never | PASS 5:15 |
+| impress_sim --pure | FAIL never | PASS 6:37 |
+| raid_sim | PASS | PASS |
+| north_raid_sim | PASS | PASS |
+| map_sim | PASS | PASS (same times) |
+| dungeon_sim | PASS | PASS |
+| grow_sim | PASS | PASS (same rows) |
+
+Suites: all `tests/test_*.gd` except test_base, one loop, every exit code 0: **55 suites, 3411 passed, 0 failed** (trees 114, carriers 114, walkers 14, save_v8 156, storehouse 81, ...).
+
+### Decision for the orchestrator: depot_ring 1 costs the village opening 13 %
+`depot_ring` 1 follows the brief (ring around any depot) and gives 2:57 for the cave in `balance_sim --village` (+13 % on 2:36). Cause, measured: the second Woodcutter is unstaffed for the first ~25 s and used to live off saplings the first Woodcutter planted beside the Storehouse; the ring now forbids those, so it runs out of trees for a while (army ready 2:26 instead of 2:06). With `"depot_ring": 0` (doors, routes and the route check all stay) the sims give: balance --village 2:36 (= before, food F17 vs F6), impress 5:07 in all three modes (inside 5:00-8:00, close to the lower edge), everything else PASS the same. The route check already guarantees the Storehouse stays reachable, so the ring is a belt-and-braces rule; flip the number in `data/trees.json` if the 13 % matters more than the extra margin. I did not flip it because the brief names the ring.
+
+### Not verified / notes
+- No real-window look (headless only), no web build, no hand play.
+- first-level time in `impress_sim` swings 5:07 / 5:15 / 6:02 / 6:37 / 8:09 across tiny planting changes (seen while narrowing the door rule: the first version, "every tile touching any worker/house/depot building", gave 8:09 on `--latch`, FAIL). The window is passed here but the sim is on a cliff.
+- Observed, not fixed (outside the job): `jobs.filled()` is only recomputed on a job change, so a Woodcutter that has no grown tree when it is allocated can stay "unfilled" after trees grow (my test had to touch the job count). Not what broke impress_sim.
+- While running the suites I once started another job's `runall.sh` in the shared scratch folder by mistake (it `cd`s to ck_villagers); killed it after it ran only `test_achievements` there. Nothing in ck_villagers was edited by me.
