@@ -1087,8 +1087,10 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	var before := int(t.hp)
 	t.hp = maxi(0, before - amount)
 	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
-	# kill can share the XP out by it.
-	if before > t.hp and _is_soldier(src) and _xp_worthy(t):
+	# kill can share the XP out by it. A camp guard counts from the FIRST hit:
+	# this same call makes a neutral camp hostile a few lines down.
+	if before > t.hp and _is_soldier(src) and not t.get("static", false) \
+			and (str(t.get("side", "")) == "enemy" or t.has("camp")):
 		var srcs: Dictionary = t.get("xp_src", {})
 		var key := str(src.uid)
 		srcs[key] = float(srcs.get(key, 0.0)) + float(before - t.hp)

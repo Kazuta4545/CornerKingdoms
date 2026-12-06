@@ -27,6 +27,9 @@ func _initialize() -> void:
 	SettingsStore.default_path = "user://test_soldier_levels.cfg"
 	main = await new_main()
 	var a = main.army
+	for id in main.economy.resources.ids:
+		main.economy.resources.stock[id] = 200.0
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))   # the info line needs a Keep
 	# Spawns one unit on a scratch tile far from everything (tests never step
 	# the army, so positions only matter for the leash rules).
 	var n := 0
@@ -38,12 +41,14 @@ func _initialize() -> void:
 	test_solo_kill(a, spot)
 	test_two_soldiers_split(a, spot)
 	test_dead_before_kill(a, spot)
+	test_hostile_camp(a, spot)
 	test_thresholds(a, spot)
 	test_message(a, spot)
 	test_combined_message(a, spot)
 	test_heal_and_flash(a, spot)
 	test_tech_bonus_multiplies(a, spot)
 	test_chevrons(a, spot)
+	test_selection_line(a, spot)
 	test_save_roundtrip(a, spot)
 	test_migration(a, spot)
 	await test_dungeon_kills(spot)
@@ -95,6 +100,23 @@ func test_dead_before_kill(a, spot: Callable) -> void:
 	a.damage(e, 5, s2)
 	check(not a.is_alive(e.uid), "the second soldier killed it")
 	check(is_equal_approx(float(s2.xp), 10.0), "the survivor gets the dead soldier's share too (%s)" % s2.xp)
+
+
+## A neutral camp's guard is worth XP from the FIRST hit (the same hit makes the
+## camp hostile); two soldiers split it by damage like any other enemy.
+func test_hostile_camp(a, spot: Callable) -> void:
+	var old: Callable = a.camp_hostile
+	a.camp_hostile = func(id): return id == "c_test"
+	var s1: Dictionary = a.spawn("melee", spot.call())
+	var s2: Dictionary = a.spawn("melee", spot.call())
+	var g: Dictionary = a.spawn("burrowling", spot.call(), {"camp": "c_test"})
+	g.side = "neutral"   # a camp guard is neutral until the camp turns hostile
+	a.damage(g, 5, s1)
+	a.damage(g, 5, s2)
+	check(not a.is_alive(g.uid), "the camp guard died")
+	check(is_equal_approx(float(s1.xp), 5.0) and is_equal_approx(float(s2.xp), 5.0),
+		"both hits count, including the first (which starts the fight): %s + %s" % [s1.xp, s2.xp])
+	a.camp_hostile = old
 
 
 func test_thresholds(a, spot: Callable) -> void:
@@ -169,6 +191,20 @@ func test_chevrons(a, spot: Callable) -> void:
 	check(a.rank_chevrons(u) == 3, "Elite: 3 chevrons")
 	a.add_xp(u, 160.0)
 	check(a.rank_chevrons(u) == 4, "Champion: 4 chevrons")
+
+
+## The selected-unit info line (main.gd) shows one soldier's rank and XP.
+func test_selection_line(a, spot: Callable) -> void:
+	var u: Dictionary = a.spawn("ranged", spot.call())
+	a.add_xp(u, 25.0)
+	a._select([u], false)
+	main._message_left = 0.0
+	main._show_selection_status()
+	var text: String = main.toolbar._status.text
+	check(text.contains("Archer") and text.contains("Soldier") and text.contains("/60 XP"),
+		"the selected-soldier info shows rank and XP to the next rank: %s" % text)
+	a.clear_selection()
+	main._message_left = 0.0
 
 
 func test_save_roundtrip(a, spot: Callable) -> void:
