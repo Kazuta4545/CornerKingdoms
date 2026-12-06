@@ -3224,6 +3224,103 @@ def make_village():
 
 
 # --------------------------------------------------------------------------
+# Desire banner (scripts/desire_banner.gd): a flag on a pole beside the Keep
+# that shows the town's top wants as 8 x 8 icons on its cloth. The sizes, the
+# sway and the cloth rows come from data/desire_banner.json (one source for the
+# script and the art). Files, all in fx/:
+#   banner_pole.png                     pole, finial, crossbar and stone foot (box size)
+#   banner_cloth_<f>.png                red cloth, one file per sway frame
+#   banner_cloth_ok_<f>.png             green cloth (nothing unmet)
+#   banner_icon_<id>.png                8 x 8: home food wood safety market rest content
+# --------------------------------------------------------------------------
+BANNER_DATA = ROOT / "data" / "desire_banner.json"
+
+# 6 x 6 art, drawn at (1, 1) of the 8 x 8 icon; the outline fills the rest.
+BANNER_ICONS = {
+    "home": (["..hh..", ".hhhh.", "bbbbbb", ".wwww.", ".wkkw.", ".wkkw."],
+             {"h": "brown4", "b": "brown2", "w": "white", "k": "brown1"}),
+    "food": (["......", ".hhhh.", "mbmbmm", "mmmmmm", ".dddd.", "......"],
+             {"h": "brown5", "m": "brown4", "b": "brown2", "d": "brown3"}),
+    "wood": (["......", "hhhhss", "bbbbks", "bbbbsk", "ddddss", "......"],
+             {"h": "brown4", "b": "brown3", "d": "brown2", "s": "brown5", "k": "brown2"}),
+    "safety": (["gggggg", "gbbbbg", "gwwwwg", ".gbbg.", "..gg..", "......"],
+               {"g": "grey3", "b": "blue1", "w": "white"}),
+    "market": ([".gyyg.", "gyYYyg", "yYoyoy", "yyoyYy", "gyyyyg", ".gyyg."],
+               {"y": "gold2", "Y": "gold3", "g": "gold1", "o": "gold0"}),
+    "rest": (["..bb..", "..bb..", ".bwbb.", "bbwbbB", "bbbbBB", ".BBBB."],
+             {"b": "blue2", "w": "white", "B": "blue1"}),
+    "content": ([".yyyy.", "yyyyyy", "ykyyky", "kyyyyk", "ykkkky", ".yyyy."],
+                {"y": "gold2", "k": "brown1"}),
+}
+
+
+def _banner_cfg():
+    return json.loads(BANNER_DATA.read_text(encoding="utf-8"))
+
+
+def _banner_cloth(cfg, frame, body, light, dark):
+    bw, bh = cfg["box"]
+    cl = cfg["cloth"]
+    sway = cfg["sway"]
+    shifts = sway["frames"][frame]
+    band = sway["band_rows"]
+    cv = Canvas(bw, bh)
+    for r in range(cl["h"]):
+        sh = shifts[min(r // band, len(shifts) - 1)]
+        x0 = cl["x"] + sh
+        y = cl["y"] + r
+        for c in range(cl["w"]):
+            col = body
+            if c == 0:
+                col = light
+            elif c == cl["w"] - 1:
+                col = dark
+            if r == 0:
+                col = "gold2"
+            elif r == 1:
+                col = dark
+            cv.px(x0 + c, y, col)
+        k = r - (cl["h"] - cl["notch"])
+        if k >= 0:                      # swallow-tail notch, widening to the bottom
+            mid = cl["w"] // 2
+            for c in range(mid - 1 - k, mid + 1 + k):
+                cv.px(x0 + c, y, CLEAR)
+    cv.outline()
+    return cv
+
+
+def make_banner():
+    cfg = _banner_cfg()
+    bw, bh = cfg["box"]
+    files = []
+    # pole, finial, crossbar, stone foot
+    cv = Canvas(bw, bh)
+    cv.vline(2, 3, bh - 2, "brown3")
+    cv.vline(3, 3, bh - 2, "brown2")
+    cv.rect(2, 1, 3, 2, "gold2")
+    cv.px(2, 1, "gold3")
+    cv.px(3, 2, "gold1")
+    cv.hline(4, 16, 3, "brown3")
+    cv.hline(4, 16, 4, "brown2")
+    cv.px(16, 3, "gold2")
+    cv.px(16, 4, "gold1")
+    cv.rect(0, bh - 3, 5, bh - 2, "grey3")
+    cv.hline(0, 5, bh - 2, "grey2")
+    cv.px(0, bh - 3, "grey4")
+    cv.outline()
+    files.append(cv.save("fx/banner_pole.png"))
+    for f in range(len(cfg["sway"]["frames"])):
+        files.append(_banner_cloth(cfg, f, "red2", "red3", "red1").save(f"fx/banner_cloth_{f}.png"))
+        files.append(_banner_cloth(cfg, f, "green4", "green5", "green3").save(f"fx/banner_cloth_ok_{f}.png"))
+    for name, (rows, key) in BANNER_ICONS.items():
+        cv = Canvas(8, 8)
+        rows_to(cv, rows, key, 1, 1)
+        cv.outline()
+        files.append(cv.save(f"fx/banner_icon_{name}.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
 # Palette files + checks
 # --------------------------------------------------------------------------
 def write_palette():
@@ -3289,6 +3386,8 @@ def main(argv):
         files += make_tech_icons()
         files += make_people()
         files += make_monument()
+    if only in ("all", "banner"):
+        files += make_banner()
     if only in ("all", "village"):
         files += make_village()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")

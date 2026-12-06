@@ -46,6 +46,7 @@ var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
 var impress: Impress = null      ## impress.gd (village mode only)
 var desires: Desires = null      ## desires.gd (village mode only)
+var banner: Node2D = null        ## desire_banner.gd: the flag beside the Keep (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
