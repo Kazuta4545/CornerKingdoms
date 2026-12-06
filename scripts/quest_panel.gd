@@ -73,7 +73,7 @@ func toggle() -> void:
 
 
 func _process(delta: float) -> void:
-	_left -= delta
+	_left -= GameSpeed.real_delta(delta)   # a panel refresh rate, not a game rule
 	if _left <= 0.0:
 		_left = 0.25
 		refresh()

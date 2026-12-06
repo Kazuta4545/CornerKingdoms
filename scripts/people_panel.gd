@@ -389,6 +389,7 @@ func is_open() -> bool:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	delta = GameSpeed.real_delta(delta)   # flashing / press-and-hold keep real seconds
 	_flash_left = maxf(_flash_left - delta, 0.0)
 	if not _hold.is_empty():
 		_hold.t -= delta
