@@ -8,7 +8,8 @@ extends Control
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
 ##                  on/off, Always on top on/off (desktop only), Window [Reset]
 ##                  (desktop only: back to the corner), Difficulty slider (50-200 %, step 25, takes effect
-##                  at once, name under it), Size dropdown
+##                  at once, name under it), Game speed button (x1 / x2 / x3,
+##                  each click goes up one and wraps, takes effect at once), Size dropdown
 ##                  (256 / 512 / 768 / 1024; sizes that don't fit the screen
 ##                  are greyed out), Back
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
@@ -46,6 +47,8 @@ var on_load: Callable
 var has_save: Callable
 ## func(pct: int): the Difficulty slider moved.
 var on_difficulty_changed: Callable
+## func(speed: int): the Game speed button was clicked (1, 2 or 3).
+var on_speed_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
@@ -74,6 +77,7 @@ var message: Label               ## result of Save / Load on the menu page
 var difficulty_slider: HSlider
 var difficulty_value: Label
 var difficulty_name: Label
+var speed_button: Button         ## "Game speed" row: x1 -> x2 -> x3 -> x1
 var _armed := ""                 ## slot whose Load was clicked once (asks again)
 var settings_page: VBoxContainer
 var resume_button: Button
@@ -192,6 +196,9 @@ func build(p_settings: SettingsStore) -> void:
 	settings_page.add_child(difficulty_name)
 	_show_difficulty()
 	difficulty_slider.value_changed.connect(_on_difficulty)
+
+	speed_button = _toggle_row("Game speed", press_speed)
+	_show_speed()
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -502,6 +509,24 @@ func _on_difficulty(v: float) -> void:
 func _show_difficulty() -> void:
 	_show_percent(difficulty_value, settings.difficulty)
 	difficulty_name.text = "Difficulty: " + SettingsStore.difficulty_name(settings.difficulty)
+
+
+## Game speed button: each click goes x1 -> x2 -> x3 -> x1.
+func press_speed() -> void:
+	set_speed(settings.speed % SettingsStore.SPEED_MAX + 1)
+
+
+## Store speed `n` (cleaned to 1..3), tell main at once and save.
+func set_speed(n: int) -> void:
+	settings.speed = SettingsStore.clean_speed(n)
+	_show_speed()
+	if on_speed_changed.is_valid():
+		on_speed_changed.call(settings.speed)
+	settings.save()
+
+
+func _show_speed() -> void:
+	speed_button.text = "x%d" % settings.speed
 
 
 ## Turn the 1 px screen shake on or off (saved at once).

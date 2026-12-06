@@ -62,7 +62,7 @@ func _on_event(n: String, data: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
-	_left -= delta
+	_left -= GameSpeed.real_delta(delta)   # a poll rate: goals are event counts, not timers
 	if _left <= 0.0:
 		_left = CHECK_EVERY
 		check()

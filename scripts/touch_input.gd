@@ -101,6 +101,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # long press / double tap keep real seconds
 	if _two_press_time >= 0.0 and _panning and _touches.size() >= 2:
 		_two_press_time += delta
 		if _two_press_time >= LONG_PRESS:

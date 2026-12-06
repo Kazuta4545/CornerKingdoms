@@ -203,7 +203,7 @@ func redraw_water() -> void:
 func _process(delta: float) -> void:
 	if not animate:
 		return
-	anim_time += delta
+	anim_time += GameSpeed.real_delta(delta)   # shimmering water keeps real seconds
 	var f := floori(anim_time * WATER_FPS) % 2
 	if f != _frame:
 		_frame = f

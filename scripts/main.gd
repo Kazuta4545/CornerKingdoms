@@ -113,6 +113,7 @@ func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
 	settings.apply_audio()
+	Engine.time_scale = float(settings.speed)   # game speed x1 / x2 / x3
 	var loading := not SaveGame.pending.is_empty()
 	if loading:
 		window_scale = int(SaveGame.pending.get("scale", settings.scale))   # window stays put
@@ -172,6 +173,7 @@ func _ready() -> void:
 	stock_label = StockBarScript.new()
 	ui.add_child(stock_label)
 	stock_label.build(economy)
+	stock_label.set_speed(settings.speed)
 	economy.resources.changed.connect(_refresh_stock)
 	_wire_town(home)
 	_refresh_stock()
@@ -233,6 +235,7 @@ func _ready() -> void:
 	menu.on_load = load_game
 	menu.has_save = SaveGame.exists
 	menu.on_difficulty_changed = set_difficulty
+	menu.on_speed_changed = set_speed
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
@@ -321,9 +324,13 @@ func _on_town_selection(i: int) -> void:
 
 
 func _process(delta: float) -> void:
-	play_time += delta
+	# `delta` is already multiplied by the game speed (Engine.time_scale): only
+	# the game rules below use it. The status line, the autosave clock and the
+	# recorded play time stay in real seconds.
+	var real := GameSpeed.real_delta(delta)
+	play_time += real
 	if territory.has_keep():
-		_autosave_left -= delta
+		_autosave_left -= real
 		if _autosave_left <= 0.0:
 			_autosave_left = SaveGame.AUTOSAVE_SECONDS
 			var why := save_game(SaveGame.AUTO)
@@ -336,7 +343,7 @@ func _process(delta: float) -> void:
 	if open_barracks != GridModel.NO_BUILDING:
 		toolbar.set_queue_text(_queue_text(open_barracks))
 	if _message_left > 0.0:
-		_message_left -= delta
+		_message_left -= real
 		if _message_left <= 0.0:
 			_show_selection_status()
 	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL and touch.finger_count() == 0:
@@ -700,7 +707,8 @@ func open_menu() -> void:
 func exit_game() -> void:
 	settings.save()
 	sfx.stop_all()
-	await get_tree().create_timer(0.15).timeout
+	# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
+	await get_tree().create_timer(0.15 * Engine.time_scale).timeout
 	get_tree().quit()
 
 
@@ -716,6 +724,19 @@ func set_difficulty(pct: int) -> void:
 	settings.difficulty = SettingsStore.clean_difficulty(pct)
 	for t in towns:
 		t.set_enemy_scale(difficulty_scale())
+
+
+# --- Game speed -----------------------------------------------------------------
+
+## Settings > Game speed: every game rule (towns' economy, carriers, walkers,
+## trees, army, raids, dungeons, build/research timers) ticks with delta x
+## Engine.time_scale, so they all speed up together. UI keeps real time
+## (GameSpeed.real_delta). Pausing still freezes everything (get_tree().paused).
+func set_speed(n: int) -> void:
+	settings.speed = SettingsStore.clean_speed(n)
+	Engine.time_scale = float(settings.speed)
+	if stock_label:
+		stock_label.set_speed(settings.speed)
 
 
 # --- Save / Load ----------------------------------------------------------------

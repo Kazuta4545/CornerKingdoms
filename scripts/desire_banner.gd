@@ -198,6 +198,7 @@ func _set_visible(on: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # the flag's animation keeps real seconds
 	_refresh_left -= delta
 	if _refresh_left <= 0.0:
 		_refresh_left = float(cfg.get("refresh", 0.25))

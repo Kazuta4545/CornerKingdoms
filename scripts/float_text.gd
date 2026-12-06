@@ -23,6 +23,7 @@ func setup(p_text: String, at: Vector2) -> void:
 
 
 func _process(delta: float) -> void:
+	delta = GameSpeed.real_delta(delta)   # "+2 Imp" rises in real seconds
 	age += delta
 	if age >= LIFE:
 		queue_free()

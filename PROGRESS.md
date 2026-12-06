@@ -3251,3 +3251,27 @@ Sims on the merge of everything + carry-doors (b0692fa), before -> after:
 
 Mixes tried (ring 0): 20/50 = 2:36, impress 6:04; 30/65 = 2:05, impress 5:39, classic 3:49; 25/55 = 2:24 but impress 4:55 (FAIL, under the 5:00 floor); 25/60 = 2:17, impress 5:55; 30/55 = 2:24, impress 6:05 (chosen: mid-window, impress swings a lot with small changes).
 All 59 suites: 3685 passed, 0 failed. Not verified: a hand play-through, the web build.
+---
+
+## Game speed x1 / x2 / x3 (2026-12-06)
+
+### What changed
+- `scripts/settings_store.gd`: `[game] speed = 1..3` (`DEFAULT_SPEED` 1, `SPEED_MIN`/`SPEED_MAX`, `clean_speed()`: numbers round and clamp to 1..3, junk = 1, like `clean_difficulty`). Read in `load_file()`, written in `save()`.
+- `scripts/pause_menu.gd`: a **Game speed** row under the Difficulty name: a normal menu button showing `x1` / `x2` / `x3`; each click goes up one and wraps (`press_speed()`), `set_speed(n)` stores it, tells main through `on_speed_changed` and saves at once — the same look/flow as the Difficulty row and the toggle rows (`_toggle_row`, UiKit).
+- `scripts/main.gd`: `set_speed(n)` sets `Engine.time_scale = n` and the HUD marker; `_ready()` applies the saved speed before anything is built. Every rule advances with `delta` (all game code is `_process(delta)`; there is no `_physics_process` anywhere in `scripts/`), so economy, production, carriers, walkers, trees, army fights, raids, dungeons, build/train/research timers and quest polls all scale together — one delta, no rule left behind.
+- Real-time UI (divided back with the new `scripts/game_speed.gd`, `GameSpeed.real_delta(delta)`): camera key/edge scrolling (`camera_rig.gd`), touch long-press and pan timing (`touch_input.gd`), status-line + news messages, autosave clock and recorded play time (`main.gd`), fades (`hud_fade.gd`), the desire banner's animation/refresh cadence only — its logic untouched (`desire_banner.gd`), `float_text.gd`, water/sway animation (`grid_view.gd`, `terrain_view.gd`), hit/death effects (`impacts.gd`), People panel flashing/hold-repeat (`people_panel.gd`), quest panel refresh (`quest_panel.gd`), tutorial hints (`tutorial.gd`), achievement toast (`achievements.gd`), quest check poll (`quests.gd`). The 0.15 s "let the audio go" wait in `exit_game()` is asked for as real time (`0.15 * Engine.time_scale`).
+- HUD marker: `stock_bar.gd` puts a gold 8 px `x2` / `x3` label at the far right of the stock line, after Pop; hidden (and empty) at x1. Measured in the test: inside the 256 px window, stock line still fits.
+- Pause unchanged: `get_tree().paused` still freezes everything; `Engine.time_scale` is not touched by the menu, so closing it resumes at the chosen speed. Speed is a setting, not in the save; no save version change.
+
+### Physics (asked in the brief)
+There is no `_physics_process` and no physics body/collision in the game: `Engine.physics_ticks_per_second` is 60 and `Engine.max_physics_steps_per_frame` 8, both irrelevant. Units move through an explicit path with a per-cell budget loop (`army.gd::_move`, `walkers.gd::step`, `carriers.gd::step`: `budget = speed * delta`, consume it cell by cell), so a bigger delta only means more cells walked in one frame — no tunnelling through walls at x3, no collision skipping. No change made.
+
+### Tests
+- New `tests/test_game_speed.gd` (+ .uid), **39 checks**, RED first (parse error: `clean_speed` missing; then failing row/HUD/camera checks): settings 1..3 round-trip, `[game] speed` key, junk = 1, 2.7 = 3, out-of-range clamp; the row cycles x1→x2→x3→x1, drives `Engine.time_scale` through `on_speed_changed`, saves, Settings page still fits 256 px; HUD marker hidden at x1, "x3" at x3, inside the window; a status message lasts `MESSAGE_SECONDS` **real** seconds at x3 (check: within 0.4 s); the camera pans the same px per real second at x1 and x3 (the check's tolerance is 2 px/s around the 160 px/s `SPEED`); open menu at x3 freezes `play_time` and close resumes; 10 real seconds at x2 vs 20 s at x1 (same 60 fps frame count × scaled delta) gives the same economy+carrier result (food x1 105.00 / x2 105.00, carrier walked x1 96.0 px / x2 96.0 px, positions within 8 px) and the same army result (walked x1 830.9 px / x2 830.7 px, party centre within 2 px).
+- No existing check was changed or weakened.
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **60 suites, 3724 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line.
+- Sims before (this commit's parent, script modifications stashed, untracked files kept) and after, full output diffed ignoring exit-time ObjectDB/resource warnings: `balance_sim -- --village` (3:09, Mossy Hollow cleared 30S 20G, 1 of 6 lost, F24 W33 S60 G20) and `impress_sim` (first level 5:15, Imp 75.5 at 12:00, PASS) — **IDENTICAL**. The sims run at x1 (`Engine.time_scale` default 1; they never build a Main scene).
+
+### Not verified
+A real window / web build at x3 (headless only; no screenshot of the marker — its rect was checked inside 256 px); a phone build (no touch run; touch timing is divided but untested on hardware); long x3 sessions (performance of 3x path/budget loops, e.g. many carriers, not measured); the marker with a full stock line (Pop 18/18 etc. — the layout reserves ~25 px spare at Pop 0/0, a wider Pop leaves less margin, untested for overflow at 4-digit stocks); `Engine.time_scale` while a save file is being written mid-frame (autosave clock is real, save code has no delta).
+
