@@ -11,8 +11,8 @@ extends PanelContainer
 ## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
 ## button to repeat (touch). Every button reacts in a bigger square than it is
 ## drawn (at least 16 x 16 px, `SkinBox`), so a finger on a phone finds it. `Auto` gives every idle villager a job at once and
-## `Always` keeps doing that for newcomers (auto_jobs.gd; no shortcut key: A is
-## the camera's left key). The Farm, Quarry ... only offer slots; this panel
+## `Always` keeps doing that for newcomers (auto_jobs.gd); the Auto press is
+## also the G key, the button's tip says so. The Farm, Quarry ... only offer slots; this panel
 ## is where people are assigned. The game keeps running while it is open.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
@@ -33,7 +33,7 @@ const PM_HIT := Vector2(16, 22)       ## as tall as a job row allows
 const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
 const FLASH_SECONDS := 3.0
-const AUTO_TIP := "Fills idle villagers: Food first, then what you lack"
+const AUTO_TIP := "Auto (G): Food first, then what you lack"
 const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
 const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
 const CLOSE_TIP := "Close (V or Esc)"
@@ -311,18 +311,25 @@ func _leave(h: String) -> void:
 		_hover = ""
 
 
-## Auto: give every idle villager a job now (auto_jobs.gd), say what happened.
-func _on_auto() -> void:
+## Auto (G key or the Auto button): give every idle villager a job now
+## (auto_jobs.gd), say what happened. The panel may be closed: then only the
+## message line shows the result (no info line to keep it on).
+func give_jobs() -> void:
 	var jobs := _jobs()
 	if jobs == null:
 		return
 	var res := jobs.auto.run(main.economy)
-	_hover = "auto"   # (a tap may arrive without a hover first)
-	_flash_owner = "auto"
-	_flash = str(res.text)
-	_flash_left = FLASH_SECONDS
-	main.show_message(_flash)
+	if visible:
+		_hover = "auto"   # (a tap may arrive without a hover first)
+		_flash_owner = "auto"
+		_flash = str(res.text)
+		_flash_left = FLASH_SECONDS
+	main.show_message(str(res.text))
 	refresh()
+
+
+func _on_auto() -> void:
+	give_jobs()
 
 
 func _on_latch(on: bool) -> void:

@@ -630,6 +630,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_V:
 			if village:
 				village.toggle_people()
+		KEY_G:
+			if village:
+				village.give_jobs()
 		KEY_L:
 			if in_dungeon:
 				dungeons.leave_selected()

@@ -42,9 +42,10 @@ var goal_buildings: Array = []
 var full_fraction := 0.98
 var mood_weight := 0.5
 var latch_seconds := 3.0
-## "hold_back_when_food_short" (OFF by default; Jamie decides): while Food is
-## short and no Farmer slot is free, keep one Farm's worth of idle villagers
-## back so the next Farm gets them (see hold_count).
+## "hold_back_when_food_short" (ON by default since Jamie approved it 2026-12-04;
+## data/auto_jobs.json): while Food is short and no Farmer slot is free, keep one
+## Farm's worth of idle villagers back so the next Farm gets them (see
+## hold_count).
 var hold_back := false
 
 var latch := false              ## the "Always" switch
@@ -185,7 +186,7 @@ func food_warning(e: Economy) -> String:
 	return ""
 
 
-## Idle villagers to keep back right now (flag `hold_back`, OFF by default):
+## Idle villagers to keep back right now (flag `hold_back`, ON in the data):
 ## while Food is short and no Farmer slot is free, the slots of one Farm (1),
 ## so the next Farm finds somebody (Auto never takes anybody off a job, so
 ## without this a village whose villagers all work elsewhere can starve when

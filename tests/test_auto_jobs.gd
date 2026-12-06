@@ -446,7 +446,8 @@ func test_inactive_slots() -> void:
 	var r := a.run(e)
 	check(int(r.total) == 0 and e.jobs.count("woodcutter") == 0, "Auto does not send anybody to stand there")
 	check(r.reason == "inactive" and r.text == "Woodcutter needs a Storehouse next to it", "and tells why: '%s'" % r.text)
-	var ok := city(["storehouse", "woodcutter"], 1, 80.0, 10.0, 80.0, 80.0)
+	var ok := city(["storehouse", "woodcutter", "farm"], 2, 80.0, 10.0, 80.0, 80.0)
+	ok.jobs.set_count("farmer", 1)   # Food is produced, so nobody is held back for a Farm
 	check(ok.jobs.auto.run(ok).text == "Auto: 1 Woodcutter", "with a Storehouse beside it the slot is used")
 	# A source that is missing too (the tree) is said out loud as well.
 	var no_tree := city(["farm", "lone_woodcutter"], 2, 80.0, 10.0, 80.0, 80.0)
@@ -574,8 +575,8 @@ func test_latch() -> void:
 func test_hold_back() -> void:
 	print("hold back while Food is short (flag)")
 	var d = JSON.parse_string(FileAccess.get_file_as_string(AutoJobs.DEFAULT_PATH))
-	check(d is Dictionary and d.get("hold_back_when_food_short", null) == false, "data: hold_back_when_food_short is there and false")
-	check(AutoJobs.new().get("hold_back") == false, "OFF by default")
+	check(d is Dictionary and d.get("hold_back_when_food_short", null) == true, "data: hold_back_when_food_short is there and ON")
+	check(AutoJobs.new().get("hold_back") == true, "ON by default (Jamie approved it 2026-12-04)")
 	# The --pure situation in small: every slot but the Market's is staffed, the
 	# Farm's too; Food is low (2, +0.15/s: 11 in 60 s, under the 15 line); a
 	# Market opens 2 Trader slots; 2 villagers are idle.
@@ -706,7 +707,7 @@ func test_panel_fit_and_buttons() -> void:
 	motion(panel.auto_button.get_global_rect().get_center())
 	await frames(2)
 	var tip: String = panel.info.text
-	check(tip.begins_with("Fills idle villagers: Food first"), "hover text on Auto: '%s'" % tip)
+	check(tip.begins_with("Auto (G): Food first"), "hover text on Auto: '%s'" % tip)
 	var font: Font = panel.info.get_theme_font("font")
 	var fs: int = panel.info.get_theme_font_size("font_size")
 	var w := font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
