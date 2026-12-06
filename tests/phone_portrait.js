@@ -173,6 +173,27 @@ async function checkPhone(browser, ph) {
     const t1 = Date.now();
     while (Date.now() - t1 < 15000 && !lastOf(/^phone_deck: layout /)) await p.waitForTimeout(250);
     await p.waitForTimeout(700);
+    await enterGame();
+  };
+  // The start screen comes up first (before any map is played): tap Start game
+  // (a new game on a random map), then wait for the map's own deck.
+  const enterGame = async () => {
+    let start = null;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15000 && !start) {
+      start = uiByText('Start game');
+      if (!start) await p.waitForTimeout(250);
+    }
+    if (!start) { check(false, `${label}: the start screen offers Start game`); return false; }
+    const m0 = map();
+    mark();
+    await p.touchscreen.tap(m0.offX + (start.x + start.w / 2) * m0.cpg, m0.offY + (start.y + start.h / 2) * m0.cpg);
+    const t1 = Date.now();
+    while (Date.now() - t1 < 20000 && !since().some((s) => /^phone_deck: layout /.test(s))) await p.waitForTimeout(250);
+    await p.waitForTimeout(800);
+    const inGame = since().some((s) => /^phone_deck: layout /.test(s));
+    check(inGame, `${label}: a tap on Start game ${start.x},${start.y} ${start.w}x${start.h} loads the map`);
+    return inGame;
   };
   // Save by touch (Menu, Save game, Resume), then read the file back from IndexedDB.
   const saveNow = async (what) => {

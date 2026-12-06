@@ -1,0 +1,220 @@
+extends Control
+## Start screen: the page that comes up when the game launches, before any map
+## is played (the Windows exe and the web build; a phone gets it too).
+##   Corner Kingdoms
+##   Start game    a NEW game on a random one of the catalog's 20 maps
+##                 (main.new_game -> MapCatalog.pending_new, as the pause
+##                 menu's New game page does)
+##   Load game / Load autosave   greyed out while there is no such file
+##   Settings      the pause menu's Settings page; its Back returns here
+##   Exit          desktop only (no window to quit in a browser)
+## The world behind it is paused (get_tree().paused) and the whole canvas takes
+## every tap, so nothing of the game can be played until the game starts.
+##
+## It is built only when the engine started this scene (main._ready checks
+## get_tree().current_scene == self), so tests and sims that add main.tscn
+## themselves get a running game. `started_session` remembers that a game was
+## entered: new_game() / load_game() reload the scene, and the reloaded Main
+## must not show this page again.
+##
+## Look: the pause menu's frame, fonts and buttons (pause_menu.make_button,
+## UiKit), so the two pages match. In the portrait phone layout the buttons
+## grow to the deck's size (PhoneLayout.plan: at least 48 css px) and the text
+## is 12 game px.
+
+const UiKit := preload("res://scripts/ui_kit.gd")
+const Layout := preload("res://scripts/phone_layout.gd")
+const FONT_SIZE := 8
+const TITLE_COLOR := Color("e6bf3e")   # palette gold2
+const DIM := Color(0.06, 0.04, 0.08, 0.85)
+const BUTTON_W := 72
+const BUTTON_H := 13
+const PORTRAIT_W := 152               ## content width in the portrait layout
+const PORTRAIT_FONT := 12             ## game px (readable on the 4 test phones)
+## True once a game has been started or loaded this run: the Main that the
+## reload makes must not show the start screen again.
+static var started_session := false
+
+var menu: Control                     ## pause_menu.gd: its button style + Settings page
+## func(map_id: String): start a new game on that map (main.new_game).
+var on_new_game: Callable
+## func(slot: String) -> String: load slot "manual"/"auto" ("" = loading).
+var on_load: Callable
+## func(slot: String) -> bool: does that save file exist?
+var has_save: Callable
+## func(): the Exit button (main.exit_game; tests replace it).
+var on_exit: Callable
+## func(): open the pause menu's Settings page (main.open_menu_settings).
+var on_settings: Callable
+var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = desktop)
+
+var panel: PanelContainer
+var page: VBoxContainer
+var title: Label
+var start_button: Button
+var load_button: Button
+var load_auto_button: Button
+var settings_button: Button
+var exit_button: Button
+var message: Label
+## Every button on the page, in order (tests measure them).
+var buttons: Array[Button] = []
+
+
+func build() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS   # the game behind is paused
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP   # every tap is ours: nothing gets through
+	visible = false
+	if menu == null:
+		push_error("start_screen: built without a pause menu (no button style)")
+		return
+
+	var dim := ColorRect.new()
+	dim.color = DIM
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+
+	panel = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 6, 5))
+	center.add_child(panel)
+	page = VBoxContainer.new()
+	page.add_theme_constant_override("separation", 3)
+	panel.add_child(page)
+
+	title = UiKit.label("Corner Kingdoms")
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", TITLE_COLOR)
+	page.add_child(title)
+
+	start_button = _button("Start game", press_start)
+	load_button = _button("Load game", func(): press_load(SaveGame.MANUAL))
+	load_auto_button = _button("Load autosave", func(): press_load(SaveGame.AUTO))
+	settings_button = _button("Settings", press_settings)
+	exit_button = _button("Exit", press_exit)
+	for b in [start_button, load_button, load_auto_button, settings_button, exit_button]:
+		page.add_child(b)
+		buttons.append(b)
+	exit_button.visible = not WindowSizer.is_web()
+
+	message = UiKit.label("")
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.add_theme_color_override("font_color", TITLE_COLOR)
+	page.add_child(message)
+	message.visible = false
+
+	apply_plan(phone_plan)
+	refresh_saves()
+
+
+func is_open() -> bool:
+	return visible
+
+
+## Show the page and stop the world behind it.
+func open() -> void:
+	visible = true
+	get_tree().paused = true
+	set_message("")
+	refresh_saves()
+	apply_plan(phone_plan)
+	panel.reset_size()
+	_report.call_deferred()
+
+
+## The phone runs (tests/phone_grow.js, tests/phone_yard.js) tap "Start game" at
+## the spot the page says (canvas pixels). One line per open; the debug deck's
+## own dump covers the portrait run.
+func _report() -> void:
+	if not visible or start_button == null:
+		return
+	var r: Rect2 = start_button.get_global_rect()
+	print("start_screen: start %d %d %d %d" % [int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y)])
+
+
+## Grey out the Load buttons whose file is missing (as the pause menu does).
+func refresh_saves() -> void:
+	for pair in [[load_button, SaveGame.MANUAL], [load_auto_button, SaveGame.AUTO]]:
+		var b: Button = pair[0]
+		b.disabled = has_save.is_valid() and not has_save.call(pair[1])
+
+
+func set_message(text: String) -> void:
+	message.text = text
+	message.visible = text != ""
+	panel.reset_size()
+
+
+## A random map id out of the catalog (one of the 20; any of them).
+func random_map() -> String:
+	var ids: Array = MapCatalog.ids()
+	return str(ids[randi() % ids.size()])
+
+
+## Start game: a new game on a random map, through main.new_game (the pause
+## menu's New game path: MapCatalog.pending_new + a scene reload).
+func press_start() -> void:
+	started_session = true
+	visible = false
+	if on_new_game.is_valid():
+		on_new_game.call(random_map())
+
+
+## Load game / Load autosave. There is no game in progress to lose, so one click
+## is enough (the pause menu asks twice there).
+func press_load(slot: String) -> void:
+	if has_save.is_valid() and not has_save.call(slot):
+		return
+	started_session = true
+	visible = false
+	if not on_load.is_valid():
+		return
+	var why: String = on_load.call(slot)
+	if why != "":   # a broken file: stay here and say why
+		visible = true
+		set_message(why)
+
+
+func press_settings() -> void:
+	if on_settings.is_valid():
+		on_settings.call()
+
+
+func press_exit() -> void:
+	if on_exit.is_valid():
+		on_exit.call()
+		return
+	# No exit hook (a test or a odd build): same as main.exit_game.
+	get_tree().quit()
+
+
+## The portrait phone layout changed (PhoneLayout.plan): the buttons grow to at
+## least the deck's 48 css px and the text to 12 game px, so a phone can tap and
+## read them. Off / {}: the pause menu's 72 x 13 look.
+func apply_plan(plan: Dictionary) -> void:
+	phone_plan = plan
+	var on := bool(plan.get("on", false))
+	var w := PORTRAIT_W if on else BUTTON_W
+	var h: int = maxi(20, int(plan.get("button", 0))) if on else BUTTON_H
+	var f := PORTRAIT_FONT if on else FONT_SIZE
+	var tf := PORTRAIT_FONT if on else FONT_SIZE
+	for b in buttons:
+		b.custom_minimum_size = Vector2(w, h)
+		b.add_theme_font_size_override("font_size", f)
+	title.add_theme_font_size_override("font_size", tf)
+	message.add_theme_font_size_override("font_size", f)
+	if panel != null:
+		panel.reset_size()
+
+
+func _button(text: String, action: Callable) -> Button:
+	var b: Button = menu.make_button(text, action)
+	b.custom_minimum_size = Vector2(BUTTON_W, BUTTON_H)
+	return b

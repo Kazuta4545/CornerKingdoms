@@ -59,6 +59,10 @@ var on_top_changed: Callable
 var on_window_reset: Callable
 ## func(map_id: String): start a new game ("" = same map).
 var on_new_game: Callable
+## Set by open_settings_from_start(): the start screen to go back to. Back and
+## Esc on the Settings page then return there instead of to the menu page (the
+## menu stays out of the way; the game is still paused by the start screen).
+var start_back: Callable = Callable()
 ## New game page (map picker): map name, biome, caves, preview, < > and Start.
 var new_page: VBoxContainer
 var new_button: Button            ## "New game" on the menu page
@@ -227,7 +231,7 @@ func build(p_settings: SettingsStore) -> void:
 		on_top_row.visible = false
 		window_row.visible = false
 
-	back_button = _button("Back", show_main)
+	back_button = _button("Back", _settings_back)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)
 
@@ -303,6 +307,7 @@ func open() -> void:
 func close() -> void:
 	if not visible or fallen:
 		return
+	start_back = Callable()
 	size_picker.get_popup().hide()
 	visible = false
 	get_tree().paused = false
@@ -376,6 +381,36 @@ func show_settings() -> void:
 	new_page.visible = false
 	refresh_sizes()
 	panel.reset_size()
+
+
+## The start screen's Settings button: this page alone, before a game is
+## running. Back (or Esc) goes to `start_back` instead of the menu page, and the
+## game stays paused. main.open_menu_settings() sets start_back and calls this.
+func open_settings_from_start() -> void:
+	visible = true
+	get_tree().paused = true
+	set_message("")
+	_hide_extra()
+	main_page.visible = false
+	fallen_page.visible = false
+	new_page.visible = false
+	settings_page.visible = true
+	refresh_sizes()
+	panel.reset_size()
+	opened.emit()
+
+
+## Settings page Back (and Esc): the start screen when it was opened from
+## there, else the menu page.
+func _settings_back() -> void:
+	if start_back.is_valid():
+		var c := start_back
+		start_back = Callable()
+		visible = false
+		settings.save()
+		c.call()
+		return
+	show_main()
 
 
 ## The Keep fell: pause and show only the fallen page (it can't be closed;
@@ -487,7 +522,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if new_page.visible:
 			new_back.pressed.emit()
 		elif settings_page.visible:
-			show_main()
+			_settings_back()
 		else:
 			close()
 		get_viewport().set_input_as_handled()
