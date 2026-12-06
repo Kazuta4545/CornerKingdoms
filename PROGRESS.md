@@ -3232,3 +3232,22 @@ Phone / portrait layout and the web build (panel clamps to the viewport width an
 ### Not verified
 The phone / web build (perf measured headless on desktop only; a 3.7 ms re-plan at 24 farms is untested on a phone); a sealed door in the real running game (tests only; no screenshot); a producer with 2+ walls of doors as pockets (only one pocket per side is tested); a road that makes a non-nearest door pair the genuinely cheapest walk (by design not searched while the nearest door works — see the relaxation above).
 
+
+## Faster opening (2026-12-06)
+
+Jamie approved bringing the village opening back near 2:20 (it had slipped to 3:09 with carrying, trees and the sapling fix together).
+
+- `data/trees.json` `depot_ring` 1 -> 0: Woodcutters may plant next to a Storehouse again. Door tiles, carrier routes, villager walks and the route check still apply, so saplings never cut a route (test_trees covers that). The ring was what starved the unstaffed second Woodcutter for about 25 s.
+- `data/buildings.json` `starting_stockpile` food 20 -> 30, wood 50 -> 55 (shared by classic and village mode).
+
+Sims on the merge of everything + carry-doors (b0692fa), before -> after:
+
+| Sim | Before | After |
+|---|---|---|
+| balance_sim --village (and --latch) | 3:09 | 2:24 |
+| balance_sim (classic) | 4:21 | 4:05 |
+| impress_sim plain / --latch / --pure | 6:37 / 5:15 / 6:37 (ring 1, pre carry-doors) | 6:05 / 6:05 / 6:05 |
+| raid, north_raid, map, dungeon, grow | PASS | PASS |
+
+Mixes tried (ring 0): 20/50 = 2:36, impress 6:04; 30/65 = 2:05, impress 5:39, classic 3:49; 25/55 = 2:24 but impress 4:55 (FAIL, under the 5:00 floor); 25/60 = 2:17, impress 5:55; 30/55 = 2:24, impress 6:05 (chosen: mid-window, impress swings a lot with small changes).
+All 59 suites: 3685 passed, 0 failed. Not verified: a hand play-through, the web build.

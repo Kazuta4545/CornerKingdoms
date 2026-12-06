@@ -7,7 +7,7 @@
       { "id": "stone", "name": "Stone", "short": "S" },
       { "id": "gold",  "name": "Gold",  "short": "G" }
     ],
-    "starting_stockpile": { "food": 20, "wood": 50, "stone": 0, "gold": 0 },
+    "starting_stockpile": { "food": 30, "wood": 55, "stone": 0, "gold": 0 },
     "base_population": 0,
     "base_storage": 100,
     "upkeep_per_worker": { "food": 0.05 },
