@@ -521,7 +521,9 @@ async function checkPhone(browser, ph) {
       await tapBtn('Act_cancel', 600);
       const cdp = await ctx.newCDPSession(p);
       const m = map();
-      const bx = m.offX + sx * m.cpg, by = m.offY + sy * m.cpg;
+      // The Barracks' top-left tile: the soldier just trained stands at its door
+      // below, and a tap on him selects him instead (flaky on 2 phones otherwise).
+      const bx = m.offX + (sx - 16) * m.cpg, by = m.offY + (sy - 16) * m.cpg;
       const pt = (x, y) => [{ x, y, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
       mark();
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(bx, by) });
@@ -533,7 +535,7 @@ async function checkPhone(browser, ph) {
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await p.waitForTimeout(1200);
       const wob = Object.keys(rects()).filter((n) => n.startsWith('Train_'));
-      check(wob.length >= 1, `${label}: a wobbly thumb tap (6 css px) on the Barracks opens its train row (${wob.join(', ')})`);
+      check(wob.length >= 1, `${label}: a wobbly thumb tap (6 css px) on the Barracks opens its train row (${wob.join(', ')}; status "${statusNow()}", info "${infoNow()}", tap at game ${sx},${sy})`);
       await tapBtn('Act_cancel', 600);
       // Demolish (Jamie's iPhone, 2026-12-06: nothing could be demolished): the
       // deck's Demolish, then a tap on a House, removes it.
