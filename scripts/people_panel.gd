@@ -80,7 +80,7 @@ func build(p_main: Node, top: float) -> void:
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)   # (the 16 px title row has its own 2 px below the buttons; the panel stays 177 px)
+	v.add_theme_constant_override("separation", 0)   # (the 16 px title row has its own 2 px below the buttons; the panel stays 189 px, under the 190 limit)
 	add_child(v)
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 0)   # the hit areas touch; the drawn buttons keep 4 px gaps
@@ -357,6 +357,7 @@ func _on_latch(on: bool) -> void:
 func open() -> void:
 	visible = true
 	refresh()
+	_hint_check()
 
 
 func close() -> void:
@@ -364,6 +365,14 @@ func close() -> void:
 	_hold = {}
 	_hover = ""
 	_flash_left = 0.0
+	_hint_check()
+
+
+## The tutorial banner sits where the panel's bottom edge is: let it move at
+## once instead of waiting for its next check (every 0.25 s, tutorial.gd).
+func _hint_check() -> void:
+	if main and main.village and main.village.tutorial:
+		main.village.tutorial.check()
 
 
 func toggle() -> void:

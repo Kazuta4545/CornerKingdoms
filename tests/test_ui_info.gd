@@ -126,6 +126,8 @@ func _test_panel_line() -> void:
 	var j: Jobs = main.economy.jobs
 	panel.open()
 	await frames(2)
+	main.village.tutorial.check()
+	check(not main.village.tutorial.banner.visible, "the hint banner waits while the People panel covers its place")
 	# No Keep yet: no beds at all, so the panel says what to build.
 	check(panel.arrival.text == "Build a House for a new villager",
 		"panel line before the Keep: %s" % panel.arrival.text)
@@ -163,6 +165,8 @@ func _test_panel_line() -> void:
 		"full Houses: the panel says to build a House (%s)" % panel.arrival.text)
 	j.pool = 2
 	panel.close()
+	main.village.tutorial.check()
+	check(main.village.tutorial.banner.visible, "the hint banner is back once the panel closes")
 
 
 func _test_type_info() -> void:
