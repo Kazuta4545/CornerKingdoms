@@ -37,6 +37,7 @@ func _initialize() -> void:
 		elif a.begins_with("--city="):
 			city = int(a.substr(7))
 	OS.low_processor_usage_mode_sleep_usec = 0
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)   # frame time, not the frame cap
 	SettingsStore.default_path = "user://zoom_perf.cfg"
 	Village.forced = 1
 	TreesScript.forced = 1
@@ -55,6 +56,8 @@ func _initialize() -> void:
 				clear_cave(main, c)
 			main.growth.grow_next(false)
 	var cat: BuildingCatalog = main.catalog
+	main.territory.bonus = 999.0
+	main.territory._dirty = true
 	var spots: Array = []
 	for y in range(4, 100):
 		for x in range(4, 140):
@@ -65,6 +68,8 @@ func _initialize() -> void:
 			spots.append(Vector2i(x, y))
 	for c in spots:
 		main.economy.try_place(cat.get_type("house"), c)
+	main.territory.bonus = 0.0
+	main.territory._dirty = true
 	await frames(30)
 	print("land %s (%d x %d tiles), %d buildings, %d trees, %d soldiers" %
 		[main.model.bounds, main.model.width, main.model.height, main.model.occupied_count(),

@@ -20,6 +20,7 @@ func _initialize() -> void:
 	main.dungeons.set_process(false)
 	await test_data()
 	await test_wheel_steps()
+	await test_settings_remember()
 	await test_anchor_point()
 	await test_click_places_after_zoom()
 	await test_edges_at_each_zoom()
@@ -101,6 +102,18 @@ func test_wheel_steps() -> void:
 	cam.set_zoom_index(index_of(1.0))
 	check(is_equal_approx(cam.zoom_factor(), 1.0) and cam.zoom.is_equal_approx(Vector2.ONE),
 		"back to 1x: the Camera2D's own zoom is 1 (%s)" % cam.zoom)
+
+
+func test_settings_remember() -> void:
+	cam.set_zoom_index(index_of(0.5))
+	var cfg := ConfigFile.new()
+	var ok: bool = cfg.load(SettingsStore.default_path) == OK
+	check(ok and is_equal_approx(float(cfg.get_value("game", "zoom", 0.0)), 0.5),
+		"a zoom step is written to settings.cfg ([game] zoom = %s)" % cfg.get_value("game", "zoom", null))
+	var again := SettingsStore.new(SettingsStore.default_path)
+	check(again.load_file() and is_equal_approx(again.zoom, 0.5),
+		"and a fresh SettingsStore reads it back (%s)" % again.zoom)
+	cam.set_zoom_index(index_of(1.0))
 
 
 func test_anchor_point() -> void:
