@@ -36,7 +36,7 @@ func _initialize() -> void:
 	stump.state = "stump"
 	stump.regrow = 30.0
 	stump.hits = int(tr.cfg.hits)
-	tr.queue_redraw()
+	tr.refresh()   # an entry changed by hand: its regrow timer runs and its chunk is drawn again
 	print("trees now: %d (one a stump)" % tr.trees.size())
 	main.camera.jump_to(Vector2(25 * 16 + 8, 21 * 16))
 	main.show_message("", 0.0)

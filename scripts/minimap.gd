@@ -90,6 +90,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territor
 	p_model.building_placed.connect(_on_town_placed)
 	p_model.building_removed.connect(_on_town_removed)
 	p_model.terrain_changed.connect(_on_town_terrain)
+	p_model.terrain_changed_many.connect(_on_town_terrain_many)
 	p_model.bounds_changed.connect(_on_town_grown)
 	if caves.has_signal("cave_cleared"):
 		caves.cave_cleared.connect(_on_cave_cleared)
@@ -106,6 +107,11 @@ func _on_town_removed(_id: int, info: Dictionary) -> void:
 
 func _on_town_terrain(c: Vector2i) -> void:
 	_changed(_town_model, Rect2i(c, Vector2i.ONE))
+
+
+func _on_town_terrain_many(cells: Array) -> void:
+	for c in cells:
+		_changed(_town_model, Rect2i(c, Vector2i.ONE))
 
 
 func _on_cave_cleared(c: Dictionary, _paid: Dictionary) -> void:

@@ -63,6 +63,12 @@ var source_check: Callable = Callable()
 ## "a tree within 3 tiles" (trees.gd need_text). need_text() appends it after
 ## the needs_near / needs_adjacent text whenever the type has a needs_source.
 var source_need_text: Callable = Callable()
+## Optional hook: func() -> int that moves whenever source_check's answers may
+## change (trees.gd: its `revision`, bumped when tree tiles come or go). Set, it
+## lets is_active() keep its cache with a source check too (tree performance:
+## without it every building's rules were worked out again every frame).
+## Unset with a source check = no cache, as before.
+var source_revision: Callable = Callable()
 
 
 ## Village mode: the villager pool (jobs.gd). null = old fixed workers.
@@ -261,16 +267,21 @@ func refund_for(type: Dictionary) -> Dictionary:
 ## whenever model.buildings_revision moves.
 var _active := {}
 var _active_rev := -1
+var _active_src := -1
 
 
 ## False when the building's needs_adjacent / needs_near rule or the optional
 ## source check is not met (it produces nothing).
 func is_active(id: int) -> bool:
+	var src := -1
 	if source_check.is_valid():   # a source check may look at more than the buildings
-		return _compute_active(id)
-	if _active_rev != model.buildings_revision:
+		if not source_revision.is_valid():
+			return _compute_active(id)
+		src = int(source_revision.call())
+	if _active_rev != model.buildings_revision or _active_src != src:
 		_active.clear()
 		_active_rev = model.buildings_revision
+		_active_src = src
 	if not _active.has(id):
 		_active[id] = _compute_active(id)
 	return _active[id]

@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_save_hits()
 	test_need_text()
 	test_tree_gen()
+	test_perf_paths()
 	await test_scene_generation()
 	await test_army_grid()
 	await test_minimap_tree()
@@ -249,6 +250,65 @@ func test_tree_gen() -> void:
 	check(band_ok, "band trees inside the new ring, off the clear strip")
 
 
+## Tree performance (2026-12-06): the fast paths give the old answers.
+func test_perf_paths() -> void:
+	print("fast paths = old answers")
+	make_harness()
+	# A forest big enough that has_source / nearest_standing look at tiles, not the list.
+	var n := 0
+	for y in range(0, 36, 2):
+		for x in range(0, 40, 3):
+			if trees.add_tree(Vector2i(x, y)):
+				n += 1
+	check(n > 100, "a big forest (%d trees)" % n)
+	check(trees.chunk_count() >= 4, "drawn in chunks (%d)" % trees.chunk_count())
+	trees.tree_at(Vector2i(3, 4)).state = "stump"
+	var same_src := true
+	var same_near := true
+	for y in range(-2, 38):
+		for x in range(-2, 42):
+			for sz in [Vector2i(1, 1), Vector2i(2, 2)]:
+				var info := {"origin": Vector2i(x, y), "size": sz, "type": "woodcutter"}
+				var brute := false
+				var best := {}
+				var best_d := INF
+				var centre := Vector2(info.origin) + Vector2(info.size) / 2.0
+				for t in trees.trees:
+					if TreesScript.gap(info, t.tile) <= trees.radius():
+						brute = true
+						if t.state == "standing":
+							var d := Vector2(t.tile).distance_to(centre)
+							if d < best_d:
+								best_d = d
+								best = t
+				if trees.has_source(info) != brute:
+					same_src = false
+				if trees.nearest_standing(info, trees.radius()) != best:
+					same_near = false
+	check(same_src, "has_source = walking every tree, everywhere")
+	check(same_near, "nearest_standing = walking every tree (ties to the first)")
+	# economy.is_active keeps its cache with the source_revision hook, and a new
+	# or removed tree still turns a Woodcutter on and off.
+	make_harness()
+	eco.source_revision = trees.get_revision
+	check(not eco.is_active(wc), "no tree: Woodcutter inactive (cached)")
+	trees.add_tree(Vector2i(26, 22))
+	check(eco.is_active(wc), "a tree added: active again (revision moved)")
+	trees.clear()
+	check(not eco.is_active(wc), "trees cleared: inactive")
+	# one terrain_changed_many for a batch, only the tiles that changed
+	var got: Array = []
+	var singles := [0]
+	model.terrain_changed_many.connect(func(cells): got.append(cells.size()))
+	model.terrain_changed.connect(func(_c): singles[0] += 1)
+	trees.generate([Vector2i(30, 30), Vector2i(32, 30), Vector2i(30, 30), Vector2i(21, 22)])
+	check(got == [2] and singles[0] == 0, "one batch signal with the 2 new tiles (%s, %d singles)" % [str(got), singles[0]])
+	# a loaded stump regrows (its timer runs without walking every tree)
+	trees.load_state([{"tile": [34, 30], "state": "stump", "regrow": 1.0, "hits": 3}])
+	trees.tick(1.1)
+	check(trees.tree_at(Vector2i(34, 30)).state == "standing", "a loaded stump regrows")
+
+
 func test_scene_generation() -> void:
 	print("trees in the real scene")
 	var main: Node = await new_main()
@@ -282,6 +342,19 @@ func test_army_grid() -> void:
 	check(tile.x >= 0, "a walkable free tile exists")
 	check(t.trees.add_tree(tile), "tree placed on it")
 	check(main.army.grid_ok(main.army.astar, tile) == false, "the tree tile is now solid for soldiers")
+	# generate() puts a batch down in one go (set_terrain_many): soldiers and
+	# villagers both see every tile of it as solid.
+	var batch: Array = []
+	for x in range(4, 44):
+		var c := Vector2i(x, 32)
+		if main.model.is_free(c) and batch.size() < 5:
+			batch.append(c)
+	check(t.trees.generate(batch) == batch.size() and batch.size() == 5, "a batch of 5 trees generated")
+	var solid := true
+	for c in batch:
+		if main.army.grid_ok(main.army.astar, c) or not main.view.walkers.astar.is_point_solid(c) or main.model.terrain_at(c) != "object":
+			solid = false
+	check(solid, "every batch tile is object terrain, solid for soldiers and villagers")
 	main.free()
 
 

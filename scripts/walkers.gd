@@ -46,6 +46,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	model.building_placed.connect(_on_building_placed)
 	model.building_removed.connect(_on_building_removed)
 	model.terrain_changed.connect(_on_terrain_changed)
+	model.terrain_changed_many.connect(_on_terrain_changed_many)
 	model.bounds_changed.connect(func(_o, _n): rebuild())   # map growth
 	rebuild()
 
@@ -72,6 +73,13 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 ## A map object broke (its "object" terrain cleared): paths may open up.
 func _on_terrain_changed(cell: Vector2i) -> void:
 	_cell(cell)
+	replan()
+
+
+## Many tiles at once (a batch of trees): every tile set, then one re-plan.
+func _on_terrain_changed_many(cells: Array) -> void:
+	for c in cells:
+		_cell(c)
 	replan()
 
 
