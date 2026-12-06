@@ -2955,3 +2955,34 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 
 - Soldier levels (Jamie, 2026-12-06): **every soldier involved in a kill gets a share of its XP (by damage dealt), so fighting solo levels faster but is riskier.** 5 ranks (Recruit/Soldier/Veteran/Elite/Champion), +10% HP and damage per rank, chevrons, saved. Job `soldier-levels` (DeepSeek), starts after `archers-hold` is merged (same army code).
 - Hermes limits raised with Jamie's OK: max_turns 30 -> 150, run_budget_seconds 900 -> 3600.
+
+
+## Archers hold the wall (2026-12-06)
+Branch `archers-hold` (cut from `17c5664`). Jamie: "archers leave the wall to attack enemies, I want them to sit there and attack and not jump down and die."
+
+### What changed (scripts/army.gd only, +62 lines)
+New rule: a RANGED player unit standing on a wall section holds it. It shoots any foe it can reach from where it stands (its own `attack_range`, wall bonus included: no new bonus invented) and never takes a step on its own: no chase, no auto-defend walk, no following a target out of range. With nothing in reach it waits.
+- `holds_wall(u)` (army.gd:1809): player + kind "ranged" + `elevated` + `path.is_empty()` + `wall_at(tile_of(u))`. Covers Wall, Stone Wall and Gate (all `"wall": true` in data/buildings.json). Watchtower tops are NOT wall tiles in that data, so an archer there follows the old rules.
+- `_foe_in_reach(u)` (army.gd:1819): nearest foe whose elevated distance is within `attack_range(u, o)`; same skips as `_nearest_foe` (own side, `static`, calm neutral camp guards).
+- `_hold_wall(u, t)` (army.gd:1838): clears any path, shoots when the target is in reach and off cooldown, otherwise drops to idle with `auto = false` and its own tile as post.
+- `_think_soldier` idle scan (army.gd:1414): for a wall holder it scans with `_foe_in_reach` instead of aggro + `_raider_to_defend`, so `defend_radius` can never pull it off.
+- `_think_soldier` "attack" branch (army.gd:1387): `if u.auto and holds_wall(u): _hold_wall(...)` before the leash / `_raider_to_defend` logic.
+
+Decisions:
+- **`u.auto` is the "the player said so" flag.** `order_move` and `order_attack` both set `auto = false`; every automatic target (aggro scan and auto-defend) sets it true. So rule 2 (the player can still order it down) needed no new code, and a player attack order on an out-of-range target simply runs the old `_engage` (which may walk it along the wall or down to the ground).
+- Rules 3 and 4 came free: melee never matches `kind == "ranged"`, a grounded archer never matches `elevated`.
+- The optional "Holding the wall" status (rule 5) was **skipped**: it is UI text, which the brief said to skip.
+- No data change, no save change (nothing new is saved; `auto`/`order`/`target` already are).
+
+### Tests: tests/test_wall_hold.gd (+ .uid), 22 checks
+`tests/test_wall_hold.gd` (new). RED on the old code, 1 failed: `FAIL: B the archer holds the wall (tile=(22, 15) wall=true elevated=true order=attack target=14 auto=true)` - the archer leaves its section and walks along the wall toward a raider 118.9 px away (out of its 88 px reach) that is inside `defend_radius`. Green on the new code: **22 passed, 0 failed**.
+Cases: A enemy in reach (68.4 px) - it is shot (10 -> 2 HP) and the archer never leaves its tile; B the same out-of-range raid case above; C player `order_move` to a ground tile - it goes there (`(22,17)`, not elevated); D player `order_attack` on an out-of-range enemy - it leaves its section and damages the target; E a Shieldman on the wall still leaves its section to fight (unchanged); F an archer on the ground still walks 32 px to a target out of range but inside aggro (unchanged).
+`tests/test_wall_stuck.gd` unchanged and still green (31 checks): one soldier per section, walk along the top, save mid-climb.
+
+### Checks
+- All 55 suites `tests/test_*.gd` (test_base skipped), one at a time headless: **3317 passed, 0 failed**. Includes test_army 73, test_auto_defend 11, test_raids 42, test_wall_stuck 31, test_walls 48, test_wall_hold 22, test_neutral_camps 57 (no flake this run).
+- `tests/raid_sim.gd`: PASS, identical before and after (first hit on the house 19.9 s, house lowest 36/40, damage 4 HP, raiders killed 3, soldiers lost 1, raiders left 0).
+- `tests/north_raid_sim.gd`: PASS, identical before and after (raids sent 4, raiders killed 14, soldiers lost 0 of 6, buildings 10 -> 10, lowest Keep HP 142).
+  No change was expected: neither sim puts an archer on a wall (both squads stand by the Keep on open ground), so the new rule never fires there.
+- Not verified: the web/phone build, and a real player's walled town (no grown-map sim has archers stationed on walls; a raid reaching a walled archer was only exercised by the unit test above).
+- Optional "Holding the wall" status not done (UI, skipped per brief).
