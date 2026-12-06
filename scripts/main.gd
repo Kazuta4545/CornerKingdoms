@@ -49,6 +49,7 @@ const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
+const FloatTextScript := preload("res://scripts/float_text.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
@@ -395,8 +396,22 @@ func _on_building_placed(id: int, i = -1) -> void:
 		_update_keep_buttons()
 		toolbar.deselect()
 		show_message("%s built! Build inside the ring." % type.get("name", "Keep"), NEWS_SECONDS)
+	var imp := float(type.get("impress", 0.0))
+	if imp > 0.0 and town.impress and not applying_save:
+		_float_impress(id, imp)
 	if placed_town.raids and not applying_save:
 		placed_town.raids.on_building_placed(id)
+
+
+## A "+0.8 Imp" rises from the new building for a second (float_text.gd).
+func _float_impress(id: int, imp: float) -> void:
+	var info := model.get_building(id)
+	var tile := float(GridViewScript.TILE)
+	var top := Vector2((float(info.origin.x) + float(info.size.x) * 0.5) * tile,
+		float(info.origin.y) * tile - 2.0)
+	var ft := FloatTextScript.new()
+	view.add_child(ft)
+	ft.setup("+%s Imp" % Economy.num_text(imp), top)
 
 
 func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:

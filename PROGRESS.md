@@ -3139,3 +3139,96 @@ Existing checks changed on purpose (rule 5 bumps the save version): `tests/test_
   - `map_sim`: all 20 maps PASS, first cave cleared at 3:52 on every map -> **identical**.
   - No sim's key number moved more than 10%, so no enemy was retuned (Jamie decides).
 - Not verified: the chevrons and the white flash are drawn in `army.gd` but only their data (count, timer) is tested - no screenshot comparison; the web/phone build was not run; a long campaign (where ranks actually stack) is not covered by these short sims.
+
+
+## Next-villager line + building impressiveness shown (2026-12-06)
+
+Branch `ui-info`. Jamie: "it's not clear how to get villagers in game and buildings don't show impressiveness". Code: `scripts/jobs.gd`, `scripts/people_panel.gd`, `scripts/economy.gd`, `scripts/main.gd`, `scripts/float_text.gd` (new), `scripts/tutorial.gd`, `data/hints.json`, `tests/test_ui_info.gd` (new, 50 checks).
+
+- **Why villagers do not come, in words.** `Jobs.arrival_status(e) -> {"ok", "seconds", "reason"}`. The checks are the same four `can_arrive` had, in the order a player meets them: Houses (`population_capacity() - pop_used() < 1` -> "Build a House for a new villager"), Food (`_food_ok`, the same surplus check) -> "New villagers need more Food", the impressiveness cap (`pool >= cap`) -> "The town is full: grow the map", the welcome gate (`impress.welcome()`) -> "Make the village more impressive for newcomers". `can_arrive` now returns `arrival_status(e).ok`, so the two cannot drift apart (one small Dictionary per city per frame).
+- **So many reasons to build a House first** is deliberate: the Keep alone holds 2 (pop 2/2) and a House adds 4. The Food rule is the existing one and is stricter than "Food > 0": it needs a *surplus* (`net_rates` >= upkeep per worker), so a Farm with its farmer is needed too; the panel therefore says "New villagers need more Food" until a Farm actually makes Food (up to 0.5 s after it starts, the surplus is re-checked twice a second).
+- **People panel line.** New first line under the title, `arrival: Label`: "Next villager in 12 s" (gold-dim) or the reason (warning gold). Live: refreshed every frame from `arrival_status`, text only set when it changes. Fits: `fit_text()` measures with the label's own font against `size.x` (same idea as the toolbar's `status_fits`, N8) and falls back to a short form from `ARRIVAL_SHORT` ("Build a House: no room", "New villagers need Food", "The town is full", "Not impressive enough"). Panel height 177 -> 189 px (measured; limit 190, three suites check it; it ends at y 205, the toolbar starts at 208), so its bottom edge now reaches the tutorial banner's place: the banner hides while the panel is open (`tutorial._show` -> `_covered()`, and `people_panel.open/close` call `tutorial.check()` so it moves at once, not up to 0.25 s later). Test: banner hidden with the panel open, back after it closes.
+- **Impressiveness per building.**
+  - Type info box (`Economy.type_details`, the toolbar's hover box): `+N Impressiveness` for types with `impress > 0` (House "+0.8", Monument "+25", Road "+0.05"); nothing for a type without it. `Economy.num_text()` prints 25 / 1.5 / 0.05 without trailing zeros.
+  - A placed building's status line (`type_summary`, so both a clicked building via `building_status` and a selected type): `Imp +0.8`.
+  - Placing a building with impressiveness in village mode (not on load): `float_text.gd`, a Node2D in the map view that draws "+0.8 Imp" in palette gold (gold2 `e6bf3e`), rises 12 px over 1 s and fades, then `queue_free()`. Group `float_text` for tests. No art added, so `tools/make_sprites.py` / the palette check are untouched.
+- **Hint.** `data/hints.json` had "Build a House to grow" but nothing about villagers. Added, last in the list (so it never pre-empts a hint the tutorial play-through expects): `{ "id": "villagers", "text": "Houses bring new villagers", "show": "villager_room_short", "done": "seen", "seconds": 6 }` (4 words). New condition in `tutorial.gd`: keep + a House + free population capacity < 1, i.e. exactly the "no room" case the panel names.
+- Save format: untouched (no new saved state; `Jobs.arrive`/`cap`/`welcome` were already there).
+- Data: no numbers added; impress values were already in `data/buildings.json`.
+
+Tests: `tests/test_ui_info.gd` (new, 50 checks): `arrival_status` for all four reasons plus the ok case (seconds 5 s at half of 20 s and speed 2, 10 s from the start, priority Houses-first, `can_arrive` agreeing), the panel line (reason before the Keep, "Next villager in 5 s" after House+Farm, updates live to 1 s, back to the reason when the Houses are full, measured width, inside the window), the type info (`+0.8 / +25 / +0.05 Impressiveness`, nothing for a type without, status line "Imp +0.8", hover box lines and width, `building_status` and the status line after a click), the float text (Keep +3 and House +0.8 appear on placement, one on an new Quarry, in the map view above the building, gone after 1.4 s), the Houses hint (text, words, width, condition true only when full).
+Deliberate test-setup notes: the plain `fresh()` city in the test places a Farm and one farmer, because the Food rule needs a surplus; two checks failed at first for that reason (test bug, not code). `e.free()` on RefCounted economies is a Godot error ("Can't free a RefCounted object") — removed.
+Changed on purpose: none of the old checks were weakened or changed.
+
+Suites (whole list, `tests/test_base.gd` skipped): **56 suites, 3407 checks, all exit 0, no FAIL / SCRIPT ERROR**. Per suite: achievements 30, army 73, auto_defend 11, auto_jobs 317, big_map 124, building_hp 45, camera 44, carriers 114, caves 29, desires 117, difficulty 49, dungeon 155, economy 81, finish_walls 16, g_key 18, grid_model 33, growth 41, hostiles 18, hud_fade 24, impress 103, influence 48, jobs 95, live_production 15, map_grow 67, maps 38, menu 60, nav 16, neutral_camps 57, new_land 36, people_panel 51, phone_hint 5, pin 38, raids 42, research 56, review 46, save 60, save_v2 42, save_v6 50, save_v7 62, save_v8 156, scene 38, settings 19, sfx 158, shop 65, storehouse 81, tech_tree 125, touch 20, trees 60, tutorial_quests 67, ui_info 50, walkers 14, wall_hold 22, wall_stuck 31, walls 48, window 52, yards 75.
+Sims (unchanged by design — this job touches no game rule): all 7 PASS, and the numbers equal the recorded baseline to the digit: balance_sim (4:21 Mossy Hollow, 30S 20G), balance_sim --village and --village --latch (2:37, F16 W21 S54 G20), impress_sim / --latch / --pure (first level 6:24, 600 s F66 W160 S92 G75), raid_sim PASS, north_raid_sim PASS, dungeon_sim PASS, grow_sim all 5 maps PASS, map_sim all maps PASS.
+Not verified: the web/phone build (a browser pass), a hand play-through, and the tooltip's feel at 2x-4x window scale. Visual check done by screenshots from a real window (panel line "Next villager in 19 s", info box "+0.8 Impressiveness", status "House 15W +4 pop Imp +0.8", gold "+0.8 Imp" above a new Quarry); those shots went to this job's own APPDATA, not `screenshots/`.
+
+## Saplings never block carriers (2026-12-06)
+
+Branch `trees-carry-fix`, from 7926239 (real carrying + trees merged).
+
+### Cause (checked, and the brief's guess was only half right)
+In `impress_sim` on 7926239 no producer ever showed "No path to a Storehouse" (logged `economy.carry_note` for every building, every tick). What happened instead: Woodcutters planted saplings on the Farm's route, so the carrier's path to the Storehouse grew from 9 tiles (`(26,17)..(23,22)`) to a 19-tile detour round the Keep by t = 120 s and stayed 19. That halves the Farm's deliveries (food F0 from 4:30, villagers 7 -> 3), so the level never came. Control: not "trees off" (that also starves the Woodcutters).
+
+### What changed
+- `scripts/trees.gd`: new refs `walkers`, `carriers` (set in `scripts/town.gd`; null in suites without them, then the new rules simply do nothing). `_plant_one` now picks (same seeded RNG, same pick when nothing is excluded) among free tiles that are NOT: a tile of any carrier route (`carriers.carriers[].path`) or villager walk (`walkers.walkers[].path`); a door tile or the tile next to one (`walkers.door_of` of each door building towards each depot, and each depot's door towards each producer); inside `depot_ring` tiles (Chebyshev) of any depot. The picked tile must then pass `_routes_survive`: with that tile solid on the walkers' A* grid, every carrying producer within `route_check_tiles` still has `carriers.route_for(...)` to a depot; otherwise it is dropped and the RNG picks again; if nothing is left, nothing is planted (the plant timer resets, as before for "no free tile").
+- `data/trees.json`: two NEW keys only, `depot_ring` 1 and `route_check_tiles` 6, plus the info text. No existing number touched. `data/carry.json` untouched.
+- Wild trees from map generation: unchanged. No save change (no new saved state, version stays 11).
+- `tests/test_trees.gd`: +10 checks (114, was 104): a walled pocket with ONE 1-wide corridor between a Farm and the Storehouse and a Woodcutter planting next to both; 10 simulated minutes; every second both producers have a route, no sapling ever goes on a route / door / depot ring, the Woodcutter still plants a forest (> 6 trees), Farm and Woodcutter both deliver. A second test runs 40 plants and checks the same tile rules directly.
+- Failed first: on the old planting code (`_plant_one` of 7926239 with the two new vars) the new checks FAIL: 582 s without a route, 8 saplings on route/door/ring tiles, Farm delivered 0 food, and the 40-plant check found 2 forbidden tiles. With the fix: 114 passed, 0 failed.
+
+### Numbers (same machine, same commands)
+| sim | before (7926239) | after (this branch, depot_ring 1) |
+|---|---|---|
+| balance_sim | PASS 4:21 | PASS 4:21 |
+| balance_sim --village | PASS 2:36 | PASS 2:57 |
+| balance_sim --village --latch | PASS 2:36 | PASS 2:57 |
+| impress_sim | FAIL never | PASS first level 6:37 |
+| impress_sim --latch | FAIL never | PASS 5:15 |
+| impress_sim --pure | FAIL never | PASS 6:37 |
+| raid_sim | PASS | PASS |
+| north_raid_sim | PASS | PASS |
+| map_sim | PASS | PASS (same times) |
+| dungeon_sim | PASS | PASS |
+| grow_sim | PASS | PASS (same rows) |
+
+Suites: all `tests/test_*.gd` except test_base, one loop, every exit code 0: **55 suites, 3411 passed, 0 failed** (trees 114, carriers 114, walkers 14, save_v8 156, storehouse 81, ...).
+
+### Decision for the orchestrator: depot_ring 1 costs the village opening 13 %
+`depot_ring` 1 follows the brief (ring around any depot) and gives 2:57 for the cave in `balance_sim --village` (+13 % on 2:36). Cause, measured: the second Woodcutter is unstaffed for the first ~25 s and used to live off saplings the first Woodcutter planted beside the Storehouse; the ring now forbids those, so it runs out of trees for a while (army ready 2:26 instead of 2:06). With `"depot_ring": 0` (doors, routes and the route check all stay) the sims give: balance --village 2:36 (= before, food F17 vs F6), impress 5:07 in all three modes (inside 5:00-8:00, close to the lower edge), everything else PASS the same. The route check already guarantees the Storehouse stays reachable, so the ring is a belt-and-braces rule; flip the number in `data/trees.json` if the 13 % matters more than the extra margin. I did not flip it because the brief names the ring.
+
+### Not verified / notes
+- No real-window look (headless only), no web build, no hand play.
+- first-level time in `impress_sim` swings 5:07 / 5:15 / 6:02 / 6:37 / 8:09 across tiny planting changes (seen while narrowing the door rule: the first version, "every tile touching any worker/house/depot building", gave 8:09 on `--latch`, FAIL). The window is passed here but the sim is on a cliff.
+- Observed, not fixed (outside the job): `jobs.filled()` is only recomputed on a job change, so a Woodcutter that has no grown tree when it is allocated can stay "unfilled" after trees grow (my test had to touch the job count). Not what broke impress_sim.
+- While running the suites I once started another job's `runall.sh` in the shared scratch folder by mistake (it `cd`s to ck_villagers); killed it after it ran only `test_achievements` there. Nothing in ck_villagers was edited by me.
+
+
+## Desire banner (2026-12-06)
+Branch `desire-banner`. Jamie's choice: "Desire banner only" (no thought bubbles). A flag on a pole beside the Keep, like Black & White 2's desire flag, showing the town's top wants as icons. Report: `JOB_REPORT.md` (not committed).
+
+### What it does
+- `scripts/desire_banner.gd` (Node2D, child of the city's map view, so above terrain / trees / buildings and below the UI; hidden with the view in the dungeon). Made in `village.wire_town` (village mode only), stored as `Town.banner` (`town.gd`, one new var). One per city.
+- **Spot**: the first free tile (`model.is_free`: no building, no terrain feature, no tree) of a ring around the Keep, in the order east side (bottom up), south, west, north, then a second east ring. The sprite box (18 x 32) stands on the bottom of that tile, pole near its west edge, cloth to the east. It is decoration: it does not reserve the tile. If something is built there, the next refresh (0.25 s) moves it to another free tile. No Keep (never placed, or destroyed) = hidden, panel closed.
+- **Ranking** (`DesireBanner.rank(ds, counts, max)`, static, pure): for every desire, the sum over the job groups that have it unmet of `Desires.weight(group, id)` x people in the group (`Jobs.group_count`; groups with nobody do not count; weight 0 = group does not care, e.g. woodcutters and firewood). Top 3. Equal scores keep the order of `data/desires.json`. Nothing unmet: one `content` icon on a green cloth. `shown` / the icons change only when the id list changes (`changes` counter).
+- **Look**: pole + 12 x 26 cloth (red when it shows wants, green when content), 8 x 8 icons stacked at a 7 px pitch (shared outline row), centred on the cloth. Sway: 3 frames, sequence 0,1,2,1 at 1.5 fps; the cloth bands shift 0-2 px and each icon follows the band it sits in. `view.animate = false` freezes it (anim_time).
+- **Click / tap**: hit area = the whole 18 x 32 box (never below 16 x 16; `hit_min`). A left press with no tool in hand opens the panel (the press is consumed, so no selection box starts). Panel: title, one row per shown want = icon, `want_text(id)` ("a Market: build a Market"), and the groups in grey ("Farmers, Miners"). Closed by Esc (only the panel; the pause menu stays shut), a click on the banner again, or any other press on the map (consumed, nothing else happens). The panel sits under the banner or above it, whichever covers less of it, always inside the window and above the toolbar; it never covers the banner's middle.
+- **Hover** (desktop): the top want on the status line (`fit_status`: full text, else the short name); "Villagers are content" when content.
+- No save change (all derived), no version bump.
+
+### Art (`tools/make_sprites.py`, `python tools/make_sprites.py banner`, also part of `all`; palette check PASS, `tools/sprite_hashes.json` updated by the script)
+`fx/banner_pole.png`, `fx/banner_cloth_<0-2>.png`, `fx/banner_cloth_ok_<0-2>.png`, `fx/banner_icon_<home|food|wood|safety|market|rest|content>.png`. The cloth frames are drawn from `data/desire_banner.json` (sizes, sway bands, icon layout), so script and art share one source. Desire id -> icon name is in that file (`icons`); a desire without banner art falls back to its People-panel icon (`data/desires.json` `icon`). The rest icon is a water drop (the People panel has a crescent for it).
+
+### Data
+`data/desire_banner.json`: max_icons 3, refresh 0.25 s, hit_min 16, box, cloth, icon layout, sway (fps 1.5, 3 frames), icon map, group names ("Farmers"... "Idle villagers"), panel texts and width.
+
+### Tests
+- New `tests/test_desire_banner.gd` (+ .uid): **113 checks**: ranking (weights x people, empty groups ignored, inactive ignored, ties, max 3), content icon, icons untouched when the ranking is unchanged, banner tile (outside the Keep, 1-tile ring, free, walkable, not a building, no terrain written; a house can be built on it and the banner steps aside), click opens / click again closes / Esc closes without opening the menu / outside tap closes / a demolish tool in hand skips the banner, panel texts and groups equal `want_text` and the real group counts, panel inside the 256 window and above the toolbar at 9 camera positions, hover line, hidden in the dungeon view (panel closes, clicks do nothing), hidden when the Keep is removed, one banner per city under its own map view, sway frames, art files exist. RED on the old code (no hook: 4 FAIL + script errors), GREEN now.
+- Old checks changed: none.
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **57 suites, 3552 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line. (`test_neutral_camps` 57/0 first try.) Re-run alone after the last edit (viewport-width clamp): test_desire_banner 113/0, test_people_panel 51/0, test_desires 117/0, test_hud_fade 24/0.
+- Sims, run on the commit before this branch (hook reverted) and on this branch, output diffed: **identical** (`balance_sim` 4:21 / 1 lost; `--village` and `--village --latch` 2:36 / 1 lost; `impress_sim`, `--latch`, `--pure` first level 5:32, `impress_sim` Imp 68.7 at 12:00). These differ from the older numbers in the villager-bug section above because the base commit itself already differed; before and after on this base are the same.
+- Screenshots (real window, `tests/banner_shot.gd`, opengl3): `screenshots/banner_1.png` (3 wants), `banner_2.png` (panel open), `banner_3.png` (content), each with a `_3x` copy. Looked at all three.
+
+### Not verified
+Phone / portrait layout and the web build (panel clamps to the viewport width and the toolbar top, but no portrait run); a real touch tap (mouse events only; touch is emulated mouse in Godot); hover on a real mouse with a long-running game; more than one city on screen (the game has one city, the code is per city and tested for that one); the banner next to a Keep with no free tile around it (it hides; no test builds that).

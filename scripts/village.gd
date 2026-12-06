@@ -22,6 +22,7 @@ const TutorialScript := preload("res://scripts/tutorial.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const CampsScript := preload("res://scripts/camps.gd")
 const PeoplePanelScript := preload("res://scripts/people_panel.gd")
+const DesireBannerScript := preload("res://scripts/desire_banner.gd")
 const ImpressMeterScript := preload("res://scripts/impress_meter.gd")
 const DATA_PATH := "res://data/village.json"
 
@@ -104,6 +105,10 @@ func wire_town(t: RefCounted) -> void:
 		t.view.add_child(t.camps)
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
+	if t.banner == null and t.desires:   # the flag beside the Keep that shows what the villagers want
+		t.banner = DesireBannerScript.new()
+		t.view.add_child(t.banner)
+		t.banner.setup(main, t)
 	shop.evaluate(t, true)
 
 

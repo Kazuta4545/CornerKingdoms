@@ -104,8 +104,8 @@ func check() -> void:
 
 
 func _show() -> void:
-	banner.visible = not current.is_empty()
-	if current.is_empty():
+	banner.visible = not current.is_empty() and not _covered()
+	if not banner.visible:
 		return
 	label.text = str(current.text)
 	banner.reset_size()
@@ -117,6 +117,14 @@ func _show() -> void:
 
 func text() -> String:
 	return str(current.get("text", ""))
+
+
+## The People panel reaches lower than the hint's place just above the toolbar,
+## so the hint waits out of the way while the panel is open (it comes back on
+## the next check, within 0.25 s).
+func _covered() -> bool:
+	var pp = village.people_panel if village else null
+	return pp != null and pp.is_open()
 
 
 # --- Conditions (names used in data/hints.json) ------------------------------------
@@ -149,6 +157,11 @@ func cond(n: String) -> bool:
 		"no_house": return keep and _count("house") == 0
 		"house": return _count("house") > 0
 		"has_house": return keep and _count("house") > 0
+		# The Houses are full: no room for the next villager (the People panel
+		# says the same in words, Jobs.arrival_status).
+		"villager_room_short":
+			var ev: Economy = main.economy
+			return keep and ev != null and _count("house") > 0 and ev.population_capacity() - ev.pop_used() < 1
 		"no_farm": return keep and _count("farm") == 0
 		"farm": return _count("farm") > 0
 		"idle_slots":

@@ -608,7 +608,17 @@ func type_summary(type: Dictionary) -> String:
 		s += "  +%d pop" % int(type.population)
 	if int(type.get("storage", 0)) > 0:
 		s += "  +%d store" % int(type.storage)
+	var imp := float(type.get("impress", 0.0))
+	if imp > 0.0:
+		s += "  Imp +%s" % num_text(imp)
 	return s
+
+
+## "25", "1.5", "0.05": an impressiveness value without trailing zeros.
+static func num_text(v: float) -> String:
+	if is_equal_approx(v, roundf(v)):
+		return str(roundi(v))
+	return ("%.2f" % v).trim_suffix("0").trim_suffix(".")
 
 
 ## Lines for the toolbar's hover info box (full details, one fact per line).
@@ -637,6 +647,9 @@ func type_details(type: Dictionary) -> PackedStringArray:
 		lines.append("Storage +%d each" % int(type.storage))
 	if type.has("info"):
 		lines.append(str(type.info))
+	var imp := float(type.get("impress", 0.0))
+	if imp > 0.0:
+		lines.append("+%s Impressiveness" % num_text(imp))
 	var infl := territory.radius_of(type) if territory else float(type.get("influence", 0))
 	if infl > 0.0:
 		lines.append("Influence: %d tiles" % int(infl))

@@ -46,6 +46,7 @@ var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
 var impress: Impress = null      ## impress.gd (village mode only)
 var desires: Desires = null      ## desires.gd (village mode only)
+var banner: Node2D = null        ## desire_banner.gd: the flag beside the Keep (village mode only)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -112,6 +113,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		trees.army = army
 		trees.town = self                    # tree_gen's cave / camp / raid keep-out for planted saplings
 		trees.map_id = map_id                # the planting RNG seed
+		trees.walkers = view.walkers         # saplings keep clear of the villagers' walks (path grid)
+		trees.carriers = view.carriers       # ...and never block a carrier's way to a Storehouse (null in the plain game)
 		economy.source_check = trees.has_source   # a Woodcutter needs a tree within tree_radius
 		economy.source_need_text = trees.need_text
 		economy.source_revision = trees.get_revision   # is_active() keeps its cache until tree tiles change
