@@ -3444,3 +3444,12 @@ The SE has 11 fewer checks because its grid pages: the corner sweep skips the di
 **7. All suites, one loop**, `all_out3/summary.txt`: **68 suites, 4780 passed, 0 failed**, every exit 0, **no SCRIPT ERROR line in any log** (the new `test_phone_debug` is in the loop; `test_phone_deck_states` 262, `test_phone_text` 136, `test_phone_debug` 18).
 
 - Orchestrator check (2026-12-06): `res/village_camp.png` is run-to-run noise, not a change. The kept shot runs give four different images; two runs of the same step 5 code (`shots_step5` vs `shots_step5b`) already differ (MD5 9EC9D77148 vs 6062DFF534). `task5_shots.sh` (a throwaway script for that check) removed.
+
+## Release check after the portrait merge (2026-12-06)
+
+Branch `claude/codemap-09bbb4` with everything merged (trees, carrying, villagers, archers, soldier levels, desire banner, UI info, carry-doors, faster opening, game speed, portrait layout A steps 0-7 + the Auto/Off switch). Not pushed.
+- All suites: 68 suites, 4780 passed, 0 failed, no SCRIPT ERROR.
+- Sims: balance plain 4:05, --village 2:24, --village --latch 2:24; impress plain / --latch / --pure first level 6:05; raid, north_raid, map (20 maps), dungeon, grow: PASS.
+- Phone run (tests/phone_portrait.js, web build, Playwright): 4 phones, 741 passed, 0 failed (on portrait-a before the merge; the merge was fast-forward content-wise).
+- Not verified: Jamie's real iPhone (portrait step 9, needs https), a hand play-through, x3 speed late-game performance.
+- Before any web export for a deploy: delete the untracked scratch folders in a job worktree (`shots_*`, `*_out`) because `all_resources` packs them (the job saw a 17 MB .pck).
