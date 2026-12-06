@@ -38,6 +38,14 @@ const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
 const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
 const CLOSE_TIP := "Close (V or Esc)"
 const DEFAULT_TIP := "Tap or hover a job. Hold + / - to repeat."
+## The panel is 212 px wide; a reason that does not fit is said in short here
+## (measure_fit, the same way the status line is checked).
+const ARRIVAL_SHORT := {
+	"Build a House for a new villager": "Build a House: no room",
+	"New villagers need more Food": "New villagers need Food",
+	"The town is full: grow the map": "The town is full",
+	"Make the village more impressive for newcomers": "Not impressive enough",
+}
 const COL_TITLE := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_BAD := Color("d9714a")
@@ -47,6 +55,7 @@ const WANT_TINT := Color("ff8a6a")   ## unmet desire icons glow red-orange
 var main: Node
 var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row dict
 var status: Label
+var arrival: Label                 ## "Next villager in 12 s" or why nobody comes
 var info: Label
 var close_button: Button
 var auto_button: Button            ## one fill now (AutoJobs.run)
@@ -99,6 +108,9 @@ func build(p_main: Node, top: float) -> void:
 	close_button.mouse_entered.connect(_set_hover.bind("close"))
 	close_button.mouse_exited.connect(_leave.bind("close"))
 	head.add_child(close_button)
+	arrival = UiKit.label("")
+	arrival.clip_text = true
+	v.add_child(arrival)
 	status = UiKit.label("")
 	status.clip_text = true
 	v.add_child(status)
@@ -388,6 +400,7 @@ func refresh() -> void:
 	status.text = "Pop %d/%d  Idle %d%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
 		"  Hungry!" if e.is_hungry() else ""]
 	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
+	_refresh_arrival(jobs, e)
 	latch_button.set_pressed_no_signal(jobs.auto.latch)
 	latch_button.text = "Always ON" if jobs.auto.latch else "Always OFF"
 	for g in rows:
@@ -427,6 +440,30 @@ func refresh() -> void:
 
 func _desires() -> Desires:
 	return main.town.desires if main and main.town else null
+
+
+## The line at the top: how long until the next villager, or why nobody comes
+## (Jobs.arrival_status). Updates live; a countdown changes once a second.
+func _refresh_arrival(jobs: Jobs, e: Economy) -> void:
+	var st := jobs.arrival_status(e)
+	var secs := ceili(float(st.seconds))
+	var full := ("Next villager in %d s" % secs) if bool(st.ok) else str(st.reason)
+	var short := ("Next villager %d s" % secs) if bool(st.ok) else str(ARRIVAL_SHORT.get(str(st.reason), st.reason))
+	var text := fit_text(arrival, full, short)
+	if arrival.text != text:
+		arrival.text = text
+	var col: Color = COL_DIM if bool(st.ok) else COL_WARN
+	if arrival.get_theme_color("font_color") != col:
+		arrival.add_theme_color_override("font_color", col)
+
+
+## `full` when it fits the label's width in its own font, else `short`: the
+## panel's fit check (the status line measures itself the same way, N8).
+static func fit_text(l: Label, full: String, short: String) -> String:
+	var font := l.get_theme_font("font")
+	var fs := l.get_theme_font_size("font_size")
+	var w := l.size.x if l.size.x > 0.0 else float(WIDTH - 8)
+	return full if font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x <= w else short
 
 
 ## Icons of what group `g` wants and lacks (red-orange), the group's name takes

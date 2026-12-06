@@ -14,6 +14,7 @@
     { "id": "attack", "text": "Q selects soldiers; right click enemies to attack", "show": "first_cave", "done": "cave" },
     { "id": "caves", "text": "Clear every cave to grow the land", "show": "more_caves", "done": "grown" },
     { "id": "edge", "text": "New caves wait at the edge", "show": "grown", "done": "seen", "seconds": 6 },
-    { "id": "camp", "text": "Beat a camp's six guards to win it", "show": "camp_near", "done": "camp_won" }
+    { "id": "camp", "text": "Beat a camp's six guards to win it", "show": "camp_near", "done": "camp_won" },
+    { "id": "villagers", "text": "Houses bring new villagers", "show": "villager_room_short", "done": "seen", "seconds": 6 }
   ]
 }
