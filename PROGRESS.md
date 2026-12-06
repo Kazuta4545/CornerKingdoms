@@ -3576,3 +3576,11 @@ All suites, one loop, branch head f4799e5: **69 suites, 4800 passed, 0 failed**,
 - Same pixels: zoom_shot 0.5x / 1x / 2x and biome_shot (11 biomes) compared pixel by pixel with the old code: 0 pixels
   differ. All 73 suites: 4992 passed, 0 failed.
 - Left: ~180 calls from grid_view (buildings, trees, villagers: one texture each) and ~40 from the UI.
+
+## Merge of all feature branches to main + 15 min playtest at x3 (2026-12-06)
+- `claude/codemap-09bbb4` (105 commits) merged into `main` (only PROGRESS.md conflicted; both sides kept). Not merged on purpose: `storehouse-sizes` (mockup), the older competing tech tree and `expanding-world` on origin. `ck_gfx` has uncommitted Norse art drafts and an older zoom: left as it was.
+- All 73 suites on the merge: 4992 passed, 0 failed. Not pushed to origin.
+- Scripted playtest of the real game with mouse and key events at x3, map glacier_teeth, recorded with Godot's movie writer: 71 checks, 70 passed. It used test cheats (resource top-ups, spawned soldiers and raiders) to reach every feature in 15 minutes.
+- **BUG (open): an attack order on an unreachable enemy freezes the soldiers and the game.** On glacier_teeth a door at (40,10) closes off cave `berg`. Right-click an enemy behind it with 13 soldiers: none move, `army.step` goes from 0.6 to 383 ms (0 of 13 moving). With the door broken first: 13 of 13 move, 18.6 ms. Likely cause: `army._engage` re-plans whenever `u.path.is_empty()`, so a failed route is searched again every tick, ignoring `REPATH`.
+- Balance note: with no soldiers, the first north raid (3 raiders, about 4 game minutes in) took the Keep from 140 HP to destroyed in about 30 game seconds (10 s at x3).
+- Not covered: portrait phone layout, web build, achievements page, real frame rate on screen (the recording runs at a fixed frame rate).
