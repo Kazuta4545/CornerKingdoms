@@ -3202,3 +3202,33 @@ Branch `desire-banner`. Jamie's choice: "Desire banner only" (no thought bubbles
 
 ### Not verified
 Phone / portrait layout and the web build (panel clamps to the viewport width and the toolbar top, but no portrait run); a real touch tap (mouse events only; touch is emulated mouse in Godot); hover on a real mouse with a long-running game; more than one city on screen (the game has one city, the code is per city and tested for that one); the banner next to a Keep with no free tile around it (it hides; no test builds that).
+
+---
+
+## Carriers use any open door (2026-12-06)
+
+### The bug
+`carriers.route_for()` picked ONE door per building — `walkers.door_of(src, depot centre)` and `door_of(depot, farm centre)` — and gave up on that depot if `path_between()` returned nothing. A nearest door that is a walled pocket (walkable tiles with no way out) therefore produced "no carrier" and the note "No path to a Storehouse", although another door of the Farm, or another door of the Storehouse, walks there. `walkers.gd` had already been fixed for villagers (`doors_of()`, the ladder); carriers had not.
+
+### What changed (`scripts/carriers.gd`, `tests/test_carriers.gd` only)
+- `route_for()`: the nearest-door pair is still tried first (`doors_of()[0]` is `door_of()`; `tests/test_villager_fixes.gd::test_doors_agree` proves it), so every route that worked before is the same route: same carriers, same depots, same paths. Only when that walk finds no way does it search the other doors: first the walkers' ladder (`_door_route(..., false)`: doors 0..2 of each side, six pairs), then every pair (`_door_route(..., true)`), keeping the shortest walk found (`path.size()`, as before). Depots are still tried closest first and a depot whose straight gap cannot beat the best walk is still skipped; a door pair farther apart as the crow flies than the best walk so far is skipped too.
+- Deliberate relaxation: with a working nearest door the walk is NOT re-searched across every pair (that would only ever shave a tile); "cheapest wins" over all doors applies when the nearest door is sealed. Perf reason, measured: an exhaustive pair sweep is 45 ms per re-plan at 24 farms + 3 Storehouses against 3 ms before; ladder-then-all-when-failed is 3.7 ms. `replan()` runs on every building placed/removed and on every job change (`jobs.changed -> walkers.replan -> carriers.replan`), so the exhaustive version would hitch the game and much worse on a phone.
+- The class comment now says routes may use any door; no data, no save change (no version bump needed: carrier state shape unchanged), no art.
+
+### Bug 2 ("every re-plan restarts every carrier"): VERIFIED ALREADY FIXED, no change
+`replan()` was checked with new tests before touching it, and both passed on the unmodified code: a carrier mid-trip keeps its dictionary (same `pos`, `idx`, `path`, `back`, `load`) when a building is placed elsewhere; `_trip_ok()` keeps it while its depot and remaining tiles stand; a job change (`_has_worker` false) and a lost depot (no route) `economy.give_back()` the load to the producer's buffer — checked as buffer + load exactly, and the goods are delivered once a Storehouse is back. Nothing in the report's bug 2 needed a fix; the new checks now lock it in.
+
+### Tests (`tests/test_carriers.gd`, +83 lines)
+- `test_other_doors` (new): Farm at (26,20), Storehouse at (20,20), walls turn the Farm's west doors (25,20)/(25,21) and the Storehouse's east doors (22,20)/(22,21) into sealed pockets. The pocket is the closest door on both sides. FAILED on the old code with `FAIL: a carrier (no carrier)`, `FAIL: the Farm has a route (note "No path to a Storehouse")`, `FAIL: it delivers through the open door (100.0 food after 150 s)`; passes now: one carrier, route door-to-door over walkable tiles, leaves by a door that is not the pocket, 150 s of sim delivers (food > 100). "No path to a Storehouse" still appears only when nothing connects (`test_no_path`, unchanged: a fully walled Farm).
+- `test_replan_keeps_load` (new): mid-trip with a load, a wall placed elsewhere keeps `pos`/`idx`/`path`/`load`; a farmer removed gives the load back to the buffer exactly; back again = a fresh idle carrier; the only Storehouse removed mid-trip returns the load to the buffer, `has_route()` false, "No path to a Storehouse" shown; a new Storehouse = a carrier again and the buffered goods delivered.
+- No existing check was weakened or changed.
+
+### Numbers
+- Perf (ad-hoc probe, deleted, not committed): 24 farms + 3 Storehouses, 24 carriers, `replan()` average — old 2957 us, exhaustive door sweep 44858 us, final 3737 us.
+- `test_carriers`: 132 passed, 0 failed (127 passed + 3 failed on the old code).
+- Full loop over every `tests/test_*.gd` (`test_base` skipped), one at a time headless with own APPDATA: **59 suites, 3685 passed, 0 failed**, every exit code 0, no FAIL / SCRIPT ERROR line. `test_neutral_camps` 57/0 first try.
+- Sims, old `carriers.gd` vs new, full output diffed (exit-time ObjectDB/resource warnings ignored — they differ run to run): `balance_sim` plain (Mossy Hollow cleared 4:21, 1 of 6 lost), `--village` (3:09, 1 lost), `--village --latch`, `impress_sim` plain/`--latch`/`--pure` (first level 5:15 each), `raid_sim`, `north_raid_sim` (4 raids, 14 killed, 0 lost of 6), `map_sim`, `dungeon_sim`, `grow_sim` (levels 1-5 times, deaths, ticks) — all **IDENTICAL**; the only diff line is `grow_sim`'s "speed:" timer readout (122 -> 129 us/tick on land 0, 497 both at 5th size: measurement noise; that sim has no carriers). No sim layout has a sealed door, so nothing was expected to move.
+
+### Not verified
+The phone / web build (perf measured headless on desktop only; a 3.7 ms re-plan at 24 farms is untested on a phone); a sealed door in the real running game (tests only; no screenshot); a producer with 2+ walls of doors as pockets (only one pocket per side is tested); a road that makes a non-nearest door pair the genuinely cheapest walk (by design not searched while the nearest door works — see the relaxation above).
+
