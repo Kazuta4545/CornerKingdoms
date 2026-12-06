@@ -1,0 +1,6 @@
+{
+  "info": "Real carrying (scripts/carriers.gd + economy.gd, village mode only). A producer (a building type whose village data has \"carries\") no longer adds to the stock: while it works it fills its own buffer at its normal rate, up to buffer_loads x load. One carrier per working producer takes one `load` out of the buffer, walks the cheapest path to a depot (a Storehouse) and the stock gains it when it arrives; a full stock makes it wait at the depot. A full buffer pauses the producer. `load` and `buffer_loads` are the defaults; \"types\" may override either for one building type id (e.g. {\"farm\": {\"load\": 8}}). The walk / load / drop speeds stay in scripts/carriers.gd.",
+  "load": 5,
+  "buffer_loads": 2,
+  "types": {}
+}

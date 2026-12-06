@@ -2936,3 +2936,10 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 - `balance_sim --village`: PASS, Mossy Hollow cleared at **2:20** (unchanged). `impress_sim`: PASS, first level at **5:58** (unchanged).
 - Not checked: the web build / a real phone (all numbers above are native headless; the GPU side of drawing is not counted).
 - `tests/trees_shot.gd` now calls `trees.refresh()` after changing a tree by hand (`queue_redraw()` on the trees node no longer redraws the chunks).
+
+
+## Real carrying: goods reach the stock only by carrier (2026-12-06)
+Branch `carry-real`. **Not finished** (the run hit its tool limit before any game code was changed). Only `data/carry.json` (load 5, buffer_loads 2, per-type overrides; nothing reads it yet) is added.
+- Baseline sim numbers at 17c5664 (own APPDATA): balance_sim --village and --latch: Mossy Hollow cleared at 2:20, stock F26 W20 S52 G20. impress_sim (default / --latch / --pure): first level 5:58; 12:00 stock F99 W243 S127 G110 (latch F98). raid_sim and north_raid_sim PASS.
+- The full design (economy buffers, carriers stepped from town.tick, save v10, tests to change and add) is in `JOB_REPORT.md` in the folder root (not committed).
+- NOT verified: nothing new was run beyond the baseline sims.
