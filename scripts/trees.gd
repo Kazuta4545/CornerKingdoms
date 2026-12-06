@@ -17,6 +17,15 @@ extends Node2D
 ## young trees are solid (nobody walks or builds on them) but cannot be chopped
 ## and are not a wood source. Wild trees from the map generation are grown, and
 ## nothing grows back unless a Woodcutter plants it. Numbers in data/trees.json.
+##
+## Saplings never block a carrier (2026-12-06). A sapling is solid, so a careless
+## one could wall in a Farm or a Storehouse. _plant_one therefore skips: the door
+## tiles (the tiles touching a building that has a door: workers, residents, a
+## carried good or a depot), the ring around every depot (depot_ring tiles), and
+## every tile of a carrier route or a villager's walk. The tile it picks must
+## also leave every nearby carrying producer a walkable route to a depot with
+## that tile solid (the walkers' path grid is tried, route_check_tiles around
+## the tile); if no tile is left, it plants nothing this time.
 
 signal chopped(tile: Vector2i)   ## a grown tree was felled (its tile is free now)
 
@@ -32,6 +41,8 @@ var economy: Economy = null      ## is_working() for the Woodcutters
 var jobs = null                  ## jobs.gd: filled(id) -> who really works
 var army = null                  ## army.gd: update_cells() so soldiers path around trees
 var town = null                  ## town.gd (tree_gen's cave/camp/raid keep-out), may be null
+var walkers = null               ## walkers.gd: the path grid and the villagers' walks (saplings keep clear of them), may be null
+var carriers = null              ## carriers.gd: the carrier routes (a sapling never blocks one), may be null
 var map_id := ""                 ## planting RNG seed part (town.map_id)
 var cfg: Dictionary = {}
 
@@ -449,23 +460,94 @@ func _staffed(id: int, info: Dictionary) -> bool:
 
 ## One sapling on a free tile within tree_radius of Woodcutter `id`: the tile is
 ## picked by a seeded RNG (map id + building id + plant counter), so the same
-## map plants the same forest on every run.
+## map plants the same forest on every run. The RNG picks among the tiles that
+## keep clear of doors, depot rings and walking routes; a pick that would cut a
+## carrier's only route is dropped and the RNG picks again among the rest.
 func _plant_one(id: int, info: Dictionary) -> bool:
 	var r := radius()
 	var o: Vector2i = info.origin
 	var sz: Vector2i = info.size
+	var avoid := _keep_clear()
 	var cells: Array = []
 	for y in range(o.y - r, o.y + sz.y + r):
 		for x in range(o.x - r, o.x + sz.x + r):
 			var c := Vector2i(x, y)
-			if _cell_free(c):
+			if _cell_free(c) and not avoid.has(c) and not _near_door(c):
 				cells.append(c)
-	if cells.is_empty():
-		return false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash("%s:%d:%d" % [map_id, id, int(_plant_n.get(id, 0))])
-	var tile: Vector2i = cells[rng.randi_range(0, cells.size() - 1)]
-	return add_sapling(tile)
+	while not cells.is_empty():
+		var i := rng.randi_range(0, cells.size() - 1)
+		var tile: Vector2i = cells[i]
+		if _routes_survive(tile):
+			return add_sapling(tile)
+		cells.remove_at(i)
+	return false
+
+
+## Tiles no sapling may take: every tile of a carrier route, every tile of a
+## villager's walk, and the ring of depot_ring tiles around each depot.
+func _keep_clear() -> Dictionary:
+	var out := {}
+	if carriers != null:
+		for c in carriers.carriers:
+			for t in c.path:
+				out[t] = true
+	if walkers != null:
+		for w in walkers.walkers:
+			for t in w.path:
+				out[t] = true
+	var ring := int(cfg.get("depot_ring", 1))
+	for id in model.buildings_view():
+		var info: Dictionary = model.buildings_view()[id]
+		if not bool(catalog.get_type(str(info.type)).get("depot", false)):
+			continue
+		var o: Vector2i = info.origin
+		var sz: Vector2i = info.size
+		for y in range(o.y - ring, o.y + sz.y + ring):
+			for x in range(o.x - ring, o.x + sz.x + ring):
+				out[Vector2i(x, y)] = true
+	return out
+
+
+## True when `c` touches a building that has a door: one with a villager slot,
+## residents, a carried good or a depot (walls, towers, ponds have none). Whatever
+## the walkers' door logic picks for such a building is one of these tiles.
+func _near_door(c: Vector2i) -> bool:
+	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var other := model.building_at(c + dir)
+		if other == GridModel.NO_BUILDING:
+			continue
+		var type: Dictionary = catalog.get_type(str(model.get_building(other).type))
+		if int(type.get("workers", 0)) > 0 or int(type.get("population", 0)) > 0 \
+				or str(type.get("carries", "")) != "" or bool(type.get("depot", false)):
+			return true
+	return false
+
+
+## With `tile` solid, every working carrying producer near it still has a
+## walkable route to a depot (the walkers' path grid is tried; the tile goes
+## back to how it was). Without walkers and carriers there is nothing to cut.
+func _routes_survive(tile: Vector2i) -> bool:
+	if walkers == null or carriers == null or carriers.carriers.is_empty():
+		return true
+	var astar: AStarGrid2D = walkers.astar
+	if not astar.is_in_boundsv(tile):
+		return true
+	var reach := int(cfg.get("route_check_tiles", 6))
+	var depot_ids: Array[int] = carriers.depots()
+	var was := astar.is_point_solid(tile)
+	astar.set_point_solid(tile, true)
+	var ok := true
+	for c in carriers.carriers:
+		var info: Dictionary = model.get_building(c.src)
+		if info.is_empty() or gap(info, tile) > reach:
+			continue
+		if carriers.route_for(c.src, depot_ids).is_empty():
+			ok = false
+			break
+	astar.set_point_solid(tile, was)
+	return ok
 
 
 ## A tile a sapling may stand on: free grass, off roads / building footprints
