@@ -159,6 +159,9 @@ func _ready() -> void:
 	camera = CameraScript.new()
 	add_child(camera)
 	camera.setup(Vector2i(model.width, model.height) * GridViewScript.TILE, view_size, map_margin)
+	camera.ui_guard = _over_ui_for_zoom
+	camera.set_zoom_index(camera.index_of(settings.zoom))
+	camera.zoom_changed.connect(_on_zoom_changed)
 	model.bounds_changed.connect(_on_land_grown)
 	touch = TouchScript.new()
 	touch.setup(view, camera)
@@ -437,6 +440,8 @@ func _float_impress(id: int, imp: float) -> void:
 	var ft := FloatTextScript.new()
 	view.add_child(ft)
 	ft.setup("+%s Imp" % Economy.num_text(imp), top)
+	# A float text is UI, not land: the same 8 px letters at every zoom.
+	ft.scale = Vector2.ONE / camera.zoom_factor()
 
 
 func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:
@@ -518,6 +523,24 @@ func set_camera_to_town() -> void:
 ## say "view height - STRIP" asks this instead.
 func map_bottom() -> int:
 	return camera.view_size.y - camera.bottom_margin
+
+
+## Wheel / pinch zoom must not fire over UI (camera_rig.gd asks this): the
+## toolbar, the stock bar and HUD, the panels, the deck, the pause menu.
+func _over_ui_for_zoom(p: Vector2) -> bool:
+	if is_instance_valid(menu) and menu.is_open():
+		return true
+	if dungeons and dungeons.viewing != "":
+		var w = dungeons.worlds.get(dungeons.viewing)
+		return w != null and w.view.over_ui(p)
+	return view != null and view.over_ui(p)
+
+
+## The camera zoomed (wheel / pinch): it is a view setting, so it goes in
+## settings.cfg, never in the save file.
+func _on_zoom_changed(z: float) -> void:
+	settings.zoom = z
+	settings.save()
 
 
 ## The portrait phone layout changed (phone_canvas.gd; `plan` is a PhoneLayout.plan

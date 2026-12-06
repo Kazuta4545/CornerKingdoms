@@ -353,7 +353,8 @@ func _doze() -> void:
 	var cam_rect := Rect2()
 	var cam: Camera2D = town.main.get("camera") if town.main else null
 	if cam and cam.get("cam") != null:
-		cam_rect = Rect2(Vector2(cam.cam), Vector2(cam.view_size)).grow((ring() + 2.0) * TILE)
+		var size: Vector2 = cam.visible_world() if cam.has_method("visible_world") else Vector2(cam.view_size)
+		cam_rect = Rect2(Vector2(cam.cam), size).grow((ring() + 2.0) * TILE)
 	for c in camps:
 		if not c.has("mult"):
 			continue

@@ -172,7 +172,8 @@ func playing_count(key := "") -> int:
 func offscreen_distance(at: Vector2) -> float:
 	if camera == null:
 		return 0.0
-	var view := Rect2(Vector2(camera.cam), Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin))
+	var view := Rect2(Vector2(camera.cam), camera.visible_world() if camera.has_method("visible_world")
+		else Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin))
 	var dx := maxf(view.position.x - at.x, at.x - view.end.x)
 	var dy := maxf(view.position.y - at.y, at.y - view.end.y)
 	return Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length()

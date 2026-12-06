@@ -1,0 +1,6 @@
+{
+  "info": "Camera zoom (scripts/camera_rig.gd, scripts/touch_input.gd). The scroll wheel over the map (or a two-finger pinch on a touch screen) steps the camera through `steps`: Camera2D.zoom factors, whole steps so the pixel art stays as clean as it can be. 0.5 sees twice as much land each way, 1 is the old view, 2 is twice as close. `default` is the step in use at the start; `pinch` is the change of the two fingers' distance (as a fraction) that counts as one pinch step.",
+  "steps": [0.5, 1.0, 2.0],
+  "default": 1.0,
+  "pinch": 0.25
+}

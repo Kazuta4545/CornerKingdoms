@@ -296,9 +296,11 @@ func _refresh_part(r: Rect2i) -> void:
 	_tex.update(_img)
 
 
-## Camera view in minimap pixels (whole pixels).
+## Camera view in minimap pixels (whole pixels). The zoom: at 0.5x the view
+## shows twice as many tiles each way, at 2x half as many.
 func view_rect() -> Rect2i:
-	var tiles: Vector2 = Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin) / 16.0
+	var zoom: float = camera.zoom_factor()
+	var tiles: Vector2 = Vector2(camera.view_size.x, camera.view_size.y - camera.bottom_margin) / 16.0 / zoom
 	if color_fn.is_valid() or px_per_tile != 1:
 		var k := px_per_tile
 		return Rect2i(Vector2i(BORDER, BORDER) + camera.cam * k / 16, Vector2i((tiles * k).round()))
