@@ -175,7 +175,7 @@ Rough total: **mockup A about 2 days of agent sessions; B adds about half a day.
 ## Jamie's answers (2026-12-06)
 
 1. **Mockup A.**
-2. Crisp or full width: open.
-3. Off switch: open.
+2. **Crisp** (whole pixels).
+3. **Yes**, add the off switch ("Phone layout: Auto / Off" in Settings).
 
-Nothing is built yet.
+Jamie said "Yes, build A": the build starts (through Hermes on Claude) once the tree-performance work is merged.
