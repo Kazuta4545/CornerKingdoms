@@ -2936,3 +2936,14 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 - `balance_sim --village`: PASS, Mossy Hollow cleared at **2:20** (unchanged). `impress_sim`: PASS, first level at **5:58** (unchanged).
 - Not checked: the web build / a real phone (all numbers above are native headless; the GPU side of drawing is not counted).
 - `tests/trees_shot.gd` now calls `trees.refresh()` after changing a tree by hand (`queue_redraw()` on the trees node no longer redraws the chunks).
+
+## Orchestration run (2026-12-06): Jamie's decisions and job list
+- Portrait phone layout: **mockup A, crisp whole pixels, an off switch**; build approved (Hermes on Claude, one plan step per run).
+- Trees: **a felled tree vanishes; Woodcutters plant saplings that grow into a small forest** (job `trees-forest`, DeepSeek).
+- Carrying: **real carrying, distance matters**: stock rises only when a carrier delivers a load (job `carry-real`, Hermes on Claude).
+- Desires: **a desire banner by the Keep only** (BW2-style flag, top 3 wants as icons; no thought bubbles) (job `desire-banner`, queued).
+- Next-villager line ("Next villager in 12 s" / "Build a House") + building impressiveness shown in tooltips (job `ui-info`, queued).
+- Archers on a wall hold the wall and shoot; they no longer step down to chase (job `archers-hold`, queued).
+- Villager bug hunt: a probe sim first, then fix certain bugs (job `villager-bugs`, queued).
+- Soldier levels like BW2: proposal given to Jamie, not started.
+- Rule: Claude jobs run through Hermes (Anthropic provider) on Jamie's API credit; DeepSeek jobs on deepseek-flash. Every branch is reviewed and its key tests rerun before merging into `claude/codemap-09bbb4`. Nothing goes to GitHub or Vercel without Jamie's yes.
