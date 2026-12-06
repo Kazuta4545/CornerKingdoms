@@ -2947,3 +2947,8 @@ Behaviour unchanged: same chop cycle, flash + hop, regrow, saves, path blocking 
 - Villager bug hunt: a probe sim first, then fix certain bugs (job `villager-bugs`, queued).
 - Soldier levels like BW2: proposal given to Jamie, not started.
 - Rule: Claude jobs run through Hermes (Anthropic provider) on Jamie's API credit; DeepSeek jobs on deepseek-flash. Every branch is reviewed and its key tests rerun before merging into `claude/codemap-09bbb4`. Nothing goes to GitHub or Vercel without Jamie's yes.
+
+## Release check on 17c5664 (2026-12-06, DeepSeek)
+- All 54 suites (`test_base.gd` skipped), one at a time, own APPDATA: **3295 passed, 0 failed**, every exit 0, no script errors, `test_neutral_camps` 57/0 first try.
+- All 11 sim runs PASS. balance_sim 4:21 / 1 lost; `--village` and `--village --latch` 2:20 / 2 lost; impress_sim, `--latch` and `--pure` first level 5:58, at 12:00 Imp 78.7, 14 villagers, Gold 110 (the expected hold-back ON change: was Gold 112, `--pure` Imp 40.6 / 7 villagers); raid_sim 3 killed / 1 lost; north_raid_sim 4 raids, 14 killed, 0 lost, lowest Keep HP 142; map_sim 20 maps PASS; dungeon_sim 3 levels PASS; grow_sim levels 0-5 PASS.
+- Cosmetic, not explained: grow_sim's boot line lists 17 building types (with Monument), the other sims 16.
