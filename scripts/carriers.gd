@@ -8,9 +8,11 @@ extends Node2D
 ## A producer's village data says what it carries ("carries": "sack"); a
 ## building type with "depot": true receives it. Routes use the walkers' path
 ## grid (roads are cheaper and faster, solid buildings are walls): the depot
-## with the CHEAPEST walkable path wins, not the closest as the crow flies; a
-## producer with no walkable path to any depot gets no carrier, its buffer fills
-## and it pauses ("No path to a Storehouse", economy.carry_note).
+## with the CHEAPEST walkable path wins, not the closest as the crow flies, and
+## the path may leave and enter by any door of either building (walkers.doors_of:
+## a nearest door that is a walled pocket is not the only way out); a producer
+## with no walkable path to any depot gets no carrier, its buffer fills and it
+## pauses ("No path to a Storehouse", economy.carry_note).
 ##
 ## One carrier per producer that has a villager working in it (no cap on the
 ## logic; every carrier moves and delivers). Cycle: waits inside the producer
@@ -75,11 +77,14 @@ func _center(id: int) -> Vector2:
 
 
 ## Cheapest route from producer `src` to a depot as {depot, path}, or {} if none.
-## Every door of the producer is tried against every door of every depot (a
-## nearest door that is a walled pocket is not the only way out), the shortest
-## walk wins. Depots are tried closest first; one whose straight-line gap
-## already exceeds the best path found cannot win, so it is skipped without a
-## path search, and so is a door pair farther apart than the best path.
+## The nearest doors are tried first (door_of, as before). A door is not the
+## only way out, though — the nearest one can be a walled pocket — so when that
+## walk finds no way the walkers' ladder goes next (the best 3 doors of each
+## side, walkers.doors_of) and then every pair before the depot is given up.
+## The shortest walk wins. Depots are tried closest first; one whose
+## straight-line gap already exceeds the best path found cannot win, so it is
+## skipped without a search, and so is a door pair farther apart than the best
+## walk so far.
 func route_for(src: int, depot_ids: Array[int]) -> Dictionary:
 	var order: Array = depot_ids.duplicate()
 	var here := _center(src)
@@ -93,19 +98,39 @@ func route_for(src: int, depot_ids: Array[int]) -> Dictionary:
 		var in_doors: Array[Vector2i] = walkers.doors_of(d, here)
 		if out_doors.is_empty() or in_doors.is_empty():
 			continue
-		for a in out_doors:
-			if Vector2(in_doors[0] - a).length() >= best_len:
-				continue   # doors are best first: no pair from `a` can beat the best
-			for b in in_doors:
-				if Vector2(b - a).length() >= best_len:
-					continue
-				var path: Array[Vector2i] = walkers.path_between(a, b)
-				if path.is_empty():
-					continue
-				if float(path.size()) < best_len:
-					best_len = float(path.size())
-					best = {"depot": d, "path": path}
+		var got := {}
+		var path: Array[Vector2i] = walkers.path_between(out_doors[0], in_doors[0])
+		if not path.is_empty():
+			got = {"path": path, "len": float(path.size())}
+		else:
+			got = _door_route(out_doors, in_doors, best_len, false)
+			if got.is_empty():
+				got = _door_route(out_doors, in_doors, best_len, true)
+		if not got.is_empty() and float(got.len) < best_len:
+			best_len = float(got.len)
+			best = {"depot": d, "path": got.path}
 	return best
+
+
+## The shortest walk between two door lists as {path, len}, or {}. `full` false:
+## the walkers' ladder (doors 0..2 of each side, six pairs); true: every other
+## pair. A pair farther apart as the crow flies than `limit` cannot beat it.
+func _door_route(a_doors: Array[Vector2i], b_doors: Array[Vector2i], limit: float, full: bool) -> Dictionary:
+	var got := {}
+	for i in a_doors.size():
+		for j in b_doors.size():
+			if full == (i < 3 and j < 3 and i + j <= 2):
+				continue
+			var a := a_doors[i]
+			var b := b_doors[j]
+			if Vector2(b - a).length() >= minf(limit, float(got.get("len", INF))):
+				continue
+			var path: Array[Vector2i] = walkers.path_between(a, b)
+			if path.is_empty():
+				continue
+			if float(path.size()) < float(got.get("len", INF)):
+				got = {"path": path, "len": float(path.size())}
+	return got
 
 
 ## True unless the producer has a worker but no walkable way to any depot.
