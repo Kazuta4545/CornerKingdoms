@@ -171,3 +171,11 @@ Rough total: **mockup A about 2 days of agent sessions; B adds about half a day.
    - It also helps to know **which iPhone model you have**, so its exact size goes into the tests.
 3. **Add an "off" switch?** This would be a setting "Phone layout: Auto / Off" in the pause menu's Settings, for anyone who prefers the old square on a phone. It is one new line in `settings.cfg` and does not touch saves.
    - **Recommendation: yes.** It is cheap, and if something looks wrong on a phone it is a way out that needs no new build.
+
+## Jamie's answers (2026-12-06)
+
+1. **Mockup A.**
+2. Crisp or full width: open.
+3. Off switch: open.
+
+Nothing is built yet.
