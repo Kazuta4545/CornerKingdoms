@@ -16,8 +16,16 @@ Goal: every branch with work not in `main` merged, all suites green, web + Windo
   - `scripts/army.gd`: took the branch's file (it is the only side with the flag-army/`walls_present`/`can_reach`/`order_blocked` code) and ported main's two newer additions onto it: `path_searches` (`tests/test_attack_unreachable.gd` reads it) and the 9cf01cd `_draw` foot offset so an archer on a wall stands on the cap.
   - `tests/test_attack_unreachable.gd`: the rig set the water AFTER `army.setup()` and never rebuilt nav, so the A* grid still called the lake walkable; main's hybrid-only route masked it, the branch's ground routing exposed it. Fixed the rig (`army.rebuild_nav()` in `water_line`) and gave the soldier time to walk to the closest tile before the "does not shuffle" snapshot (same assertion, later observation point). The freeze check now counts 5 searches in 2.0 s, exactly main's baseline.
 
-### Next
-- Merge `raid-burrows`, then `storehouse-sizes`; then the full suite, save check, web + desktop export.
+### Result (all steps done)
+- Merge commits: `4705c88` flag-armies, `6c8b2e9` group-pathing, `081aab1` raid-burrows, `6bd0b6f` storehouse-sizes. `git rev-list --count main..<branch>` = 0 for all four.
+- **Full suite on the merged tree: 81 suites, 5231 passed, 0 failed, 0 `SCRIPT ERROR`, every run exit 0** (baseline before the job: 80 suites, 5212 passed on group-pathing 6d9eb50). Sims: `grow_sim` PASS, `burrow_sim` exit 0 ("burrow sim: done"; it prints no PASS line).
+- **Old saves:** probe loaded every fixture in `tests/fixtures/` (v7 x4, phone_portrait v12) through `Main` on the merged tree; every building in each save came back (5/5, 26/26, 26/26, 26/26, 6/6), `5 passed, 0 failed`. `SaveGame.VERSION` stays 13 (no bump needed).
+- **Web:** `build/web/index.pck` 1,420,824 bytes, md5 `dfcf1486094231219f40933e0e151bb1`; copied to the site clone, `"index.pck"` size string updated, site `main` pushed as `4afd959`. Vercel serves `content-length: 1420824` on `/game/index.pck` (checked at 11:47:21) and `/play` loads the start screen in a real browser: "Map: Green Meadow" and "Bot: Intermediate" buttons visible.
+- **Desktop:** exe 110,689,320 bytes; `build/CornerKingdoms_win64.zip` 38,825,857 bytes, SHA-256 `6a25aeb105b9a42a307a91193afce59fa2fafa4d68b55e29f6086ced5cbe14cd`, containing `CornerKingdoms.exe` + `PLAY.txt` at the root. Smoke test: unzipped to a temp folder, ran `--headless --quit-after 60`, exit 0, log shows the catalog, map (Green Meadow) and start screen.
+
+### Unverified
+- Nobody has played the merged build on a phone or a real desktop window: the browser check is a screenshot of the start screen, the exe check ran headless (no window).
+- The bot levels were only exercised by their suites, not played.
 
 ### Decisions
 - Merge order: `flag-armies` -> `group-pathing` -> `raid-burrows` -> `storehouse-sizes` (oldest base first, as the brief says; the later two contain the first).
