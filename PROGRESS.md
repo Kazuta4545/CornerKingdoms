@@ -3647,6 +3647,7 @@ step time in ms (the test counts searches, not microseconds).
 **Environment note:** this clone's `.godot/global_script_class_cache.cfg` was stale (no `GameSpeed`),
 which made every Main-based suite fail to compile / hang. Fixed with
 `godot --headless --path . --import`. Unrelated to the code change.
+
 ## Flag armies (2026-12-07, Hermes/DeepSeek, branch `flag-armies`)
 
 Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out of a Barracks, sized by dragging a ring, selected from the world flag or its corner copy; no soldier ever selected or ordered alone. Steps 1-2 (movement speed + the glacier_teeth freeze) come first.
@@ -3885,3 +3886,131 @@ home and only fights if attacked.
   and those moved down by two buttons; unmeasured since (the GDScript suites pass).
 - Beginner's "only fights if you attack it" is only half real: the clan sends nothing, but its
   burrow cannot be attacked yet (that is raid stage 4).
+
+## Raid burrows (branch `raid-burrows`)
+
+### Stage 0: raids as they are today (done 2026-12-07)
+
+Measured only: no game code or data changed. `tests/burrow_sim.gd` (new) runs land size
+0-5, each a fresh meadow game in village mode (so neutral camps and trees exist), the land
+grown by `map_growth.grow_next()` called by hand (nothing depends on clearing caves), the
+same stated defence, and the real faction clock reset so the first raid comes 300 s after
+the town is ready, then run until 3 raids are sent and every raider is gone (cap 900 s).
+Cave waves are frozen (`caves.tick` not called) so each row is the raid rules alone.
+
+**The stated defence**: north_raid_sim's town (Keep at (22,18), Storehouse, 3 Houses,
+2 Woodcutters, Farm, Quarry, Barracks) and 6 soldiers standing by the Keep with NO orders
+(3 Shieldmen, 3 Archers), so soldiers only fight inside army.gd `defend_radius`. A tree sits
+on the 2nd Woodcutter's tile (22,22) in village mode, so that building goes on the nearest
+free tile, (21,21); 10 buildings on every land. A raid counts as survived when the Keep is
+still standing once all of its raiders have gone.
+
+**Two rows per land size.** `pick_faction_target()` prefers a neutral camp with guards over
+the Keep, and camp Thornwick is always nearer the North Burrow - so in the real game **no
+raid reaches the town at any land size**. The "raid on town" row marks the camps cleared for
+the run (the `lost` flag `pick_faction_target()` already skips) so the SAME raids come at the
+Keep: that is the row that measures the defence and the row stage 3 compares against.
+
+Two runs in a row give identical raiders, survived, losses, targets and raid times:
+
+| Land | Size | Raiders per raid | Survived | Soldiers lost | Buildings lost | Keep HP | us/tick with raiders |
+|---|---|---|---|---|---|---|---|
+| 0 as today | 48x40 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 240 |
+| 0 raid on town | 48x40 | 3, 3, 4 | 3/3 | 0 | 0 | 142/150 | 351 |
+| 1 as today | 72x60 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 395 |
+| 1 raid on town | 72x60 | 3, 3, 4 | 3/3 | 0 | 0 | 144/150 | 437 |
+| 2 as today | 96x80 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 513 |
+| 2 raid on town | 96x80 | 3, 3, 4 | 3/3 | 0 | 0 | 140/150 | 565 |
+| 3 as today | 120x100 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 588 |
+| 3 raid on town | 120x100 | 3, 3, 4 | 3/3 | 1 | 0 | 142/150 | 698 |
+| 4 as today | 144x120 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 746 |
+| 4 raid on town | 144x120 | 3, 3, 4 | 3/3 | 1 | 0 | 142/150 | 815 |
+| 5 as today | 168x140 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 963 |
+| 5 raid on town | 168x140 | 3, 3, 4 | 3/3 | 0 | 0 | 142/150 | 993 |
+| 5 stress | 168x140 | 18 | - | 4 | 1 | destroyed | 1466 |
+
+- **Raids do not scale with the land**: the same 3, 3, 4 raiders at every size (`party_size`
+  2 + 1 per 240 s stage, capped at 6; interval 150 s - 12 s per stage), and the raids are
+  over at the same moments on every size: 319.0, 455.8, 598.6 s after the town was ready
+  (317-318 / 455-456 / 595-599 s when they come at the Keep instead).
+- **No raid ever reaches the town while a camp is nearer**: every "as today" raid targets
+  camp Thornwick, fights its guards and leaves, so the 6 soldiers never fight and the Keep is
+  never touched. This is the targeting trap RAID_COMMON lists, and it is already true today,
+  before any new burrows. The "as today" rows kill 14: 10 raiders plus 4 camp guards.
+- **With the raids sent at the Keep**, 6 idle soldiers hold 3, 3, 4 raiders at every land
+  size: Keep 140-144 of 150, 0-1 soldiers lost, 0 buildings lost, 10 of 10 raiders killed.
+- **The stress row** (18 raiders at once, all sent at the Keep, fully grown map) destroys the
+  Keep before the 600 s cap, with 3 raiders killed and 4 of the 6 soldiers lost. That is
+  today's ceiling with no scaling - and today's raid strength never gets there.
+- **Rules tick cost grows with the land**: median 240 us/tick on 48x40, 963 us on 168x140
+  with raiders alive, 1,466 us with 18 raiders (about 6x from land 0 to the stress row). The
+  `us` column is wall-clock: it moves 5-15% between runs, so read it as a trend, not a fixed
+  value. Native numbers only; the Firefox/web cost is still unmeasured.
+- The sim prints, it does not assert (exit 0); no SCRIPT ERROR in it. Godot prints
+  "3 ObjectDB instances were leaked" / "1 resource still in use" at exit, after the table.
+- Noticed, not changed: `north_raid_sim`'s own building list puts the 2nd Woodcutter on the
+  same tile, so that sim runs with 9 buildings, not 10.
+- Claude's unattended run left this file uncommitted and its Godot hung; Jamie said to stop
+  it (hermes pid 14616) and finish by hand. Its median-tick timing and its nearest-free-tile
+  town fix were kept, and the "raid on town" rows were added on top.
+- Next: **group pathing** (`PATHING_HANDOVER.md`), then pacing, then burrow stages 1-4.
+
+### Questions for Jamie
+- (none open; pacing numbers are asked for when pacing starts)
+
+## Pacing stage 0: asked, not answered (2026-12-07)
+
+**Target changed by Jamie (2026-12-07): the 5th land expansion at about 60 to 90 minutes of
+play**, "challenging but not annoying" - replacing the earlier 45-60 minutes in
+`PACING_0_MEASURE.md` and in RAID_BURROWS_NOTES.md. Measure against 60-90 from now on.
+
+"Challenging but not annoying" needs numbers to be judged by, so the pacing report also prints
+per land: soldiers lost to raids, raids that got into the town, and buildings lost. A run that
+reaches the 5th expansion in 75 minutes but loses the Keep twice on the way is annoying, not
+challenging, even though the clock looks right.
+
+Played at Intermediate (today's balance) unless Jamie says otherwise; Expert is the same clock
+with harsher raids, Beginner and No bot have no raids at all.
+
+Before starting `PACING_0_MEASURE.md` I asked Jamie two questions in one batch; the session
+timed out with both unanswered, so pacing has NOT been started:
+
+1. Should the measuring bot play like a good player (economy first, trains non-stop, clears a
+   cave as soon as it has an army) or a cautious one (home guard, expand only when safe)? A
+   third option offered was to run both and report each.
+2. Which three maps should it play - meadow / forest / glacier_teeth (the three Jamie plays),
+   any three of my choosing, or every map?
+
+Next session: re-ask before writing any pacing code. The answers change the whole bot, and the
+brief says the times are what Jamie will tune numbers against, so guessing would waste the run.
+
+## Difficulty + main menu: Jamie's request, not started (2026-12-07)
+
+Jamie's words: "bot player should have difficulty you change at the start, means making a main
+menu with start game button and settings before loading into game, allow player to pick from
+Beginner, Intermediate and Expert. I think glacier teeth and forest would be perfect maps, we
+could remove the other maps and keep them as the main ones. maybe one of the fire maps"
+
+What already exists, checked in `ck_pathing` (so it is on flag-armies): `scripts/start_screen.gd`
+(220 lines) already IS that main menu - Start, Load, Load autosave, Settings, Exit, and it picks
+a random map. There is no difficulty anywhere in it. The New game list is `data/maps/maps.json`
+with **20 maps**: meadow, whispering_woods (biome forest), glacier_teeth (tundra), two volcanic
+ones (ashfall_caldera 4 caves, cinder_steps 3 caves), frostmere, and 15 more.
+
+So the work is: add a difficulty choice to the existing start screen, carry it into the game, and
+narrow the map list. Asked, NOT answered (four questions, batch timed out):
+
+1. What do Beginner / Intermediate / Expert change - raids and cave enemies only (economy
+   identical, so pacing numbers stay comparable), raids + economy (starting resources, build and
+   train speed), or everything (also soldier stats, building health, costs)?
+2. Which maps stay: Glacier Teeth + Whispering Woods + Ashfall Caldera (4 caves) / + Cinder Steps
+   (3 caves) / just the two?
+3. The other 17 maps: unlist only (files kept, one line to restore) or delete the files?
+4. Where the difficulty can be changed: New game only, or Settings too (mid-game)?
+
+Order to confirm when answered: pace AFTER difficulty exists, because the pacing bot has to play
+at each difficulty - otherwise every pacing number is measured against numbers that are about to
+change. Do not start pacing or the menu until these are answered.
+
+
+
