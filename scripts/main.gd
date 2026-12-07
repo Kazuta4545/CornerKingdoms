@@ -699,10 +699,17 @@ func _flag_kind(id: int) -> String:
 func press_flag(id: int) -> void:
 	if id == 0 or armies.flag_of(id).is_empty():
 		return
-	if armies.selected_id == id:
+	# A second click on the flag whose army is selected and marked on screen
+	# moves the camera; anything else selects it (and re-marks it, e.g. after
+	# its soldiers were re-adopted coming out of a dungeon).
+	var view_army: Node2D = active_army()
+	var here: Array = armies.units_in(view_army, id)
+	if armies.selected_id == id and not here.is_empty() and view_army.selected_units().size() == here.size():
 		jump_to_flag(id)
 		return
 	armies.select(id)
+	if armies.selected_id == id:
+		armies.refresh_selection()
 	toolbar.deselect()
 	close_barracks()
 
