@@ -268,6 +268,15 @@ func cancel_drag() -> void:
 	clear_hover()
 
 
+## Put the armed roof flag down (the training panel closed, or a click landed
+## elsewhere). An active pull is left alone: it owns its own state.
+func disarm() -> void:
+	if armed_building == GridModel.NO_BUILDING:
+		return
+	armed_building = GridModel.NO_BUILDING
+	queue_redraw()
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
 		if army:

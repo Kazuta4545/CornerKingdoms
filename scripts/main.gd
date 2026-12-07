@@ -812,6 +812,8 @@ func _queue_text(id: int) -> String:
 
 
 func close_barracks() -> void:
+	if view:
+		view.disarm()   # the next click on the building arms it again (opens the panel)
 	if open_barracks == GridModel.NO_BUILDING and not toolbar.train_open():
 		return
 	open_barracks = GridModel.NO_BUILDING
@@ -865,6 +867,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Building button `i` (keys 1-9, the portrait deck's grid): pick it, or say why not.
 func pick_building(i: int) -> void:
+	if view:
+		view.disarm()   # a build tool is not an armed roof flag
 	var in_dungeon: bool = dungeons and dungeons.viewing != ""
 	if in_dungeon:
 		show_message("Building is in the town: " + town_view_hint())
@@ -877,6 +881,8 @@ func pick_building(i: int) -> void:
 
 ## X / the deck's Demolish button.
 func pick_demolish() -> void:
+	if view:
+		view.disarm()
 	if dungeons and dungeons.viewing != "":
 		show_message("Building is in the town: " + town_view_hint())
 	elif territory.has_keep():
