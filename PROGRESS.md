@@ -30,7 +30,7 @@ Goal: an army is made by clicking a Barracks / Archery Range, clicking it again,
 - Armed state is a grid_view field; a press elsewhere disarms, and so do closing the training panel and picking a build/demolish tool (found by the phone suites).
 - The roof flag is shown on every training building regardless of the free pool; it is lifted while armed.
 - Disbanding by drop is allowed on any military building that trains the flag's kind (buildings have no saved kind-specific origin id).
-- Save: flags gain `pending`; `SaveGame.VERSION` 13 -> 14; a v13 flag loads with `pending` 0.
+- Save: flags gain `pending` (a pulled flag must remember the men still training for it); `SaveGame.VERSION` 13 -> 14; a v13 flag loads with `pending` 0.
 
 ## Merge and release (2026-12-07, Hermes/DeepSeek)
 
