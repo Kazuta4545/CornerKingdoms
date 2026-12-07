@@ -74,7 +74,7 @@ func can_train(id: int, party_id: String) -> String:
 	return ""
 
 
-func enqueue(id: int, party_id: String) -> String:
+func enqueue(id: int, party_id: String, army_id := 0) -> String:
 	var why := can_train(id, party_id)
 	if why != "":
 		return why
@@ -84,9 +84,103 @@ func enqueue(id: int, party_id: String) -> String:
 	if not queues.has(id):
 		queues[id] = []
 	queues[id].append({"party": party_id, "left": float(p.get("train_seconds", 10)),
-		"count": int(p.get("count", 1)), "cost": Dictionary(p.cost).duplicate(true)})
+		"count": int(p.get("count", 1)), "cost": Dictionary(p.cost).duplicate(true),
+		"army": army_id})
 	economy.resources.changed.emit()   # Pop on the stock bar changed
 	return ""
+
+
+## How many one-order soldiers `party_id` can be queued at `id` right now: free
+## queue slots, House room and what the stock pays for, whichever runs out
+## first. This is the drag's maximum for a flag pulled out of the building.
+func accept_cap(id: int, party_id: String) -> int:
+	if not is_barracks(id):
+		return 0
+	if not Array(catalog.get_type(str(model.get_building(id).type)).get("trains", [])).has(party_id):
+		return 0
+	var p: Dictionary = army.party_def(party_id)
+	if p.is_empty():
+		return 0
+	var slots: int = army.queue_max - queue_of(id).size()
+	if slots <= 0:
+		return 0
+	var per := maxi(1, int(p.get("count", 1)))
+	var room := floori(float(economy.population_capacity() - economy.pop_used()) / float(per))
+	if room <= 0:
+		return 0
+	var afford := 1 << 30
+	for r in p.cost:
+		var c := float(p.cost[r])
+		if c > 0.0:
+			afford = mini(afford, int(floor(float(economy.resources.stock.get(str(r), 0.0)) / c)))
+	return maxi(0, mini(slots, mini(room, afford)))
+
+
+## Why the drag stopped at `accept_cap`: the first limit that runs out (the same
+## order can_train asks: queue, House room, stock), in the panel's words.
+func cap_reason(id: int, party_id: String) -> String:
+	if not is_barracks(id):
+		return "Not a military building"
+	var trains: Array = catalog.get_type(str(model.get_building(id).type)).get("trains", [])
+	if not trains.has(party_id):
+		var kinds: Array = trains.map(func(k): return str(Armies.PLURAL.get(str(k), str(k))))
+		return "%s trains %s only" % [str(catalog.get_type(str(model.get_building(id).type)).get("name", "This building")), " and ".join(kinds)]
+	var p: Dictionary = army.party_def(party_id)
+	if p.is_empty():
+		return "Unknown party"
+	var slots: int = army.queue_max - queue_of(id).size()
+	if slots <= 0:
+		return "Queue full (%d/%d)" % [queue_of(id).size(), army.queue_max]
+	var per := maxi(1, int(p.get("count", 1)))
+	var room := floori(float(economy.population_capacity() - economy.pop_used()) / float(per))
+	if room <= 0:
+		return "Need a House (pop %d/%d)" % [economy.pop_used(), economy.population_capacity()]
+	var afford := 1 << 30
+	for r in p.cost:
+		var c := float(p.cost[r])
+		if c > 0.0:
+			afford = mini(afford, int(floor(float(economy.resources.stock.get(str(r), 0.0)) / c)))
+	if afford <= 0:
+		return "Need " + economy.amounts_text(economy.resources.missing(p.cost))
+	var cap := mini(slots, mini(room, afford))
+	if slots == cap:
+		return "Queue room: %d more (max %d)" % [cap, army.queue_max]
+	if room == cap:
+		return "House room: %d more (pop %d/%d)" % [cap, economy.pop_used(), economy.population_capacity()]
+	return "Stock pays for %d more: %s each" % [cap, economy.amounts_text(p.cost)]
+
+
+## Queue `n` orders of `party_id` at `id`, all belonging to flag `army_id` (the
+## men join it as they finish). Returns how many were really queued: the panel's
+## own can_train decides each one, so a shortage stops it with the same reasons.
+func enqueue_pull(id: int, party_id: String, n: int, army_id: int) -> int:
+	var made := 0
+	for i in n:
+		if enqueue(id, party_id, army_id) != "":
+			break
+		made += 1
+	return made
+
+
+## Every still-queued order of flag `army_id`, wherever it waits, cancelled and
+## refunded exactly as a demolished Barracks refunds its queue (the panel's
+## cancel path). Returns the number of orders refunded.
+func cancel_army(army_id: int) -> int:
+	if army_id == 0:
+		return 0
+	var n := 0
+	for id in queues.keys():
+		var keep: Array = []
+		for item in queues[id]:
+			if int(item.get("army", 0)) == army_id:
+				_refund(item)
+				n += 1
+			else:
+				keep.append(item)
+		queues[id] = keep
+	if n > 0:
+		economy.resources.changed.emit()
+	return n
 
 
 func tick(delta: float) -> void:
@@ -106,6 +200,10 @@ func tick(delta: float) -> void:
 			var units: Array = army.spawn_party(str(p.unit), n, door_of(id))
 			if units.is_empty():
 				continue   # no room right now: try again next frame
+			var aid := int(q[0].get("army", 0))
+			if aid != 0:
+				for u in units:
+					u["army"] = aid
 			q.pop_front()
 			economy.reserved -= n
 			economy.resources.changed.emit()
@@ -145,14 +243,20 @@ func _on_removed(id: int, _info: Dictionary) -> void:
 	if not queues.has(id):
 		return
 	for item in queues[id]:
-		var p: Dictionary = army.party_def(item.party)
-		var refund: Dictionary = item.get("cost", {})
-		if refund.is_empty():
-			if not item.has("count"):  # v4 saves held the old three-soldier party prices
-				refund = {"food": 20, "wood": 15} if str(item.party) == "melee" else {"food": 20, "wood": 25}
-			else:
-				refund = p.get("cost", {})
-		for r in refund:
-			economy.resources.add(str(r), float(refund[r]))
-		economy.reserved -= int(item.get("count", 3))
+		_refund(item)
 	queues.erase(id)
+
+
+## Return one queued order's cost and the place it held (the same numbers the
+## panel's cancel and a demolished Barracks give back).
+func _refund(item: Dictionary) -> void:
+	var p: Dictionary = army.party_def(item.party)
+	var refund: Dictionary = item.get("cost", {})
+	if refund.is_empty():
+		if not item.has("count"):  # v4 saves held the old three-soldier party prices
+			refund = {"food": 20, "wood": 15} if str(item.party) == "melee" else {"food": 20, "wood": 25}
+		else:
+			refund = p.get("cost", {})
+	for r in refund:
+		economy.resources.add(str(r), float(refund[r]))
+	economy.reserved -= int(item.get("count", 3))

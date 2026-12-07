@@ -1,12 +1,11 @@
 extends Node2D
 ## The world flags (armies.gd): a pole with cloth in the army's colour and the
-## number of its living soldiers above it, drawn above the map. While the ring
-## is being dragged it shows the ring and, above the pointer, the number of
-## soldiers the army will hold; while a flag is being pulled out of a Barracks
-## it shows the flag following the pointer.
+## number of its living soldiers above it, drawn above the map. While a flag is
+## being pulled out of a military building it shows the flag under the pointer
+## with the count the drag will give, and the sizing ring around the building.
 ##
 ## Input lives in grid_view.gd (it owns the mouse); this node only draws, and
-## reads `drag_*` / `pull_*`, which grid_view sets.
+## reads `pull_*`, which grid_view sets.
 
 const TILE := 16
 const POLE_H := 11
@@ -24,12 +23,12 @@ var army: Node2D            ## army.gd: its tiny digit font draws the numbers
 ## town: every flag, at its own tile.
 var source: Node2D = null
 
-## Ring drag (grid_view): the flag being sized and where the pointer is.
-var drag_id := 0
-var drag_pos := Vector2.ZERO
-## Pull (grid_view): the kind of flag being dragged off a Barracks, where it is.
+## Pull (grid_view): the kind of flag being dragged off a building, where it is,
+## where the building's centre (the ring) is, and the count the drag gives.
 var pull_kind := ""
 var pull_pos := Vector2.ZERO
+var pull_origin := Vector2.ZERO
+var pull_count := 0
 
 
 func setup(p_armies: Armies, p_army: Node2D) -> void:
@@ -40,7 +39,7 @@ func setup(p_armies: Armies, p_army: Node2D) -> void:
 
 
 func _process(_delta: float) -> void:
-	if source != null or drag_id != 0 or pull_kind != "":
+	if source != null or pull_kind != "":
 		queue_redraw()
 
 
@@ -52,10 +51,21 @@ func _draw() -> void:
 		if at == Vector2.INF:
 			continue
 		_draw_flag(f, at, _count(f))
-	if pull_kind != "" and (armies == null or armies.free_count(pull_kind) > 0):
-		_draw_flag({"id": 0, "kind": pull_kind, "colour": _kind_colour(pull_kind)}, pull_pos, 1, 0.75)
-	if drag_id != 0:
-		_draw_ring()
+	if pull_kind != "" and pull_count > 0:
+		_draw_pull()
+
+
+## The pulled flag: the sizing ring around the building, the ghost flag under
+## the pointer, and the number it will hold above it.
+func _draw_pull() -> void:
+	var r: float = Armies.ring_radius(pull_count)
+	_dashed_circle(pull_origin, r, COL_RING)
+	_dashed_circle(pull_origin, r + 1.0, COL_RING_SHADE)
+	_draw_flag({"id": 0, "kind": pull_kind, "colour": _kind_colour(pull_kind)}, pull_pos, pull_count, 0.75)
+	if army != null:
+		var text := str(pull_count)
+		var w: int = army.text_width(text)
+		army._draw_text(text, pull_pos + Vector2(-floori(w / 2.0), -12), self)
 
 
 ## Where this view stands flag `f`: the town flag's own tile, or (in a dungeon)
@@ -109,22 +119,7 @@ func _draw_flag(f: Dictionary, at: Vector2, n: int, alpha := 1.0) -> void:
 
 
 ## The ring as wide as dragging to that size gives, and the number above the
-## pointer: "5" = it will hold 5 soldiers; "0" = letting go disbands it.
-func _draw_ring() -> void:
-	var f: Dictionary = armies.flag_of(drag_id)
-	if f.is_empty():
-		return
-	var c: Vector2 = armies.center_of(f.tile)
-	var n: int = armies.size_for_distance(drag_pos.distance_to(c))
-	var r: float = Armies.ring_radius(n)
-	_dashed_circle(c, r, COL_RING)
-	_dashed_circle(c, r + 1.0, COL_RING_SHADE)
-	if army != null:
-		var text := str(n)
-		var w: int = army.text_width(text)
-		army._draw_text(text, drag_pos + Vector2(-floori(w / 2.0), -12), self)
-
-
+## pointer: "5" = it will hold 5 soldiers.
 func _dashed_circle(c: Vector2, r: float, col: Color) -> void:
 	var steps := maxi(24, int(r * 3.0))
 	var last := c + Vector2(r, 0)

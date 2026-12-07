@@ -20,7 +20,7 @@ func _cleanup() -> void:
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	_cleanup()
-	check(SaveGame.VERSION == 13, "save version is 13 (armies)")
+	check(SaveGame.VERSION == 14, "save version is 14 (armies, pending)")
 	await _test_first_flags()
 	await _test_resize_and_limits()
 	await _test_deaths_and_selection()
@@ -203,7 +203,7 @@ func _test_save_and_load() -> void:
 	var why := SaveGame.write(FILE, state)
 	check(why == "", "the save is written (%s)" % why)
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == 13, "it reads back as version 13")
+	check(read.ok and int(read.version) == 14, "it reads back as version 14")
 	var m2: Node = await new_main()
 	m2.set_process(false)
 	m2.army.animate = false

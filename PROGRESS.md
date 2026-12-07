@@ -1,5 +1,29 @@
 # Corner Kingdoms: progress
 
+## Barracks pull and wolf plan (2026-12-07, Hermes/DeepSeek)
+
+Goal: an army is made by clicking a Barracks / Archery Range, clicking it again, then dragging: the distance sets the count, the men are paid for and queued at that building, and the flag fills as they train. The ring gesture is gone; a flag is disbanded by dragging it onto its own military building. Plus a design-only wolf creature plan (no code).
+
+### Done
+- **Step 1 read-only check.** `main` at 3308627, clean except the 4 untracked `screenshots/wall_*` and `tests/wall_shot_v.gd.uid` (left alone). Baseline: `test_army_flags` 28 passed, `test_two_barracks` 50 passed, both 0 failed.
+- **Step 2 failing test first.** `tests/test_army_pull.gd` failed on the old tree for the right reasons: version 13, no `armed_building`, and a drag with no free soldiers made no flag. Now 42 passed.
+- **Steps 3-6: input + count + pay/queue + disband.** `grid_view` no longer has `FLAG_RING`: a first press on a training building arms it (roof flag lifted, `armed_building`), the second press starts `FLAG_PULL`, motion sets the count, release plants the flag through `Armies.create_pending` and `Barracks.enqueue_pull`. A placed flag drags as `FLAG_MOVE`; dropped on a building that trains its kind it cancels its orders (`Barracks.cancel_army`, the panel's refund path) and disbands.
+- **Step 7 save.** Flags carry `pending`; `SaveGame.VERSION` 13 -> **14**; the pins in `test_save_v6/v7/v8` and `test_armies` say 14. A v13 flag (no `pending`) loads with 0, tested in `test_army_pull`.
+- **Ported suites:** `test_army_flags` 36 passed (was 28: ring drag replaced with "a placed flag drag no longer sizes it" and drop-on-building disband), `test_two_barracks` 51 passed (was 50: pulls now queue instead of drafting free men; roof flags no longer depend on the free pool), `test_armies` 57 and `test_touch` 20 unchanged and green. `flags_shot.gd` now shoots `_pull.png`.
+
+### Next
+- Full suite loop, portrait pull screenshot, web + Windows builds, then `WOLF_CREATURE_PLAN.md`.
+
+### Decisions
+- The drag maximum is `min(free queue slots, what the stock pays for, House room)` at that building, computed by `Barracks.accept_cap`; the pulled flag takes no free soldiers.
+- A pull always makes at least 1 soldier; `size_for_distance` stays the count curve (0 was the old ring's disband).
+- Armed state is a grid_view field; a press elsewhere disarms. The roof flag is lifted while armed.
+- Disbanding by drop is allowed on any military building that trains the flag's kind (buildings have no saved kind-specific origin id).
+- Save: flags gain `pending`; `SaveGame.VERSION` 13 -> 14; a v13 flag loads with `pending` 0.
+
+### Unverified
+- (nothing yet)
+
 ## Merge and release (2026-12-07, Hermes/DeepSeek)
 
 Goal: every branch with work not in `main` merged, all suites green, web + Windows builds rebuilt and published.

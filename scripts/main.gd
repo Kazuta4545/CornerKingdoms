@@ -376,6 +376,7 @@ func _wire_town(t: RefCounted) -> void:
 	t.view.tool_cancel_requested.connect(func(): toolbar.deselect())
 	t.view.building_clicked.connect(_on_building_clicked)
 	t.view.ground_clicked.connect(close_barracks)
+	t.view.action_done.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
 	t.model.building_placed.connect(_on_building_placed.bind(i))
 	t.model.building_removed.connect(_on_building_removed.bind(i))
 	t.army.soldiers_changed.connect(_on_soldiers_changed.bind(i))
@@ -399,6 +400,7 @@ func _town_at(i) -> RefCounted:
 
 
 func _on_trained(_id: int, units: Array, i: int) -> void:
+	_town_at(i).armies.joined(units)   # the men join the flag that ordered them
 	_town_at(i).notify("%d soldiers ready" % units.size(), MESSAGE_SECONDS)
 
 
@@ -782,7 +784,7 @@ func open_barracks_row(id: int) -> void:
 				"Cost: " + economy.amounts_text(p.cost),
 				"Trains in %ds, +1 pop" % int(p.train_seconds),
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
-				"Free for a flag: %d" % armies.free_count(str(p.id)),
+				"Flag pull: up to %d now" % barracks.accept_cap(id, str(p.id)),
 			]),
 			"on_press": func(): _train(id, str(p.id)),
 			"label": str(p.id).capitalize(),

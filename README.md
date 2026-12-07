@@ -21,8 +21,8 @@ The window opens in the bottom-right corner. Drag the six-dot grip (bottom right
 | 1-9 or toolbar | pick a building, left click to place |
 | X | Demolish tool (half refund) |
 | Left click a flag (world or corner) | select its army; a second click moves the camera to it |
-| Drag off a Barracks / Archery Range | pull a flag out and make an army of that building's kind |
-| Drag the ring around a flag | size the army (the number follows the pointer; 0 disbands it) |
+| Click a Barracks / Archery Range, click it again, then drag | pull a flag: how far you drag sets how many men, paid for and queued at that building |
+| Drag a flag onto its own Barracks / Archery Range | disband the army and refund its still-queued orders |
 | Right click | the whole selected army: move / attack; on a cleared cave: send it into its dungeon |
 | Shift + right click | queue a ground waypoint: the army walks the route in order |
 | Q / E | select the next Shieldman / Archer army |
@@ -35,7 +35,7 @@ The window opens in the bottom-right corner. Drag the six-dot grip (bottom right
 
 Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoint, two-finger drag = scroll.
 
-Soldiers are only ever commanded as armies: a soldier can't be selected or ordered on his own. Each army has one kind (Shieldmen or Archers, picked by the building the flag came from), its own colour, and its count above the flag. A building shows a small flag on its roof while it has free soldiers of its kind; with none there is no flag and the game says why.
+Soldiers are only ever commanded as armies: a soldier can't be selected or ordered on his own. Each army has one kind (Shieldmen or Archers, picked by the building the flag came from), its own colour, and its count above the flag. A training building shows a small flag on its roof: click it, click it again and drag to pull an army (the drag sets its size, paid for and queued there); drag the flag back onto that building to disband it.
 
 ### Villagers, jobs, impressiveness and desires
 - **Villagers are a pool.** Farms, Woodcutters, Quarries and Markets only offer job slots (Farmer, Woodcutter, Miner, Trader). Press **V** (or the People button, which shows how many are idle) and use **+ / -** (hold to repeat) to send villagers to work; a job makes what its filled slots make. Newcomers start idle.
@@ -46,7 +46,7 @@ Soldiers are only ever commanded as armies: a soldier can't be selected or order
 
 ### Soldiers, walls and raids
 - **Training**: the **Barracks** trains Shieldmen (7 Food, 5 Wood) and the **Archery Range** trains Archers (7 Food, 9 Wood), one at a time, 4 seconds each. Both unlock with 2 Houses. The building a flag is pulled from decides the army's kind.
-- **Armies**: pull a flag off a Barracks or Archery Range to make an army (up to 4), drag the ring around it to set its size, and click the flag (in the world or the corner) to select it. Newly trained soldiers are free: they defend the town until a flag takes them.
+- **Armies**: click a Barracks or Archery Range, click it again and drag: the drag sets how many men the flag will hold (paid for and queued at that building), and the flag fills as they finish training. Up to 4 armies; click a flag (in the world or the corner) to select it. Drag a flag onto its own military building to disband it and refund its still-queued orders. Soldiers trained from the panel wait free and defend the town on their own; a pulled flag brings its own men.
 - **Walls**: the Wall (5 Wood, on the toolbar after the Road) blocks walking, but your soldiers can climb a wall and walk along connected sections, one soldier per section. Archers get +1 range on a wall.
 - **Tech tree**: build a Research hall and study techs (click it; tabs Tier 1 / 2 / 3). Tier 2 and 3 techs each need two earlier techs. **Stone Walls** unlocks the Stone Wall (2 Stone, 70 HP) and the **Gate**: soldiers and villagers walk through a Gate, raiders can't, so they break a wall or the gate instead. **Watchtowers** unlocks the Watchtower (shoots raiders within 5 tiles). Also: Granary (Storehouses +50%), Veterans (soldiers +2 HP), Field Medics (soldiers heal twice as fast), Delving (dungeon rewards +25%), Bulk Orders (buildings cost 15% less), Wide Banners (influence +1 tile).
 - **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About five minutes after you place your Keep it starts sending raiding parties (3 raiders at first, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select their flag (Q / E or the corner) and right click to send them somewhere else.

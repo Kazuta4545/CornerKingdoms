@@ -1,8 +1,11 @@
 extends "res://tests/test_base.gd"
-## The world flag, driven by real mouse events (HERMES_BRIEF step 4): dragging a
-## flag out of a Barracks makes an army, dragging its ring sizes it (the number
-## follows the pointer), clicking it selects it, right click orders the whole
-## army - and no click or drag anywhere selects a single soldier.
+## The world flag, driven by real mouse events: clicking a military building
+## arms its roof flag, a second click-and-drag pulls it (its orders paid for and
+## queued at that building), the flag fills as they train, clicking it selects
+## it and right click orders the whole army - and no click or drag anywhere
+## selects a single soldier. The old ring gesture is gone: dragging a placed
+## flag no longer sizes it, and dropping it on its own military building
+## disbands it.
 ##   godot --headless --path . -s res://tests/test_army_flags.gd
 
 const PATH := "user://test_army_flags.cfg"
@@ -22,6 +25,11 @@ func _initialize() -> void:
 	main.raids.set_process(false)
 	a = main.armies
 	main.toolbar.deselect()   # no building tool in hand: a press is the flag's
+	for r in main.economy.resources.ids:
+		main.economy.resources.caps[r] = 1.0e9
+		main.economy.resources.stock[r] = 5000.0
+	main.economy.base_population = 200
+	main.army.queue_max = 60
 	await _tests()
 	main.queue_free()
 	finish("army flag tests")
@@ -56,8 +64,17 @@ func find_spot(size: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## The gesture: arm with the first click, grab and drag with the second.
+func pull_to(bar_px: Vector2, bid: int, target: Vector2i) -> Dictionary:
+	var before: int = a.flags.size()
+	click(MOUSE_BUTTON_LEFT, scr(bar_px))
+	check(main.view.armed_building == bid, "a first click arms the building")
+	drag(scr(bar_px), tile(target.x, target.y))
+	return a.flags[before] if a.flags.size() > before else {}
+
+
 func _tests() -> void:
-	# Somewhere to stand: 6 Shieldmen and 4 Archers, free.
+	# Somewhere to stand: 6 Shieldmen and 4 Archers, free (a pull drafts nobody).
 	var b: Rect2i = main.model.bounds
 	var mid := Vector2i(main.camera.cam / 16.0)
 	var tiles: Array = main.army.free_tiles_near(mid + Vector2i(-6, 4), 10, [], null, 900, true)
@@ -75,46 +92,62 @@ func _tests() -> void:
 	var spot := find_spot(size)
 	check(spot != Vector2i(-1, -1), "a clear block for the Barracks")
 	main.model.place("barracks", spot, size)
+	var bid: int = main.model.building_at(spot)
 	var bar_px: Vector2 = (Vector2(spot) + Vector2(size) / 2.0) * 16.0
 	check(main.catalog.get_type("barracks").has("trains"), "the Barracks is the building that makes armies")
 
-	# 1. Drag a flag out of it and drop it on open ground.
+	# 1. Click, click, drag: one empty flag with its orders paid for.
 	var drop := spot + Vector2i(size.x + 2, 0)
-	drag(scr(bar_px), tile(drop.x, drop.y))
-	check(a.flags.size() == 1, "dragging off the Barracks made a flag (%d)" % a.flags.size())
-	if a.flags.is_empty():
+	var dist := bar_px.distance_to(Vector2(drop.x * 16 + 8, drop.y * 16 + 8))
+	var want: int = a.size_for_distance(dist)
+	var food0 := float(main.economy.resources.stock["food"])
+	var f: Dictionary = pull_to(bar_px, bid, drop)
+	check(not f.is_empty(), "dragging off the Barracks made a flag (%d)" % a.flags.size())
+	if f.is_empty():
 		return
-	var f: Dictionary = a.flags[0]
-	check(str(f.kind) == "melee", "a plain drag pulls Shieldmen (%s)" % f.kind)
-	check(a.count_of(int(f.id)) == 1, "it starts with 1 soldier (%d)" % a.count_of(int(f.id)))
-	check(a.selected_id == int(f.id), "the new flag is selected")
-	check(main.army.selected_units().size() == 1, "so its soldier is the selection")
+	var id := int(f.id)
+	check(str(f.kind) == "melee", "a Barracks pull is Shieldmen (%s)" % f.kind)
+	check(a.count_of(id) == 0, "it starts empty (%d soldiers)" % a.count_of(id))
+	check(a.pending_of(id) == want, "%d on order (%d)" % [a.pending_of(id), want])
+	check(main.barracks.queue_of(bid).size() == want, "the Barracks queued them all (%d)" % main.barracks.queue_of(bid).size())
+	check(main.barracks.queue_of(bid).all(func(item): return int(item.get("army", 0)) == id),
+		"every order belongs to the flag")
+	check(is_equal_approx(float(main.economy.resources.stock["food"]), food0 - 7.0 * want),
+		"the men were paid for at once (%dF)" % int(food0 - float(main.economy.resources.stock["food"])))
+	check(a.selected_id == id, "the new flag is selected")
 
-	# 2. Dragging its ring out sizes it.
+	# 2. The count rises as they train; dragging a placed flag no longer sizes it.
+	for i in 3:
+		main.barracks.tick(4.0)
+	await frames(2)
+	check(a.count_of(id) == 3 and a.pending_of(id) == want - 3,
+		"three came out: 3 up, %d pending" % a.pending_of(id))
+	check(main.army.selected_units().size() == 3, "and a selected flag's new soldiers are selected too")
 	var centre: Vector2 = a.center_of(f.tile)
-	var out: Vector2 = centre + Vector2(a.ring_radius(4) + 2, 0)
-	drag(scr(centre), scr(out))
-	check(a.count_of(int(f.id)) == a.size_for_distance(a.ring_radius(4) + 2), "the ring drag set the size (%d for a %d px ring)" % [a.count_of(int(f.id)), int(a.ring_radius(4) + 2)])
-	check(a.count_of(int(f.id)) >= 3, "dragging out took more soldiers (%d)" % a.count_of(int(f.id)))
-	# Dragging it back in to nothing disbands.
-	drag(scr(centre), scr(centre + Vector2(4, 0)))
-	check(a.flags.is_empty(), "dragging to the flag itself (size 0) disbands it (%d flags)" % a.flags.size())
+	drag(scr(centre), scr(centre + Vector2(a.ring_radius(4) + 2, 0)))
+	check(a.count_of(id) == 3 and not a.flag_of(id).is_empty(),
+		"dragging a placed flag on open ground no longer sizes or disbands it")
+	check(a.pending_of(id) == want - 3, "nor touches its orders (%d)" % a.pending_of(id))
 
-	# 3. A tap on the Barracks still opens it (no flag made by a click).
-	var flags_before: int = a.flags.size()
-	click(MOUSE_BUTTON_LEFT, scr(bar_px))
-	check(a.flags.size() == flags_before, "a click on the Barracks makes no flag")
-	check(main.open_barracks != GridModel.NO_BUILDING, "a click on the Barracks opens its panel")
-	main.close_barracks()
+	# 3. Dropped on its own Barracks it disbands and cancels its orders.
+	drag(scr(centre), scr(bar_px))
+	check(a.flags.is_empty(), "dragging the flag onto its Barracks disbands it (%d flags)" % a.flags.size())
+	check(main.barracks.queue_of(bid).is_empty(), "and its queued orders are cancelled")
 
 	# 4. Make one with the drag again, then select it by clicking the flag.
-	drag(scr(bar_px), tile(drop.x, drop.y))
-	var f2: Dictionary = a.flags[0]
+	var f2: Dictionary = pull_to(bar_px, bid, drop + Vector2i(0, 2))
+	check(not f2.is_empty(), "a second pull made a flag")
+	if f2.is_empty():
+		return
+	for i in 3:
+		main.barracks.tick(4.0)
+	await frames(2)
+	var id2 := int(f2.id)
 	a.clear_selection()
 	check(a.selected_id == 0 and main.army.selected_units().is_empty(), "nothing selected")
 	click(MOUSE_BUTTON_LEFT, scr(a.center_of(f2.tile)))
-	check(a.selected_id == int(f2.id), "a click on the world flag selects the army")
-	check(main.army.selected_units().size() == 1, "its 1 soldier is selected")
+	check(a.selected_id == id2, "a click on the world flag selects the army")
+	check(main.army.selected_units().size() == 3, "its 3 trained soldiers are selected")
 
 	# 5. Clicking a soldier does nothing special; nor does dragging a box.
 	var soldier: Dictionary = main.army.soldiers().filter(func(u): return int(u.get("army", 0)) == 0)[0]
@@ -126,27 +159,27 @@ func _tests() -> void:
 	check(main.army.selected_units().is_empty(), "dragging a box over soldiers selects nothing (%d)" % main.army.selected_units().size())
 
 	# 6. Orders go to the whole army, not to one soldier.
-	a.select(int(f2.id))
+	a.select(id2)
 	var target := spot + Vector2i(size.x + 6, 4)
 	var before_orders: int = main.army.soldiers().filter(func(u): return u.order == "move").size()
 	click(MOUSE_BUTTON_RIGHT, tile(target.x, target.y))
-	var moving: int = a.soldiers_of(int(f2.id)).filter(func(u): return not u.path.is_empty() or u.order == "move").size()
-	check(moving == a.count_of(int(f2.id)), "every soldier of the army took the move order (%d of %d)" % [moving, a.count_of(int(f2.id))])
-	check(main.army.soldiers().filter(func(u): return u.order == "move").size() == before_orders + a.count_of(int(f2.id)), "no free soldier was ordered")
+	var moving: int = a.soldiers_of(id2).filter(func(u): return not u.path.is_empty() or u.order == "move").size()
+	check(moving == a.count_of(id2), "every soldier of the army took the move order (%d of %d)" % [moving, a.count_of(id2)])
+	check(main.army.soldiers().filter(func(u): return u.order == "move").size() == before_orders + a.count_of(id2), "no free soldier was ordered")
 
 	# 7. Q / E cycle the armies of a kind.
-	drag(scr(bar_px), tile(drop.x, drop.y + 2))
+	pull_to(bar_px, bid, drop + Vector2i(0, 4))
 	check(a.flags.size() == 2, "a second army exists (%d)" % a.flags.size())
 	var first: int = a.cycle("melee")
 	var second: int = a.cycle("melee")
 	check(first != 0 and second != 0 and first != second, "Q/E step through Shieldman armies (%d then %d)" % [first, second])
 	check(a.cycle("ranged") == 0, "with no Archer army, E selects none")
 
-	# 8. Its flag and corner icon work in the dungeon view too (step 5).
-	var id: int = a.cycle("melee")
-	a.resize(id, 2)
+	# 8. Its flag and corner icon work in the dungeon view too.
+	var id3: int = a.cycle("melee")
+	a.resize(id3, 2)
 	var w: Node2D = main.dungeons.world("hollow")
-	for u in a.units_in(main.army, id):
+	for u in a.units_in(main.army, id3):
 		main.army.remove_unit(u)
 		w.enter(u)
 	main.dungeons.show_view("hollow")
@@ -157,10 +190,10 @@ func _tests() -> void:
 	check(w.flags != null and w.flags.source == w.army, "the dungeon draws its own world flag")
 	a.clear_selection()
 	click(MOUSE_BUTTON_LEFT, shown2[0].button.get_global_rect().get_center())
-	check(a.selected_id == id and w.army.selected_units().size() == 2,
+	check(a.selected_id == id3 and w.army.selected_units().size() == 2,
 		"the corner flag selects the army down in the dungeon")
 	a.clear_selection()
-	var mine: Array = a.units_in(w.army, id)
+	var mine: Array = a.units_in(w.army, id3)
 	click(MOUSE_BUTTON_LEFT, scr(mine[0].pos + Vector2(0, 60)))
 	check(w.army.selected_units().is_empty(), "clicking the dungeon floor (not the flag) selects nothing")
 	w.army.clear_selection()

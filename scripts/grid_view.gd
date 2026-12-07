@@ -10,10 +10,12 @@ extends Node2D
 ##   building selected   left click / drag places (top-left tile at the cursor)
 ##   Demolish tool       left click / drag removes (refund: see Economy)
 ##   no tool             left click selects a FLAG (an army, armies.gd), or
-##                       opens a Barracks; a soldier click does nothing.
-##                       Dragging a flag drags its ring: the number follows the
-##                       pointer and the army is sized (0 = disband). Dragging
-##                       off a Barracks pulls a new flag out of it.
+##                       opens a Barracks. A first click on a Barracks /
+##                       Archery Range also arms its roof flag (lifted); a
+##                       second press on it grabs the flag and the drag sets the
+##                       count: the release plants it, paid for and queued at
+##                       that building. Dragging a placed flag onto its own
+##                       military building disbands it and refunds its queue.
 ##   right click         with a tool: drops the tool; Shift appends a ground
 ##                       waypoint; on a cleared cave: sends
 ##                       the selected soldiers into its dungeon; else orders
@@ -54,10 +56,12 @@ const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
 const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
 const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
 
-enum Drag { NONE, PLACE, REMOVE, FLAG_RING, FLAG_PULL }
+enum Drag { NONE, PLACE, REMOVE, FLAG_PULL, FLAG_MOVE }
 
 ## Why the last place/remove attempt failed ("Need 5W", "Outside influence"...).
 signal action_blocked(reason: String)
+## Something happened that is worth saying (an army disbanded, a hint).
+signal action_done(text: String)
 ## Left click on a building with no tool (main opens the Barracks panel).
 signal building_clicked(id: int)
 ## Right click while a tool is selected: main drops the tool.
@@ -73,6 +77,12 @@ var army: Node2D                    ## optional: army.gd (selection + orders)
 ## Optional: armies.gd (the flags). With it, the world flag is the only way to
 ## select soldiers; without it nothing about selection changes (bare test rigs).
 var armies: Armies
+## Optional: barracks.gd, the queues and the pull's cap (free slots, stock,
+## House room).
+var barracks: Barracks
+## The military building whose roof flag is lifted and waiting for the second
+## press that grabs it (NO_BUILDING = none).
+var armed_building: int = GridModel.NO_BUILDING
 ## Optional: flags_view.gd, drawn above the units.
 var flags: Node2D
 ## Optional: func(building id) -> String, the flag kind a Barracks pulls
@@ -118,6 +128,11 @@ var _press_screen := Vector2.ZERO    ## ... and its window px (click vs drag)
 var _press_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when a finger pressed
 var _press_on_map := false           ## the last left press was on the map (not the HUD)
 var _pull_kind := ""                 ## the kind of the flag being pulled off a building
+var _pull_building: int = GridModel.NO_BUILDING
+var _pull_cap := 0                   ## most orders the building accepts now
+var _pull_origin := Vector2.ZERO     ## its centre (the drag distance starts here)
+var _cap_said := false               ## the "why it stopped" line was said once
+var _flag_drag_id := 0               ## the placed flag being dragged (to disband)
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -235,14 +250,21 @@ func clear_hover() -> void:
 	_set_hover(NO_CELL)
 
 
-## Stop any drag (the pause menu opening mid-drag).
+## Stop any drag (the pause menu opening mid-drag) and put the roof flag down.
 func cancel_drag() -> void:
 	_drag = Drag.NONE
 	_press_on_map = false
-	if flags:
-		flags.drag_id = 0
-		flags.pull_kind = ""
+	_pull_building = GridModel.NO_BUILDING
 	_pull_kind = ""
+	_pull_cap = 0
+	_cap_said = false
+	_flag_drag_id = 0
+	if flags:
+		flags.pull_kind = ""
+		flags.pull_count = 0
+	if armed_building != GridModel.NO_BUILDING:
+		armed_building = GridModel.NO_BUILDING
+		queue_redraw()
 	clear_hover()
 
 
@@ -251,7 +273,7 @@ func _notification(what: int) -> void:
 		if army:
 			army.hover_uid = 0
 		_press_on_map = false
-		if _drag != Drag.FLAG_RING and _drag != Drag.FLAG_PULL:
+		if _drag != Drag.FLAG_MOVE and _drag != Drag.FLAG_PULL:
 			_drag = Drag.NONE
 		clear_hover()
 
@@ -263,10 +285,8 @@ func _input(event: InputEvent) -> void:
 	# highlight hides over the toolbar and a drag never gets stuck on.
 	if event is InputEventMouseMotion:
 		var world: Vector2 = make_input_local(event).position
-		if _drag == Drag.FLAG_RING and flags:
-			flags.drag_pos = world
-		elif _drag == Drag.FLAG_PULL and flags:
-			flags.pull_pos = world
+		if _drag == Drag.FLAG_PULL:
+			_update_pull(world)
 		if army:
 			army.hover_uid = 0 if over_ui(event.position) else int(army.unit_at(world).get("uid", 0))
 		if over_ui(event.position):
@@ -337,9 +357,11 @@ func _above_map_bottom(world: Vector2) -> Vector2:
 	return Vector2(world.x, minf(world.y, limit))
 
 
-## A left press with no tool in hand: a flag starts its ring drag (and is
-## selected), a Barracks starts pulling a flag, anything else waits for the
-## release (a click) and a drag on open ground does nothing.
+## A left press with no tool in hand: a flag starts its drag (selects; dropped
+## on its own military building it disbands), a military building is armed on
+## the first press (its panel opens on release) and grabbed on the second, and
+## anything else waits for the release (a click) and a drag on open ground does
+## nothing.
 func _press_begin(world: Vector2, event: InputEvent) -> void:
 	_press_world = world
 	_press_screen = event.position
@@ -347,71 +369,155 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 	_press_on_map = true
 	var f: Dictionary = armies.flag_at(world) if armies else {}
 	if not f.is_empty():
-		_drag = Drag.FLAG_RING
+		_drag = Drag.FLAG_MOVE
+		_flag_drag_id = int(f.id)
 		armies.select(int(f.id))
-		if flags:
-			flags.drag_id = int(f.id)
-			flags.drag_pos = world
 		return
 	var cell := _cell_at(world)
 	if cell != NO_CELL and armies:
 		var id := model.building_at(cell)
 		if id != GridModel.NO_BUILDING and catalog.get_type(str(model.get_building(id).type)).has("trains"):
-			_drag = Drag.FLAG_PULL
-			_pull_kind = str(flag_kind_for.call(id)) if flag_kind_for.is_valid() else "melee"
-			# No free soldiers of that kind: there is no flag on the roof, and the
-			# drag shows none. Letting go says why (armies.can_create).
-			if flags and armies.free_count(_pull_kind) > 0:
-				flags.pull_kind = _pull_kind
-				flags.pull_pos = world
+			if id == armed_building:
+				_begin_pull(id, world)
+			else:
+				armed_building = id
+				queue_redraw()
+				_drag = Drag.NONE
 			return
+	if armed_building != GridModel.NO_BUILDING:
+		armed_building = GridModel.NO_BUILDING
+		queue_redraw()
 	_drag = Drag.NONE
 
 
-## The left button went up: a drag sizes the army / drops the pulled flag; a
-## click selects the flag under it (already done on the press), opens a
-## building, or clears the selection on open ground.
+## The second press: grab the armed building's roof flag. The count follows the
+## pointer's distance from the building's centre, capped at what it accepts now.
+func _begin_pull(id: int, world: Vector2) -> void:
+	_drag = Drag.FLAG_PULL
+	_pull_building = id
+	_pull_kind = str(flag_kind_for.call(id)) if flag_kind_for.is_valid() else "melee"
+	_pull_origin = building_center(id)
+	_pull_cap = barracks.accept_cap(id, _pull_kind) if barracks != null else 0
+	_cap_said = false
+	if flags:
+		flags.pull_origin = _pull_origin
+		flags.pull_kind = _pull_kind if _pull_cap > 0 else ""
+		flags.pull_count = 0
+	_update_pull(world)
+
+
+func _update_pull(world: Vector2) -> void:
+	if flags == null:
+		return
+	flags.pull_pos = world
+	if _pull_cap <= 0:
+		flags.pull_kind = ""
+		flags.pull_count = 0
+		return
+	var want: int = armies.size_for_distance(world.distance_to(_pull_origin))
+	var n := clampi(want, 1, _pull_cap)
+	flags.pull_kind = _pull_kind
+	flags.pull_count = n
+	if want > _pull_cap and not _cap_said:
+		_cap_said = true
+		if barracks != null:
+			action_blocked.emit(barracks.cap_reason(_pull_building, _pull_kind))
+
+
+## The centre of building `id` in world pixels (a 2x2 building's middle).
+func building_center(id: int) -> Vector2:
+	var info := model.get_building(id)
+	return Vector2(info.origin * TILE) + Vector2(info.size * TILE) / 2.0
+
+
+## The left button went up: a drag plants the pulled flag / disbands a dragged
+## one; a click on a flag selects it (already done on the press), on a building
+## opens it, on open ground clears the selection.
 func _finish_left(world: Vector2, screen: Vector2, additive: bool) -> void:
 	world = _above_map_bottom(world)
 	var was := _drag
 	_drag = Drag.NONE
 	var dragged := screen.distance_to(_press_screen) > _press_slop
-	if was == Drag.FLAG_RING:
-		var id: int = flags.drag_id if flags else 0
-		if flags:
-			flags.drag_id = 0
-		if dragged and armies and id != 0:
-			var f: Dictionary = armies.flag_of(id)
-			if not f.is_empty():
-				var n: int = armies.size_for_distance(world.distance_to(armies.center_of(f.tile)))
-				armies.resize(id, n)
-		return
 	if was == Drag.FLAG_PULL:
-		var kind := _pull_kind
-		_pull_kind = ""
-		if flags:
-			flags.pull_kind = ""
-		if not dragged:
-			_open_building_at(world)      # a tap on the Barracks is still "open it"
-			return
-		if armies:
-			var tile := _cell_at(world)
-			if tile == NO_CELL or not army.walkable(tile):
-				action_blocked.emit("Drop the flag on open ground")
-				return
-			var why := armies.can_create(kind)
-			if why != "":
-				action_blocked.emit(why)
-				return
-			var f: Dictionary = armies.create(kind, tile, 1)
-			if not f.is_empty():
-				armies.select(int(f.id))
+		_finish_pull(world, dragged)
+		return
+	if was == Drag.FLAG_MOVE:
+		_finish_flag_drag(world, dragged)
 		return
 	if dragged:
 		return   # a drag on open ground: nothing (there is no box select any more)
 	if additive:
 		return
 	_open_building_at(world)
+
+
+## The release of a pull: plant the flag, pay for and queue its orders at the
+## building. A tap (no drag) keeps the roof flag armed and says what to do.
+func _finish_pull(world: Vector2, dragged: bool) -> void:
+	var bid := _pull_building
+	var kind := _pull_kind
+	var cap := _pull_cap
+	var origin := _pull_origin
+	_pull_building = GridModel.NO_BUILDING
+	_pull_kind = ""
+	_pull_cap = 0
+	_cap_said = false
+	if flags:
+		flags.pull_kind = ""
+		flags.pull_count = 0
+	if not dragged:
+		action_done.emit("Drag the flag to set the army's size")
+		return
+	armed_building = GridModel.NO_BUILDING
+	queue_redraw()
+	if barracks == null:
+		action_blocked.emit("This building cannot train")
+		return
+	if cap <= 0:
+		action_blocked.emit(barracks.cap_reason(bid, kind))
+		return
+	var tile := _cell_at(world)
+	if tile == NO_CELL or not army.walkable(tile):
+		action_blocked.emit("Drop the flag on open ground")
+		return
+	var n := clampi(armies.size_for_distance(world.distance_to(origin)), 1, cap)
+	var f: Dictionary = armies.create_pending(kind, tile, n)
+	if f.is_empty():
+		action_blocked.emit("At most %d armies" % armies.max_armies)
+		return
+	var queued: int = barracks.enqueue_pull(bid, kind, n, int(f.id))
+	if queued <= 0:
+		armies.disband(int(f.id))
+		action_blocked.emit(barracks.cap_reason(bid, kind))
+		return
+	if queued < n:
+		armies.set_pending(int(f.id), queued)
+		action_blocked.emit(barracks.cap_reason(bid, kind))
+	armies.select(int(f.id))
+
+
+## The release of a placed flag dragged somewhere: onto a military building
+## that trains its kind it disbands, cancelling and refunding its queued orders.
+func _finish_flag_drag(world: Vector2, dragged: bool) -> void:
+	var id := _flag_drag_id
+	_flag_drag_id = 0
+	if not dragged or id == 0 or armies == null:
+		return
+	var f: Dictionary = armies.flag_of(id)
+	if f.is_empty():
+		return
+	var cell := _cell_at(world)
+	var bid := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
+	var trains: Array = []
+	if bid != GridModel.NO_BUILDING:
+		trains = catalog.get_type(str(model.get_building(bid).type)).get("trains", [])
+	if trains.has(str(f.kind)) and barracks != null:
+		var refunded: int = barracks.cancel_army(id)
+		var nm: String = armies.label(str(f.kind))
+		armies.disband(id)
+		action_done.emit("%s disbanded%s" % [nm, "" if refunded <= 0 else ": %d orders refunded" % refunded])
+	else:
+		action_done.emit("Drop the flag on %s to disband it" % armies.trained_at(str(f.kind)))
 
 
 ## A click on a building opens it (main decides what), anywhere else is ground.
@@ -513,7 +619,7 @@ func _draw() -> void:
 		if armies != null:
 			var roof := roof_flag_kind(id)
 			if roof != "":
-				_draw_roof_flag(rect, roof)
+				_draw_roof_flag(rect, roof, id == armed_building)
 		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
 			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
@@ -551,25 +657,29 @@ func _draw() -> void:
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
 
 
-## The kind of flag building `id` shows on its roof right now ("" = none: it
-## has no free soldiers of the kind it trains, so there is nothing to pull).
+## The kind of flag building `id` shows on its roof ("" = none: it is not a
+## training building). The flag means "an army can be pulled out of here"; the
+## pull's cap is what the building accepts now, said on the status line.
 func roof_flag_kind(id: int) -> String:
 	if armies == null or id == GridModel.NO_BUILDING:
 		return ""
 	var trains: Array = catalog.get_type(str(model.get_building(id).type)).get("trains", [])
-	if trains.is_empty():
-		return ""
-	return str(trains[0]) if armies.free_count(str(trains[0])) > 0 else ""
+	return str(trains[0]) if not trains.is_empty() else ""
 
 
-## A small flag on a training building's roof while it has free soldiers of its
-## kind: drag from the building to pull it. No freemen, no flag.
-func _draw_roof_flag(rect: Rect2, kind: String) -> void:
+## A small flag on a training building's roof: press the building twice and drag
+## to pull it. While the building is armed the flag stands lifted (ready).
+func _draw_roof_flag(rect: Rect2, kind: String, armed := false) -> void:
 	var base := rect.position + Vector2(rect.size.x - 14, 10)
+	if armed:
+		base += Vector2(0, -3)
 	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), Color("f4efe2"))
 	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), Color("1a1420"))
 	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), Color("1a1420"))
 	draw_rect(Rect2(base + Vector2(3, -8), Vector2(5, 4)), Color(Armies.kind_colour(kind)))
+	if armed:
+		draw_rect(Rect2(base + Vector2(-2, 0), Vector2(5, 1)), Color(1, 1, 1, 0.9))
+		draw_rect(Rect2(base + Vector2(-1, -10), Vector2(1, 10)), Color(1, 1, 1, 0.5))
 
 
 ## A pixel palisade section: buildings/<id>_<mask>.png from the connected

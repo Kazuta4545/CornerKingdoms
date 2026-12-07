@@ -1,9 +1,9 @@
 extends SceneTree
 ## Screenshots of the army flags (needs a REAL window, not --headless):
 ##   godot --path . -s res://tests/flags_shot.gd -- --out=C:/path/prefix
-## Writes <prefix>_town.png (world flag + corner flags + counts), _ring.png
-## (the size ring with its number) and _dungeon.png (the army's flag and corner
-## flag inside a dungeon).
+## Writes <prefix>_town.png (world flag + corner flags + counts), _pull.png
+## (a pull in progress: the ring and the number) and _dungeon.png (the army's
+## flag and corner flag inside a dungeon).
 
 var out := "screenshots/flags"
 var main: Node
@@ -80,14 +80,18 @@ func _run() -> void:
 	await frames(2)
 	await shot("town")
 
-	# The size ring for the Shieldman army, with its number following the pointer.
-	var f: Dictionary = a.flag_of(int(fm.id))
-	main.view.flags.drag_id = int(f.id)
-	main.view.flags.drag_pos = a.center_of(f.tile) + Vector2(a.ring_radius(6) + 2, 0)
+	# A pull in progress: the sizing ring around the Barracks, the ghost flag
+	# under the pointer and the number it will hold.
+	var centre := Vector2(27, 20) * 16.0
+	main.view.flags.pull_kind = "melee"
+	main.view.flags.pull_origin = centre
+	main.view.flags.pull_pos = centre + Vector2(a.ring_radius(6) + 2, 0)
+	main.view.flags.pull_count = 6
 	main.view.flags.queue_redraw()
 	await frames(3)
-	await shot("ring")
-	main.view.flags.drag_id = 0
+	await shot("pull")
+	main.view.flags.pull_kind = ""
+	main.view.flags.pull_count = 0
 	main.view.flags.queue_redraw()
 
 	# The same army down a cleared cave: its flag and corner icon in the dungeon.

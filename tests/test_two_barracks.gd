@@ -158,56 +158,53 @@ func _test_kinds_and_flags() -> void:
 	check(training_ids(bid) == ["melee"] and training_ids(aid) == ["ranged"],
 		"the panel entries are one kind each (%s / %s)" % [training_ids(bid), training_ids(aid)])
 
-	# 2 free Shieldmen, no Archers: only the Barracks has something to pull.
+	# 2 free Shieldmen, no Archers: a roof flag no longer depends on the free pool
+	# (a pull queues new men).
 	var b: Rect2i = main.model.bounds
 	var tiles: Array = main.army.free_tiles_near(Vector2i(main.camera.cam / 16.0), 8, [], null, 900, true)
 	for i in 2:
 		main.army.spawn("melee", tiles[i])
 	check(main.armies.free_count("melee") == 2 and main.armies.free_count("ranged") == 0,
 		"2 free Shieldmen, no Archers (%d / %d)" % [main.armies.free_count("melee"), main.armies.free_count("ranged")])
-	check(main.view.roof_flag_kind(bid) == "melee", "the Barracks shows a Shieldman roof flag")
-	check(main.view.roof_flag_kind(aid) == "", "the Archery Range shows none: no free Archers")
+	check(main.view.roof_flag_kind(bid) == "melee", "the Barracks shows its Shieldman roof flag")
+	check(main.view.roof_flag_kind(aid) == "ranged", "the Archery Range shows its roof flag with no free Archers")
+	var keep_b: Dictionary = main.model.get_all_buildings().values().filter(
+		func(x): return str(x.type) == "keep")[0]
+	check(main.view.roof_flag_kind(main.model.building_at(keep_b.origin)) == "",
+		"a building that trains nobody shows no roof flag")
 
 	var bar_px: Vector2 = (Vector2(spot_b) + Vector2(size) / 2.0) * 16.0
 	var arc_px: Vector2 = (Vector2(spot_a) + Vector2(size) / 2.0) * 16.0
 	var drop: Vector2i = main.army.free_tiles_near(spot_b + size, 5, [], null, 60, true)[0]
-	# Trying the Archery Range with no Archers: no flag, and why.
+	# The Archery Range pulls Archers even with none waiting: they are ordered.
 	blocked.clear()
+	click(MOUSE_BUTTON_LEFT, scr(arc_px))
+	check(main.view.armed_building == aid, "the first click arms the Archery Range")
 	drag(scr(arc_px), tile(drop.x, drop.y))
-	check(main.armies.flags.is_empty(), "no Archers free: the drag makes no flag")
-	check(blocked.any(func(w): return str(w).contains("No free archers") and str(w).contains("Archery Range")),
-		"and it says why (%s)" % str(blocked))
-	check(main.view.flags.pull_kind == "", "no flag follows the pointer either")
+	check(main.armies.flags.size() == 1, "dragging off the Archery Range made a flag")
+	var fa: Dictionary = main.armies.flags[0] if not main.armies.flags.is_empty() else {}
+	check(str(fa.get("kind", "")) == "ranged", "an Archery Range flag is Archers (%s)" % fa.get("kind", ""))
+	check(main.armies.count_of(int(fa.get("id", 0))) == 0 and main.armies.pending_of(int(fa.get("id", 0))) >= 1,
+		"it starts empty with Archers on order (%d up, %d pending)"
+		% [main.armies.count_of(int(fa.get("id", 0))), main.armies.pending_of(int(fa.get("id", 0)))])
+	check(main.barracks.queue_of(aid).size() == main.armies.pending_of(int(fa.get("id", 0))),
+		"the Archery Range queued them (%d)" % main.barracks.queue_of(aid).size())
+	check(main.armies.free_count("ranged") == 0, "and the pull drafted nobody")
 
 	# The Barracks gives a Shieldman army.
-	drag(scr(bar_px), tile(drop.x, drop.y))
-	check(main.armies.flags.size() == 1, "dragging off the Barracks made a flag")
-	var f: Dictionary = main.armies.flags[0] if not main.armies.flags.is_empty() else {}
-	check(str(f.get("kind", "")) == "melee", "a Barracks flag is Shieldmen (%s)" % f.get("kind", ""))
-	check(main.view.roof_flag_kind(bid) == "melee", "one Shieldman is still free: the roof flag stays")
-
-	# The Archery Range gives an Archer army.
-	var ranged_tiles: Array = main.army.free_tiles_near(Vector2i(main.camera.cam / 16.0), 14, [], null, 900, true)
-	check(ranged_tiles.size() >= 2, "room for two more soldiers (%d tiles)" % ranged_tiles.size())
-	if ranged_tiles.size() < 2:
-		return
-	for i in 2:
-		main.army.spawn("ranged", ranged_tiles[i])
-	check(main.view.roof_flag_kind(aid) == "ranged", "free Archers: the Archery Range shows its roof flag")
 	var drop2: Vector2i = main.army.free_tiles_near(spot_a + size, 5, [], null, 60, true)[0]
-	drag(scr(arc_px), tile(drop2.x, drop2.y))
-	check(main.armies.flags.size() == 2, "dragging off the Archery Range made a second flag (%d)" % main.armies.flags.size())
+	click(MOUSE_BUTTON_LEFT, scr(bar_px))
+	check(main.view.armed_building == bid, "the first click arms the Barracks")
+	drag(scr(bar_px), tile(drop2.x, drop2.y))
+	check(main.armies.flags.size() == 2, "dragging off the Barracks made a second flag (%d)" % main.armies.flags.size())
 	var kinds: Array = main.armies.flags.map(func(x): return str(x.kind))
 	check(kinds.has("melee") and kinds.has("ranged"), "one of each kind (%s)" % [kinds])
-
-	# Taking the last free soldier takes the roof flag with it.
-	main.armies.resize(int(f.id), 2)
-	check(main.armies.free_count("melee") == 0 and main.view.roof_flag_kind(bid) == "",
-		"all Shieldmen in the army: no roof flag on the Barracks (%d free)" % main.armies.free_count("melee"))
-	check(main.view.roof_flag_kind(aid) == "ranged", "the Archery Range keeps its flag (%d Archers free)" % main.armies.free_count("ranged"))
+	check(main.armies.free_count("melee") == 2, "the 2 free Shieldmen are still free: a pull drafts nobody")
+	check(main.view.roof_flag_kind(bid) == "melee" and main.view.roof_flag_kind(aid) == "ranged",
+		"both roof flags stay up while the buildings have orders room")
 
 
-# --- 4. The panel says how many free soldiers a flag could take --------------
+# --- 4. The panel says how many orders a pull can queue now ------------------
 
 func _test_panel() -> void:
 	var size: Vector2i = main.catalog.get_type("archery_range").size
@@ -219,18 +216,18 @@ func _test_panel() -> void:
 	check(entries.size() == 1 and str(entries[0].label) == "Ranged", "the Archery Range panel has one entry, Ranged")
 	var lines := " | ".join(entries[0].lines) if not entries.is_empty() else ""
 	check(lines.contains("Train 1 Archer"), "it offers one Archer (%s)" % lines)
-	check(lines.contains("Free for a flag: %d" % main.armies.free_count("ranged")),
-		"it says how many free Archers a flag could take (%s)" % lines)
+	check(lines.contains("Flag pull: up to %d now" % main.barracks.accept_cap(aid, "ranged")),
+		"it says how many orders a pull can queue now (%s)" % lines)
 	check(main.barracks.status_text(aid).begins_with("Archery Range:"),
 		"the status line names the Archery Range (%s)" % main.barracks.status_text(aid))
 	var bid: int = main.model.building_at(main.model.get_all_buildings().values().filter(
 		func(x): return x.type == "barracks")[0].origin)
 	main.open_barracks_row(bid)
 	var lines_b := " | ".join(main.toolbar.train_entries()[0].lines)
-	check(lines_b.contains("Train 1 Shieldman") and lines_b.contains("Free for a flag: 0"),
-		"the Barracks panel offers a Shieldman and says none are free (%s)" % lines_b)
-	check(main.barracks.status_text(bid).begins_with("Barracks:"),
-		"its status line names the Barracks (%s)" % main.barracks.status_text(bid))
+	check(lines_b.contains("Train 1 Shieldman") and lines_b.contains("Flag pull: up to %d now" % main.barracks.accept_cap(bid, "melee")),
+		"the Barracks panel offers a Shieldman and says what a pull can queue (%s)" % lines_b)
+	check(main.barracks.status_text(bid).contains("Shieldman"),
+		"its status line reports the Barracks' Shieldman training (%s)" % main.barracks.status_text(bid))
 	main.close_barracks()
 
 
@@ -246,6 +243,8 @@ func _test_touch_train() -> void:
 	var spot := find_spot(main.catalog.get_type("archery_range").size)
 	main.model.place("archery_range", spot, main.catalog.get_type("archery_range").size)
 	var aid: int = main.model.building_at(spot)
+	var h := build_type("house")
+	check(h == "", "a House gives the tap a free place (%s)" % h)
 	main.open_barracks_row(aid)
 	await frames(3)
 	var tb: Array = deck.train_buttons()

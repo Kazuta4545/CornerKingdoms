@@ -71,8 +71,10 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## sapling at progress 0 (trees.gd load_state). Version 12: soldier rank and XP.
 ## Version 13: armies (the flags, "flags": {flags, next}); each soldier's own
 ## "army" field says which flag holds it. A version 12 save has no "flags" and
-## no unit "army" field, so every soldier loads free.
-const VERSION := 13
+## no unit "army" field, so every soldier loads free. Version 14: each flag also
+## carries "pending" (men still training for it); a version 13 flag has none and
+## loads with pending 0.
+const VERSION := 14
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"

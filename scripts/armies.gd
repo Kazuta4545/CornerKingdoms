@@ -111,7 +111,7 @@ func max_size_of(id: int) -> int:
 	var f := flag_of(id)
 	if f.is_empty():
 		return 0
-	return count_of(id) + free_count(str(f.kind))
+	return count_of(id) + pending_of(id) + free_count(str(f.kind))
 
 
 ## The colour of flag `id` (a name in the flag art and the corner icon).
@@ -149,13 +149,63 @@ func create(kind: String, tile: Vector2i, size := 1) -> Dictionary:
 		return {}
 	var f := {
 		"id": next_id, "kind": kind, "tile": tile,
-		"colour": COLOURS[(next_id - 1) % COLOURS.size()],
+		"colour": COLOURS[(next_id - 1) % COLOURS.size()], "pending": 0,
 	}
 	next_id += 1
 	flags.append(f)
 	resize(int(f.id), clampi(size, 1, free_count(kind)))
 	changed.emit()
 	return f
+
+
+## A new flag of `kind` on `tile` with `n` soldiers on order at a military
+## building: they are already paid for and queued there (barracks.gd), and the
+## flag fills as each one finishes training. It takes no free soldier. Returns
+## the flag, or {} at the army cap or with no pending count.
+func create_pending(kind: String, tile: Vector2i, n: int) -> Dictionary:
+	if flags.size() >= max_armies or n <= 0:
+		return {}
+	var f := {
+		"id": next_id, "kind": kind, "tile": tile,
+		"colour": COLOURS[(next_id - 1) % COLOURS.size()], "pending": n,
+	}
+	next_id += 1
+	flags.append(f)
+	changed.emit()
+	return f
+
+
+## Soldiers of flag `id` still training (their orders are in a building's queue).
+func pending_of(id: int) -> int:
+	return int(flag_of(id).get("pending", 0))
+
+
+## The real number of orders queued for flag `id` (a short queue corrects it).
+func set_pending(id: int, n: int) -> void:
+	var f := flag_of(id)
+	if f.is_empty():
+		return
+	f["pending"] = maxi(0, n)
+	changed.emit()
+
+
+## Soldiers that finished training for flags (`army` is already set on them):
+## each flag's pending count drops by its share. A selected flag's new men are
+## marked selected, so an order given now reaches them too.
+func joined(units: Array) -> void:
+	var per := {}
+	for u in units:
+		var id := int(u.get("army", 0))
+		if id != 0:
+			per[id] = int(per.get(id, 0)) + 1
+	if per.is_empty():
+		return
+	for id in per:
+		var f := flag_of(int(id))
+		if not f.is_empty():
+			f["pending"] = maxi(0, int(f.get("pending", 0)) - int(per[id]))
+	refresh_selection()
+	changed.emit()
 
 
 ## Brings flag `id` up or down to `n` soldiers. Taking soldiers picks the free
@@ -365,15 +415,16 @@ func _on_soldiers_changed(_count: int) -> void:
 	sync(false)
 
 
-## Drops every flag whose army has no living soldier left (drop_empty = false:
-## leave empty flags alone, for the one frame a soldier spends between maps).
+## Drops every flag whose army has no living soldier left and nothing on order
+## (drop_empty = false: leave empty flags alone, for the one frame a soldier
+## spends between maps).
 func sync(drop_empty := true) -> void:
 	if not drop_empty:
 		changed.emit()
 		return
 	var gone: Array = []
 	for f in flags:
-		if count_of(int(f.id)) <= 0:
+		if count_of(int(f.id)) <= 0 and pending_of(int(f.id)) <= 0:
 			gone.append(int(f.id))
 	for id in gone:
 		if selected_id == id:
@@ -387,21 +438,24 @@ func sync(drop_empty := true) -> void:
 		changed.emit()
 
 
-# --- Save (version 13) ------------------------------------------------------------
+# --- Save (version 14) ------------------------------------------------------------
 
 ## The flags only: membership lives on each soldier's own "army" field, so the
-## army's own save already carries who is in what.
+## army's own save already carries who is in what. A flag with men still on
+## order is saved too, with its pending count (version 14).
 func save_state() -> Dictionary:
 	var list := []
 	for f in flags:
-		if count_of(int(f.id)) <= 0:
+		if count_of(int(f.id)) <= 0 and pending_of(int(f.id)) <= 0:
 			continue
-		list.append({"id": int(f.id), "kind": str(f.kind), "tile": f.tile, "colour": str(f.colour)})
+		list.append({"id": int(f.id), "kind": str(f.kind), "tile": f.tile, "colour": str(f.colour),
+			"pending": pending_of(int(f.id))})
 	return {"flags": list, "next": next_id}
 
 
 ## A version 12 save has no "flags": every soldier is free (their units carry
-## no "army" field and read as 0).
+## no "army" field and read as 0). A version 13 flag has no "pending" and reads
+## as 0 (nothing on order).
 func load_state(s: Dictionary) -> void:
 	flags.clear()
 	selected_id = 0
@@ -413,6 +467,7 @@ func load_state(s: Dictionary) -> void:
 		# A flag whose soldiers are all inside a dungeon has no town units yet
 		# (dungeon worlds load after this), so the saved list is trusted.
 		flags.append({"id": id, "kind": str(f.kind), "tile": f.tile,
-			"colour": str(f.get("colour", COLOURS[(id - 1) % COLOURS.size()]))})
+			"colour": str(f.get("colour", COLOURS[(id - 1) % COLOURS.size()])),
+			"pending": int(f.get("pending", 0))})
 		next_id = maxi(next_id, id + 1)
 	changed.emit()
