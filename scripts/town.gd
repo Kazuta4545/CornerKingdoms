@@ -107,6 +107,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.territory = territory
 	view.army = army
 	view.armies = armies
+	armies.changed.connect(view.queue_redraw)   # the roof flags follow the free soldiers
 	view.building_hp = building_hp
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)

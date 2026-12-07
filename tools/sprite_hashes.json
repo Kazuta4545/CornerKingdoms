@@ -1,4 +1,6 @@
 {
+ "buildings/archery_range.png": "d1f96abd1c3f03d73e218f3dca079eb616debad8",
+ "buildings/archery_range_w.png": "442cb22f52374c46251eae198a621fd4c5c8e24d",
  "buildings/barracks.png": "d9fe5d6649894e2313776141b48c814b037ba572",
  "buildings/barracks_w.png": "f65cb7eb0aa3e17f35dfe819ccfb99ce77aef977",
  "buildings/camp_hall.png": "3d4060790c5fa031f53d2358cfc513926f984b2b",
@@ -188,6 +190,7 @@
  "fx/villager_1_1.png": "e56331730560df96a935a4da96450de7b75b9479",
  "fx/villager_2_0.png": "4b821652df52debc973773da43a60840434da740",
  "fx/villager_2_1.png": "39e8ca89e5b0ea15af8246808f8ec1c10108b3bf",
+ "icons/archery_range.png": "1c2534aa13301c7b056c1755fa951a5ce2c9c6ff",
  "icons/barracks.png": "4e4d4e7001a94cb3b421490c11361e5a8a6cdf5b",
  "icons/camp_hall.png": "a903d83b467fed6d72c3d150097fca89fc306f57",
  "icons/demolish.png": "49b3e657a180bf0b385b3063a66dfc3cda44d2b8",

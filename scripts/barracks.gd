@@ -50,10 +50,17 @@ func queue_of(id: int) -> Array:
 	return queues.get(id, [])
 
 
-## "" if party `party_id` can be queued at Barracks `id` now, else why not.
+## "" if party `party_id` can be queued at building `id` now, else why not.
+## A building trains the kinds in its "trains" list only (Barracks: Shieldmen;
+## Archery Range: Archers), so the panel and the API agree.
 func can_train(id: int, party_id: String) -> String:
 	if not is_barracks(id):
 		return "Not a Barracks"
+	var type := catalog.get_type(str(model.get_building(id).type))
+	var trains: Array = type.get("trains", [])
+	if not trains.has(party_id):
+		var kinds: Array = trains.map(func(k): return str(Armies.PLURAL.get(str(k), str(k))))
+		return "%s trains %s only" % [str(type.get("name", "This building")), " and ".join(kinds)]
 	var p: Dictionary = army.party_def(party_id)
 	if p.is_empty():
 		return "Unknown party"
@@ -117,9 +124,12 @@ func door_of(id: int) -> Vector2i:
 
 
 func status_text(id: int) -> String:
+	var nm := "Barracks"
+	if model != null and is_barracks(id):
+		nm = str(catalog.get_type(str(model.get_building(id).type)).get("name", nm))
 	var q := queue_of(id)
 	if q.is_empty():
-		return "Barracks: train one soldier per order (%d queued max)" % army.queue_max
+		return "%s: train one soldier per order (%d queued max)" % [nm, army.queue_max]
 	var p: Dictionary = army.party_def(q[0].party)
 	var queued := 0
 	for item in q:

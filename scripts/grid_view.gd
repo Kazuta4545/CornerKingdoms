@@ -117,6 +117,7 @@ var _press_world := Vector2.ZERO     ## world px of the last left press
 var _press_screen := Vector2.ZERO    ## ... and its window px (click vs drag)
 var _press_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when a finger pressed
 var _press_on_map := false           ## the last left press was on the map (not the HUD)
+var _pull_kind := ""                 ## the kind of the flag being pulled off a building
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -241,6 +242,7 @@ func cancel_drag() -> void:
 	if flags:
 		flags.drag_id = 0
 		flags.pull_kind = ""
+	_pull_kind = ""
 	clear_hover()
 
 
@@ -356,8 +358,11 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 		var id := model.building_at(cell)
 		if id != GridModel.NO_BUILDING and catalog.get_type(str(model.get_building(id).type)).has("trains"):
 			_drag = Drag.FLAG_PULL
-			if flags:
-				flags.pull_kind = str(flag_kind_for.call(id)) if flag_kind_for.is_valid() else "melee"
+			_pull_kind = str(flag_kind_for.call(id)) if flag_kind_for.is_valid() else "melee"
+			# No free soldiers of that kind: there is no flag on the roof, and the
+			# drag shows none. Letting go says why (armies.can_create).
+			if flags and armies.free_count(_pull_kind) > 0:
+				flags.pull_kind = _pull_kind
 				flags.pull_pos = world
 			return
 	_drag = Drag.NONE
@@ -382,7 +387,8 @@ func _finish_left(world: Vector2, screen: Vector2, additive: bool) -> void:
 				armies.resize(id, n)
 		return
 	if was == Drag.FLAG_PULL:
-		var kind: String = flags.pull_kind if flags else ""
+		var kind := _pull_kind
+		_pull_kind = ""
 		if flags:
 			flags.pull_kind = ""
 		if not dragged:
@@ -504,6 +510,10 @@ func _draw() -> void:
 			draw_rect(rect.grow(-1), color)
 			draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
 			_draw_label(rect, str(type.get("name", info.type)), color)
+		if armies != null:
+			var roof := roof_flag_kind(id)
+			if roof != "":
+				_draw_roof_flag(rect, roof)
 		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
 			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
@@ -539,6 +549,27 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## The kind of flag building `id` shows on its roof right now ("" = none: it
+## has no free soldiers of the kind it trains, so there is nothing to pull).
+func roof_flag_kind(id: int) -> String:
+	if armies == null or id == GridModel.NO_BUILDING:
+		return ""
+	var trains: Array = catalog.get_type(str(model.get_building(id).type)).get("trains", [])
+	if trains.is_empty():
+		return ""
+	return str(trains[0]) if armies.free_count(str(trains[0])) > 0 else ""
+
+
+## A small flag on a training building's roof while it has free soldiers of its
+## kind: drag from the building to pull it. No freemen, no flag.
+func _draw_roof_flag(rect: Rect2, kind: String) -> void:
+	var base := rect.position + Vector2(rect.size.x - 14, 10)
+	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), Color("f4efe2"))
+	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(3, -8), Vector2(5, 4)), Color(Armies.kind_colour(kind)))
 
 
 ## A pixel palisade section: buildings/<id>_<mask>.png from the connected

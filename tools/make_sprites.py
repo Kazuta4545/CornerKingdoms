@@ -1028,6 +1028,53 @@ def make_barracks():
     return cv.save("buildings/barracks.png")
 
 
+def make_archery_range():
+    """buildings/archery_range.png, 32 x 32: the Barracks' ranged twin - same
+    timber hall, but a green shingle roof, a green banner with an arrow, straw
+    targets against the walls and a quiver of arrows by the door."""
+    cv = Canvas(32, 32)
+    # walls
+    cv.rect(4, 15, 27, 29, "brown3")
+    for x in range(4, 28, 5):
+        cv.vline(x, 15, 29, "brown2")
+    cv.vline(4, 15, 29, "brown4")
+    cv.hline(4, 27, 29, "brown1")
+    # roof: green gable, the Barracks' roof is brown
+    for y in range(5, 15):
+        inset = max(0, 5 - (y - 5))
+        cv.hline(2 + inset, 29 - inset, y, "green2" if (y - 5) % 3 == 2 else "green3")
+    cv.hline(7, 24, 5, "green1")
+    for x in range(3, 29, 5):
+        cv.px(x, 13, "green0")
+    # door
+    cv.rect(13, 20, 18, 29, "brown0")
+    cv.vline(15, 21, 29, "brown1")
+    cv.hline(13, 18, 19, "brown1")
+    # straw targets leaning on the walls
+    for ox in (5, 21):
+        cv.rect(ox, 20, ox + 4, 24, "gold2")
+        cv.rect(ox + 1, 21, ox + 3, 23, "gold3")
+        cv.px(ox + 2, 22, "red2")
+    # quiver of arrows by the door
+    cv.rect(9, 26, 12, 29, "brown2")
+    cv.hline(9, 12, 26, "brown1")
+    for x in (10, 12):
+        cv.vline(x, 23, 25, "grey3")
+        cv.px(x, 22, "white")
+    # green banner with a white arrow
+    cv.vline(24, 0, 9, "brown0")
+    cv.rect(25, 1, 29, 6, "green2")
+    cv.hline(25, 29, 1, "green3")
+    cv.px(26, 5, "white")
+    cv.px(27, 4, "white")
+    cv.px(28, 3, "white")
+    cv.px(26, 3, "white")
+    cv.px(25, 4, "white")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/archery_range.png")
+
+
 def make_caves():
     """buildings/cave.png and cave_cleared.png, 32 x 32 (2x2 tiles): a mossy
     rock mound with a dark mouth. Cleared: rubble in the mouth, gold flag."""
@@ -1483,7 +1530,7 @@ def make_unit_flash():
 
 
 def make_rts():
-    files = [make_keep(), make_barracks()]
+    files = [make_keep(), make_barracks(), make_archery_range()]
     files += make_caves()
     files += make_units()
     files += make_train_icons()
@@ -3025,7 +3072,7 @@ def make_carry_items():
 # the building PNG on disk (first frame), shown for 2 frames when hit.
 # --------------------------------------------------------------------------
 DESTRUCTIBLE = ["house", "farm", "storehouse", "storehouse_yard", "woodcutter", "quarry", "market", "manor", "keep",
-                "barracks", "watchtower"]   # (research makes its own flash in make_research)
+                "barracks", "archery_range", "watchtower"]   # (research makes its own flash in make_research)
 
 
 def make_building_flash(ids):
@@ -3399,7 +3446,7 @@ def main(argv):
         files += make_research()
         files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "storehouse_yard", "woodcutter", "quarry",
-                                     "market", "manor", "road", "pond", "keep", "barracks", "research",
+                                     "market", "manor", "road", "pond", "keep", "barracks", "archery_range", "research",
                                      "wall", "stone_wall", "gate", "watchtower", "monument"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()

@@ -29,6 +29,15 @@
       }
     },
     {
+      "id": "archery_range",
+      "text": "Build 2 Houses here",
+      "goal": {
+        "type": "build",
+        "building": "house",
+        "count": 2
+      }
+    },
+    {
       "id": "market",
       "text": "Build 2 Farms here",
       "goal": {

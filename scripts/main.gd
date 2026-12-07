@@ -685,13 +685,15 @@ func _on_cave_cleared(cave: Dictionary, paid: Dictionary, i = -1) -> void:
 		growth.on_cave_cleared("%s cleared!" % cave.name)   # the last one: the land grows (village mode)
 
 
-## The last training order given at each Barracks: the kind of flag a pull out
-## of it makes ("melee" / "ranged"; Shieldmen until it trains Archers).
-var last_trained: Dictionary = {}
-
-
+## The kind of flag a pull out of building `id` makes: the one kind its type
+## trains (Barracks -> Shieldmen, Archery Range -> Archers). The building decides,
+## never the last order given there.
 func _flag_kind(id: int) -> String:
-	return str(last_trained.get(id, "melee"))
+	var info := model.get_building(id)
+	if info.is_empty():
+		return "melee"
+	var trains: Array = catalog.get_type(str(info.type)).get("trains", [])
+	return str(trains[0]) if trains.size() > 0 else "melee"
 
 
 ## A corner flag pressed: the first click selects that army, a second click on
@@ -742,7 +744,7 @@ func select_army(kind: String) -> void:
 	close_barracks()
 	var id: int = armies.cycle(kind)
 	if id == 0:
-		show_message("No %s army yet: pull a flag out of a Barracks" % armies.label(kind))
+		show_message("No %s army yet: pull a flag out of %s" % [armies.label(kind), armies.trained_at(kind)])
 
 
 func _on_building_clicked(id: int) -> void:
@@ -777,6 +779,7 @@ func open_barracks_row(id: int) -> void:
 				"Cost: " + economy.amounts_text(p.cost),
 				"Trains in %ds, +1 pop" % int(p.train_seconds),
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
+				"Free for a flag: %d" % armies.free_count(str(p.id)),
 			]),
 			"on_press": func(): _train(id, str(p.id)),
 			"label": str(p.id).capitalize(),
@@ -787,7 +790,6 @@ func open_barracks_row(id: int) -> void:
 
 
 func _train(id: int, party_id: String) -> void:
-	last_trained[id] = party_id
 	var why := barracks.enqueue(id, party_id)
 	if why != "":
 		sfx.play("blocked")

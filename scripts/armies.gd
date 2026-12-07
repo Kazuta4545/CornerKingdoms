@@ -120,13 +120,23 @@ func colour_of(id: int) -> String:
 	return str(f.get("colour", COLOURS[0]))
 
 
-## "" if a flag of `kind` can be made now, else why not.
+## "", if a flag of `kind` can be made now, else why not.
 func can_create(kind: String) -> String:
 	if flags.size() >= max_armies:
 		return "At most %d armies" % max_armies
 	if free_count(kind) <= 0:
-		return "No free %s: train some at a Barracks" % label(kind).to_lower()
+		return "No free %s: train some at %s" % [label(kind).to_lower(), trained_at(kind)]
 	return ""
+
+
+## The building that trains `kind` (a flag can only be pulled out of it).
+static func trained_at(kind: String) -> String:
+	return "an Archery Range" if kind == "ranged" else "a Barracks"
+
+
+## The cloth colour a flag of this kind has when no flag of it exists yet.
+static func kind_colour(kind: String) -> String:
+	return COLOURS[1] if kind == "ranged" else COLOURS[0]
 
 
 # --- Making, sizing, disbanding ---------------------------------------------------

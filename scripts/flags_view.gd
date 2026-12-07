@@ -52,7 +52,7 @@ func _draw() -> void:
 		if at == Vector2.INF:
 			continue
 		_draw_flag(f, at, _count(f))
-	if pull_kind != "":
+	if pull_kind != "" and (armies == null or armies.free_count(pull_kind) > 0):
 		_draw_flag({"id": 0, "kind": pull_kind, "colour": _kind_colour(pull_kind)}, pull_pos, 1, 0.75)
 	if drag_id != 0:
 		_draw_ring()
@@ -141,4 +141,4 @@ func _kind_colour(kind: String) -> String:
 		for f in armies.flags:
 			if str(f.kind) == kind:
 				return str(f.colour)
-	return Armies.COLOURS[0] if kind == "melee" else Armies.COLOURS[1]
+	return Armies.kind_colour(kind)

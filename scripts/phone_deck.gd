@@ -5,7 +5,7 @@ extends Control
 ## the iPhone SE), the info lines (cost / size / what it gives, or why it is locked),
 ## free space, and the action row (Melee, Ranged, People, Quests, Cancel, Menu).
 ## Step 5 adds the other states: with a Barracks picked, or a dungeon on screen, the
-## grid shows the toolbar's train row instead (Melee / Ranged and the queue box; Town and
+## grid shows the toolbar's train row instead (the building's own unit buttons and the queue box; Town and
 ## Leave), and when nothing is picked the info lines carry the tutorial hint.
 ##
 ## It drives the toolbar's own functions (main.pick_building, toolbar.select_index,
