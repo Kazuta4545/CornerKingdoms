@@ -3584,3 +3584,34 @@ All suites, one loop, branch head f4799e5: **69 suites, 4800 passed, 0 failed**,
 - **BUG (open): an attack order on an unreachable enemy freezes the soldiers and the game.** On glacier_teeth a door at (40,10) closes off cave `berg`. Right-click an enemy behind it with 13 soldiers: none move, `army.step` goes from 0.6 to 383 ms (0 of 13 moving). With the door broken first: 13 of 13 move, 18.6 ms. Likely cause: `army._engage` re-plans whenever `u.path.is_empty()`, so a failed route is searched again every tick, ignoring `REPATH`.
 - Balance note: with no soldiers, the first north raid (3 raiders, about 4 game minutes in) took the Keep from 140 HP to destroyed in about 30 game seconds (10 s at x3).
 - Not covered: portrait phone layout, web build, achievements page, real frame rate on screen (the recording runs at a fixed frame rate).
+
+## Flag armies (2026-12-07, Hermes/DeepSeek, branch `flag-armies`)
+
+Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out of a Barracks, sized by dragging a ring, selected from the world flag or its corner copy; no soldier ever selected or ordered alone. Steps 1-2 (movement speed + the glacier_teeth freeze) come first.
+
+### Baseline, measured before any change (probes, headless, this machine)
+
+`tests/probe_move_cost.gd` (meadow, `Village.forced = 1`), one move order:
+
+| map | 6 soldiers | 20 soldiers | step while walking (20) |
+|---|---|---|---|
+| level 0, 48x40 | 169.0 ms | 647.7 ms | 0.1 ms avg |
+| level 2, 96x80 | 449.9 ms | 1531.9 ms | 0.4 ms avg |
+| level 5, 168x140 | 522.6 ms | **1741.6 ms** | 0.7 ms avg |
+
+(village off in the real game; "nobody ordered" 0.0 / 0.2 / 0.6 ms per step. The brief quoted 161 / 526 / 1468 ms on its machine - same shape, this PC is slower.)
+
+`tests/probe_unreachable.gd` (13 soldiers, attack order):
+
+- glacier_teeth cave `berg` (enemy at (41,4), door at (40,10)): idle 0.5 ms/step -> **431.0 ms/step**, **0 of 13 soldiers moving** (the freeze).
+- glacier_teeth cave `fang` (enemy at (3,36)): 0.4 -> 1.4 ms/step, 8 of 13 moving (fine).
+- meadow `hollow`: 0.2 -> 20.6 ms/step, 13 of 13 moving; `pit`: 0.4 -> 22.3 ms/step (the per-tick chase re-plan cost, not a freeze); `den`: 0.4 -> 0.6 ms.
+
+### Decisions so far
+- Probes are tracked (tests/probe_move_cost.gd, tests/probe_unreachable.gd) so the numbers can be re-run; they are not suites (no test_ prefix).
+
+### Next
+- Step 1: AStarGrid2D for ordinary ground routes, `_hybrid_route` only when walls matter.
+
+### Questions for Jamie
+- (none yet)
