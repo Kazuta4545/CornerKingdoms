@@ -3761,3 +3761,65 @@ about how an order looks or behaves in play changed. First tried only the claims
 - Wall manning (right-click a wall) was fixed in the same pass (Jamie said yes).
 - `tests/probe_wall_cost.gd` is committed here (it came from the stage 0 folder, where it was
   untracked) so the before/after numbers can be re-run.
+
+## Three maps, then the bot level (2026-12-07, branch `group-pathing`)
+
+Jamie: "1 Ice map, 1 Grassland map and 1 volcano map... Delete the files", and the main menu
+"player picks 1 of 3 maps and then selects difficulty of bot or if to even have a bot", with the
+levels meaning: "beginner wont attack but will defend, intermediate will send out smaller waves
+and then expert will be almost impossible to defend and attack". Confirmed by Jamie: the
+grassland map is Green Meadow, and No bot = no enemy clan at all, Beginner = the clan sits at
+home and only fights if attacked.
+
+### Maps: 20 -> 3 (commit 05fc281)
+
+- `data/maps/maps.json` is now Green Meadow (grassland), Glacier Teeth (ice), Ashfall Caldera
+  (volcano, 4 caves). The other 16 map files are deleted.
+- **`greycrag_pass` is kept on disk but out of the list**, by Jamie's answer: it is the only map
+  with a door inside a rock wall, and `test_maps` uses it to prove a broken door opens a blocked
+  pass. It is not playable.
+- Five suites named a deleted map and were retargeted (frostmere/whispering_woods/cinder_steps ->
+  the kept maps) plus test_maps' roster checks: test_maps 32, test_new_land 36, test_save_v2 31,
+  test_start_screen 127, test_neutral_camps 57, test_review 46, all 0 failed; `map_sim` PASS on
+  all three maps.
+
+### The bot level (scripts/bots.gd, data/bots.json, `[game] bot` setting)
+
+| Level | What it does |
+|---|---|
+| No bot | no enemy clan at all: nothing ever raids |
+| Beginner | the clan stays at its burrow and only fights if you attack it: no raids |
+| Intermediate | exactly today's numbers (data/hostile_settlements.json untouched) |
+| Expert | first raid 180 s (today 300), every 90 s (today 150), parties 3 -> 9 (today 2 -> 6), bolder every 180 s (today 240), fastest interval 45 s |
+
+- `Bots.tune()` merges a level's overrides over the settlement's own numbers, so intermediate and
+  a missing data file both behave exactly as the game does today.
+- `raids.gd` reads the level: `_tick_faction` and `send_faction_party` refuse to raid at all when
+  the level has no raids; party size, interval, first raid and the "grows bolder" step all come
+  from the tuned numbers.
+- The level is a SETTING (`SettingsStore.bot`, saved in settings.cfg), applied in
+  `Main._ready` and saved by `Main.new_game`, so it survives a restart. Old settings files and
+  junk fall back to intermediate. Not stored in the save file, so loading an old save keeps
+  whatever level is set - that also means no save-version bump.
+- Start screen: two cycling buttons were added above Start game - "Map: Green Meadow" and
+  "Bot: Intermediate" - and Start uses both (it used to pick a random map).
+
+### Tests
+
+- New `tests/test_bots.gd`: **26 passed, 0 failed**. Covers the four levels and their order and
+  names; intermediate tuning being byte-identical to data/hostile_settlements.json; Expert's
+  first raid landing at **180.1 s with 4 raiders** against today's 300 s; No bot and Beginner
+  sending **nothing in 900 s**; the settings round trip and junk fallback; and the two buttons
+  cycling all three maps and all four levels with Start passing the chosen map and level.
+- test_raids 42, test_settings 19, test_start_screen 151, test_save_v2 31, test_phone_layout 165,
+  test_phone_deck 342 - all 0 failed.
+
+### Not verified
+
+- A full-suite loop after these two commits (running when this was written).
+- A hand play-through of Expert: the numbers above are one 200 s window with a bare Keep, not a
+  real game. Expect Expert to need tuning after Jamie plays it.
+- The phone taps: the JS phone runs find the Start button by the coordinates the screen prints,
+  and those moved down by two buttons; unmeasured since (the GDScript suites pass).
+- Beginner's "only fights if you attack it" is only half real: the clan sends nothing, but its
+  burrow cannot be attacked yet (that is raid stage 4).

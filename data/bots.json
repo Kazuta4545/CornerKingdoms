@@ -1,0 +1,13 @@
+{
+  "info": "How hard the enemy bot pushes. Chosen on the start screen; the numbers here override data/hostile_settlements.json for that level only, so intermediate stays exactly as it is today.",
+  "default": "intermediate",
+  "levels": [
+    {"id": "none", "name": "No bot", "raids": false, "clan": false},
+    {"id": "beginner", "name": "Beginner", "raids": false, "clan": true},
+    {"id": "intermediate", "name": "Intermediate", "raids": true, "clan": true},
+    {"id": "expert", "name": "Expert", "raids": true, "clan": true,
+      "first_raid": 180, "interval": 90, "minimum_interval": 45,
+      "party_size": 3, "maximum_party": 9, "party_step": 1,
+      "interval_step": 6, "progress_every": 180}
+  ]
+}

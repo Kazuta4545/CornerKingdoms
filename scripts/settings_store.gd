@@ -10,6 +10,10 @@ extends RefCounted
 ##             phone_layout = "auto"/"off"  (the portrait phone layout; missing = "auto",
 ##                                          so old settings files keep working)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
+##             bot = none / beginner / intermediate / expert
+##                                         (the enemy bot's skill, chosen on the start
+##                                          screen; see scripts/bots.gd, missing =
+##                                          "intermediate", which is today's raids)
 ##             speed = 1..3                 (game speed x1 / x2 / x3; 1 = real time)
 ##             zoom = 0.25..4               (the camera's zoom step: data/camera.json
 ##                                          holds 0.5 / 1 / 2; missing = 1. Not in
@@ -28,6 +32,7 @@ const DEFAULT_SCALE := 1
 const DEFAULT_SHAKE := true
 const DEFAULT_ON_TOP := true
 const DEFAULT_DIFFICULTY := 100
+const DEFAULT_BOT := "intermediate"
 const DIFFICULTY_MIN := 50
 const DIFFICULTY_MAX := 200
 const DIFFICULTY_STEP := 25
@@ -51,6 +56,7 @@ var scale := DEFAULT_SCALE
 var screen_shake := DEFAULT_SHAKE
 var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
+var bot := DEFAULT_BOT                   ## none / beginner / intermediate / expert
 var speed := DEFAULT_SPEED               ## 1..3: game speed (Engine.time_scale)
 var zoom := DEFAULT_ZOOM                 ## the camera zoom step (data/camera.json)
 var phone_layout := DEFAULT_PHONE_LAYOUT  ## "auto" / "off": the portrait phone layout
@@ -76,6 +82,7 @@ func load_file() -> bool:
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
 	on_top = top if top is bool else DEFAULT_ON_TOP
 	difficulty = clean_difficulty(cfg.get_value("game", "difficulty", DEFAULT_DIFFICULTY))
+	bot = clean_bot(cfg.get_value("game", "bot", DEFAULT_BOT))
 	speed = clean_speed(cfg.get_value("game", "speed", DEFAULT_SPEED))
 	zoom = clean_zoom(cfg.get_value("game", "zoom", DEFAULT_ZOOM))
 	phone_layout = clean_phone_layout(cfg.get_value("display", "phone_layout", DEFAULT_PHONE_LAYOUT))
@@ -96,6 +103,7 @@ func save() -> Error:
 	if WindowSizer.valid_pos(window_pos):
 		cfg.set_value("display", "window_pos", window_pos)
 	cfg.set_value("game", "difficulty", difficulty)
+	cfg.set_value("game", "bot", bot)
 	cfg.set_value("game", "speed", speed)
 	cfg.set_value("game", "zoom", zoom)
 	cfg.set_value("display", "phone_layout", phone_layout)
@@ -110,6 +118,13 @@ static func clean_difficulty(v) -> int:
 		return DEFAULT_DIFFICULTY
 	var n := clampi(roundi(float(v) / DIFFICULTY_STEP) * DIFFICULTY_STEP, DIFFICULTY_MIN, DIFFICULTY_MAX)
 	return n
+
+
+## Any value -> a legal bot level ("intermediate" for junk and for old files).
+static func clean_bot(v) -> String:
+	if v is String and Bots.exists(v):
+		return v
+	return DEFAULT_BOT
 
 
 ## Any value -> a legal game speed (1..3, rounded; junk = 1).
