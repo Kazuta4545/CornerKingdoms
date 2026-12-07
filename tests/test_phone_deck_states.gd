@@ -252,7 +252,7 @@ func test_barracks_state() -> void:
 	check(building_buttons_shown() == 0 and not deck.demolish_button.is_visible_in_tree(), "the building grid is gone (%d building buttons)" % building_buttons_shown())
 	check(not deck.prev_button.is_visible_in_tree() and not deck.next_button.is_visible_in_tree(), "no paging arrows")
 	var tb: Array[Button] = deck.train_buttons()
-	check(tb.size() == 2, "two train buttons: Melee and Ranged (%d)" % tb.size())
+	check(tb.size() == 1, "one train button: Shieldman (%d)" % tb.size())
 	check(tb.size() == main.toolbar.train_buttons().size(), "as many as the toolbar's own")
 	var L: Dictionary = PhoneDeck.compute(p, 1 + main.toolbar.shown_indices().size())
 	var deck_rect := deck.get_global_rect()
@@ -260,16 +260,16 @@ func test_barracks_state() -> void:
 		var r := tb[i].get_global_rect()
 		check(r == Rect2(L.grid_x + i * (p.button + 3), L.grid_y, p.button, p.button), "train button %d sits in the grid's first row (%s)" % [i, r])
 		check(r.size.x * (p.scale / 3.0) >= 47.99, "train button %d is at least 48 css px" % i)
-		check(tb[i].get_node_or_null("Text") != null and tb[i].get_node("Text").text == ["Melee", "Ranged"][i], "train button %d says %s" % [i, ["Melee", "Ranged"][i]])
+		check(tb[i].get_node_or_null("Text") != null and tb[i].get_node("Text").text == ["Melee"][i], "train button %d says %s" % [i, ["Melee"][i]])
 		check(tb[i].get_node("Text").get_theme_font("font").get_string_size(tb[i].get_node("Text").text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x <= p.button, "train button %d: its word fits the button" % i)
 		check(tb[i].get_node("Icon").texture != null, "train button %d has its sprite" % i)
 	var q: Label = deck.queue_label
 	check(q.is_visible_in_tree(), "the queue box shows")
 	var qr := q.get_global_rect()
-	check(qr.position.x == L.grid_x + 2 * (p.button + 3) and qr.position.y == L.grid_y and qr.size.y == p.button, "the queue box is the rest of the row (%s)" % qr)
+	check(qr.position.x == L.grid_x + 1 * (p.button + 3) and qr.position.y == L.grid_y and qr.size.y == p.button, "the queue box is the rest of the row (%s)" % qr)
 	check(qr.end.x <= L.grid_x + 6 * p.button + 5 * 3, "the queue box ends at the grid's right edge")
 	check(q.text == "Queue empty", "an empty queue says so (%s)" % q.text)
-	check(not qr.intersects(tb[1].get_global_rect()) and deck_rect.encloses(qr), "the queue box is clear of the buttons, inside the deck")
+	check(not qr.intersects(tb[0].get_global_rect()) and deck_rect.encloses(qr), "the queue box is clear of the buttons, inside the deck")
 	for a in PhoneDeckActions():
 		check(not qr.intersects(deck.action_button(a).get_global_rect()), "the queue box is clear of the %s button" % a)
 	check(main.toolbar.info_box() == null, "the toolbar's own info box stays shut")
@@ -290,11 +290,8 @@ func test_barracks_state() -> void:
 	check(main.economy.pop_used() == pop + 1, "one population held")
 	check(q.text == main._queue_text(bid) and q.text.contains("1 soldiers queued"), "the queue box shows the queue (%s)" % q.text)
 	check(deck.status_label.text == main.barracks.status_text(bid), "the status line says what was queued (%s)" % deck.status_label.text)
-	click_btn(tb[1])
-	await frames(3)
-	check(main.barracks.queue_of(bid).size() == 2 and main.barracks.queue_of(bid)[1].party == "ranged", "tapping Ranged queues one Archer")
-	check(q.text.contains("2 soldiers queued"), "the queue box counts 2 (%s)" % q.text)
-	check(deck.info_label.text.contains("Archer"), "the info lines follow the last tap: Archer (%s)" % words(deck.info_label.text))
+	check(main.barracks.queue_of(bid).size() == 1 and str(main.barracks.queue_of(bid)[0].party) == "melee",
+		"the panel offers Shieldmen only: no Archer button (%d)" % tb.size())
 	var font: Font = deck.info_label.get_theme_font("font")
 	for line in deck.info_label.text.split("\n"):
 		check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x <= deck.info_label.size.x, "info line fits 244 px (%s)" % line)
@@ -306,9 +303,9 @@ func test_barracks_state() -> void:
 	for i in 8:
 		main.barracks.tick(5.0)   # (one order finishes per tick)
 	await frames(3)
-	check(main.army.soldier_count() == 2 and q.text == "Queue empty", "both trained: queue empty again (%s, %d soldiers)" % [q.text, main.army.soldier_count()])
-	check(main.armies.free_count("melee") == 1 and main.armies.free_count("ranged") == 1 and not deck.action_button("flag0").is_visible_in_tree(),
-		"the trained soldiers are free: no flag button until one takes them (%d / %d)"
+	check(main.army.soldier_count() == 1 and q.text == "Queue empty", "trained: queue empty again (%s, %d soldiers)" % [q.text, main.army.soldier_count()])
+	check(main.armies.free_count("melee") == 1 and main.armies.free_count("ranged") == 0 and not deck.action_button("flag0").is_visible_in_tree(),
+		"the trained Shieldman is free: no flag button until one takes him (%d / %d)"
 		% [main.armies.free_count("melee"), main.armies.free_count("ranged")])
 	# refusals say why, on the status line, and queue nothing
 	for r in ["food", "wood"]:
@@ -374,7 +371,7 @@ func test_barracks_other_phones() -> void:
 		click(MOUSE_BUTTON_LEFT, tile(27, 19))
 		await frames(3)
 		var tag := "%s (button %d)" % [phone[0], p.button]
-		check(deck.train_mode and deck.train_buttons().size() == 2, "%s: the Barracks state" % tag)
+		check(deck.train_mode and deck.train_buttons().size() == 1, "%s: the Barracks state (one button)" % tag)
 		var rects: Array[Rect2] = []
 		for b in deck.train_buttons():
 			rects.append(b.get_global_rect())
@@ -504,14 +501,14 @@ func test_back_to_desktop() -> void:
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
 	await frames(3)
 	check(main.toolbar.train_open() and not deck.train_mode, "sideways: the Barracks row is the toolbar's")
-	check(main.toolbar.train_buttons().size() == 2 and main.toolbar.train_buttons()[0].is_visible_in_tree(), "sideways: the toolbar's train buttons show")
+	check(main.toolbar.train_buttons().size() == 1 and main.toolbar.train_buttons()[0].is_visible_in_tree(), "sideways: the toolbar's train button shows")
 	main.close_barracks()
 	# a Barracks left open while the phone turns upright shows in the deck at once
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
 	await frames(3)
 	set_canvas(plan_of(IPHONE_13))
 	await frames(3)
-	check(deck.train_mode and deck.train_buttons().size() == 2 and deck.train_buttons()[0].is_visible_in_tree(), "turned upright with the row open: the deck has the train buttons")
+	check(deck.train_mode and deck.train_buttons().size() == 1 and deck.train_buttons()[0].is_visible_in_tree(), "turned upright with the row open: the deck has the train button")
 	click_btn(deck.train_buttons()[0])
 	await frames(3)
 	check(main.barracks.queue_of(barracks_id()).size() == 1, "...and they train")

@@ -57,7 +57,7 @@ func test_train_party(main: Node) -> void:
 	var bid := barracks_id(main)
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
 	check(main.toolbar.train_open() and main.open_barracks == bid, "clicking the Barracks shows its train row")
-	check(main.toolbar.train_buttons().size() == 2, "two individual training buttons: Shieldman and Archer")
+	check(main.toolbar.train_buttons().size() == 1, "one training button: Shieldman (the Barracks trains no Archers)")
 	await frames(1)   # let the new row lay out before clicking it
 	var before := e.resources.snapshot()
 	var pop := e.pop_used()
@@ -91,15 +91,15 @@ func test_population(main: Node) -> void:
 	# Keep 2 + House 4 = 6; each training order takes one population.
 	check(e.population_capacity() == 6, "capacity 6 (Keep 2 + House 4)")
 	for i in 5:
-		check(main.barracks.enqueue(bid, "ranged") == "", "Archer order %d fits" % (i + 1))
+		check(main.barracks.enqueue(bid, "melee") == "", "Shieldman order %d fits" % (i + 1))
 		main.barracks.tick(20.0)
-	check(army.soldiers().filter(func(u): return u.kind == "ranged").size() == 5, "five Archer orders train five soldiers")
+	check(army.soldiers().filter(func(u): return u.kind == "melee").size() == 6, "five more Shieldman orders train five soldiers")
 	check(main.barracks.can_train(bid, "melee").begins_with("Need a House"), "the next soldier needs more room (%s)" %
 		main.barracks.can_train(bid, "melee"))
-	var victim: Dictionary = army.soldiers().filter(func(u): return u.kind == "ranged")[0]
+	var victim: Dictionary = army.soldiers().filter(func(u): return u.kind == "melee")[0]
 	army.damage(victim, 999)
 	check(not army.is_alive(victim.uid) and e.soldiers == 5 and e.pop_used() == 5, "a dead soldier frees his place (pop %d)" % e.pop_used())
-	check(main.armies.free_count("melee") == 1 and main.armies.free_count("ranged") == 4,
+	check(main.armies.free_count("melee") == 5 and main.armies.free_count("ranged") == 0,
 		"free soldiers count the living: %d Shieldmen / %d Archers" % [main.armies.free_count("melee"), main.armies.free_count("ranged")])
 
 
@@ -127,10 +127,10 @@ func test_queue(main: Node) -> void:
 	check(e.try_place(main.catalog.get_type("barracks"), Vector2i(19, 21)) == "", "second Barracks")
 	var b2: int = main.model.building_at(Vector2i(19, 21))
 	wood = e.resources.get_amount("wood")
-	check(main.barracks.enqueue(b2, "ranged") == "", "queue at the second Barracks")
+	check(main.barracks.enqueue(b2, "melee") == "", "queue at the second Barracks")
 	var wood_after := e.resources.get_amount("wood")
 	e.try_remove(Vector2i(19, 21))
-	check(e.reserved == reserved and e.resources.get_amount("wood") >= wood_after + 9,
+	check(e.reserved == reserved and e.resources.get_amount("wood") >= wood_after + 5,
 		"demolishing it refunds its queue and frees the held population")
 	main.barracks.queues.clear()
 	e.reserved = 3
@@ -173,7 +173,10 @@ func test_army_flags(main: Node) -> void:
 	key(KEY_E)
 	check(army.selected_units().is_empty() and a.selected_id == 0, "E with no army selects nothing")
 	# One Shieldman army and one Archer army, on free tiles near the town.
-	var tiles: Array = army.free_tiles_near(Vector2i(22, 26), 2)
+	# (The Barracks trains Shieldmen only now: the Archers are spawned free.)
+	var tiles: Array = army.free_tiles_near(Vector2i(22, 26), 6)
+	for i in 4:
+		army.spawn("ranged", tiles[2 + i])
 	var fm: Dictionary = a.create("melee", tiles[0], 4)
 	var fr: Dictionary = a.create("ranged", tiles[1], 4)
 	check(not fm.is_empty() and not fr.is_empty(), "made a Shieldman army and an Archer army")

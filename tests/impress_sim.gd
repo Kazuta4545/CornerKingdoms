@@ -105,14 +105,15 @@ func _run() -> void:
 	# Always village mode here: the Storehouse is 4x4 (x 21-24, y 22-25), so the first Woodcutter moves beside it.
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", Vector2i(25, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
-		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
+		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)], ["archery_range", Vector2i(26, 18)],
 		["house", Vector2i(28, 17)]]
 	for step in build:
 		while e.try_place(cat.get_type(step[0]), step[1]) != "" and t < LIMIT:
 			tick()
 	var bid: int = main.model.building_at(Vector2i(26, 21))
+	var rid: int = main.model.building_at(Vector2i(26, 18))   # Archers train here
 	for p in ["melee", "melee", "melee", "ranged", "ranged", "ranged"]:
-		while main.barracks.enqueue(bid, p) != "" and t < LIMIT:
+		while main.barracks.enqueue(rid if p == "ranged" else bid, p) != "" and t < LIMIT:
 			tick()
 	while main.army.soldier_count() < 6 and t < LIMIT:
 		tick()

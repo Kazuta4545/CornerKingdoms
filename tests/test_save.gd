@@ -131,7 +131,7 @@ func build_busy_game(main: Node) -> void:
 	e.try_place(cat.get_type("house"), Vector2i(15, 17))
 	e.try_remove(Vector2i(15, 17))
 	var bid: int = main.model.building_at(Vector2i(26, 18))
-	check(main.barracks.enqueue(bid, "ranged") == "", "a party queued")
+	check(main.barracks.enqueue(bid, "melee") == "", "a party queued")
 	main.barracks.tick(3.0)
 	main.economy.tick(1.7)
 	main.caves.tick(0.0)   # first waves out

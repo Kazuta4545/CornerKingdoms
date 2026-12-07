@@ -3666,12 +3666,16 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 - New suite `tests/test_two_barracks.gd` (**50 passed, 0 failed**): the two data entries and their art, both locked then unlocked by two Houses, each refuses the other kind, roof flags appear/vanish with the free pool, a no-freemen drag says why and makes nothing, the panel shows the free count, a deck tap queues an Archer, and a save with no Archery Range loads with its queued Archer still training.
 - Known reds after this change (step 8): `test_army` 11 checks and `test_tutorial_quests` 3 checks still expect two train buttons in one Barracks and the old hint words.
 
-### Step 8: old suites, README, every suite (in progress)
-- The suites that still assume individual selection or one two-kind Barracks: test_dungeon, test_camera, test_camera_zoom, test_touch, test_window, test_phone_map_area, test_phone_text, test_phone_deck_states, test_army, test_tutorial_quests.
-- Still to do: README controls, the desktop + portrait screenshots of both buildings with roof flags, and the full run of every suite.
+### Step 8: old suites, README, every suite (done, checked by Claude)
+- Old suites updated for flag-only selection and the two buildings; README controls rewritten.
+- Full run on this PC: 78 suites, 5156 passed, 0 failed, no SCRIPT ERROR.
+- balance_sim, impress_sim and map_sim still trained Archers at the Barracks; they now build an Archery Range.
+- Painted banners removed from the Barracks and Archery Range sprites, so the only flag on a roof is the one that means "free soldiers".
+- Sims: balance, dungeon, grow, impress, north_raid and raid PASS. map_sim FAILS on 10 of 20 maps (see below).
+- Changed tables: balance_sim army of 6 ready 3:35 -> 4:25 (cave cleared 4:05 -> 4:54, lost 1 -> 0); impress_sim first level 6:05 -> 5:39.
 
 ### Next
-- Step 8 as above; then re-run every tests/test_*.gd suite and the balance sims, write the totals here, and say any sim table that changed.
+- Waiting on Jamie's answer below. Then merge into main only if Jamie says so.
 
 ### Questions for Jamie
-- (none yet)
+- The Archery Range costs 30 Wood + 10 Stone extra, so a mixed army of 6 is ready about 50 s later (4:25). The first north raid starts at 4:00 and now arrives before the army is complete, killing an Archer on 10 of 20 maps in map_sim (which does not train a replacement). Tried and reverted, each passes 20 of 20: (a) Archery Range costs 15 Wood only (army ready 4:00); (b) first north raid at 5:00 instead of 4:00. Or keep it as it is, a harder start.

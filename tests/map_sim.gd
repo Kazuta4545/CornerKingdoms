@@ -11,7 +11,7 @@ extends "res://tests/test_base.gd"
 
 const DT := 0.1
 const LIMIT := 480.0
-const ORDER := ["house", "storehouse", "woodcutter", "farm", "woodcutter", "quarry", "house", "barracks", "house"]
+const ORDER := ["house", "storehouse", "woodcutter", "farm", "woodcutter", "quarry", "house", "barracks", "archery_range", "house"]
 
 var main: Node
 var t := 0.0
@@ -104,6 +104,7 @@ func run_map(id: String) -> Dictionary:
 		res.note = "Keep didn't fit"
 		return res
 	var barracks := 0
+	var archery := 0
 	for type_id in ORDER:
 		var placed := false
 		while not placed and t < LIMIT:
@@ -115,6 +116,8 @@ func run_map(id: String) -> Dictionary:
 				placed = true
 				if type_id == "barracks":
 					barracks = main.model.building_at(at)
+				if type_id == "archery_range":
+					archery = main.model.building_at(at)
 			elif why.begins_with("Need") or why == "Units in the way":
 				for i in 10:
 					tick()
@@ -125,7 +128,7 @@ func run_map(id: String) -> Dictionary:
 			res.note = res.note if res.note != "" else "no spot for " + type_id
 			return res
 	for p in ["melee", "melee", "melee", "ranged", "ranged", "ranged"]:   # one soldier per training
-		while main.barracks.enqueue(barracks, p) != "" and t < LIMIT:
+		while main.barracks.enqueue(archery if p == "ranged" else barracks, p) != "" and t < LIMIT:
 			tick()
 	while main.army.soldier_count() < 6 and t < LIMIT:
 		tick()

@@ -198,7 +198,7 @@ func test_click_rules(main: Node) -> void:
 	check(b.map(func(u): return u.goal) == b_goals, "party B didn't move")
 	check(main.dungeons.viewing == "hollow", "the first arrival switched the view to the dungeon")
 	check(main.economy.soldiers == 6, "population still counts all 6 soldiers (%d)" % main.economy.soldiers)
-	check(main.hud.melee_button.text == "3" and main.hud.ranged_button.text == "3", "army buttons still count everyone")
+	check(main.hud.shown_flags().is_empty() and not main.hud.flag_row.visible, "no army flags: the corner counts nobody (the old army buttons are gone)")
 	for u in a:
 		check(maxi(absi(w.army.tile_of(u).x - w.stair.x), absi(w.army.tile_of(u).y - w.stair.y)) <= 2
 			and w.army.tile_of(u) != w.stair, "soldier %d arrived next to the stair" % u.uid)

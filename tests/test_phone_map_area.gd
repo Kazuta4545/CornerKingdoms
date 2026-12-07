@@ -135,9 +135,9 @@ func test_deck_clicks() -> void:
 	check(v._drag == v.Drag.NONE, "portrait: a press in the deck starts no drag")
 	button(MOUSE_BUTTON_LEFT, Vector2(3, 300), false)
 	check(main.army.box_rect == Rect2() and not u.selected, "portrait: no selection box, nothing selected")
-	# ... while a click on a soldier inside the map selects it
+	# ... while a click on a soldier inside the map selects nothing (only a flag does)
 	click(MOUSE_BUTTON_LEFT, Vector2(2 * 16 + 8, 3 * 16 + 8))
-	check(u.selected, "portrait: a click on a soldier inside the map still selects it")
+	check(not u.selected and main.armies.selected_id == 0, "portrait: a click on a soldier inside the map selects nothing")
 	main.army.kill(u)
 
 
@@ -150,15 +150,14 @@ func test_selection_box() -> void:
 	var v = main.view
 	main.toolbar.type_selected.emit({})
 	await frames(1)
-	# drag from the map into the deck and let go there: the box ends at the map's bottom edge
+	# a drag from the map into the deck selects nothing: there is no box any more
 	button(MOUSE_BUTTON_LEFT, Vector2(100, 150), true)
 	motion(Vector2(180, 150))
 	motion(Vector2(180, 340))
-	check(army.box_rect.end.y <= 256.0 and army.box_rect.end.y > 150.0,
-		"portrait: the drawn selection box stops at the map's bottom edge (%s)" % army.box_rect)
+	check(army.box_rect == Rect2(), "portrait: no selection box is drawn any more (%s)" % army.box_rect)
 	button(MOUSE_BUTTON_LEFT, Vector2(180, 340), false)
-	check(inside.selected and not hidden.selected,
-		"portrait: a box dragged into the deck selects soldiers on the map, not ones under the deck")
+	check(not inside.selected and not hidden.selected,
+		"portrait: a drag into the deck selects nobody")
 	army.kill(inside)
 	army.kill(hidden)
 

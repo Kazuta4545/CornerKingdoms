@@ -143,7 +143,7 @@ func _initialize() -> void:
 	await create_timer(0.6).timeout
 	await touch(0, p1, false)
 	check(main.touch.long_presses == 3, "a moving finger is not a long press")
-	check(army.selected_units().size() >= 1, "a one-finger drag draws a selection box (%d selected)" % army.selected_units().size())
+	check(army.selected_units().is_empty() and army.box_rect == Rect2(), "a one-finger drag draws no box and selects nobody")
 
 	# Paused: no panning.
 	main.open_menu()

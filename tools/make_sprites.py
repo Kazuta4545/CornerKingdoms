@@ -988,8 +988,8 @@ def make_keep():
 
 
 def make_barracks():
-    """buildings/barracks.png, 32 x 32: timber hall, shingle roof, red banner
-    with crossed swords, sword rack by the door."""
+    """buildings/barracks.png, 32 x 32: timber hall, shingle roof with
+    crossed swords, sword rack by the door."""
     cv = Canvas(32, 32)
     # walls
     cv.rect(4, 15, 27, 29, "brown3")
@@ -1011,13 +1011,10 @@ def make_barracks():
     for x0 in (7, 22):
         cv.rect(x0, 19, x0 + 2, 21, "outline")
         cv.px(x0, 19, "gold1")
-    # banner
-    cv.vline(6, 0, 9, "brown0")
-    cv.rect(7, 1, 11, 6, "red2")
-    cv.hline(7, 11, 1, "red3")
+    # crossed swords on the gable (no banner: the roof flag means free soldiers)
     for i in range(4):
-        cv.px(8 + i, 2 + i, "gold2")
-        cv.px(11 - i, 2 + i, "gold2")
+        cv.px(14 + i, 8 + i, "gold2")
+        cv.px(17 - i, 8 + i, "gold2")
     # sword rack
     cv.hline(20, 26, 27, "brown1")
     for x in (21, 23, 25):
@@ -1030,7 +1027,7 @@ def make_barracks():
 
 def make_archery_range():
     """buildings/archery_range.png, 32 x 32: the Barracks' ranged twin - same
-    timber hall, but a green shingle roof, a green banner with an arrow, straw
+    timber hall, but a green shingle roof, a white arrow on the gable, straw
     targets against the walls and a quiver of arrows by the door."""
     cv = Canvas(32, 32)
     # walls
@@ -1061,15 +1058,9 @@ def make_archery_range():
     for x in (10, 12):
         cv.vline(x, 23, 25, "grey3")
         cv.px(x, 22, "white")
-    # green banner with a white arrow
-    cv.vline(24, 0, 9, "brown0")
-    cv.rect(25, 1, 29, 6, "green2")
-    cv.hline(25, 29, 1, "green3")
-    cv.px(26, 5, "white")
-    cv.px(27, 4, "white")
-    cv.px(28, 3, "white")
-    cv.px(26, 3, "white")
-    cv.px(25, 4, "white")
+    # a white arrow on the gable (no banner: the roof flag means free soldiers)
+    for x, y in ((14, 11), (15, 10), (16, 9), (17, 8), (16, 8), (17, 9), (13, 11), (14, 12)):
+        cv.px(x, y, "white")
     cv.outline()
     cv.shadow()
     return cv.save("buildings/archery_range.png")

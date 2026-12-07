@@ -110,7 +110,7 @@ func test_rule_of_the_grid() -> void:
 		check(L.info.position.y >= L.grid_y + L.rows * (p.button + 3) - 3, "%s: info lines sit under the grid" % name)
 		check(L.info.end.y <= L.action_rects[0].position.y, "%s: info lines end above the action row" % name)
 	check(PhoneDeck.compute(plan_of("iPhone SE"), n).paged, "iPhone SE: the grid pages")
-	check(not PhoneDeck.compute(plan_of("iPhone 13"), n).paged, "iPhone 13: no paging, 17 buttons in 3 rows")
+	check(PhoneDeck.compute(plan_of("iPhone 13"), n).paged, "iPhone 13: 18 buttons page now (the Archery Range made it one too many)")
 	check(PhoneDeck.compute(plan_of("iPhone 13"), n).rows == 3, "iPhone 13: 3 rows")
 	# step 5: the rows come from plan.grid_rows (one rule, in phone_layout.gd), not a second sum
 	check(PhoneDeck.STATUS_H == PhoneLayout.STATUS_H and PhoneDeck.INFO_H == PhoneLayout.INFO_H, "the deck uses the layout's status 25 / info 24")
