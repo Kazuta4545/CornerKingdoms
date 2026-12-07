@@ -59,7 +59,7 @@ func _initialize() -> void:
 	var old_raids: Dictionary = saved_raids.duplicate(true)
 	old_raids.erase("faction")
 	main.raids.load_state(old_raids)
-	check(main.raids.faction_state.stage == 0 and main.raids.faction_state.next_in == 240.0,
+	check(main.raids.faction_state.stage == 0 and main.raids.faction_state.next_in == 300.0,
 		"an older save starts the faction from its safe opening countdown")
 
 	main.raids.faction_state.stage = 1

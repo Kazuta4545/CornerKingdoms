@@ -3674,8 +3674,13 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 - Sims: balance, dungeon, grow, impress, north_raid and raid PASS. map_sim FAILS on 10 of 20 maps (see below).
 - Changed tables: balance_sim army of 6 ready 3:35 -> 4:25 (cave cleared 4:05 -> 4:54, lost 1 -> 0); impress_sim first level 6:05 -> 5:39.
 
+### First north raid moved to 5:00 (Jamie's choice, done)
+- data/hostile_settlements.json first_raid 240 -> 300; README and the raid tests updated.
+- Full run: 78 suites, 5155 passed, 1 failed (test_finish_walls still expected 4:00; updated, then 16 passed, 0 failed). All 7 sims PASS, map_sim 20 of 20 maps.
+
 ### Next
-- Waiting on Jamie's answer below. Then merge into main only if Jamie says so.
+- Jamie tries the branch; merge into main only if Jamie says so.
+- Raid burrows on expansion: separate branch `raid-burrows`.
 
 ### Questions for Jamie
-- The Archery Range costs 30 Wood + 10 Stone extra, so a mixed army of 6 is ready about 50 s later (4:25). The first north raid starts at 4:00 and now arrives before the army is complete, killing an Archer on 10 of 20 maps in map_sim (which does not train a replacement). Tried and reverted, each passes 20 of 20: (a) Archery Range costs 15 Wood only (army ready 4:00); (b) first north raid at 5:00 instead of 4:00. Or keep it as it is, a harder start.
+- (none open)

@@ -3,7 +3,7 @@
   "faction": "Northbarrow Clan",
   "source": "north_burrow",
   "unit": "burrowling",
-  "first_raid": 240,
+  "first_raid": 300,
   "interval": 150,
   "minimum_interval": 60,
   "interval_step": 12,
