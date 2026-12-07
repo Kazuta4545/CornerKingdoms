@@ -172,7 +172,7 @@ func _test_unknown_map() -> void:
 
 
 func _test_picker() -> void:
-	var main: Node = await prep("frostmere")
+	var main: Node = await prep("glacier_teeth")
 	var menu = main.menu
 	var asked := [""]
 	menu.on_new_game = func(id): asked[0] = id
@@ -184,24 +184,28 @@ func _test_picker() -> void:
 	click_control(menu.new_button)
 	await frames(2)
 	check(menu.new_page.visible and not menu.main_page.visible, "New game page opens")
-	check(menu.new_name.text == "Frostmere" and menu.new_count.text == "3/20", "starts on the map being played (%s %s)" % [menu.new_name.text, menu.new_count.text])
+	check(menu.new_name.text == "Glacier Teeth" and menu.new_count.text == "2/3", "starts on the map being played (%s %s)" % [menu.new_name.text, menu.new_count.text])
 	check(menu.new_info.text == "Tundra, 2 caves", "biome + caves: %s" % menu.new_info.text)
 	check(menu.new_preview.texture != null and menu.new_preview.texture.get_size() == Vector2(48, 40)
 		and menu.new_preview.get_global_rect().size == Vector2(96, 80), "preview 48x40 shown at exactly 2x")
 	check(vp.encloses(menu.panel.get_global_rect()), "New game page fits 256 px (%s)" % str(menu.panel.get_global_rect()))
+	var ids: Array = MapCatalog.ids()
+	var at: int = ids.find(str(menu.selected_map()))
 	click_control(menu.new_next)
 	await frames(1)
-	check(menu.selected_map() == MapCatalog.ids()[3], "> goes to map 4")
-	for i in 4:
+	check(at == 1 and menu.selected_map() == ids[(at + 1) % ids.size()],
+		"> goes to the next map (%d/%d)" % [(at + 1) % ids.size() + 1, ids.size()])
+	for i in at + 2:
 		click_control(menu.new_prev)
 	await frames(1)
-	check(menu.selected_map() == MapCatalog.ids()[19] and menu.new_count.text == "20/20", "< wraps round to map 20")
+	check(menu.selected_map() == ids[ids.size() - 1] and menu.new_count.text == "%d/%d" % [ids.size(), ids.size()],
+		"< wraps round to the last map (%d/%d)" % [ids.size(), ids.size()])
 	click_control(menu.new_start)
 	await frames(1)
 	check(asked[0] == "" and menu.new_start.text == "Click to confirm", "first Start click asks")
 	click_control(menu.new_start)
 	await frames(1)
-	check(asked[0] == MapCatalog.ids()[19], "second click starts that map (%s)" % asked[0])
+	check(asked[0] == ids[ids.size() - 1], "second click starts that map (%s)" % asked[0])
 	key(KEY_ESCAPE)
 	await frames(1)
 	check(menu.main_page.visible, "Esc goes back to the menu page")
@@ -214,7 +218,7 @@ func _test_picker() -> void:
 	check(menu.new_page.visible, "Keep fell page: New game opens the picker")
 	click_control(menu.new_start)
 	await frames(1)
-	check(asked[0] == "frostmere", "from the fallen page Start needs one click (game already lost): %s" % asked[0])
+	check(asked[0] == "glacier_teeth", "from the fallen page Start needs one click (game already lost): %s" % asked[0])
 	click_control(menu.new_back)
 	await frames(1)
 	check(menu.fallen_page.visible, "Back returns to the Keep fell page")
@@ -222,9 +226,9 @@ func _test_picker() -> void:
 	# A real new game on a picked map: the scene reloads on it.
 	main.queue_free()
 	await frames(2)
-	MapCatalog.pending_new = "cinder_steps"
+	MapCatalog.pending_new = "ashfall_caldera"
 	var m2: Node = await new_main()
-	check(m2.map_id == "cinder_steps" and m2.view.terrain.biome == "volcanic", "a New game starts on the picked map")
+	check(m2.map_id == "ashfall_caldera" and m2.view.terrain.biome == "volcanic", "a New game starts on the picked map")
 	check(MapCatalog.pending_new == "", "the pick is used once")
 	m2.queue_free()
 	await frames(2)

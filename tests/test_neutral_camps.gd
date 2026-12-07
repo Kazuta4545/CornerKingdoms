@@ -88,7 +88,7 @@ func _test_all_maps() -> void:
 				print("  %s: %d guards" % [id, cs.guards(c).size()])
 		var origins: Array = cs.camps.map(func(c): return c.origin)
 		m.free()
-		if id == "meadow" or id == "frostmere":
+		if id == "meadow" or id == "glacier_teeth":
 			var m2: Node = await new_main_on(id)
 			if m2.towns[0].camps.camps.map(func(c): return c.origin) != origins:
 				same = false

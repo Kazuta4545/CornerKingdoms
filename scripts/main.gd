@@ -129,6 +129,7 @@ var toolbar_shown := true
 func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
+	Bots.set_level(settings.bot)   # the enemy bot's skill, picked on the start screen
 	settings.apply_audio()
 	Engine.time_scale = float(settings.speed)   # game speed x1 / x2 / x3
 	var loading := not SaveGame.pending.is_empty()
@@ -518,6 +519,8 @@ func _on_keep_fell(_i = -1) -> void:
 func new_game(id := "") -> void:
 	MapCatalog.pending_new = id if id != "" else map_id
 	StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
+	settings.bot = Bots.current()              # the level picked on the start screen sticks
+	settings.save()
 	sfx.stop_all()
 	get_tree().paused = false
 	get_tree().reload_current_scene.call_deferred()

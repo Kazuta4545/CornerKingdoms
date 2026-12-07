@@ -17,11 +17,14 @@ Goal: every branch with work not in `main` merged, all suites green, web + Windo
   - `tests/test_attack_unreachable.gd`: the rig set the water AFTER `army.setup()` and never rebuilt nav, so the A* grid still called the lake walkable; main's hybrid-only route masked it, the branch's ground routing exposed it. Fixed the rig (`army.rebuild_nav()` in `water_line`) and gave the soldier time to walk to the closest tile before the "does not shuffle" snapshot (same assertion, later observation point). The freeze check now counts 5 searches in 2.0 s, exactly main's baseline.
 
 ### Next
-- Merge `group-pathing`, then `raid-burrows`, then `storehouse-sizes`; then the full suite, save check, web + desktop export.
+- Merge `raid-burrows`, then `storehouse-sizes`; then the full suite, save check, web + desktop export.
 
 ### Decisions
 - Merge order: `flag-armies` -> `group-pathing` -> `raid-burrows` -> `storehouse-sizes` (oldest base first, as the brief says; the later two contain the first).
 - The three extra remote branches are not merged, for the reasons above.
+- **After every merge: run `--import`.** A merge that adds a `class_name` script (e.g. `Bots`) leaves `.godot/global_script_class_cache.cfg` stale; without the import every suite dies with `Identifier "Bots" not declared`.
+- **`group-pathing` merged.** Only `scripts/army.gd` conflicted (the branch has the A* wall-route heap; my main-side ports from merge 1). Resolution: took the branch's file again and re-applied `path_searches` (2 call sites) and the elevated draw offset.
+- **`tests/test_save_v2.gd` picker section adapted to the 3-map catalog** the branch ships (`meadow`, `glacier_teeth`, `ashfall_caldera`): the old code indexed `MapCatalog.ids()[3]` / `[19]` and expected "20/20", which raises `Out of bounds get index '3'` (a real SCRIPT ERROR the branch itself had). The same navigation/wrap/confirm assertions now use the catalog size: next -> `ids[at+1]`, `at+2` prev clicks -> wraps to the last map, count `%d/%d`. Nothing loosened; `at == 1` is still asserted.
 
 ### Unverified
 - Nothing yet: the merge and its suites are the only evidence so far.
@@ -3743,3 +3746,142 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 
 ### Questions for Jamie
 - (none open)
+
+## Group pathing: the wall route search (2026-12-07, branch `group-pathing`)
+
+Jamie's question: "would it be more efficient to have a leader for each army and the others
+follow, to reduce pathing?" **Answer: a leader is not needed.** The wall route search
+(`army._hybrid_route`) ran once per soldier, and the search itself was the cost - it walked
+the whole map by breadth-first before reaching a goal 20 tiles away. Ordinary moves already
+use Godot's AStarGrid2D (0.5 ms for 20 soldiers), so the wall cases were the only slow ones.
+
+### Measured (headless, this PC; `tests/probe_wall_cost.gd`, 11 wall sections, one order)
+
+| case | before | after |
+|---|---|---|
+| 20 soldiers, past a wall (48x40) | 273.4 ms | 17.3 - 21.1 ms |
+| 20 soldiers, past a wall (168x140) | 275.5 ms | 18.5 - 20.8 ms |
+| 6 soldiers, past a wall (48x40) | 78.0 ms | 5.2 - 5.6 ms |
+| 6 soldiers, past a wall (168x140) | 74.7 ms | 5.3 - 5.8 ms |
+| 20 archers, ordered onto the wall | 30.5 / 38.3 ms | 4.4 - 5.8 ms |
+| the same orders with nothing in the way | 0.5 - 0.6 ms | 0.3 - 0.6 ms |
+
+Three runs each side; the after column is the spread of 3 runs. About 14x faster on the wall
+cases; the no-wall cases are untouched (they never used the slow search).
+
+### What changed (`scripts/army.gd` only, no behaviour change)
+
+1. `_hybrid_route` is A* instead of breadth-first: a binary min-heap (`_heap_push` /
+   `_heap_pop`) ordered by `g + Chebyshev(tile, goal)`. One step never closes that distance
+   by more than 1, so the first route found is still the shortest - the routes are the same
+   length as before (the test below works three of them out by hand).
+2. `_search_ctx` builds the search's constant inputs once: the ground grid, the `claims_except`
+   map (it was asked tile by tile, scanning every unit) and the climb flag.
+3. `_ctx_walkable` / `_ctx_wall` / `_ctx_grid_ok` memoise the three per-tile answers for the
+   length of one search (a tile is asked about up to eight times, once per neighbour, and each
+   answer costs several table lookups).
+
+Not a leader: soldiers still each get their own tile and their own shortest route, so nothing
+about how an order looks or behaves in play changed. First tried only the claims map (273 ->
+263 ms): that was not where the time went, which is why the search itself was changed.
+
+### Tests
+
+- New `tests/test_army_group_route.gd`: **23 passed, 0 failed**. Covers: 20 soldiers ordered
+  past 11 wall sections take under 60 ms (273 before); all 20 get their own tile on the far
+  side and all 20 walk there; 8 archers ordered onto the wall take under 60 ms, each on its
+  own section, all climbing it; the shortest route on a bare grid matches hand-worked lengths
+  (2 / 4 / 4 steps from three tiles); a soldier resting on a section still lets a route cross
+  it but no second soldier may stop there.
+- Wall and army suites, after the change: test_army_route 26, test_walls 48, test_wall_stuck 31,
+  test_wall_hold 22, test_wall_archers_safe 20, test_finish_walls 16, test_army 75,
+  test_army_flags 28, test_army_flags_orders 30, test_dungeon 155, test_raids 42 - all 0 failed,
+  no SCRIPT ERROR.
+- **All suites, one loop: 79 suites, 5179 passed, 0 failed**, no SCRIPT ERROR, every exit 0.
+  (flag-armies had 78 suites, 5155 passed; the new suite adds 23 and two run-dependent phone
+  counts moved by one.)
+- **No behaviour change, checked against the base commit**: `grow_sim` was run in `ck_flags`
+  (flag-armies, 6937159) and in this worktree. Both give the identical table - every cave
+  cleared at the same second with the same losses (2:18 / 3:19 / 9:01 / 14:05 / 28:22 / 36:22,
+  PASS on all six lands). Only the machine-speed line moved (305 vs 169 us/tick on land 0),
+  which is this PC's load, not the routing.
+
+### Not verified
+
+- A hand play-through: the numbers are headless, one order at a time, on this PC.
+- The pod/web build (Firefox was never fast at this anyway; the fix cuts GDScript work, so it
+  should help, but it is unmeasured).
+- The 20 ms target: 20 soldiers land at 17-21 ms on this machine, so it is at the line rather
+  than comfortably under it. A phone will be slower in absolute terms; the cut is ~14x either way.
+
+### Decisions
+
+- Built the invisible speed-up, not a visible leader: Jamie was asked "invisible fix only, or
+  also a leader-follow?" and did not answer, so the track that cannot change how orders look or
+  behave was taken. **Asked, not answered** - if Jamie wants armies to walk in a line behind a
+  lead soldier, that is a separate change on top of this one.
+- Wall manning (right-click a wall) was fixed in the same pass (Jamie said yes).
+- `tests/probe_wall_cost.gd` is committed here (it came from the stage 0 folder, where it was
+  untracked) so the before/after numbers can be re-run.
+
+## Three maps, then the bot level (2026-12-07, branch `group-pathing`)
+
+Jamie: "1 Ice map, 1 Grassland map and 1 volcano map... Delete the files", and the main menu
+"player picks 1 of 3 maps and then selects difficulty of bot or if to even have a bot", with the
+levels meaning: "beginner wont attack but will defend, intermediate will send out smaller waves
+and then expert will be almost impossible to defend and attack". Confirmed by Jamie: the
+grassland map is Green Meadow, and No bot = no enemy clan at all, Beginner = the clan sits at
+home and only fights if attacked.
+
+### Maps: 20 -> 3 (commit 05fc281)
+
+- `data/maps/maps.json` is now Green Meadow (grassland), Glacier Teeth (ice), Ashfall Caldera
+  (volcano, 4 caves). The other 16 map files are deleted.
+- **`greycrag_pass` is kept on disk but out of the list**, by Jamie's answer: it is the only map
+  with a door inside a rock wall, and `test_maps` uses it to prove a broken door opens a blocked
+  pass. It is not playable.
+- Five suites named a deleted map and were retargeted (frostmere/whispering_woods/cinder_steps ->
+  the kept maps) plus test_maps' roster checks: test_maps 32, test_new_land 36, test_save_v2 31,
+  test_start_screen 127, test_neutral_camps 57, test_review 46, all 0 failed; `map_sim` PASS on
+  all three maps.
+
+### The bot level (scripts/bots.gd, data/bots.json, `[game] bot` setting)
+
+| Level | What it does |
+|---|---|
+| No bot | no enemy clan at all: nothing ever raids |
+| Beginner | the clan stays at its burrow and only fights if you attack it: no raids |
+| Intermediate | exactly today's numbers (data/hostile_settlements.json untouched) |
+| Expert | first raid 180 s (today 300), every 90 s (today 150), parties 3 -> 9 (today 2 -> 6), bolder every 180 s (today 240), fastest interval 45 s |
+
+- `Bots.tune()` merges a level's overrides over the settlement's own numbers, so intermediate and
+  a missing data file both behave exactly as the game does today.
+- `raids.gd` reads the level: `_tick_faction` and `send_faction_party` refuse to raid at all when
+  the level has no raids; party size, interval, first raid and the "grows bolder" step all come
+  from the tuned numbers.
+- The level is a SETTING (`SettingsStore.bot`, saved in settings.cfg), applied in
+  `Main._ready` and saved by `Main.new_game`, so it survives a restart. Old settings files and
+  junk fall back to intermediate. Not stored in the save file, so loading an old save keeps
+  whatever level is set - that also means no save-version bump.
+- Start screen: two cycling buttons were added above Start game - "Map: Green Meadow" and
+  "Bot: Intermediate" - and Start uses both (it used to pick a random map).
+
+### Tests
+
+- New `tests/test_bots.gd`: **26 passed, 0 failed**. Covers the four levels and their order and
+  names; intermediate tuning being byte-identical to data/hostile_settlements.json; Expert's
+  first raid landing at **180.1 s with 4 raiders** against today's 300 s; No bot and Beginner
+  sending **nothing in 900 s**; the settings round trip and junk fallback; and the two buttons
+  cycling all three maps and all four levels with Start passing the chosen map and level.
+- test_raids 42, test_settings 19, test_start_screen 151, test_save_v2 31, test_phone_layout 165,
+  test_phone_deck 342 - all 0 failed.
+
+### Not verified
+
+- A full-suite loop after these two commits (running when this was written).
+- A hand play-through of Expert: the numbers above are one 200 s window with a bare Keep, not a
+  real game. Expect Expert to need tuning after Jamie plays it.
+- The phone taps: the JS phone runs find the Start button by the coordinates the screen prints,
+  and those moved down by two buttons; unmeasured since (the GDScript suites pass).
+- Beginner's "only fights if you attack it" is only half real: the clan sends nothing, but its
+  burrow cannot be attacked yet (that is raid stage 4).

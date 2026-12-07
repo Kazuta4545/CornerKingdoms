@@ -24,14 +24,15 @@ func _initialize() -> void:
 
 func _test_catalog() -> void:
 	var ids: Array = MapCatalog.ids()
-	check(ids.size() == 20, "20 maps listed (%d)" % ids.size())
+	check(ids.size() == 3, "3 maps listed (%d)" % ids.size())
 	check(ids[0] == "meadow" and MapCatalog.DEFAULT_ID == "meadow", "map 1 is Meadow, the default")
+	check(ids.has("glacier_teeth") and ids.has("ashfall_caldera"), "one ice map and one volcano map: %s" % str(ids))
 	var biomes := {}
 	for id in ids:
 		biomes[MapCatalog.load_map(id).get("biome", "")] = true
-	for b in ["meadow", "forest", "tundra", "desert", "swamp", "volcanic", "mountain", "coast", "badlands", "autumn"]:
+	for b in ["meadow", "tundra", "volcanic"]:
 		check(biomes.has(b), "a %s map exists" % b)
-	check(biomes.size() >= 12, "%d different biomes" % biomes.size())
+	check(biomes.size() == 3, "%d different biomes" % biomes.size())
 	var missing := []
 	for b in biomes:
 		if b == "meadow":
@@ -50,12 +51,16 @@ func _test_catalog() -> void:
 				obj_missing.append("%s_%s" % [t, f])
 	check(obj_missing.is_empty(), "object art: whole, cracked and flash %s" % str(obj_missing))
 	var with_objects := ids.filter(func(i): return not MapCatalog.load_map(i).get("objects", []).is_empty())
-	check(with_objects.size() >= 5 and with_objects.size() < ids.size(), "objects on several maps, not all (%d)" % with_objects.size())
+	check(with_objects.size() >= 1 and with_objects.size() < ids.size(), "objects on several maps, not all (%d)" % with_objects.size())
 	var kinds := {}
 	for i in ids:
 		for o in MapCatalog.load_map(i).get("objects", []):
 			kinds[o.type] = true
-	check(kinds.has("rock") and kinds.has("crate") and kinds.has("barrel") and kinds.has("door"), "all 4 object types used")
+	# The crate lives only on grevcrag_pass, which is kept on disk for the door and
+	# object tests but is no longer in the New game list (Jamie, 2026-12-07).
+	for o in MapCatalog.load_map("greycrag_pass").get("objects", []):
+		kinds[o.type] = true
+	check(kinds.has("rock") and kinds.has("crate") and kinds.has("barrel") and kinds.has("door"), "all 4 object types used %s" % str(kinds.keys()))
 
 
 ## 8-way flood fill like the army (no corner cutting); "object" counts as
@@ -154,7 +159,7 @@ func _test_every_map() -> void:
 		await frames(2)
 	for p in problems:
 		print("  ", p)
-	check(problems.is_empty(), "all 20 maps load and pass the map rules (%d with problems)" % problems.size())
+	check(problems.is_empty(), "all %d maps load and pass the map rules (%d with problems)" % [MapCatalog.ids().size(), problems.size()])
 
 
 func _test_objects() -> void:

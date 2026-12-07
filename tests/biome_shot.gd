@@ -10,8 +10,7 @@ extends "res://tests/test_base.gd"
 ## Uses user://test_biome_shot.cfg, never the real settings.
 
 const PATH := "user://test_biome_shot.cfg"
-const MAPS := ["whispering_woods", "frostmere", "sunscar_dunes", "mirefen", "ashfall_caldera", "greycrag_pass",
-	"saltwind_isles", "redrock_mesas", "amberleaf_vale", "heatherdown", "whitepan_flats"]
+const MAPS := ["meadow", "glacier_teeth", "ashfall_caldera"]
 
 
 func shot(file: String) -> void:

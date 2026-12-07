@@ -111,32 +111,42 @@ func tick(delta: float) -> void:
 	_tick_faction(delta)
 
 
+## The settlement's numbers with the chosen bot level's overrides on top
+## (scripts/bots.gd). "intermediate" changes nothing: it is today's game.
+func _tune() -> Dictionary:
+	return Bots.tune(hostile, Bots.current())
+
+
 func _default_faction_state() -> Dictionary:
 	var source: Dictionary = town.caves.raid_source if town and town.caves else {}
 	return {"id": "northbarrow", "name": str(hostile.get("faction", "Northbarrow Clan")),
 		"source_tile": source.get("tile", Vector2i(-1, -1)), "elapsed": 0.0,
-		"next_in": float(hostile.get("first_raid", 75.0)), "stage": 0, "sent": 0}
+		"next_in": float(_tune().get("first_raid", 75.0)), "stage": 0, "sent": 0}
 
 
 func _faction_stage_cap() -> int:
-	var base := int(hostile.get("party_size", 2))
-	var max_party := int(hostile.get("maximum_party", 6))
+	var tune := _tune()
+	var base := int(tune.get("party_size", 2))
+	var max_party := int(tune.get("maximum_party", 6))
 	var party_cap := maxi(0, max_party - base)
-	var interval_step := maxf(float(hostile.get("interval_step", 12.0)), 1.0)
-	var interval_cap := ceili(maxf(0.0, float(hostile.get("interval", 120.0))
-		- float(hostile.get("minimum_interval", 60.0))) / interval_step)
+	var interval_step := maxf(float(tune.get("interval_step", 12.0)), 1.0)
+	var interval_cap := ceili(maxf(0.0, float(tune.get("interval", 120.0))
+		- float(tune.get("minimum_interval", 60.0))) / interval_step)
 	return mini(party_cap, interval_cap)
 
 
 func _tick_faction(delta: float) -> void:
 	if hostile.is_empty() or faction_state.is_empty():
 		return
+	# No bot / Beginner: the clan never raids, so the clock never starts.
+	if not Bots.has_raids():
+		return
 	# The clock (first raid, growth stages, interval) starts when the city's
 	# Keep/Outpost is placed: nothing to defend, nothing to raid.
 	if town.territory == null or not town.territory.has_keep():
 		return
 	faction_state.elapsed = float(faction_state.get("elapsed", 0.0)) + delta
-	var progress_every := maxf(float(hostile.get("progress_every", 240.0)), 1.0)
+	var progress_every := maxf(float(_tune().get("progress_every", 240.0)), 1.0)
 	var next_stage := mini(floori(float(faction_state.elapsed) / progress_every), _faction_stage_cap())
 	if next_stage > int(faction_state.get("stage", 0)):
 		faction_state.stage = next_stage
@@ -152,13 +162,15 @@ func _tick_faction(delta: float) -> void:
 
 
 func _faction_party_size() -> int:
-	return mini(int(hostile.get("maximum_party", 6)), int(hostile.get("party_size", 2))
-		+ int(faction_state.get("stage", 0)) * int(hostile.get("party_step", 1)))
+	var tune := _tune()
+	return mini(int(tune.get("maximum_party", 6)), int(tune.get("party_size", 2))
+		+ int(faction_state.get("stage", 0)) * int(tune.get("party_step", 1)))
 
 
 func _faction_interval() -> float:
-	return maxf(float(hostile.get("minimum_interval", 60.0)), float(hostile.get("interval", 120.0))
-		- int(faction_state.get("stage", 0)) * float(hostile.get("interval_step", 12.0)))
+	var tune := _tune()
+	return maxf(float(tune.get("minimum_interval", 60.0)), float(tune.get("interval", 120.0))
+		- int(faction_state.get("stage", 0)) * float(tune.get("interval_step", 12.0)))
 
 
 ## Prefer a nearby neutral camp while one still has guards, then target the
@@ -199,6 +211,8 @@ func pick_faction_target() -> Dictionary:
 ## Send one hostile party from the northern cave. Failed or blocked routes are
 ## handled by army.gd and make a unit retreat rather than remain stuck.
 func send_faction_party() -> bool:
+	if not Bots.has_raids():
+		return false
 	var source: Dictionary = town.caves.raid_source
 	if source.is_empty() or Vector2i(source.tile) == Vector2i(-1, -1):
 		return false

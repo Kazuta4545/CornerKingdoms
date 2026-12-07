@@ -92,11 +92,11 @@ func _test_start_game() -> void:
 	check(s.on_new_game.get_object() == launch_main and s.on_new_game.get_method() == "new_game",
 		"Start game goes through main.new_game (the pause menu's New game path)")
 	var ids: Array = MapCatalog.ids()
-	check(ids.size() == 20, "the catalog lists 20 maps (%d)" % ids.size())
+	check(ids.size() == 3, "the catalog lists 3 maps (%d)" % ids.size())
 	var seen := {}
 	for _i in 50:
 		seen[s.random_map()] = true
-	check(seen.size() >= 5, "50 random map picks cover %d maps (>= 5)" % seen.size())
+	check(seen.size() == 3, "50 random map picks cover all %d maps" % seen.size())
 	check(seen.keys().all(func(id): return ids.has(id)), "every pick is a catalog id")
 	var got := []
 	s.on_new_game = func(id: String): got.append(id)

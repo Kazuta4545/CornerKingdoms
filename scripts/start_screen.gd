@@ -2,7 +2,11 @@ extends Control
 ## Start screen: the page that comes up when the game launches, before any map
 ## is played (the Windows exe and the web build; a phone gets it too).
 ##   Corner Kingdoms
-##   Start game    a NEW game on a random one of the catalog's 20 maps
+##   Map: Green Meadow     tap to cycle the three maps (Jamie's pick, 2026-12-07:
+##                         Green Meadow, Glacier Teeth, Ashfall Caldera)
+##   Bot: Intermediate     tap to cycle No bot / Beginner / Intermediate / Expert
+##                         (scripts/bots.gd: how hard the enemy clan pushes)
+##   Start game    a NEW game on the chosen map with the chosen bot level
 ##                 (main.new_game -> MapCatalog.pending_new, as the pause
 ##                 menu's New game page does)
 ##   Load game / Load autosave   greyed out while there is no such file
@@ -51,6 +55,8 @@ var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = desktop
 var panel: PanelContainer
 var page: VBoxContainer
 var title: Label
+var map_button: Button               ## "Map: Green Meadow" - cycles the three maps
+var bot_button: Button               ## "Bot: Intermediate" - cycles the bot levels
 var start_button: Button
 var load_button: Button
 var load_auto_button: Button
@@ -59,6 +65,9 @@ var exit_button: Button
 var message: Label
 ## Every button on the page, in order (tests measure them).
 var buttons: Array[Button] = []
+## The map and bot level the buttons show; "" = pick a starting default.
+var map_id := ""
+var bot_id := ""
 
 
 func build() -> void:
@@ -93,15 +102,18 @@ func build() -> void:
 	title.add_theme_color_override("font_color", TITLE_COLOR)
 	page.add_child(title)
 
+	map_button = _button("Map", press_map)
+	bot_button = _button("Bot", press_bot)
 	start_button = _button("Start game", press_start)
 	load_button = _button("Load game", func(): press_load(SaveGame.MANUAL))
 	load_auto_button = _button("Load autosave", func(): press_load(SaveGame.AUTO))
 	settings_button = _button("Settings", press_settings)
 	exit_button = _button("Exit", press_exit)
-	for b in [start_button, load_button, load_auto_button, settings_button, exit_button]:
+	for b in [map_button, bot_button, start_button, load_button, load_auto_button, settings_button, exit_button]:
 		page.add_child(b)
 		buttons.append(b)
 	exit_button.visible = not WindowSizer.is_web()
+	sync_picks()
 
 	message = UiKit.label("")
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -152,19 +164,52 @@ func set_message(text: String) -> void:
 	panel.reset_size()
 
 
-## A random map id out of the catalog (one of the 20; any of them).
+## A random map id out of the catalog (the default pick on a fresh launch, so no
+## map is favoured; the Map button changes it).
 func random_map() -> String:
 	var ids: Array = MapCatalog.ids()
 	return str(ids[randi() % ids.size()])
 
 
-## Start game: a new game on a random map, through main.new_game (the pause
-## menu's New game path: MapCatalog.pending_new + a scene reload).
+## The two picker buttons show the real map name and bot level.
+func sync_picks() -> void:
+	if map_id == "" or not MapCatalog.ids().has(map_id):
+		map_id = random_map()
+	if bot_id == "" or not Bots.exists(bot_id):
+		bot_id = Bots.current()
+	if map_button != null:
+		map_button.text = "Map: " + str(MapCatalog.load_map(map_id).get("name", map_id))
+	if bot_button != null:
+		bot_button.text = "Bot: " + Bots.name_of(bot_id)
+
+
+## Tap the Map button: the next map, wrapping round the three.
+func press_map() -> void:
+	var ids: Array = MapCatalog.ids()
+	if ids.is_empty():
+		return
+	map_id = str(ids[(maxi(0, ids.find(map_id)) + 1) % ids.size()])
+	sync_picks()
+
+
+## Tap the Bot button: the next level, wrapping round No bot / Beginner /
+## Intermediate / Expert.
+func press_bot() -> void:
+	var ids: Array = Bots.ids()
+	if ids.is_empty():
+		return
+	bot_id = str(ids[(maxi(0, ids.find(bot_id)) + 1) % ids.size()])
+	sync_picks()
+
+
+## Start game: a new game on the chosen map, with the chosen bot level in force
+## (main.new_game: MapCatalog.pending_new + a scene reload; it saves the level).
 func press_start() -> void:
 	started_session = true
 	visible = false
+	Bots.set_level(bot_id)
 	if on_new_game.is_valid():
-		on_new_game.call(random_map())
+		on_new_game.call(map_id)
 
 
 ## Load game / Load autosave. There is no game in progress to lose, so one click
