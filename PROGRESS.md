@@ -3758,6 +3758,18 @@ Two runs in a row give identical raiders, survived, losses, targets and raid tim
 
 ## Pacing stage 0: asked, not answered (2026-12-07)
 
+**Target changed by Jamie (2026-12-07): the 5th land expansion at about 60 to 90 minutes of
+play**, "challenging but not annoying" - replacing the earlier 45-60 minutes in
+`PACING_0_MEASURE.md` and in RAID_BURROWS_NOTES.md. Measure against 60-90 from now on.
+
+"Challenging but not annoying" needs numbers to be judged by, so the pacing report also prints
+per land: soldiers lost to raids, raids that got into the town, and buildings lost. A run that
+reaches the 5th expansion in 75 minutes but loses the Keep twice on the way is annoying, not
+challenging, even though the clock looks right.
+
+Played at Intermediate (today's balance) unless Jamie says otherwise; Expert is the same clock
+with harsher raids, Beginner and No bot have no raids at all.
+
 Before starting `PACING_0_MEASURE.md` I asked Jamie two questions in one batch; the session
 timed out with both unanswered, so pacing has NOT been started:
 
