@@ -72,6 +72,7 @@ var new_info: Label
 var new_count: Label
 var new_prev: Button
 var new_next: Button
+var new_bot: Button                     ## "Bot: Intermediate" - cycles the bot levels
 var new_start: Button
 var new_back: Button
 var new_index := 0
@@ -264,6 +265,9 @@ func build(p_settings: SettingsStore) -> void:
 	for c in [new_prev, new_count, new_next]:
 		pick_row.add_child(c)
 	new_page.add_child(pick_row)
+	new_bot = _button("Bot", press_new_bot)
+	new_bot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	new_page.add_child(new_bot)
 	new_start = _button("Start", press_new_start)
 	new_start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	new_page.add_child(new_start)
@@ -447,6 +451,7 @@ func show_new_game() -> void:
 	new_page.visible = true
 	new_index = maxi(0, MapCatalog.ids().find(current_map))
 	pick_map(new_index)
+	sync_new_bot()
 	panel.reset_size()
 
 
@@ -461,6 +466,26 @@ func pick_map(i: int) -> void:
 	new_name.text = str(m.get("name", id))
 	new_info.text = "%s, %d caves" % [b.get("name", "?"), m.get("caves", []).size()]
 	new_count.text = "%d/%d" % [new_index + 1, ids.size()]
+	_new_armed = false
+	new_start.text = "Start"
+
+
+## The Bot button label: the level that is in force (the one Start will use).
+func sync_new_bot() -> void:
+	if new_bot != null:
+		new_bot.text = "Bot: " + Bots.name_of(Bots.current())
+
+
+## Tap the Bot button on the New game page: the next level, wrapping round
+## No bot / Beginner / Intermediate / Expert. The level is put in force at once
+## (main.new_game saves it), so the new game starts with what the button shows.
+func press_new_bot() -> void:
+	var ids: Array = Bots.ids()
+	if ids.is_empty():
+		return
+	var at: int = ids.find(Bots.current())
+	Bots.set_level(str(ids[(maxi(0, at) + 1) % ids.size()]))
+	sync_new_bot()
 	_new_armed = false
 	new_start.text = "Start"
 

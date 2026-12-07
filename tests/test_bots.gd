@@ -29,6 +29,7 @@ func _initialize() -> void:
 	await _test_no_raids("none")
 	await _test_no_raids("beginner")
 	await _test_start_screen_picks()
+	await _test_new_game_bot()
 	BotsScript.set_level("intermediate")   # never leak a level into another suite
 	Village.forced = -1
 	finish("bot level tests")
@@ -166,5 +167,40 @@ func _test_start_screen_picks() -> void:
 	click_control(s.start_button)
 	check(got == ["glacier_teeth"], "Start passes the chosen map (%s)" % str(got))
 	check(BotsScript.current() == "beginner", "and the chosen bot level is in force (%s)" % BotsScript.current())
+	m.queue_free()
+	await frames(2)
+
+
+## The in-game New game page (Esc > New game) must offer the same bot picker:
+## changing it there is what the next game plays, and it disarms Start.
+func _test_new_game_bot() -> void:
+	BotsScript.set_level("intermediate")
+	var m: Node = await new_main()
+	m.open_menu()
+	await frames(2)
+	var menu = m.menu
+	menu.show_new_game()
+	await frames(2)
+	check(menu.new_bot != null and menu.new_bot.is_visible_in_tree(), "the New game page has a Bot button")
+	if menu.new_bot == null:
+		m.queue_free()
+		return
+	check(menu.new_bot.text == "Bot: Intermediate", "it starts on the level in force (%s)" % menu.new_bot.text)
+	var levels: Array = BotsScript.ids()
+	var seen := {}
+	for _i in levels.size():
+		seen[BotsScript.current()] = true
+		click_control(menu.new_bot)
+	check(seen.size() == levels.size(), "it cycles all %d levels (%d seen)" % [levels.size(), seen.size()])
+	check(BotsScript.current() == "intermediate", "a full cycle comes back to intermediate (%s)" % BotsScript.current())
+	click_control(menu.new_bot)
+	click_control(menu.new_start)
+	check(menu.new_start.text == "Click to confirm", "Start still asks once")
+	click_control(menu.new_bot)
+	check(menu.new_start.text == "Start", "changing the bot level disarms Start again")
+	check(menu.new_bot.text == "Bot: " + BotsScript.name_of(BotsScript.current()),
+		"the label follows the level (%s)" % menu.new_bot.text)
+	var vp := Rect2(Vector2.ZERO, Vector2(256, 256))
+	check(vp.encloses(menu.panel.get_global_rect()), "the page still fits 256 px (%s)" % str(menu.panel.get_global_rect()))
 	m.queue_free()
 	await frames(2)

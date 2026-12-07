@@ -23,6 +23,9 @@ Goal: every branch with work not in `main` merged, all suites green, web + Windo
 - **Web:** `build/web/index.pck` 1,420,824 bytes, md5 `dfcf1486094231219f40933e0e151bb1`; copied to the site clone, `"index.pck"` size string updated, site `main` pushed as `4afd959`. Vercel serves `content-length: 1420824` on `/game/index.pck` (checked at 11:47:21) and `/play` loads the start screen in a real browser: "Map: Green Meadow" and "Bot: Intermediate" buttons visible.
 - **Desktop:** exe 110,689,320 bytes; `build/CornerKingdoms_win64.zip` 38,825,857 bytes, SHA-256 `6a25aeb105b9a42a307a91193afce59fa2fafa4d68b55e29f6086ced5cbe14cd`, containing `CornerKingdoms.exe` + `PLAY.txt` at the root. Smoke test: unzipped to a temp folder, ran `--headless --quit-after 60`, exit 0, log shows the catalog, map (Green Meadow) and start screen.
 
+### Fix after release: bot difficulty on the in-game New game page (2026-12-07)
+Jamie: "new game does not allow you to change bot difficulty". True: only the start screen had the Bot button. `scripts/pause_menu.gd` now builds a `new_bot` button on the New game page (`Bot: <level>`), between the map picker and Start. `press_new_bot()` cycles `Bots.ids()` and calls `Bots.set_level` at once (so `main.new_game` saves it), `sync_new_bot()` labels the page when it opens, and tapping it after Start is armed disarms Start again. The page still fits 256 px. `tests/test_bots.gd` gained `_test_new_game_bot` (8 checks). New totals: **81 suites, 5239 passed, 0 failed, 0 SCRIPT ERROR**; web pck 1,421,288 bytes (md5 `c0dc04036fc0deea247387395c38370d`, site `75c1b22`); zip 38,826,159 bytes, SHA-256 `c1e3a86cff981f0e7393ba43befd5959fc5624f33e6eb7561cfbe02281d53968`, smoke-tested (exit 0).
+
 ### Unverified
 - Nobody has played the merged build on a phone or a real desktop window: the browser check is a screenshot of the start screen, the exe check ran headless (no window).
 - The bot levels were only exercised by their suites, not played.
@@ -33,9 +36,6 @@ Goal: every branch with work not in `main` merged, all suites green, web + Windo
 - **After every merge: run `--import`.** A merge that adds a `class_name` script (e.g. `Bots`) leaves `.godot/global_script_class_cache.cfg` stale; without the import every suite dies with `Identifier "Bots" not declared`.
 - **`group-pathing` merged.** Only `scripts/army.gd` conflicted (the branch has the A* wall-route heap; my main-side ports from merge 1). Resolution: took the branch's file again and re-applied `path_searches` (2 call sites) and the elevated draw offset.
 - **`tests/test_save_v2.gd` picker section adapted to the 3-map catalog** the branch ships (`meadow`, `glacier_teeth`, `ashfall_caldera`): the old code indexed `MapCatalog.ids()[3]` / `[19]` and expected "20/20", which raises `Out of bounds get index '3'` (a real SCRIPT ERROR the branch itself had). The same navigation/wrap/confirm assertions now use the catalog size: next -> `ids[at+1]`, `at+2` prev clicks -> wraps to the last map, count `%d/%d`. Nothing loosened; `at == 1` is still asserted.
-
-### Unverified
-- Nothing yet: the merge and its suites are the only evidence so far.
 
 ## Decisions
 - **RTS update (2026-11-29):** see "RTS expansion chat" at the end: 48x40 scrolling map, Keep + influence, Barracks, soldiers, caves. Right click now gives orders; removing buildings is the Demolish tool (X).
