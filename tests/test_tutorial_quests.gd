@@ -154,13 +154,13 @@ func _test_new_player() -> void:
 	check(quest_id() == "barracks", "quests 5 and 6 done")
 	main.village.tutorial._process(7.0)
 	await settle()
-	check(hint() == "Build a Barracks to train soldiers", "hint: build a Barracks")
+	check(hint() == "Build a Barracks, then an Archery Range", "hint: build a Barracks")
 	check(main.toolbar.is_locked(main.toolbar.type_ids().find("research")), "Research still locked")
 	check(build("barracks") == "", "Barracks built")
 	await settle()
 	check(quest_id() == "train" and not main.toolbar.is_locked(main.toolbar.type_ids().find("research")),
 		"Barracks quest done and its reward unlocks Research here")
-	check(hint() == "Click the Barracks to train soldiers", "hint: train soldiers")
+	check(hint() == "Click a Barracks or Archery Range to train", "hint: train soldiers")
 	var bid: int = main.model.get_all_buildings().keys().filter(
 		func(i): return main.model.get_building(i).type == "barracks")[0]
 	for k in 3:   # one soldier per training since the wall + raids update
@@ -169,7 +169,7 @@ func _test_new_player() -> void:
 		main.barracks.tick(1.0)
 	await settle()
 	check(main.army.soldier_count() == 3 and quest_id() == "cave", "3 soldiers trained: quest 8 done")
-	check(hint() == "Q selects soldiers; right click enemies to attack", "hint: attack")
+	check(hint() == "Q picks an army; right click enemies to attack", "hint: attack")
 	var techs: int = main.research.done.size()
 	var first: Dictionary = main.caves.caves[0]
 	clear_cave(main, first.id)

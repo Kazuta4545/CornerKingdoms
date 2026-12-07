@@ -27,6 +27,9 @@ func rig() -> void:
 func water_line(x: int) -> void:
 	for y in range(0, model.height):
 		model.set_terrain(Vector2i(x, y), "water")
+	# The army built its A* grids in setup(), before this water existed: without
+	# the rebuild the tiles stay walkable and a ground route crosses the lake.
+	army.rebuild_nav()
 
 
 func ticks(n: int, delta := 1.0 / 60.0) -> void:
@@ -51,6 +54,9 @@ func _initialize() -> void:
 	check(searches <= 6, "a failed route is retried on the REPATH clock, not every tick (%d searches in 2.0 s)" % searches)
 	check(army.tile_of(soldier) == Vector2i(3, 7) or army.tile_of(soldier).x <= 7,
 		"the soldier stays on its side of the water (%s)" % str(army.tile_of(soldier)))
+	# The ground routing walks as close as it can: give it time to reach that
+	# tile (about 2.7 s for 4 tiles) before snapshotting it.
+	ticks(180)
 	var resting: Vector2i = army.tile_of(soldier)
 	ticks(120)
 	check(army.tile_of(soldier) == resting, "and does not shuffle once it is at the closest tile (%s -> %s)" % [resting, army.tile_of(soldier)])

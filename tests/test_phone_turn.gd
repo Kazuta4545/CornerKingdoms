@@ -186,7 +186,7 @@ func test_barracks() -> void:
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))    # a tap on the Barracks opens its train row
 	await frames(3)
 	check(main.toolbar.train_open() and main.open_barracks == bid, "a tap on the Barracks opens its train row")
-	check(deck.train_mode and deck.train_buttons().size() == 2, "the deck shows the two train buttons")
+	check(deck.train_mode and deck.train_buttons().size() == 1, "the deck shows the Barracks' one train button")
 	# --- sideways: the toolbar's own train row is back
 	set_canvas(plan_of(SIDEWAYS))
 	await frames(3)
@@ -196,8 +196,8 @@ func test_barracks() -> void:
 	# --- upright again: the deck enters the train state again on its own
 	set_canvas(p)
 	await frames(3)
-	check(deck.train_mode and deck.train_buttons().size() == 2,
-		"upright again: the deck is back in the train state (%d buttons)" % deck.train_buttons().size())
+	check(deck.train_mode and deck.train_buttons().size() == 1,
+		"upright again: the deck is back in the train state (%d button)" % deck.train_buttons().size())
 	check(main.open_barracks == bid, "upright again: still the same Barracks")
 	var tb: Array[Button] = deck.train_buttons()
 	var inside := true

@@ -1,5 +1,31 @@
 # Corner Kingdoms: progress
 
+## Merge and release (2026-12-07, Hermes/DeepSeek)
+
+Goal: every branch with work not in `main` merged, all suites green, web + Windows builds rebuilt and published.
+
+### Done
+- **Step 1 read-only check.** `main` at 9cf01cd, clean except the 4 untracked `screenshots/wall_*` plus `tests/wall_shot_v.gd.uid` (left alone).
+- Branches with unique commits, verified with `git rev-list --count main..<b>`: `flag-armies` 11, `group-pathing` 15, `raid-burrows` 15, `storehouse-sizes` 1. Three remote-only branches also showed unique commits and were checked, not merged:
+  - `origin/claude/affectionate-brown-ebr7z2` (6): tech tree / Gate / Watchtower from 2026-12-03. Superseded: `main` has the newer tech tree (65a5457 2026-12-04, then 0214eb4 2026-12-05) and animated `gate_0..15`. Merging would regress.
+  - `origin/claude/expanding-world-gras8q` (2): the PAUSED expanding-world design note + throwaway `tests/spike_world_perf.*`. `main` already quotes its spike numbers and Jamie's answers (PROGRESS "Performance" and "Settlements" sections). Not merged: docs-only, and its own note says "nothing merged".
+  - `origin/codex/research-start-fix` (1): `git cherry` shows the patch is already in `main` (646c67b).
+- **Step 2: `flag-armies` merged** (merge commit below). Conflicts and how they were resolved:
+  - `.gitignore`: kept both sides (`.tokgraph/` + `probe_out/`, `step_out/`).
+  - `PROGRESS.md`: kept both sections (main's "Fix: attack order on an unreachable enemy" and the branch's "Flag armies").
+  - `scripts/army.gd`: took the branch's file (it is the only side with the flag-army/`walls_present`/`can_reach`/`order_blocked` code) and ported main's two newer additions onto it: `path_searches` (`tests/test_attack_unreachable.gd` reads it) and the 9cf01cd `_draw` foot offset so an archer on a wall stands on the cap.
+  - `tests/test_attack_unreachable.gd`: the rig set the water AFTER `army.setup()` and never rebuilt nav, so the A* grid still called the lake walkable; main's hybrid-only route masked it, the branch's ground routing exposed it. Fixed the rig (`army.rebuild_nav()` in `water_line`) and gave the soldier time to walk to the closest tile before the "does not shuffle" snapshot (same assertion, later observation point). The freeze check now counts 5 searches in 2.0 s, exactly main's baseline.
+
+### Next
+- Merge `group-pathing`, then `raid-burrows`, then `storehouse-sizes`; then the full suite, save check, web + desktop export.
+
+### Decisions
+- Merge order: `flag-armies` -> `group-pathing` -> `raid-burrows` -> `storehouse-sizes` (oldest base first, as the brief says; the later two contain the first).
+- The three extra remote branches are not merged, for the reasons above.
+
+### Unverified
+- Nothing yet: the merge and its suites are the only evidence so far.
+
 ## Decisions
 - **RTS update (2026-11-29):** see "RTS expansion chat" at the end: 48x40 scrolling map, Keep + influence, Barracks, soldiers, caves. Right click now gives orders; removing buildings is the Demolish tool (X).
 - **Engine: Godot 4.7.2 stable** (standard build, GDScript, GL Compatibility renderer). Reason: free, small 2D footprint, built-in borderless and always-on-top window settings, beginner-friendly GDScript, exports a standalone Windows .exe.
@@ -3618,3 +3644,102 @@ step time in ms (the test counts searches, not microseconds).
 **Environment note:** this clone's `.godot/global_script_class_cache.cfg` was stale (no `GameSpeed`),
 which made every Main-based suite fail to compile / hang. Fixed with
 `godot --headless --path . --import`. Unrelated to the code change.
+## Flag armies (2026-12-07, Hermes/DeepSeek, branch `flag-armies`)
+
+Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out of a Barracks, sized by dragging a ring, selected from the world flag or its corner copy; no soldier ever selected or ordered alone. Steps 1-2 (movement speed + the glacier_teeth freeze) come first.
+
+### Baseline, measured before any change (probes, headless, this machine)
+
+`tests/probe_move_cost.gd` (meadow, `Village.forced = 1`), one move order:
+
+| map | 6 soldiers | 20 soldiers | step while walking (20) |
+|---|---|---|---|
+| level 0, 48x40 | 169.0 ms | 647.7 ms | 0.1 ms avg |
+| level 2, 96x80 | 449.9 ms | 1531.9 ms | 0.4 ms avg |
+| level 5, 168x140 | 522.6 ms | **1741.6 ms** | 0.7 ms avg |
+
+(village off in the real game; "nobody ordered" 0.0 / 0.2 / 0.6 ms per step. The brief quoted 161 / 526 / 1468 ms on its machine - same shape, this PC is slower.)
+
+`tests/probe_unreachable.gd` (13 soldiers, attack order):
+
+- glacier_teeth cave `berg` (enemy at (41,4), door at (40,10)): idle 0.5 ms/step -> **431.0 ms/step**, **0 of 13 soldiers moving** (the freeze).
+- glacier_teeth cave `fang` (enemy at (3,36)): 0.4 -> 1.4 ms/step, 8 of 13 moving (fine).
+- meadow `hollow`: 0.2 -> 20.6 ms/step, 13 of 13 moving; `pit`: 0.4 -> 22.3 ms/step (the per-tick chase re-plan cost, not a freeze); `den`: 0.4 -> 0.6 ms.
+
+### Decisions so far
+- Probes are tracked (tests/probe_move_cost.gd, tests/probe_unreachable.gd) so the numbers can be re-run; they are not suites (no test_ prefix).
+
+### Step 1: AStarGrid2D for ordinary ground routes (done)
+- `army.gd _set_goal` now asks the ground AStarGrid2D first (`path_for`, 0.02 ms) and keeps `_hybrid_route` for: goals on a wall, ground goals the ground grid cannot reach, and ground goals where a standing wall section lies on the straight line between soldier and goal (`_wall_on_line`). A climb route is only taken when it is shorter than the ground one, so a lake's detour never gets longer. `walls_present()` (cached on `model.buildings_revision`) skips the climb search entirely in a town with no walls.
+- Timings after (same probe, same machine): 20 soldiers, 48x40 **647.7 -> 0.8 ms**; 96x80 **1531.9 -> 0.6 ms**; 168x140 **1741.6 -> 0.8 ms** (6 soldiers: 169 / 449.9 / 522.6 -> 0.2 / 0.2 / 0.3 ms). Walking steps unchanged (worst 1.3 ms).
+- Wall shortcut kept: `tests/test_army_route.gd` walls off a rock column so the ground way is 14 tiles and the climb is 5; the route climbs (elevated steps > 0), is shorter, and the soldier really walks over and arrives.
+
+### Step 2: the unreachable-target freeze (done)
+- `_engage` now re-plans only when the path is empty (arrived / never had one) or REPATH (0.4 s) has run out; a route that fails outright sets `REPATH_FAILED` (2 s) before it is searched again. `can_reach()` (ground route complete, or a climb for a wall) answers "is this possible at all"; `order_attack` checks it once per order (`_any_can_reach`) and emits the new `order_blocked(text)` signal, shown on the status line via `main.gd`.
+- Probe after: glacier_teeth `berg` 431.0 ms/step **-> 0.9 ms/step**, **13 of 13 soldiers moving** (they walk as close as the closed door lets them). The others: fang 1.4 -> 0.3, meadow hollow 20.6 -> 0.4, pit 22.3 -> 0.5.
+- New suite `tests/test_army_route.gd` (26 passed, 0 failed): move order for 20 soldiers on the fully grown map < 20 ms + every step while they walk < 20 ms; the wall shortcut above; glacier_teeth berg: the message is said, avg and worst step under 20 ms, some soldiers moving.
+- Wall suites green after the change: test_walls 48, test_wall_hold 22, test_wall_stuck 31, test_wall_archers_safe 20, test_finish_walls 16, test_army 73, test_raids 42, test_dungeon 155 - all 0 failed, no SCRIPT ERROR.
+
+### Step 3: the army model, no UI (done)
+- `scripts/armies.gd` (new, `class_name Armies`): flags of one kind, at most `MAX_ARMIES` 4, colours from a 4-colour list, `create` / `resize` (nearest free soldiers taken, furthest released) / `disband` / `cycle` (Q/E) / `select` / `follow` (a marching flag rides with its army) / `sync` / `save_state` / `load_state`. Ownership is a per-soldier `"army"` field on the unit (0 = free), so health, XP, ranks and deaths are untouched and a flag's size is just how many living units carry its id.
+- `town.gd` builds `town.armies` after `army.setup`, ticks `armies.follow()`, and saves `"flags"`; `main.gd` has an `armies` alias and loads `s.get("flags", {})` right after `army.load_state`. Save version 12 -> **13** (`save_game.gd`); a version 12 save has no "flags" and no unit "army" field, so every soldier loads free (tested).
+- Selecting a flag marks its members' existing `selected` flag, so the status line, HP numbers and the order code in army.gd work unchanged; a free soldier is never selected by an army.
+- Tests: the three version pins in `test_save_v6/v7/v8` now say 13 (each is a "the current save version" check, nothing else in them changed). `tests/test_armies.gd` (new): **57 passed, 0 failed** - making flags, one kind only, colours, resize up/down limited by the free pool, the 4-army cap, a kind with nobody free, 0 disbands, deaths lowering the count and the last death removing the flag (and the selection), orders reaching every soldier of the army and no free one, save -> read -> load round trip (sizes, tiles, colours, nothing selected), and a hand-written version 12 file loading with every soldier free.
+- Save suites after the version bump: test_save 60, test_save_v2 42, test_save_v6 50, test_save_v7 62, test_save_v8 156 - all 0 failed, no SCRIPT ERROR.
+
+### Step 4: the world flag UI (done)
+- `scripts/flags_view.gd` (new, drawn inside army so it is above the soldiers): a pole + cloth in the army colour, a light/dark mark for Shieldmen / Archers, the living count above it in army.gd's own digit font, a bright foot under a selected flag. While a flag's ring is dragged it draws the dashed ring and the number the ring will give (0 = disbands).
+- `grid_view.gd`: soldier click-select and the drag box are gone (`Drag.BOX` -> `FLAG_RING`/`FLAG_PULL`). With no tool: a left press on a flag selects it and starts the ring drag (release sets `armies.resize` from the distance, 0 disbands); a left press on a Barracks starts pulling a flag (the kind is main's `_flag_kind`: the last party trained there, Shieldmen until Archers are trained); a drop on a non-walkable tile says "Drop the flag on open ground"; a plain click on the Barracks still opens it; a click on a soldier or the ground does nothing / clears the selection.
+- Found and fixed while testing: every left *release* ran `_finish_left` from `_input` (before the GUI), so a click on a HUD button also counted as a ground click and cleared the selection. `_press_on_map` (set only by a press that reached the map) now gates it.
+- `main.gd`: `press_flag` (1st click selects, 2nd moves the camera), `jump_to_flag`, `select_army` (Q/E now `armies.cycle`), `_flag_kind`, status line says "Shieldmen N: right click moves..." and "in a dungeon, T to view" when the army is down a cave; Esc/`_on_building_clicked` clear through `armies.clear_selection()` so no stale flag stays selected.
+- `hud.gd`: the old melee/ranged buttons are gone; `flag_row` is one button per flag (flag_icon.png tinted with the flag colour, count as text, `armies.refresh_flags` on every change). Fixed a bug where `build(top, on_flag)` assigned the parameter to itself, so the button callback was invalid and a corner click did nothing.
+- `tests/test_army.gd` under the new rules (75 passed): clicking a soldier and dragging a box select nothing; Q/E select the Shieldman / Archer army; corner flag clicks select; free counts replace the old button counts.
+- `tests/test_army_flags.gd` (new, 28): drag a flag off a Barracks (kind, size 1, selected, its soldier selected), ring drag sizes it and drag-to-zero disbands, a Barracks click makes no flag / opens the panel, world flag click selects, soldier click and box drag select nothing, right-click orders the whole army and no free soldier, Q/E cycle, a corner click selects, and (step 5) a dungeon's corner flag + world flag.
+
+### Step 5: corner flags in town and dungeon views (done)
+- `hud.gd`: `flag_source` (null = town, every flag; a dungeon world's army = only the flags with soldiers down there, with the count inside that dungeon). `set_flag_source` is called by `dungeons.show_view`.
+- `armies.gd`: `sources` (the town army + every dungeon world's army, `watch()`), so `soldiers_of`/`count_of`/selection follow a flag between maps; `units_in(node, id)`, `flag_at_in` (dungeon click), `refresh_selection`. `follow()` and `resize` stay town-only (a flag rides with its town soldiers). A flag is no longer dropped when it has no units for one frame while a soldier moves between maps (`sync(false)` from soldiers_changed; only deaths drop a flag), and `load_state` trusts the saved list because dungeon worlds load after the armies.
+- `flags_view.gd` has a `source`: the dungeon's own instance draws only flags with soldiers inside and stands each at their middle, redrawing every frame (it moves with them).
+- `dungeon_view.gd`: click-select and the box are gone; a left click selects the flag drawn on that map, the floor / soldiers do nothing.
+- `dungeons.gd`: each world gets `armies`, a flags view and `town.armies.watch(w.army)`; `show_view` switches the corner flags and re-marks the selection; `load_state` ends with `armies.sync()`.
+- Screenshot script `tests/flags_shot.gd` (needs a window): `screenshots/flags_town.png` (red 5 and blue 4 flags + the two corner flags with counts), `flags_ring.png` (dashed ring + number while sizing) and `flags_dungeon.png` (5 Shieldmen down Hollow Crypt with their flag and a corner flag "5").
+
+### Step 6: walls, dungeons, doors and raids with armies (done)
+- New `tests/test_army_flags_orders.gd` (**30 passed, 0 failed**): the Archer flag (corner click) mans a wall put up by hand and its 4 Archers climb it; the Shieldman flag right-clicks a cleared cave and all 4 walk in, the view follows and they are still selected down there; right click on the sealed door targets it with the whole army; the door breaks and the boss dies so they can leave; L sends all 4 to the stair and they come back to the town with the corner flags back to the town source; then a failed run sends a raid, the corner flag selects the army to defend, a real mouse right click on the town ground orders all 4 to move, and `grid_view.secondary_click` (the touch / long-press entry point) makes all 4 attack a raider while the 2 free Shieldmen stay idle.
+- **Game bug found and fixed**: the test's town right click ordered nobody. Cause: `raids.kind_for()` calls `dungeons.world(cave_id)` for a cave whose dungeon was never entered, which builds a whole dungeon world. Its `dungeon_view` still ran `_unhandled_input` (it calls `set_input_as_handled()` on every mouse press), so the town was mouse-dead: no click, no right-click order, no flag press. `dungeon_view.setup()` does call `set_active(false)`, but a node's input methods are switched back on when it enters the tree (`add_child`), so that call did not stick. `dungeons.world()` now calls `w.view.set_active(false)` right after `add_child`/`move_child`, with a comment saying why. Every other path already went through `show_view`, which sets the flag itself.
+- Also fixed in the same commit: `main.press_flag` only moved the camera when its army was already the selected one, so a flag whose soldiers had just come back up out of a dungeon (marks gone, `selected_id` kept) could not re-mark them; it now re-selects when the view army's marks do not match.
+- Suites after the change: test_armies 57, test_army 75, test_army_flags 28, test_army_route 26, test_army_flags_orders 30, test_walls 48, test_wall_hold 22, test_wall_stuck 31, test_wall_archers_safe 20, test_finish_walls 16, test_raids 42, test_save 60 - all 0 failed. test_dungeon 137 passed, 0 failed but still prints 1 SCRIPT ERROR (`hud.melee_button`, a removed button the test itself reads): step 8.
+
+### Step 7: touch and portrait layout (done, 4b26e19)
+- The deck's Melee / Ranged buttons are gone: the action row starts with one button per army flag (colour icon + living count; a tap selects, a second tap moves the camera), then People / Quests / Cancel / Menu. `PhoneDeck.compute(p, slots, actions)` budgets the row by however many buttons it holds and takes a grid row back when a full flag row needs one, so the info lines stay inside the deck.
+- `hud.shown_flags()` / `flag_count(f)` are public for the deck; `flags_shown()` is the deck's view of them.
+- Dungeon flag views are added to the dungeon world instead of the army node, so a flag draws above the HP bars and their "12/12" labels (screenshots/flags_dungeon.png re-shot).
+- Suites after: test_phone_deck 333, test_phone_deck_states 260, test_phone_debug 18, test_phone_hint 5, test_phone_layout 165, test_phone_switch 43, test_phone_touch_taps 16, test_phone_turn 63 - all 0 failed. Still red then, left for step 8: test_phone_map_area (3 checks expect the old soldier click / box), test_phone_text (7 SCRIPT ERRORs reading action_button("melee") -> nil), test_phone_deck_states' barracks part (two train buttons in one Barracks).
+
+### Two military buildings: Barracks + Archery Range (TWO_BARRACKS_BRIEF, 55e3fb2)
+- The building a flag is pulled from decides the army's kind, replacing "the kind last trained there". `barracks` keeps its id, name, cost, HP and impress and trains `["melee"]`; the new `archery_range` ("Archery Range") trains `["ranged"]` with the same size/cost/HP/impress. Its sprite is the Barracks' hall with a green shingle roof, a green banner with an arrow, straw targets and a quiver; same 32x32 and a 16x16 toolbar icon, all from `tools/make_sprites.py` (plus a `_w` hit flash).
+- Both unlock together: `data/quests.json` has the Archery Range rule with the Barracks' goal ("Build 2 Houses here"). Hints now say "Build a Barracks, then an Archery Range" / "Click a Barracks or Archery Range to train", the attack hint drops "tap a soldier" (it is a flag now), and `goal_buildings` in auto_jobs includes archery_range.
+- `barracks.can_train` refuses a kind the building does not train ("Barracks trains Shieldmen only" / "Archery Range trains Archers only"), so the panel and the API agree. The panel gains a "Free for a flag: N" line; `status_text` names the building.
+- `grid_view.roof_flag_kind(id)` (unit-tested) says which roof flag a building shows; the roof flag is drawn in grid_view and disappears when that kind has no free soldiers. A pull from a building with none makes no flag, shows no ghost flag, and says why on the status line (armies.can_create: "No free archers: train some at an Archery Range"). `armies.trained_at` / `kind_colour` carry the wording and colours.
+- Old saves: nothing is converted or added. The Barracks stays a Barracks (now melee only) and any Archer order already in its queue still finishes, because queues are saved by party id and the loader does not re-check the kind.
+- New suite `tests/test_two_barracks.gd` (**50 passed, 0 failed**): the two data entries and their art, both locked then unlocked by two Houses, each refuses the other kind, roof flags appear/vanish with the free pool, a no-freemen drag says why and makes nothing, the panel shows the free count, a deck tap queues an Archer, and a save with no Archery Range loads with its queued Archer still training.
+- Known reds after this change (step 8): `test_army` 11 checks and `test_tutorial_quests` 3 checks still expect two train buttons in one Barracks and the old hint words.
+
+### Step 8: old suites, README, every suite (done, checked by Claude)
+- Old suites updated for flag-only selection and the two buildings; README controls rewritten.
+- Full run on this PC: 78 suites, 5156 passed, 0 failed, no SCRIPT ERROR.
+- balance_sim, impress_sim and map_sim still trained Archers at the Barracks; they now build an Archery Range.
+- Painted banners removed from the Barracks and Archery Range sprites, so the only flag on a roof is the one that means "free soldiers".
+- Sims: balance, dungeon, grow, impress, north_raid and raid PASS. map_sim FAILS on 10 of 20 maps (see below).
+- Changed tables: balance_sim army of 6 ready 3:35 -> 4:25 (cave cleared 4:05 -> 4:54, lost 1 -> 0); impress_sim first level 6:05 -> 5:39.
+
+### First north raid moved to 5:00 (Jamie's choice, done)
+- data/hostile_settlements.json first_raid 240 -> 300; README and the raid tests updated.
+- Full run: 78 suites, 5155 passed, 1 failed (test_finish_walls still expected 4:00; updated, then 16 passed, 0 failed). All 7 sims PASS, map_sim 20 of 20 maps.
+
+### Next
+- Jamie tries the branch; merge into main only if Jamie says so.
+- Raid burrows on expansion: separate branch `raid-burrows`.
+
+### Questions for Jamie
+- (none open)

@@ -193,17 +193,20 @@ func test_chevrons(a, spot: Callable) -> void:
 	check(a.rank_chevrons(u) == 4, "Champion: 4 chevrons")
 
 
-## The selected-unit info line (main.gd) shows one soldier's rank and XP.
+## The selected-army status line (main.gd) names the army and how to order it.
+## (Rank and XP are per soldier, but a soldier is never selected alone now.)
 func test_selection_line(a, spot: Callable) -> void:
 	var u: Dictionary = a.spawn("ranged", spot.call())
 	a.add_xp(u, 25.0)
-	a._select([u], false)
+	var f: Dictionary = main.armies.create("ranged", spot.call(), 1)
+	main.armies.select(int(f.id))
 	main._message_left = 0.0
 	main._show_selection_status()
 	var text: String = main.toolbar._status.text
-	check(text.contains("Archer") and text.contains("Soldier") and text.contains("/60 XP"),
-		"the selected-soldier info shows rank and XP to the next rank: %s" % text)
-	a.clear_selection()
+	check(text.contains("Archers") and text.contains("right click moves"),
+		"the selected-army line names its kind and count: %s" % text)
+	main.armies.disband(int(f.id))
+	main.army.kill(u)
 	main._message_left = 0.0
 
 

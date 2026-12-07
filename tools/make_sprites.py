@@ -988,8 +988,8 @@ def make_keep():
 
 
 def make_barracks():
-    """buildings/barracks.png, 32 x 32: timber hall, shingle roof, red banner
-    with crossed swords, sword rack by the door."""
+    """buildings/barracks.png, 32 x 32: timber hall, shingle roof with
+    crossed swords, sword rack by the door."""
     cv = Canvas(32, 32)
     # walls
     cv.rect(4, 15, 27, 29, "brown3")
@@ -1011,13 +1011,10 @@ def make_barracks():
     for x0 in (7, 22):
         cv.rect(x0, 19, x0 + 2, 21, "outline")
         cv.px(x0, 19, "gold1")
-    # banner
-    cv.vline(6, 0, 9, "brown0")
-    cv.rect(7, 1, 11, 6, "red2")
-    cv.hline(7, 11, 1, "red3")
+    # crossed swords on the gable (no banner: the roof flag means free soldiers)
     for i in range(4):
-        cv.px(8 + i, 2 + i, "gold2")
-        cv.px(11 - i, 2 + i, "gold2")
+        cv.px(14 + i, 8 + i, "gold2")
+        cv.px(17 - i, 8 + i, "gold2")
     # sword rack
     cv.hline(20, 26, 27, "brown1")
     for x in (21, 23, 25):
@@ -1026,6 +1023,47 @@ def make_barracks():
     cv.outline()
     cv.shadow()
     return cv.save("buildings/barracks.png")
+
+
+def make_archery_range():
+    """buildings/archery_range.png, 32 x 32: the Barracks' ranged twin - same
+    timber hall, but a green shingle roof, a white arrow on the gable, straw
+    targets against the walls and a quiver of arrows by the door."""
+    cv = Canvas(32, 32)
+    # walls
+    cv.rect(4, 15, 27, 29, "brown3")
+    for x in range(4, 28, 5):
+        cv.vline(x, 15, 29, "brown2")
+    cv.vline(4, 15, 29, "brown4")
+    cv.hline(4, 27, 29, "brown1")
+    # roof: green gable, the Barracks' roof is brown
+    for y in range(5, 15):
+        inset = max(0, 5 - (y - 5))
+        cv.hline(2 + inset, 29 - inset, y, "green2" if (y - 5) % 3 == 2 else "green3")
+    cv.hline(7, 24, 5, "green1")
+    for x in range(3, 29, 5):
+        cv.px(x, 13, "green0")
+    # door
+    cv.rect(13, 20, 18, 29, "brown0")
+    cv.vline(15, 21, 29, "brown1")
+    cv.hline(13, 18, 19, "brown1")
+    # straw targets leaning on the walls
+    for ox in (5, 21):
+        cv.rect(ox, 20, ox + 4, 24, "gold2")
+        cv.rect(ox + 1, 21, ox + 3, 23, "gold3")
+        cv.px(ox + 2, 22, "red2")
+    # quiver of arrows by the door
+    cv.rect(9, 26, 12, 29, "brown2")
+    cv.hline(9, 12, 26, "brown1")
+    for x in (10, 12):
+        cv.vline(x, 23, 25, "grey3")
+        cv.px(x, 22, "white")
+    # a white arrow on the gable (no banner: the roof flag means free soldiers)
+    for x, y in ((14, 11), (15, 10), (16, 9), (17, 8), (16, 8), (17, 9), (13, 11), (14, 12)):
+        cv.px(x, y, "white")
+    cv.outline()
+    cv.shadow()
+    return cv.save("buildings/archery_range.png")
 
 
 def make_caves():
@@ -1253,6 +1291,27 @@ def make_army_icons():
     return files
 
 
+def make_flag_icon():
+    """ui/flag_icon.png, 10 x 12: one white army flag (a waving cloth on a pole)
+    that hud.gd tints with each army's colour - the corner flags of step 5."""
+    cv = Canvas(10, 12)
+    rows_to(cv, [".wwwwwww..",
+                 ".wwwwwwww.",
+                 ".wwww.www.",
+                 ".wwwwwwww.",
+                 ".wwwwwww..",
+                 ".ww.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 ".www......"],
+                {"w": "white"})
+    cv.outline()
+    return [cv.save("ui/flag_icon.png")]
+
+
 def make_minimap_frame():
     """ui/minimap_frame.png 6 x 6, a 9-slice with 2 px corners: dark edge, gold rim."""
     cv = Canvas(6, 6)
@@ -1462,7 +1521,7 @@ def make_unit_flash():
 
 
 def make_rts():
-    files = [make_keep(), make_barracks()]
+    files = [make_keep(), make_barracks(), make_archery_range()]
     files += make_caves()
     files += make_units()
     files += make_train_icons()
@@ -1470,6 +1529,7 @@ def make_rts():
     files += make_selection_marker()
     files += [make_demolish_icon()]
     files += make_army_icons()
+    files += make_flag_icon()
     files += [make_minimap_frame(), make_digits()]
     files += make_impacts()
     files += make_unit_flash()
@@ -3003,7 +3063,7 @@ def make_carry_items():
 # the building PNG on disk (first frame), shown for 2 frames when hit.
 # --------------------------------------------------------------------------
 DESTRUCTIBLE = ["house", "farm", "storehouse", "storehouse_yard", "woodcutter", "quarry", "market", "manor", "keep",
-                "barracks", "watchtower"]   # (research makes its own flash in make_research)
+                "barracks", "archery_range", "watchtower"]   # (research makes its own flash in make_research)
 
 
 def make_building_flash(ids):
@@ -3377,7 +3437,7 @@ def main(argv):
         files += make_research()
         files += make_walls()
         files += make_toolbar_icons(["house", "farm", "storehouse", "storehouse_yard", "woodcutter", "quarry",
-                                     "market", "manor", "road", "pond", "keep", "barracks", "research",
+                                     "market", "manor", "road", "pond", "keep", "barracks", "archery_range", "research",
                                      "wall", "stone_wall", "gate", "watchtower", "monument"])
         files += make_building_flash(DESTRUCTIBLE)
         files += make_biomes()

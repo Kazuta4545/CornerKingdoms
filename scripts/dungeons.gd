@@ -18,6 +18,7 @@ extends Node
 
 const DEFAULT_PATH := "res://data/dungeons.json"
 const DungeonScript := preload("res://scripts/dungeon.gd")
+const FlagsViewScript := preload("res://scripts/flags_view.gd")
 const TILE := 16
 const ENTER_RANGE := 3        ## tiles from the cave block a soldier must reach
 
@@ -121,6 +122,24 @@ func world(cave_id: String) -> Node2D:
 	var holder: Node = town.army.get_parent()
 	holder.add_child(w)
 	holder.move_child(w, town.army.get_index() + 1)   # under the town's UI layers
+	# The view's _unhandled_input must stay off until this world is on screen:
+	# a script's input methods are switched back on when its node enters the
+	# tree, so dungeon_view.setup()'s earlier set_active(false) does not stick.
+	# A world made here but never shown (a raid needs its raider defs) would
+	# otherwise swallow every mouse press meant for the town.
+	w.view.set_active(false)
+	# The town's flags hold these soldiers too: their deaths drop a flag and the
+	# corner / world flags show them while this dungeon is on screen.
+	w.armies = town.armies
+	town.armies.watch(w.army)
+	var fv: Node2D = FlagsViewScript.new()
+	# Above the overlay, which draws the HP bars and their text: under it the
+	# flag disappeared behind the soldiers' "12/12" labels (see screenshots/
+	# flags_dungeon.png) and could not be seen or clicked.
+	w.add_child(fv)
+	fv.source = w.army
+	fv.setup(town.armies, w.army)
+	w.flags = fv
 	worlds[cave_id] = w
 	w.soldier_left.connect(_on_soldier_left)
 	w.run_cleared.connect(_on_run_cleared)
@@ -243,6 +262,8 @@ func _on_soldier_left(w: Node2D, u: Dictionary) -> void:
 	var tiles: Array[Vector2i] = town.army.free_tiles_near(mouth_of(cave), 1, [], null, 600, true)
 	u.selected = false
 	town.army.adopt(u, tiles[0] if not tiles.is_empty() else mouth_of(cave))
+	if town.armies.selected_id != 0:
+		town.armies.refresh_selection()   # the flag's marks follow it back to the town
 	if w.soldier_count() == 0 and viewing == w.cave_id:
 		show_view("")
 		main.camera.jump_to(Vector2(cave.tile * TILE) + Vector2(TILE, TILE))
@@ -314,6 +335,7 @@ func load_state(s: Dictionary) -> void:
 	var v := str(s.get("viewing", ""))
 	if v != "" and worlds.has(v):
 		show_view(v)
+	town.armies.sync()   # now the dungeon soldiers are back, a flag with none left goes
 	tick()
 
 
@@ -372,8 +394,10 @@ func show_view(cave_id: String) -> void:
 			self.town.model.origin * TILE)   # a grown map starts left of / above (0, 0)
 		cam.set_cam(_town_cam)
 		main.hud.minimap.set_world(self.town.model, self.town.army, 1, Callable())
+		main.hud.set_flag_source(null)
 		main.touch.view = self.town.view
 		main.toolbar.hide_train()
+		self.town.armies.refresh_selection()
 	else:
 		var w: Node2D = worlds[cave_id]
 		last_viewed = cave_id
@@ -387,9 +411,11 @@ func show_view(cave_id: String) -> void:
 		else:
 			cam.jump_to(Vector2(w.stair * TILE) + Vector2(TILE / 2.0, TILE / 2.0))
 		main.hud.minimap.set_world(w.model, w.army, 2, w.minimap_color)
+		main.hud.set_flag_source(w.army)
 		main.touch.view = w.view
 		main.toolbar.show_train(_dungeon_buttons())
 		main.toolbar.set_queue_text(queue_hint())
+		self.town.armies.refresh_selection()
 	main.hud.set_view_button(not town or soldiers_inside() > 0, "Town" if not town else "Dungeon")
 	main._on_soldiers_changed(0)
 	main._show_selection_status()

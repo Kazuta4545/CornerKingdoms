@@ -9,7 +9,7 @@ extends "res://tests/test_base.gd"
 ##   godot --headless --path . -s res://tests/north_raid_sim.gd [-- --soldiers=0] [--orders]
 
 const DT := 0.1
-const LIMIT := 700.0   ## first 4 raids (240, 390, 540, 690 s after the Keep); 6 never-replaced soldiers lose the Keep around 900 s
+const LIMIT := 760.0   ## first 4 raids (300, 450, 600, 750 s after the Keep); 6 never-replaced soldiers lose the Keep around 900 s
 const DEFEND := 14.0
 
 var main: Node

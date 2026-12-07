@@ -20,10 +20,12 @@ The window opens in the bottom-right corner. Drag the six-dot grip (bottom right
 |---|---|
 | 1-9 or toolbar | pick a building, left click to place |
 | X | Demolish tool (half refund) |
-| Left click / drag | select soldiers |
-| Right click | move / attack; on a cleared cave: send soldiers into its dungeon |
-| Shift + right click | queue a ground waypoint: soldiers walk the route in order |
-| Q / E | select all Shieldmen / Archers |
+| Left click a flag (world or corner) | select its army; a second click moves the camera to it |
+| Drag off a Barracks / Archery Range | pull a flag out and make an army of that building's kind |
+| Drag the ring around a flag | size the army (the number follows the pointer; 0 disbands it) |
+| Right click | the whole selected army: move / attack; on a cleared cave: send it into its dungeon |
+| Shift + right click | queue a ground waypoint: the army walks the route in order |
+| Q / E | select the next Shieldman / Archer army |
 | Arrows / WASD, middle drag, minimap | move the camera |
 | M | hide/show the minimap |
 | V | People panel: send idle villagers to work (also the People button) |
@@ -33,6 +35,8 @@ The window opens in the bottom-right corner. Drag the six-dot grip (bottom right
 
 Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoint, two-finger drag = scroll.
 
+Soldiers are only ever commanded as armies: a soldier can't be selected or ordered on his own. Each army has one kind (Shieldmen or Archers, picked by the building the flag came from), its own colour, and its count above the flag. A building shows a small flag on its roof while it has free soldiers of its kind; with none there is no flag and the game says why.
+
 ### Villagers, jobs, impressiveness and desires
 - **Villagers are a pool.** Farms, Woodcutters, Quarries and Markets only offer job slots (Farmer, Woodcutter, Miner, Trader). Press **V** (or the People button, which shows how many are idle) and use **+ / -** (hold to repeat) to send villagers to work; a job makes what its filled slots make. Newcomers start idle.
 - **Auto** (button in the People panel title row): one press gives every idle villager a job, one at a time, to the job with the best score right now: Food first (a Farmer while Food income is short or the stock is low), then the resource you have least of (Wood, Stone, Gold, counting what the cheapest building you cannot afford yet is waiting for), never a resource whose storage is full, nothing for slots in buildings that do not work, and a little less for job groups with low mood. It never takes anybody off a job. **Always OFF/ON** (next to it) does the same for newcomers and new slots, at most every 3 seconds, and is saved with the city. The numbers are in `data/auto_jobs.json`. Press **G** (or the Auto button) to give jobs.
@@ -41,10 +45,11 @@ Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoi
 - **Desires**: each job group wants a home, food, firewood, safety after a raid, a Market and rest (Ponds). Unmet wants show as red icons in the People panel and lower that group's mood and output; meeting them again raises impressiveness.
 
 ### Soldiers, walls and raids
-- **Training**: click the Barracks, then train one soldier at a time: a Shieldman (7 Food, 5 Wood) or an Archer (7 Food, 9 Wood), 4 seconds each.
+- **Training**: the **Barracks** trains Shieldmen (7 Food, 5 Wood) and the **Archery Range** trains Archers (7 Food, 9 Wood), one at a time, 4 seconds each. Both unlock with 2 Houses. The building a flag is pulled from decides the army's kind.
+- **Armies**: pull a flag off a Barracks or Archery Range to make an army (up to 4), drag the ring around it to set its size, and click the flag (in the world or the corner) to select it. Newly trained soldiers are free: they defend the town until a flag takes them.
 - **Walls**: the Wall (5 Wood, on the toolbar after the Road) blocks walking, but your soldiers can climb a wall and walk along connected sections, one soldier per section. Archers get +1 range on a wall.
 - **Tech tree**: build a Research hall and study techs (click it; tabs Tier 1 / 2 / 3). Tier 2 and 3 techs each need two earlier techs. **Stone Walls** unlocks the Stone Wall (2 Stone, 70 HP) and the **Gate**: soldiers and villagers walk through a Gate, raiders can't, so they break a wall or the gate instead. **Watchtowers** unlocks the Watchtower (shoots raiders within 5 tiles). Also: Granary (Storehouses +50%), Veterans (soldiers +2 HP), Field Medics (soldiers heal twice as fast), Delving (dungeon rewards +25%), Bulk Orders (buildings cost 15% less), Wide Banners (influence +1 tile).
-- **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About four minutes after you place your Keep it starts sending raiding parties (2 raiders, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select them and right click to send them somewhere else.
+- **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About five minutes after you place your Keep it starts sending raiding parties (3 raiders at first, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select their flag (Q / E or the corner) and right click to send them somewhere else.
 
 ### The growing map
 - **One map that grows.** Clear every cave of the land (the North Burrow doesn't count) and the land grows by itself on all four sides, with one short message: 48 x 40 tiles, then 72 x 60, 96 x 80, 120 x 100, 144 x 120 and 168 x 140 (at most 5 growths). Nothing moves: your buildings, your soldiers and the camera stay where they are, and the minimap keeps its size and zooms out.

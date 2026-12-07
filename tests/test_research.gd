@@ -68,7 +68,7 @@ func _test_toolbar_and_panel() -> void:
 	place("keep", Vector2i(22, 18))
 	await frames(2)
 	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
-	check(tb.shown_indices().size() == 15 and not tb.compact and tb.page_count() == 2, "15 buttons (Wall, Stone Wall, Gate, Watchtower added): paged toolbar, no compact mode")
+	check(tb.shown_indices().size() == 16 and not tb.compact and tb.page_count() == 2, "16 buttons (Archery Range, Wall, Stone Wall, Gate, Watchtower added): paged toolbar, no compact mode")
 	var all_in := true
 	for i in tb.shown_indices():
 		if tb.page_of(i) == tb.page and not (tb._buttons[i].is_visible_in_tree() and win.encloses(tb._buttons[i].get_global_rect())):

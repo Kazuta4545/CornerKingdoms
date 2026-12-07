@@ -74,16 +74,11 @@ func _input(event: InputEvent) -> void:
 	var army: Node2D = dungeon.army
 	if event is InputEventMouseMotion:
 		var world: Vector2 = make_input_local(event).position
-		if _boxing:
-			army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(_above_map_bottom(world))
 		if over_ui(event.position):
 			clear_hover()
 		else:
 			army.hover_uid = int(army.unit_at(world).get("uid", 0))
 			hover_cell = Vector2i(floori(world.x / TILE), floori(world.y / TILE))
-	elif event is InputEventMouseButton and not event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and _boxing:
-			_finish_box(make_input_local(event).position, event.position, event.shift_pressed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -91,10 +86,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	var world: Vector2 = make_input_local(event).position
 	if event.button_index == MOUSE_BUTTON_LEFT:
-		_boxing = true
-		_box_start = world
-		_box_start_screen = event.position
-		_box_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
+		# Only a flag selects: a click on a soldier or the floor does nothing.
+		if dungeon.armies != null:
+			var f: Dictionary = dungeon.armies.flag_at_in(dungeon.army, world)
+			if not f.is_empty():
+				dungeon.armies.select(int(f.id))
 		get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		_secondary(world)
@@ -125,10 +121,7 @@ func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
 	var army: Node2D = dungeon.army
 	_boxing = false
 	army.box_rect = Rect2()
-	if screen.distance_to(_box_start_screen) > _box_slop:
-		army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
-	else:
-		army.click_select(world, additive)
+	# No box select any more: only a flag selects (see _unhandled_input).
 
 
 # --- Drawing ---------------------------------------------------------------------

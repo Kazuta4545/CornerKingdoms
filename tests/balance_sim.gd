@@ -93,7 +93,7 @@ func _run() -> void:
 	var cutter1 := Vector2i(25, 22) if village else Vector2i(22, 22)
 	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
 		["woodcutter", cutter1], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
-		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
+		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)], ["archery_range", Vector2i(26, 18)],
 		["house", Vector2i(28, 17)]]
 	for step in build:
 		while e.try_place(cat.get_type(step[0]), step[1]) != "":
@@ -102,10 +102,11 @@ func _run() -> void:
 				break
 		note("built %s" % step[0])
 	var bid: int = main.model.building_at(Vector2i(26, 21))
+	var rid: int = main.model.building_at(Vector2i(26, 18))   # Archers train here
 	# One soldier per training (wall + raids update): 3 Shieldmen + 3 Archers = the old two parties.
 	var parties := ["melee", "melee", "melee", "ranged", "ranged", "ranged"]
 	for p in parties:
-		while main.barracks.enqueue(bid, p) != "":
+		while main.barracks.enqueue(rid if p == "ranged" else bid, p) != "":
 			tick()
 			if t > LIMIT:
 				break

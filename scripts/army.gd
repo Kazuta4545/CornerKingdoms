@@ -73,6 +73,9 @@ signal building_struck(id: int, src: Dictionary)
 signal raider_left(unit: Dictionary)
 ## A camp guard was hit by a player unit (camps.gd turns the camp hostile).
 signal camp_hit(camp_id: String, src: Dictionary)
+## A move or attack order could not be carried out: `text` says why, in words
+## for the player ("No way through: a door or wall is in the way").
+signal order_blocked(text: String)
 
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
@@ -85,6 +88,10 @@ const UI_DIR := "res://assets/sprites/ui/"
 const DEFAULT_PATH := "res://data/units.json"
 const LEVELS_PATH := "res://data/levels.json"
 const REPATH := 0.4       ## seconds between re-plans while chasing
+## A route that failed outright waits this long before it is searched again,
+## so an unreachable enemy can never re-plan every tick (the glacier_teeth
+## freeze: 13 soldiers x a failed search a tick took 383 ms).
+const REPATH_FAILED := 2.0
 var path_searches := 0    ## A* searches run so far (perf tests count these)
 const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
@@ -727,46 +734,91 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictio
 	return {"found": true, "path": route, "modes": modes}
 
 
+## True while any standing wall or gate section exists on the land. The hybrid
+## (wall-climbing) route costs ~25 ms per soldier, the ground AStarGrid2D
+## 0.02 ms, so a town without walls never pays for it. Recomputed only when the
+## building table changes.
+var _wall_rev := -1
+var _wall_any := false
+
+
+func walls_present() -> bool:
+	if not walls_enabled:
+		return false
+	if _wall_rev != model.buildings_revision:
+		_wall_rev = model.buildings_revision
+		_wall_any = false
+		for info in model.buildings_view().values():
+			if bool(catalog.get_type(str(info.type)).get("wall", false)):
+				_wall_any = true
+				break
+	return _wall_any
+
+
+## Route `u` to `goal`. Ordinary ground goals go through the ground
+## AStarGrid2D (fast, and a partial path walks as close as possible); the
+## wall-climbing search is kept for goals on a wall and for ground goals the
+## ground grid cannot reach or reaches only by a long detour (a wall is then
+## the shortcut it always was). Returns true when the goal itself is reached.
 func _set_goal(u: Dictionary, goal: Vector2i, elevated := false) -> bool:
-	if _can_use_walls(u):
-		var route := _hybrid_route(u, goal, elevated)
-		if not route.found:
-			u.path.clear()
-			u.path_modes.clear()
-			u.goal = tile_of(u)
-			u.goal_elevated = bool(u.get("elevated", false))
-			u.no_path = true     # remembered: a failed route waits REPATH (see _search_due)
+	var start := tile_of(u)
+	var climb := _can_use_walls(u) and walls_present()
+	if climb and elevated:
+		var up := _hybrid_route(u, goal, true)
+		if not up.found:
+			_goal_failed(u)
 			return false
-		u.path = route.path
-		u.path_modes = route.modes
-		u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
-		u.goal_elevated = elevated
-		u.no_path = false
+		apply_route(u, up.path, up.modes, true)
 		return true
-	u.path = path_for(u, goal)
+	var path := path_for(u, goal)
+	var reached := (path.is_empty() and goal == start) or (not path.is_empty() and path[-1] == goal)
+	if climb:
+		# Only pay for the (slow) climb search when a wall really can help: the
+		# ground cannot get there at all, or a wall section stands between the
+		# soldier and the goal. And only take the climb route when it is the
+		# shorter one, so a lake's detour is never made longer.
+		if not reached or _wall_on_line(start, goal):
+			var over := _hybrid_route(u, goal, false)
+			if over.found and (not reached or over.path.size() < path.size()):
+				apply_route(u, over.path, over.modes, false)
+				return true
+			# No climb either: keep the ground path (as close as it gets).
+	u.path = path
 	u.path_modes.clear()
 	for _i in u.path.size():
 		u.path_modes.append(false)
-	u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
+	u.goal = u.path[-1] if not u.path.is_empty() else start
 	u.goal_elevated = false
-	if u.path.is_empty() and grid_ok(_grid_for(u), goal) and goal == tile_of(u):
+	if u.path.is_empty() and grid_ok(_grid_for(u), goal) and goal == start:
 		u.goal = goal
-	var reached: bool = (u.path.is_empty() and goal == tile_of(u)) or (not u.path.is_empty() and u.path[-1] == goal)
-	u.no_path = not reached
 	return reached
 
 
-## True when `u` may run a route search this tick. A route that came back empty
-## or short is retried on the REPATH clock, not every tick: an attack order on an
-## enemy behind a closed door used to re-run A* 60 times a second (13 soldiers:
-## army.step 0.6 -> 383 ms). A path that simply ran out (arrival) still re-plans
-## at once, so a chase reacts as before.
-func _search_due(u: Dictionary, delta: float) -> bool:
-	u.repath -= delta
-	if u.repath > 0.0 and bool(u.get("no_path", false)):
-		return false
-	u.repath = REPATH
-	return true
+## True when a standing wall section stands on (or within a tile of) the
+## straight line between two tiles: the only case where climbing it can be a
+## shortcut. Walks the line in tile steps; a handful of wall_at() calls.
+func _wall_on_line(a: Vector2i, b: Vector2i) -> bool:
+	var steps := maxi(absi(b.x - a.x), absi(b.y - a.y))
+	for i in range(1, steps + 1):
+		var t := float(i) / float(steps)
+		var c := Vector2i(roundi(lerpf(a.x, b.x, t)), roundi(lerpf(a.y, b.y, t)))
+		if wall_at(c):
+			return true
+	return false
+
+
+func apply_route(u: Dictionary, path: Array[Vector2i], modes: Array[bool], elevated: bool) -> void:
+	u.path = path
+	u.path_modes = modes
+	u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
+	u.goal_elevated = elevated
+
+
+func _goal_failed(u: Dictionary) -> void:
+	u.path.clear()
+	u.path_modes.clear()
+	u.goal = tile_of(u)
+	u.goal_elevated = bool(u.get("elevated", false))
 
 
 # --- Units ------------------------------------------------------------------------
@@ -783,6 +835,7 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		"elevated": false, "goal_elevated": false,
 		"order": "idle", "target": 0, "auto": false, "guard": tile, "guard_elevated": false,
 		"cooldown": 0.0, "party": 0, "selected": false, "last_combat": -999.0,
+		"army": 0,
 		"regen_t": 0.0, "walked": 0.0, "face": 1, "cave": "", "home": tile,
 		"repath": 0.0, "scan": fmod(_next_uid * 0.07, SCAN),
 		# Cosmetic only (impacts.gd): never read by the rules.
@@ -1326,6 +1379,22 @@ func order_attack(list: Array, e: Dictionary) -> void:
 		u.target = e.uid
 		u.auto = false
 		u.repath = 0.0
+	# Reachability once per order, not every tick: if no soldier in the order
+	# can get to (or into range of) the target, say so now and let the ones
+	# that are near enough still walk as close as they can.
+	if not list.is_empty() and not _any_can_reach(list, e):
+		_route_blocked(list[0], e)
+
+
+## True when at least one of `list` can stand next to / in range of `e`.
+func _any_can_reach(list: Array, e: Dictionary) -> bool:
+	for u in list:
+		var dest := _approach_tile(u, e)
+		if dest == NONE:
+			continue
+		if can_reach(u, dest):
+			return true
+	return false
 
 
 ## Each unit gets its own free tile near `target` (closest tiles go to the
@@ -1896,7 +1965,9 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
 			_attack_building(u, int(u.raid), info)
 		return
-	if _search_due(u, delta):
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
 		var sealed := walls_enabled and _sealed_off(u, dest)
 		if sealed and not u.has("raid_main"):
@@ -1982,7 +2053,9 @@ func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable
 		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
 			_attack_building(u, id, info)
 		return true
-	if _search_due(u, delta):
+	u.repath -= delta
+	if u.path.is_empty() or u.repath <= 0.0:
+		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
 		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
 			return false
@@ -2204,7 +2277,9 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	if min_r > 0.0 and dist < min_r:
 		# Too close (mage): step back to a tile in range but far enough away;
 		# with nowhere to go, fight from here.
-		if _search_due(u, delta):
+		u.repath -= delta
+		if u.path.is_empty() or u.repath <= 0.0:
+			u.repath = REPATH
 			var away := _approach_tile(u, t)
 			if away != NONE and away != tile_of(u):
 				_set_goal(u, away)
@@ -2224,10 +2299,52 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 		if u.path.is_empty() and u.cooldown <= 0.0:
 			_attack(u, t)
 		return
-	if _search_due(u, delta):
-		var dest := _approach_tile(u, t)
-		if dest != NONE and (dest != u.goal or u.path.is_empty()):
-			_set_goal(u, dest, wall_at(dest))
+	u.repath -= delta
+	if not u.path.is_empty() and u.repath > 0.0:
+		return                       # still walking: plan again on arrival or at REPATH
+	var dest := _approach_tile(u, t)
+	if dest == NONE or (dest == u.goal and not u.path.is_empty()):
+		u.repath = REPATH
+		return
+	u.repath = REPATH
+	if not _set_goal(u, dest, wall_at(dest)) and u.path.is_empty():
+		# Nowhere closer to stand: wait before searching again, and tell the
+		# player why (once, not every retry).
+		u.repath = REPATH_FAILED
+		_route_blocked(u, t)
+
+
+## True when `u` can reach `goal` at all: a complete ground path, or a
+## wall-climb route when `goal` is a wall section. (A partial ground path does
+## NOT count: the soldier would only get nearer.)
+func can_reach(u: Dictionary, goal: Vector2i) -> bool:
+	if wall_at(goal):
+		if not _can_use_walls(u):
+			return false
+		return _hybrid_route(u, goal, true).found
+	var path := path_for(u, goal)
+	if path.is_empty():
+		return goal == tile_of(u)
+	return path[-1] == goal
+
+
+## How often (seconds of game time) one soldier may report the same blocked
+## route, so a stuck chase does not fill the status line.
+const BLOCKED_SAY := 6.0
+
+var _blocked_at: Dictionary = {}
+
+
+## Says once (per BLOCKED_SAY) that `u` cannot get to `t`.
+func _route_blocked(u: Dictionary, t: Dictionary) -> void:
+	if u.side != "player" or u.get("auto", false):
+		return                   # idle defenders are not the player's order
+	var last := float(_blocked_at.get(u.uid, -1e9))
+	if time - last < BLOCKED_SAY:
+		return
+	_blocked_at[u.uid] = time
+	var who := str(def_of(t).get("name", "them"))
+	order_blocked.emit("No way through to the %s: break the door or wall first" % who.to_lower())
 
 
 ## Free tile within attack range of `t`, nearest to `u` (melee: next to it).

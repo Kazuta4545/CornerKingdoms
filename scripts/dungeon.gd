@@ -54,6 +54,11 @@ var view: Node2D                ## dungeon_view.gd
 var light: Node2D               ## dungeon_light.gd
 var overlay: Node2D             ## dungeon_overlay.gd
 var impacts: Node2D             ## impacts.gd (combat only)
+## The town's Armies (flags) and this world's flags view (dungeons.gd sets
+## them): soldiers keep their flag id when they come down, so a flag can be
+## selected and drawn here too.
+var armies: Armies
+var flags: Node2D
 var stair := Vector2i.ZERO
 var door_tile := Vector2i(-1, -1)
 var boss_tile := Vector2i.ZERO

@@ -18,6 +18,8 @@ const MapObjectsScript := preload("res://scripts/map_objects.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const TreeGen := preload("res://scripts/tree_gen.gd")
 const VillageScript := preload("res://scripts/village.gd")
+const ArmiesScript := preload("res://scripts/armies.gd")
+const FlagsViewScript := preload("res://scripts/flags_view.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
@@ -35,12 +37,14 @@ var economy: Economy
 var territory: Territory
 var building_hp: RefCounted      ## building_hp.gd
 var army: Node2D                 ## army.gd
+var armies: Armies               ## armies.gd: the flags (save version 13)
 var caves: Node2D                ## caves.gd
 var map_objects: Node2D          ## map_objects.gd
 var trees: Node2D = null         ## trees.gd (village mode only)
 var barracks: Barracks
 var view: Node2D                 ## grid_view.gd
 var impacts: Node2D              ## impacts.gd
+var flags_view: Node2D           ## flags_view.gd: the world flags (armies.gd)
 var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
@@ -87,6 +91,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	caves.setup(model, army, economy, CavesScript.DEFAULT_PATH, map_data.get("caves", []),
 		start_tile, keep_influence)
 	army.setup(model, catalog)
+	armies = ArmiesScript.new()
+	armies.setup(army, model)
 	map_objects.spawn_units(army, economy)
 	caves.register_leashes()
 	territory.caves = caves.keep_rules()
@@ -100,6 +106,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.economy = economy
 	view.territory = territory
 	view.army = army
+	view.armies = armies
+	armies.changed.connect(view.queue_redraw)   # the roof flags follow the free soldiers
 	view.building_hp = building_hp
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
@@ -128,6 +136,13 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		view.carriers.economy = economy
 	parent.add_child(view)
 	parent.add_child(army)
+	# The flags draw above the soldiers (the count above a flag must stay
+	# readable), so they live under the army node.
+	flags_view = FlagsViewScript.new()
+	army.add_child(flags_view)
+	flags_view.setup(armies, army)
+	view.flags = flags_view
+	view.flag_kind_for = main._flag_kind
 	impacts = ImpactsScript.new()
 	parent.add_child(impacts)     # drawn above the units
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
@@ -227,6 +242,8 @@ func tick(delta: float) -> void:
 	if impress:
 		impress.tick(delta, economy.jobs.pool, economy.jobs.mean_mood())
 		impress.apply(economy.jobs, territory)
+	if armies:
+		armies.follow()
 	barracks.tick(delta)
 	building_hp.tick(delta)
 	if trees:
@@ -278,6 +295,7 @@ func save_state() -> Dictionary:
 		"camera": dungeons.town_cam(),
 		"building_hp": building_hp.save_state(), "raids": raids.save_state(),
 		"objects": map_objects.save_state(),
+		"flags": armies.save_state(),
 	}.merged(_village_state())
 
 

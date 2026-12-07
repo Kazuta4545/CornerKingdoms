@@ -29,9 +29,9 @@ const DESKTOP_HINTS := {
 	"people": "Press V: send idle villagers to work",
 	"wood": "Woodcutters chop trees, then plant new ones",
 	"locked": "Grey buildings unlock when you meet their goal",
-	"barracks": "Build a Barracks to train soldiers",
-	"train": "Click the Barracks to train soldiers",
-	"attack": "Q selects soldiers; right click enemies to attack",
+	"barracks": "Build a Barracks, then an Archery Range",
+	"train": "Click a Barracks or Archery Range to train",
+	"attack": "Q picks an army; right click enemies to attack",
 	"caves": "Clear every cave to grow the land",
 	"edge": "New caves wait at the edge",
 	"camp": "Beat a camp's six guards to win it",
@@ -87,8 +87,9 @@ func shown_texts() -> Array:
 		out.append(["deck info", deck.info_label.text])
 		if deck.queue_label.is_visible_in_tree():
 			out.append(["deck queue", deck.queue_label.text])
-		for a in ["melee", "ranged"]:
-			out.append(["deck " + a, deck.action_button(a).get_node("Text").text])
+		var shown: Array = deck.flags_shown()
+		if not shown.is_empty():
+			out.append(["deck flag", deck.action_button("flag0").get_node("Text").text])
 	out.append(["hint", main.village.tutorial.text()])
 	return out
 

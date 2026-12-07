@@ -94,19 +94,19 @@ func _test_raid_clock() -> void:
 	print("gap 6b: Northbarrow raids start after the Keep")
 	var main: Node = await prep("meadow")
 	var h: Dictionary = main.raids.hostile
-	check(float(h.get("first_raid", 0)) == 240.0 and float(h.get("interval", 0)) == 150.0,
-		"data: first raid 240 s, then every 150 s")
+	check(float(h.get("first_raid", 0)) == 300.0 and float(h.get("interval", 0)) == 150.0,
+		"data: first raid 300 s, then every 150 s")
 	for i in 3000:   # 300 s of town time with no Keep
 		main.raids.tick(0.1)
 	check(main.raids.faction_state.sent == 0 and float(main.raids.faction_state.elapsed) == 0.0,
 		"no Keep: no raid and the clock hasn't moved")
 	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(23, 19)) == "", "Keep placed")
-	for i in 2300:   # 230 s
+	for i in 2900:   # 290 s
 		main.raids.tick(0.1)
-	check(main.raids.faction_state.sent == 0, "230 s after the Keep: still no raid")
-	for i in 150:    # 245 s
+	check(main.raids.faction_state.sent == 0, "290 s after the Keep: still no raid")
+	for i in 150:    # 305 s
 		main.raids.tick(0.1)
-	check(main.raids.faction_state.sent == 1, "245 s after the Keep: the first raid left (sent %d)" % main.raids.faction_state.sent)
+	check(main.raids.faction_state.sent == 1, "305 s after the Keep: the first raid left (sent %d)" % main.raids.faction_state.sent)
 
 
 # --- gap 2: taps still become clicks ------------------------------------------

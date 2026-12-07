@@ -5,7 +5,7 @@
   "weight": { "wood": 1.0, "stone": 0.8, "gold": 0.6 },
   "k": 20,
   "goal_bonus": 1.0,
-  "goal_buildings": ["house", "storehouse", "farm", "woodcutter", "quarry", "market", "research", "barracks", "watchtower", "manor"],
+  "goal_buildings": ["house", "storehouse", "farm", "woodcutter", "quarry", "market", "research", "barracks", "archery_range", "watchtower", "manor"],
   "full_fraction": 0.98,
   "mood_weight": 0.5,
   "latch_seconds": 3.0,

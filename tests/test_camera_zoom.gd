@@ -183,10 +183,10 @@ func test_click_places_after_zoom() -> void:
 	await frames(1)
 	button(MOUSE_BUTTON_LEFT, Vector2(140, 140), true)
 	motion(Vector2(250, 250))
-	check(main.army.box_rect.size.is_equal_approx(Vector2(220, 220)),
-		"0.5x: a 110 px screen drag draws a 220 world px selection box (%s)" % main.army.box_rect.size)
+	check(main.army.box_rect == Rect2(),
+		"0.5x: a drag draws no selection box any more (%s)" % main.army.box_rect)
 	button(MOUSE_BUTTON_LEFT, Vector2(250, 250), false)
-	check(u.selected and u2.selected, "0.5x: the selection box selects the soldiers it covers")
+	check(not u.selected and not u2.selected, "0.5x: a drag selects no soldier")
 	main.army.kill(u)
 	main.army.kill(u2)
 	motion(Vector2(128, 100))
@@ -399,7 +399,7 @@ func test_dungeon() -> void:
 	var at := screen_of(Vector2(4 * 16 + 8, 6 * 16 + 8))
 	click(MOUSE_BUTTON_LEFT, at)
 	await frames(1)
-	check(soldier.selected, "0.5x: a click at window %s selects the dungeon soldier on tile (4, 6)" % at)
+	check(not soldier.selected, "0.5x: a click on a dungeon floor tile selects nobody (flags only)")
 	main.dungeons.show_view("")
 	await frames(1)
 	cam.set_zoom_index(index_of(1.0))

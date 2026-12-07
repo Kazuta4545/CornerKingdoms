@@ -9,8 +9,11 @@ extends Node2D
 ## Mouse, by tool:
 ##   building selected   left click / drag places (top-left tile at the cursor)
 ##   Demolish tool       left click / drag removes (refund: see Economy)
-##   no tool             left click selects one soldier (or opens a
-##                       Barracks); left drag draws a selection box
+##   no tool             left click selects a FLAG (an army, armies.gd), or
+##                       opens a Barracks; a soldier click does nothing.
+##                       Dragging a flag drags its ring: the number follows the
+##                       pointer and the army is sized (0 = disband). Dragging
+##                       off a Barracks pulls a new flag out of it.
 ##   right click         with a tool: drops the tool; Shift appends a ground
 ##                       waypoint; on a cleared cave: sends
 ##                       the selected soldiers into its dungeon; else orders
@@ -51,7 +54,7 @@ const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
 const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
 const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
 
-enum Drag { NONE, PLACE, REMOVE, BOX }
+enum Drag { NONE, PLACE, REMOVE, FLAG_RING, FLAG_PULL }
 
 ## Why the last place/remove attempt failed ("Need 5W", "Outside influence"...).
 signal action_blocked(reason: String)
@@ -67,6 +70,14 @@ var economy: Economy                ## optional: costs, population, influence
 var catalog: BuildingCatalog
 var territory: Territory            ## optional: draws the influence ring
 var army: Node2D                    ## optional: army.gd (selection + orders)
+## Optional: armies.gd (the flags). With it, the world flag is the only way to
+## select soldiers; without it nothing about selection changes (bare test rigs).
+var armies: Armies
+## Optional: flags_view.gd, drawn above the units.
+var flags: Node2D
+## Optional: func(building id) -> String, the flag kind a Barracks pulls
+## ("melee" / "ranged"). Unset = Shieldmen.
+var flag_kind_for: Callable = Callable()
 ## Optional: building_hp.gd. Hurt buildings get an HP bar along their top
 ## edge; a hit shows the white flash sprite buildings/<id>_w.png for 2 frames.
 var building_hp: RefCounted
@@ -102,9 +113,11 @@ var animate := true:                ## false = freeze smoke, crops, water, walke
 var anim_time := 0.0
 
 var _drag: Drag = Drag.NONE
-var _box_start := Vector2.ZERO      ## world px
-var _box_start_screen := Vector2.ZERO
-var _box_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when the box was started by a finger
+var _press_world := Vector2.ZERO     ## world px of the last left press
+var _press_screen := Vector2.ZERO    ## ... and its window px (click vs drag)
+var _press_slop := CLICK_SLOP        ## CLICK_SLOP_TOUCH when a finger pressed
+var _press_on_map := false           ## the last left press was on the map (not the HUD)
+var _pull_kind := ""                 ## the kind of the flag being pulled off a building
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -225,8 +238,11 @@ func clear_hover() -> void:
 ## Stop any drag (the pause menu opening mid-drag).
 func cancel_drag() -> void:
 	_drag = Drag.NONE
-	if army:
-		army.box_rect = Rect2()
+	_press_on_map = false
+	if flags:
+		flags.drag_id = 0
+		flags.pull_kind = ""
+	_pull_kind = ""
 	clear_hover()
 
 
@@ -234,7 +250,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_MOUSE_EXIT:
 		if army:
 			army.hover_uid = 0
-		if _drag != Drag.BOX:
+		_press_on_map = false
+		if _drag != Drag.FLAG_RING and _drag != Drag.FLAG_PULL:
 			_drag = Drag.NONE
 		clear_hover()
 
@@ -246,8 +263,10 @@ func _input(event: InputEvent) -> void:
 	# highlight hides over the toolbar and a drag never gets stuck on.
 	if event is InputEventMouseMotion:
 		var world: Vector2 = make_input_local(event).position
-		if _drag == Drag.BOX:
-			_update_box(world)
+		if _drag == Drag.FLAG_RING and flags:
+			flags.drag_pos = world
+		elif _drag == Drag.FLAG_PULL and flags:
+			flags.pull_pos = world
 		if army:
 			army.hover_uid = 0 if over_ui(event.position) else int(army.unit_at(world).get("uid", 0))
 		if over_ui(event.position):
@@ -259,8 +278,10 @@ func _input(event: InputEvent) -> void:
 			elif _drag == Drag.REMOVE:
 				_try_remove()
 	elif event is InputEventMouseButton and not event.pressed:
-		if event.button_index == MOUSE_BUTTON_LEFT and _drag == Drag.BOX:
-			_finish_box(make_input_local(event).position, event.position, event.shift_pressed)
+		if event.button_index == MOUSE_BUTTON_LEFT and _press_on_map:
+			_press_on_map = false
+			if _drag != Drag.PLACE and _drag != Drag.REMOVE:
+				_finish_left(make_input_local(event).position, event.position, event.shift_pressed)
 		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			_drag = Drag.NONE
 
@@ -279,11 +300,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_drag = Drag.REMOVE
 			_try_remove()
 		else:
-			_drag = Drag.BOX
-			_box_start = world
-			_box_start_screen = event.position
-			_box_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
-		get_viewport().set_input_as_handled()
+			_press_begin(world, event)
+			get_viewport().set_input_as_handled()
 	elif event.button_index == MOUSE_BUTTON_RIGHT:
 		_secondary(world, event.shift_pressed)
 		get_viewport().set_input_as_handled()
@@ -319,28 +337,92 @@ func _above_map_bottom(world: Vector2) -> Vector2:
 	return Vector2(world.x, minf(world.y, limit))
 
 
-func _update_box(world: Vector2) -> void:
-	if army:
-		army.box_rect = Rect2(_box_start, Vector2.ZERO).expand(_above_map_bottom(world))
-
-
-func _finish_box(world: Vector2, screen: Vector2, additive: bool) -> void:
-	world = _above_map_bottom(world)
+## A left press with no tool in hand: a flag starts its ring drag (and is
+## selected), a Barracks starts pulling a flag, anything else waits for the
+## release (a click) and a drag on open ground does nothing.
+func _press_begin(world: Vector2, event: InputEvent) -> void:
+	_press_world = world
+	_press_screen = event.position
+	_press_slop = CLICK_SLOP_TOUCH if event.device == InputEvent.DEVICE_ID_EMULATION else CLICK_SLOP
+	_press_on_map = true
+	var f: Dictionary = armies.flag_at(world) if armies else {}
+	if not f.is_empty():
+		_drag = Drag.FLAG_RING
+		armies.select(int(f.id))
+		if flags:
+			flags.drag_id = int(f.id)
+			flags.drag_pos = world
+		return
+	var cell := _cell_at(world)
+	if cell != NO_CELL and armies:
+		var id := model.building_at(cell)
+		if id != GridModel.NO_BUILDING and catalog.get_type(str(model.get_building(id).type)).has("trains"):
+			_drag = Drag.FLAG_PULL
+			_pull_kind = str(flag_kind_for.call(id)) if flag_kind_for.is_valid() else "melee"
+			# No free soldiers of that kind: there is no flag on the roof, and the
+			# drag shows none. Letting go says why (armies.can_create).
+			if flags and armies.free_count(_pull_kind) > 0:
+				flags.pull_kind = _pull_kind
+				flags.pull_pos = world
+			return
 	_drag = Drag.NONE
-	if army:
-		army.box_rect = Rect2()
-	if screen.distance_to(_box_start_screen) > _box_slop:
-		if army:
-			army.box_select(Rect2(_box_start, Vector2.ZERO).expand(world), additive)
+
+
+## The left button went up: a drag sizes the army / drops the pulled flag; a
+## click selects the flag under it (already done on the press), opens a
+## building, or clears the selection on open ground.
+func _finish_left(world: Vector2, screen: Vector2, additive: bool) -> void:
+	world = _above_map_bottom(world)
+	var was := _drag
+	_drag = Drag.NONE
+	var dragged := screen.distance_to(_press_screen) > _press_slop
+	if was == Drag.FLAG_RING:
+		var id: int = flags.drag_id if flags else 0
+		if flags:
+			flags.drag_id = 0
+		if dragged and armies and id != 0:
+			var f: Dictionary = armies.flag_of(id)
+			if not f.is_empty():
+				var n: int = armies.size_for_distance(world.distance_to(armies.center_of(f.tile)))
+				armies.resize(id, n)
 		return
-	# A click: a soldier first, then a building, else clear the selection.
-	if army and army.click_select(world, additive):
+	if was == Drag.FLAG_PULL:
+		var kind := _pull_kind
+		_pull_kind = ""
+		if flags:
+			flags.pull_kind = ""
+		if not dragged:
+			_open_building_at(world)      # a tap on the Barracks is still "open it"
+			return
+		if armies:
+			var tile := _cell_at(world)
+			if tile == NO_CELL or not army.walkable(tile):
+				action_blocked.emit("Drop the flag on open ground")
+				return
+			var why := armies.can_create(kind)
+			if why != "":
+				action_blocked.emit(why)
+				return
+			var f: Dictionary = armies.create(kind, tile, 1)
+			if not f.is_empty():
+				armies.select(int(f.id))
 		return
+	if dragged:
+		return   # a drag on open ground: nothing (there is no box select any more)
+	if additive:
+		return
+	_open_building_at(world)
+
+
+## A click on a building opens it (main decides what), anywhere else is ground.
+func _open_building_at(world: Vector2) -> void:
 	var cell := _cell_at(world)
 	var id := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
 	if id != GridModel.NO_BUILDING:
 		building_clicked.emit(id)
 	else:
+		if armies:
+			armies.clear_selection()
 		ground_clicked.emit()
 
 
@@ -428,6 +510,10 @@ func _draw() -> void:
 			draw_rect(rect.grow(-1), color)
 			draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
 			_draw_label(rect, str(type.get("name", info.type)), color)
+		if armies != null:
+			var roof := roof_flag_kind(id)
+			if roof != "":
+				_draw_roof_flag(rect, roof)
 		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
 			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
@@ -463,6 +549,27 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## The kind of flag building `id` shows on its roof right now ("" = none: it
+## has no free soldiers of the kind it trains, so there is nothing to pull).
+func roof_flag_kind(id: int) -> String:
+	if armies == null or id == GridModel.NO_BUILDING:
+		return ""
+	var trains: Array = catalog.get_type(str(model.get_building(id).type)).get("trains", [])
+	if trains.is_empty():
+		return ""
+	return str(trains[0]) if armies.free_count(str(trains[0])) > 0 else ""
+
+
+## A small flag on a training building's roof while it has free soldiers of its
+## kind: drag from the building to pull it. No freemen, no flag.
+func _draw_roof_flag(rect: Rect2, kind: String) -> void:
+	var base := rect.position + Vector2(rect.size.x - 14, 10)
+	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), Color("f4efe2"))
+	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(3, -8), Vector2(5, 4)), Color(Armies.kind_colour(kind)))
 
 
 ## A pixel palisade section: buildings/<id>_<mask>.png from the connected

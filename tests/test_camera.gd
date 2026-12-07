@@ -176,8 +176,8 @@ func test_ui_fixed(main: Node, cam: Camera2D) -> void:
 	var view := Rect2(0, 0, 256, 256)
 	check(view.encloses(mm) and mm.end.y <= main.toolbar.get_global_rect().position.y,
 		"minimap %s fits in the view and doesn't cover the toolbar" % mm)
-	check(main.hud.get_global_rect().end.x <= 256.0 and main.hud.melee_button.is_visible_in_tree(),
-		"army buttons sit under the minimap, inside the view")
+	check(main.hud.get_global_rect().end.x <= 256.0 and main.hud.minimap.is_visible_in_tree(),
+		"the HUD (minimap) sits under the minimap line, inside the view")
 
 
 func test_minimap(main: Node, cam: Camera2D) -> void:
