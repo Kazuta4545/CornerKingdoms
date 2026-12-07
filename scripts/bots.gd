@@ -4,8 +4,9 @@ extends RefCounted
 ## kept in SettingsStore so a scene reload or a restart remembers it.
 ##
 ##   none          no clan at all: nothing ever raids, peaceful building
-##   beginner      the clan keeps to its burrow: it defends itself if you go at
-##                 it, but it never sends a raid
+##   beginner      a gentle clan: it defends its burrow and sends small raids,
+##                 but late and rarely (Jamie, 2026-12-07: every level above
+##                 No bot attacks, so the levels are a ladder of aggression)
 ##   intermediate  exactly today's numbers (data/hostile_settlements.json)
 ##   expert        much bolder: first raid sooner, bigger parties, more often
 ##
@@ -67,7 +68,7 @@ static func current() -> String:
 	return level if exists(level) else "intermediate"
 
 
-## Does this level send raids at all? "none" and "beginner" do not.
+## Does this level send raids at all? Only "none" says no.
 static func has_raids(id := "") -> bool:
 	var l := get_level(id if id != "" else current())
 	return bool(l.get("raids", true))

@@ -27,7 +27,6 @@ func _initialize() -> void:
 	_test_settings()
 	await _test_expert()
 	await _test_no_raids("none")
-	await _test_no_raids("beginner")
 	await _test_start_screen_picks()
 	await _test_new_game_bot()
 	BotsScript.set_level("intermediate")   # never leak a level into another suite
@@ -40,8 +39,9 @@ func _test_levels() -> void:
 	check(ids == ["none", "beginner", "intermediate", "expert"], "four levels in start-screen order: %s" % str(ids))
 	check(BotsScript.name_of("expert") == "Expert" and BotsScript.name_of("none") == "No bot",
 		"names come from the data (%s / %s)" % [BotsScript.name_of("none"), BotsScript.name_of("expert")])
-	check(BotsScript.has_raids("intermediate") and BotsScript.has_raids("expert"), "intermediate and expert raid")
-	check(not BotsScript.has_raids("beginner") and not BotsScript.has_raids("none"), "beginner and no bot do not")
+	check(BotsScript.has_raids("beginner") and BotsScript.has_raids("intermediate") and BotsScript.has_raids("expert"),
+		"every level above No bot sends raids")
+	check(not BotsScript.has_raids("none"), "no bot sends nothing")
 	check(not BotsScript.has_clan("none") and BotsScript.has_clan("beginner"), "no bot has no clan; beginner has one")
 	BotsScript.set_level("nonsense")
 	check(BotsScript.current() == "intermediate", "a junk level plays as intermediate (%s)" % BotsScript.current())
@@ -57,6 +57,15 @@ func _test_intermediate_is_today() -> void:
 		and int(expert.party_size) == 3 and int(expert.maximum_party) == 9,
 		"expert: first raid %s, interval %s, party %s up to %s" % [expert.first_raid, expert.interval, expert.party_size, expert.maximum_party])
 	check(int(expert.minimum_interval) == 45, "expert's fastest interval is %s s" % expert.minimum_interval)
+	# Jamie (2026-12-07): the levels are a ladder of how aggressive the
+	# settlements are, so beginner must be gentler than today and expert harsher.
+	var beginner: Dictionary = BotsScript.tune(hostile, "beginner")
+	check(int(beginner.first_raid) > int(hostile.first_raid)
+		and int(beginner.maximum_party) < int(hostile.maximum_party),
+		"beginner is gentler than intermediate: first raid %s s (was %s), party up to %s (was %s)" %
+		[beginner.first_raid, hostile.first_raid, beginner.maximum_party, hostile.maximum_party])
+	check(int(beginner.first_raid) > int(expert.first_raid) and int(beginner.maximum_party) < int(expert.maximum_party),
+		"and beginner sits below expert (first raid %s vs %s)" % [beginner.first_raid, expert.first_raid])
 
 
 func _test_settings() -> void:

@@ -3,7 +3,9 @@
   "default": "intermediate",
   "levels": [
     {"id": "none", "name": "No bot", "raids": false, "clan": false},
-    {"id": "beginner", "name": "Beginner", "raids": false, "clan": true},
+    {"id": "beginner", "name": "Beginner", "raids": true, "clan": true,
+      "first_raid": 600, "interval": 300, "minimum_interval": 150,
+      "party_size": 1, "maximum_party": 3, "interval_step": 18},
     {"id": "intermediate", "name": "Intermediate", "raids": true, "clan": true},
     {"id": "expert", "name": "Expert", "raids": true, "clan": true,
       "first_raid": 180, "interval": 90, "minimum_interval": 45,

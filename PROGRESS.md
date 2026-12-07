@@ -4052,5 +4052,20 @@ Order to confirm when answered: pace AFTER difficulty exists, because the pacing
 at each difficulty - otherwise every pacing number is measured against numbers that are about to
 change. Do not start pacing or the menu until these are answered.
 
+## Jamie's answers (2026-12-07, after the batch timed out)
+
+- **Difficulty = settlement aggression.** Beginner / Intermediate / Expert change how aggressive
+  and hostile the settlements around you are: they attack more. Wired today: `Beginner` now sends
+  raids (600 s first, 300 s apart, 1 -> 3 raiders) instead of never, so every level above No bot
+  attacks and the ladder is data (`data/bots.json`). See `docs/SETTLEMENTS_BUILD_SPEC.md`.
+- **Settlements should build their own base** — NEW, not built. Spec in
+  `docs/SETTLEMENTS_BUILD_SPEC.md` (claim ring, build list, build tick per difficulty, save/load).
+- **Maps:** keep the three listed (`meadow`, `glacier_teeth`, `ashfall_caldera`, already in
+  `data/maps/maps.json`). The other 17 files are already gone; `greycrag_pass.json` is the last
+  unused one and four test scripts still use it as a fixture.
+- **Difficulty is picked on the New game page only**, never in Settings.
+- **Pacing:** enemy bot -> run both playstyles; AI player -> the good-player style. Measure on
+  **ashfall_caldera only**.
+
 
 
