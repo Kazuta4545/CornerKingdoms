@@ -69,7 +69,10 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## Version 11: tree stages (sapling/young/grown), growth progress and each
 ## Woodcutter's planting timer ("tree_plant"); an old "stump" loads as a
 ## sapling at progress 0 (trees.gd load_state). Version 12: soldier rank and XP.
-const VERSION := 12
+## Version 13: armies (the flags, "flags": {flags, next}); each soldier's own
+## "army" field says which flag holds it. A version 12 save has no "flags" and
+## no unit "army" field, so every soldier loads free.
+const VERSION := 13
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"

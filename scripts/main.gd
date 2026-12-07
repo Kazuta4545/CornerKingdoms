@@ -68,6 +68,7 @@ var toolbar: PanelContainer
 var economy: Economy
 var territory: Territory
 var army: Node2D                 ## army.gd
+var armies: Armies               ## armies.gd: the flags of the town on screen
 var caves: Node2D                ## caves.gd
 var barracks: Barracks
 var camera: Camera2D             ## camera_rig.gd
@@ -353,6 +354,7 @@ func _bind_town(t: RefCounted) -> void:
 	territory = t.territory
 	building_hp = t.building_hp
 	army = t.army
+	armies = t.armies
 	caves = t.caves
 	map_objects = t.map_objects
 	barracks = t.barracks
@@ -1000,6 +1002,7 @@ func apply_save(s: Dictionary) -> void:
 			barracks.queues[int(id)] = Array(s.queues[id]).duplicate(true)
 	raids.load_state(s.get("raids", {}))   # raider stats before the army loads raiders
 	army.load_state(s.army)
+	armies.load_state(s.get("flags", {}))
 	map_objects.load_state(s.get("objects", []))
 	caves.load_state(s.caves)
 	camera.set_cam(s.camera)

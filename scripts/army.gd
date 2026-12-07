@@ -832,6 +832,7 @@ func spawn(kind: String, tile: Vector2i, extra := {}) -> Dictionary:
 		"elevated": false, "goal_elevated": false,
 		"order": "idle", "target": 0, "auto": false, "guard": tile, "guard_elevated": false,
 		"cooldown": 0.0, "party": 0, "selected": false, "last_combat": -999.0,
+		"army": 0,
 		"regen_t": 0.0, "walked": 0.0, "face": 1, "cave": "", "home": tile,
 		"repath": 0.0, "scan": fmod(_next_uid * 0.07, SCAN),
 		# Cosmetic only (impacts.gd): never read by the rules.

@@ -3621,8 +3621,15 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 - New suite `tests/test_army_route.gd` (26 passed, 0 failed): move order for 20 soldiers on the fully grown map < 20 ms + every step while they walk < 20 ms; the wall shortcut above; glacier_teeth berg: the message is said, avg and worst step under 20 ms, some soldiers moving.
 - Wall suites green after the change: test_walls 48, test_wall_hold 22, test_wall_stuck 31, test_wall_archers_safe 20, test_finish_walls 16, test_army 73, test_raids 42, test_dungeon 155 - all 0 failed, no SCRIPT ERROR.
 
+### Step 3: the army model, no UI (done)
+- `scripts/armies.gd` (new, `class_name Armies`): flags of one kind, at most `MAX_ARMIES` 4, colours from a 4-colour list, `create` / `resize` (nearest free soldiers taken, furthest released) / `disband` / `cycle` (Q/E) / `select` / `follow` (a marching flag rides with its army) / `sync` / `save_state` / `load_state`. Ownership is a per-soldier `"army"` field on the unit (0 = free), so health, XP, ranks and deaths are untouched and a flag's size is just how many living units carry its id.
+- `town.gd` builds `town.armies` after `army.setup`, ticks `armies.follow()`, and saves `"flags"`; `main.gd` has an `armies` alias and loads `s.get("flags", {})` right after `army.load_state`. Save version 12 -> **13** (`save_game.gd`); a version 12 save has no "flags" and no unit "army" field, so every soldier loads free (tested).
+- Selecting a flag marks its members' existing `selected` flag, so the status line, HP numbers and the order code in army.gd work unchanged; a free soldier is never selected by an army.
+- Tests: the three version pins in `test_save_v6/v7/v8` now say 13 (each is a "the current save version" check, nothing else in them changed). `tests/test_armies.gd` (new): **57 passed, 0 failed** - making flags, one kind only, colours, resize up/down limited by the free pool, the 4-army cap, a kind with nobody free, 0 disbands, deaths lowering the count and the last death removing the flag (and the selection), orders reaching every soldier of the army and no free one, save -> read -> load round trip (sizes, tiles, colours, nothing selected), and a hand-written version 12 file loading with every soldier free.
+- Save suites after the version bump: test_save 60, test_save_v2 42, test_save_v6 50, test_save_v7 62, test_save_v8 156 - all 0 failed, no SCRIPT ERROR.
+
 ### Next
-- Step 3: the army model with no UI (create / resize / disband / deaths / free soldiers / save+load).
+- Step 4: the world flag UI (pull from a Barracks, ring drag with the number, select and order; remove individual selection).
 
 ### Questions for Jamie
 - (none yet)
