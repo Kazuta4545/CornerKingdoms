@@ -244,10 +244,10 @@ func _test_same_land() -> void:
 		steps.append(main.growth.steps.duplicate(true))
 		main.free()
 	check(steps[0] == steps[1], "two identical games: identical land")
-	var other: Node = await prep("whispering_woods")
+	var other: Node = await prep("ashfall_caldera")
 	keep_at_start(other)
 	other.growth.grow_next(false)
-	check(other.growth.steps[0] != steps[0][0], "Whispering Woods gets other land")
+	check(other.growth.steps[0] != steps[0][0], "Ashfall Caldera gets other land")
 	check(other.growth.steps[0].caves.all(func(c): return str(c.id).begins_with("g1_")), "its cave ids follow the same pattern")
 	other.free()
 
@@ -269,4 +269,4 @@ func _test_all_maps() -> void:
 		counts[id] = main.caves.caves.size()
 		main.free()
 	check(bad.is_empty(), "every map, every step keeps the rules (%s)" % str(bad.slice(0, 4)))
-	check(counts.size() == 20, "20 maps grown")
+	check(counts.size() == 3, "3 maps grown")

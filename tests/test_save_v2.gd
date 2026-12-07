@@ -172,7 +172,7 @@ func _test_unknown_map() -> void:
 
 
 func _test_picker() -> void:
-	var main: Node = await prep("frostmere")
+	var main: Node = await prep("glacier_teeth")
 	var menu = main.menu
 	var asked := [""]
 	menu.on_new_game = func(id): asked[0] = id
@@ -184,7 +184,7 @@ func _test_picker() -> void:
 	click_control(menu.new_button)
 	await frames(2)
 	check(menu.new_page.visible and not menu.main_page.visible, "New game page opens")
-	check(menu.new_name.text == "Frostmere" and menu.new_count.text == "3/20", "starts on the map being played (%s %s)" % [menu.new_name.text, menu.new_count.text])
+	check(menu.new_name.text == "Glacier Teeth" and menu.new_count.text == "2/3", "starts on the map being played (%s %s)" % [menu.new_name.text, menu.new_count.text])
 	check(menu.new_info.text == "Tundra, 2 caves", "biome + caves: %s" % menu.new_info.text)
 	check(menu.new_preview.texture != null and menu.new_preview.texture.get_size() == Vector2(48, 40)
 		and menu.new_preview.get_global_rect().size == Vector2(96, 80), "preview 48x40 shown at exactly 2x")
@@ -214,7 +214,7 @@ func _test_picker() -> void:
 	check(menu.new_page.visible, "Keep fell page: New game opens the picker")
 	click_control(menu.new_start)
 	await frames(1)
-	check(asked[0] == "frostmere", "from the fallen page Start needs one click (game already lost): %s" % asked[0])
+	check(asked[0] == "glacier_teeth", "from the fallen page Start needs one click (game already lost): %s" % asked[0])
 	click_control(menu.new_back)
 	await frames(1)
 	check(menu.fallen_page.visible, "Back returns to the Keep fell page")
@@ -222,9 +222,9 @@ func _test_picker() -> void:
 	# A real new game on a picked map: the scene reloads on it.
 	main.queue_free()
 	await frames(2)
-	MapCatalog.pending_new = "cinder_steps"
+	MapCatalog.pending_new = "ashfall_caldera"
 	var m2: Node = await new_main()
-	check(m2.map_id == "cinder_steps" and m2.view.terrain.biome == "volcanic", "a New game starts on the picked map")
+	check(m2.map_id == "ashfall_caldera" and m2.view.terrain.biome == "volcanic", "a New game starts on the picked map")
 	check(MapCatalog.pending_new == "", "the pick is used once")
 	m2.queue_free()
 	await frames(2)
