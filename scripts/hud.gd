@@ -1,8 +1,10 @@
 extends VBoxContainer
-## Top-right corner, under the stock bar: the minimap and, under it, the two
-## army buttons ("Melee Army" / "Ranged Army", each with a sword or bow icon
-## and how many soldiers of that type are alive). M hides/shows all of it
-## (the map's top-right corner sits under it; Q / E still pick the armies).
+## Top-right corner, under the stock bar: the minimap and, under it, the ARMY
+## FLAGS (armies.gd, Black & White 2 style): one button per flag, in the army's
+## colour, showing how many soldiers it holds. A click selects that army; a
+## second click on the same flag moves the camera to it. The two old
+## soldier-type buttons are gone (Q / E step through the armies instead).
+## M hides/shows all of it.
 
 const MinimapScript := preload("res://scripts/minimap.gd")
 const UI_DIR := "res://assets/sprites/ui/"
@@ -10,8 +12,13 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const TEXT_COLOR := Color("f4efe2")
 
 var minimap: Control
-var melee_button: Button
-var ranged_button: Button
+## One button per army flag: [{button, id}], made as armies appear.
+var flag_buttons: Array = []
+var on_flag: Callable            ## func(flag id): select it, or jump to it
+var armies: Armies
+## The map on screen decides which flags show: null = the town (every flag),
+## else a dungeon world's army (only the flags with soldiers down there).
+var flag_source: Node2D = null
 ## "Dungeon" / "Town" view button under the army buttons. Hidden until a
 ## dungeon has soldiers inside (scripts/dungeons.gd shows it).
 var view_button: Button
@@ -20,19 +27,22 @@ var view_button: Button
 var phone := false
 
 
-func build(top: float, on_army: Callable) -> void:
+func build(top: float, p_on_flag: Callable) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_theme_constant_override("separation", 1)
+	on_flag = p_on_flag
 	minimap = MinimapScript.new()
 	add_child(minimap)
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 1)
-	add_child(row)
-	melee_button = _army_button("army_melee.png", on_army.bind("melee"), row)
-	ranged_button = _army_button("army_ranged.png", on_army.bind("ranged"), row)
+	flag_row = HBoxContainer.new()
+	flag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flag_row.add_theme_constant_override("separation", 1)
+	add_child(flag_row)
 	position = Vector2(0, top)
 	_place.call_deferred()
+
+
+## The row the flag buttons sit in (hidden while there is no army).
+var flag_row: HBoxContainer
 
 
 ## Keep the whole HUD flush with the right edge of the 256 px view.
@@ -43,18 +53,80 @@ func _place() -> void:
 	size = get_combined_minimum_size()
 
 
-func setup_minimap(model, catalog, territory, army, caves, camera) -> void:
+func setup_minimap(model, catalog, territory, army, caves, camera, p_armies = null) -> void:
 	minimap.setup(model, catalog, territory, army, caves, camera)
-	var w := minimap.custom_minimum_size.x
-	melee_button.custom_minimum_size.x = floorf((w - 1) / 2.0)
-	ranged_button.custom_minimum_size.x = ceilf((w - 1) / 2.0)
+	armies = p_armies
+	if armies != null:
+		armies.changed.connect(refresh_flags)
+	refresh_flags()
 	_place()
+
+
+## The map on screen changed: the town (null) or a dungeon world's army.
+func set_flag_source(node: Node2D) -> void:
+	flag_source = node
+	refresh_flags()
+
+
+## The flags the corner shows right now, in the order they were made.
+func _shown_flags() -> Array:
+	if armies == null:
+		return []
+	if flag_source == null:
+		return armies.flags
+	var out := []
+	for f in armies.flags:
+		if not armies.units_in(flag_source, int(f.id)).is_empty():
+			out.append(f)
+	return out
+
+
+func _flag_count(f: Dictionary) -> int:
+	if flag_source == null:
+		return int(armies.count_of(int(f.id)))
+	return armies.units_in(flag_source, int(f.id)).size()
+
+
+## One button per flag: its colour on the flag icon and its living count. A
+## flag with no button yet gets one; a disbanded flag's button hides.
+func refresh_flags() -> void:
+	if armies == null or flag_row == null:
+		return
+	var shown := _shown_flags()
+	while flag_buttons.size() < shown.size():
+		var b := _army_button("flag_icon.png", _pressed_flag.bind(flag_buttons.size()), flag_row)
+		b.custom_minimum_size.x = 40
+		flag_buttons.append({"button": b, "id": 0})
+	for i in flag_buttons.size():
+		var entry: Dictionary = flag_buttons[i]
+		var b: Button = entry.button
+		if i >= shown.size():
+			b.visible = false
+			entry.id = 0
+			continue
+		var f: Dictionary = shown[i]
+		entry.id = int(f.id)
+		b.visible = true
+		b.text = str(_flag_count(f))
+		var c := Color(str(f.colour))
+		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			b.add_theme_color_override(k, c)
+		b.tooltip_text = "%s (%d)" % [armies.label(str(f.kind)), _flag_count(f)]
+		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else Color(0.82, 0.82, 0.82)
+	flag_row.visible = shown.size() > 0
+	_place()
+
+
+## The button's own index; the id is read at press time (flags come and go).
+func _pressed_flag(index: int) -> void:
+	if index < flag_buttons.size() and on_flag.is_valid():
+		on_flag.call(int(flag_buttons[index].id))
 
 
 ## The portrait layout turned on or off (main.apply_phone_layout).
 func set_phone(on: bool) -> void:
 	phone = on
-	melee_button.get_parent().visible = not on
+	flag_row.visible = not on and _shown_flags().size() > 0
 	if people_button != null:
 		people_button.get_parent().visible = not on
 	_place()
@@ -62,11 +134,6 @@ func set_phone(on: bool) -> void:
 
 func toggle_minimap() -> void:
 	visible = not visible
-
-
-func set_counts(melee: int, ranged: int) -> void:
-	melee_button.text = str(melee)
-	ranged_button.text = str(ranged)
 
 
 ## Adds the hidden Town/Dungeon view button (third row).
@@ -125,7 +192,9 @@ func set_people_button(text: String, alert: bool, bad := false) -> void:
 
 ## Controls that should stop clicks reaching the map.
 func blockers() -> Array[Control]:
-	var out: Array[Control] = [minimap, melee_button, ranged_button]
+	var out: Array[Control] = [minimap]
+	for entry in flag_buttons:
+		out.append(entry.button)
 	if people_button:
 		out.append(people_button)
 	return out

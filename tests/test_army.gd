@@ -35,8 +35,8 @@ func _initialize() -> void:
 	await test_train_party(main)
 	await test_population(main)
 	await test_queue(main)
-	await test_select_click_and_box(main)
-	await test_army_buttons(main)
+	await test_no_individual_selection(main)
+	await test_army_flags(main)
 	await test_move_paths_around(main)
 	await test_queued_waypoints(main)
 	await test_no_stacking(main)
@@ -99,8 +99,8 @@ func test_population(main: Node) -> void:
 	var victim: Dictionary = army.soldiers().filter(func(u): return u.kind == "ranged")[0]
 	army.damage(victim, 999)
 	check(not army.is_alive(victim.uid) and e.soldiers == 5 and e.pop_used() == 5, "a dead soldier frees his place (pop %d)" % e.pop_used())
-	check(main.hud.melee_button.text == "1" and main.hud.ranged_button.text == "4", "army buttons count the living (%s / %s)" %
-		[main.hud.melee_button.text, main.hud.ranged_button.text])
+	check(main.armies.free_count("melee") == 1 and main.armies.free_count("ranged") == 4,
+		"free soldiers count the living: %d Shieldmen / %d Archers" % [main.armies.free_count("melee"), main.armies.free_count("ranged")])
 
 
 func test_queue(main: Node) -> void:
@@ -142,19 +142,14 @@ func test_queue(main: Node) -> void:
 	main.barracks.queues.clear()
 
 
-func test_select_click_and_box(main: Node) -> void:
+func test_no_individual_selection(main: Node) -> void:
 	var army = main.army
-	var melee: Array = army.soldiers().filter(func(u): return u.kind == "melee")
 	main._message_left = 0.0   # main's frame timer is off in this test
+	var melee: Array = army.soldiers().filter(func(u): return u.kind == "melee")
 	click(MOUSE_BUTTON_LEFT, scr(melee[0].pos))
-	var sel: Array = army.selected_units()
-	check(sel.size() == 1 and sel[0].uid == melee[0].uid,
-		"clicking a soldier selects only that soldier (%d)" % sel.size())
-	await frames(1)
-	check(main.toolbar._status.text.begins_with("%d selected" % sel.size()), "status shows the selection")
-	click(MOUSE_BUTTON_LEFT, tile(25, 25))
-	check(army.selected_units().is_empty(), "clicking empty ground clears it")
-	# Box around everyone.
+	check(army.selected_units().is_empty(), "clicking a soldier selects nothing (%d)" % army.selected_units().size())
+	check(main.armies.selected_id == 0, "and no army is selected")
+	# A box around everyone does nothing either: only a flag selects.
 	var all: Array = army.soldiers()
 	var lo := Vector2(INF, INF)
 	var hi := Vector2(-INF, -INF)
@@ -163,29 +158,44 @@ func test_select_click_and_box(main: Node) -> void:
 		hi = hi.max(u.pos)
 	button(MOUSE_BUTTON_LEFT, scr(lo - Vector2(6, 6)), true)
 	motion(scr((lo + hi) / 2.0))
-	check(army.box_rect.size != Vector2.ZERO, "dragging shows a selection box")
 	motion(scr(hi + Vector2(6, 6)))
 	button(MOUSE_BUTTON_LEFT, scr(hi + Vector2(6, 6)), false)
-	check(army.selected_units().size() == all.size() and army.box_rect.size == Vector2.ZERO,
-		"a box selects every soldier inside it (%d/%d)" % [army.selected_units().size(), all.size()])
+	check(army.selected_units().is_empty() and main.armies.selected_id == 0,
+		"a drag box over %d soldiers selects nothing (%d)" % [all.size(), army.selected_units().size()])
 
 
-func test_army_buttons(main: Node) -> void:
+func test_army_flags(main: Node) -> void:
 	var army = main.army
+	var a: Armies = main.armies
 	army.clear_selection()
 	key(KEY_Q)
+	check(army.selected_units().is_empty() and a.selected_id == 0, "Q with no army selects nothing")
+	key(KEY_E)
+	check(army.selected_units().is_empty() and a.selected_id == 0, "E with no army selects nothing")
+	# One Shieldman army and one Archer army, on free tiles near the town.
+	var tiles: Array = army.free_tiles_near(Vector2i(22, 26), 2)
+	var fm: Dictionary = a.create("melee", tiles[0], 4)
+	var fr: Dictionary = a.create("ranged", tiles[1], 4)
+	check(not fm.is_empty() and not fr.is_empty(), "made a Shieldman army and an Archer army")
+	key(KEY_Q)
 	var sel: Array = army.selected_units()
-	check(sel.size() == 4 and sel.all(func(u): return u.kind == "melee"), "Q selects every Shieldman")
+	check(a.selected_id == int(fm.id) and sel.size() == 4 and sel.all(func(u): return u.kind == "melee"),
+		"Q selects the Shieldman army (%d soldiers)" % sel.size())
 	key(KEY_E)
 	sel = army.selected_units()
-	check(sel.size() == 4 and sel.all(func(u): return u.kind == "ranged"), "E selects every Ranged soldier")
-	click(MOUSE_BUTTON_LEFT, main.hud.melee_button.get_global_rect().get_center())
-	check(army.selected_units().all(func(u): return u.kind == "melee") and army.selected_units().size() == 4,
-		"the Shieldman Army button does the same")
-	check(main.model.occupied_count() == 9 + 4 + 4, "clicking army buttons builds nothing")
-	click(MOUSE_BUTTON_LEFT, main.hud.ranged_button.get_global_rect().get_center())
-	check(army.selected_units().all(func(u): return u.kind == "ranged") and army.selected_units().size() == 4,
-		"the Ranged Army button selects archers")
+	check(a.selected_id == int(fr.id) and sel.size() == 4 and sel.all(func(u): return u.kind == "ranged"),
+		"E selects the Archer army (%d soldiers)" % sel.size())
+	# The corner flags select too, and a click builds nothing.
+	await frames(1)
+	var shown: Array = main.hud.flag_buttons.filter(func(e): return e.button.visible)
+	check(shown.size() == 2, "two corner flags under the minimap (%d)" % shown.size())
+	a.clear_selection()
+	click(MOUSE_BUTTON_LEFT, shown[0].button.get_global_rect().get_center())
+	check(a.selected_id == int(shown[0].id), "a corner flag click selects its army")
+	check(main.model.occupied_count() == 9 + 4 + 4, "clicking corner flags builds nothing")
+	click(MOUSE_BUTTON_LEFT, shown[1].button.get_global_rect().get_center())
+	check(a.selected_id == int(shown[1].id) and army.selected_units().all(func(u): return u.kind == "ranged") and army.selected_units().size() == 4,
+		"the other corner flag selects the Archers")
 
 
 func test_move_paths_around(main: Node) -> void:

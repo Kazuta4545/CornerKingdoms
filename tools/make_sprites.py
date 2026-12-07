@@ -1253,6 +1253,27 @@ def make_army_icons():
     return files
 
 
+def make_flag_icon():
+    """ui/flag_icon.png, 10 x 12: one white army flag (a waving cloth on a pole)
+    that hud.gd tints with each army's colour - the corner flags of step 5."""
+    cv = Canvas(10, 12)
+    rows_to(cv, [".wwwwwww..",
+                 ".wwwwwwww.",
+                 ".wwww.www.",
+                 ".wwwwwwww.",
+                 ".wwwwwww..",
+                 ".ww.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 "..w.......",
+                 ".www......"],
+                {"w": "white"})
+    cv.outline()
+    return [cv.save("ui/flag_icon.png")]
+
+
 def make_minimap_frame():
     """ui/minimap_frame.png 6 x 6, a 9-slice with 2 px corners: dark edge, gold rim."""
     cv = Canvas(6, 6)
@@ -1470,6 +1491,7 @@ def make_rts():
     files += make_selection_marker()
     files += [make_demolish_icon()]
     files += make_army_icons()
+    files += make_flag_icon()
     files += [make_minimap_frame(), make_digits()]
     files += make_impacts()
     files += make_unit_flash()

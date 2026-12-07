@@ -19,6 +19,7 @@ const TreesScript := preload("res://scripts/trees.gd")
 const TreeGen := preload("res://scripts/tree_gen.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const ArmiesScript := preload("res://scripts/armies.gd")
+const FlagsViewScript := preload("res://scripts/flags_view.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
@@ -43,6 +44,7 @@ var trees: Node2D = null         ## trees.gd (village mode only)
 var barracks: Barracks
 var view: Node2D                 ## grid_view.gd
 var impacts: Node2D              ## impacts.gd
+var flags_view: Node2D           ## flags_view.gd: the world flags (armies.gd)
 var dungeons: Node               ## dungeons.gd
 var raids: Node                  ## raids.gd
 var camps: Node2D = null         ## camps.gd (village mode only)
@@ -104,6 +106,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.economy = economy
 	view.territory = territory
 	view.army = army
+	view.armies = armies
 	view.building_hp = building_hp
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
@@ -132,6 +135,13 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		view.carriers.economy = economy
 	parent.add_child(view)
 	parent.add_child(army)
+	# The flags draw above the soldiers (the count above a flag must stay
+	# readable), so they live under the army node.
+	flags_view = FlagsViewScript.new()
+	army.add_child(flags_view)
+	flags_view.setup(armies, army)
+	view.flags = flags_view
+	view.flag_kind_for = main._flag_kind
 	impacts = ImpactsScript.new()
 	parent.add_child(impacts)     # drawn above the units
 	impacts.setup(main.sfx, army, caves, model, barracks, view)

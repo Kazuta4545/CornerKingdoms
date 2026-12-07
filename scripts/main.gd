@@ -223,8 +223,8 @@ func _ready() -> void:
 	# Minimap + army buttons, top-right under the stock bar.
 	hud = HudScript.new()
 	ui.add_child(hud)
-	hud.build(stock_label.get_combined_minimum_size().y, select_army)
-	hud.setup_minimap(model, catalog, territory, army, caves, camera)
+	hud.build(stock_label.get_combined_minimum_size().y, press_flag)
+	hud.setup_minimap(model, catalog, territory, army, caves, camera, towns[0].armies)
 	hud.minimap.trees = towns[0].trees
 	hud.minimap.set_biome(biome.get("minimap", {}))
 	for c in hud.blockers():
@@ -540,8 +540,7 @@ func _on_soldiers_changed(_count: int, i = -1) -> void:
 	t.economy.soldiers = all.size()
 	if t != town:
 		return
-	var m: int = all.filter(func(u): return u.kind == "melee").size()
-	hud.set_counts(m, all.size() - m)
+	hud.refresh_flags()
 	_refresh_stock()
 
 
@@ -686,7 +685,46 @@ func _on_cave_cleared(cave: Dictionary, paid: Dictionary, i = -1) -> void:
 		growth.on_cave_cleared("%s cleared!" % cave.name)   # the last one: the land grows (village mode)
 
 
-## Army button / Q / E: select every soldier of that type.
+## The last training order given at each Barracks: the kind of flag a pull out
+## of it makes ("melee" / "ranged"; Shieldmen until it trains Archers).
+var last_trained: Dictionary = {}
+
+
+func _flag_kind(id: int) -> String:
+	return str(last_trained.get(id, "melee"))
+
+
+## A corner flag pressed: the first click selects that army, a second click on
+## the flag already selected moves the camera to it (Black & White 2 style).
+func press_flag(id: int) -> void:
+	if id == 0 or armies.flag_of(id).is_empty():
+		return
+	if armies.selected_id == id:
+		jump_to_flag(id)
+		return
+	armies.select(id)
+	toolbar.deselect()
+	close_barracks()
+
+
+## Bring the view to flag `id`: the town flag, or its army inside the dungeon
+## on screen.
+func jump_to_flag(id: int) -> void:
+	var f: Dictionary = armies.flag_of(id)
+	if f.is_empty():
+		return
+	if dungeons and dungeons.viewing != "":
+		var list: Array = armies.units_in(dungeons.active_army(), id)
+		if not list.is_empty():
+			var sum := Vector2.ZERO
+			for u in list:
+				sum += u.pos
+			camera.jump_to(sum / float(list.size()))
+		return
+	camera.jump_to(armies.center_of(f.tile))
+
+
+## Q / E (and the old corner buttons): the next ARMY of that kind.
 func select_army(kind: String) -> void:
 	if dungeons and dungeons.viewing != "":
 		var k: int = active_army().select_kind(kind)
@@ -695,13 +733,13 @@ func select_army(kind: String) -> void:
 		return
 	toolbar.deselect()
 	close_barracks()
-	var n: int = army.select_kind(kind)
-	if n == 0:
-		show_message("No %s soldiers yet: train them at a Barracks" % kind)
+	var id: int = armies.cycle(kind)
+	if id == 0:
+		show_message("No %s army yet: pull a flag out of a Barracks" % armies.label(kind))
 
 
 func _on_building_clicked(id: int) -> void:
-	army.clear_selection()
+	armies.clear_selection()
 	if model.get_building(id).type == research.building_type:
 		close_barracks()
 		if research_panel.is_open():
@@ -742,6 +780,7 @@ func open_barracks_row(id: int) -> void:
 
 
 func _train(id: int, party_id: String) -> void:
+	last_trained[id] = party_id
 	var why := barracks.enqueue(id, party_id)
 	if why != "":
 		sfx.play("blocked")
@@ -857,7 +896,7 @@ func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 	elif with_shop and village and toolbar.shop_open and territory.has_keep():
 		toolbar.close_shop()
 	elif not army.selected_units().is_empty():
-		army.clear_selection()
+		armies.clear_selection()
 	else:
 		return false
 	return true
@@ -1139,14 +1178,16 @@ func _show_selection_status() -> void:
 			else "Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
-	elif not army.selected_units().is_empty():
-		var selected: Array = army.selected_units()
-		var line := ("%d selected: hold to move; walls are platforms; 2-finger hold queues waypoint" if touch_ui()
-			else "%d selected: right click moves; walls are platforms; Shift + right click queues waypoint") % selected.size()
-		# One soldier: add its rank and XP to the next rank after the orders.
-		if selected.size() == 1 and str(selected[0].get("side", "")) == "player":
-			line = "%s  %s" % [line, army.rank_line(selected[0])]
-		toolbar.set_status(line)
+	elif armies.selected_id != 0:
+		var f: Dictionary = armies.selected()
+		var here: int = army.selected_units().size()
+		if here == 0:
+			toolbar.set_status("%s %d: in a dungeon, %s" % [armies.label(str(f.kind)), armies.count_of(armies.selected_id),
+				"tap Town" if touch_ui() else "T to view"])
+		else:
+			var line := ("%s %d: hold to move; 2-finger hold queues waypoint" if touch_ui()
+				else "%s %d: right click moves; Shift + right click queues waypoint") % [armies.label(str(f.kind)), here]
+			toolbar.set_status(line)
 	else:
 		toolbar.set_status("Tap a building, then the map" if touch_ui()
 			else "1-9 build  X demolish  Q/E army  M map")
