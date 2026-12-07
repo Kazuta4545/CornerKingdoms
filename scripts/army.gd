@@ -638,38 +638,127 @@ func _route_elevated(id: int) -> bool:
 	return (id & 1) == 1
 
 
-func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
+## Chebyshev distance from a search state to the goal tile: the most one step
+## can close, so A* with it still returns the shortest route.
+func _route_heuristic(id: int, goal: Vector2i) -> int:
+	var c := _route_cell(id)
+	return maxi(absi(c.x - goal.x), absi(c.y - goal.y))
+
+
+## Binary min-heap of search states keyed by `f` (cost so far + heuristic).
+static func _heap_push(f: Array[int], ids: Array[int], cost: int, id: int) -> void:
+	f.append(cost)
+	ids.append(id)
+	var i := f.size() - 1
+	while i > 0:
+		var parent := (i - 1) / 2
+		if f[parent] <= f[i]:
+			break
+		var tf: int = f[parent]
+		var ti: int = ids[parent]
+		f[parent] = f[i]
+		ids[parent] = ids[i]
+		f[i] = tf
+		ids[i] = ti
+		i = parent
+
+
+static func _heap_pop(f: Array[int], ids: Array[int]) -> int:
+	var top: int = ids[0]
+	var last_f: int = f.pop_back()
+	var last_id: int = ids.pop_back()
+	var n := f.size()
+	if n > 0:
+		f[0] = last_f
+		ids[0] = last_id
+		var i := 0
+		while true:
+			var l := i * 2 + 1
+			if l >= n:
+				break
+			var r := l + 1
+			var m := l
+			if r < n and f[r] < f[l]:
+				m = r
+			if f[i] <= f[m]:
+				break
+			var tf: int = f[i]
+			var ti: int = ids[i]
+			f[i] = f[m]
+			ids[i] = ids[m]
+			f[m] = tf
+			ids[m] = ti
+			i = m
+	return top
+
+
+## One search's constant context: the ground grid, the claims map, the climb
+## flag and the per-tile walkable/wall memos (a tile is asked about up to eight
+## times, once per neighbour, and each answer costs several lookups).
+func _search_ctx(u: Dictionary) -> Dictionary:
+	return {"grid": _grid_for(u), "claims": claims_except(u.uid), "climb": _can_use_walls(u),
+		"walk": {}, "wall": {}, "ok": {}}
+
+
+func _ctx_walkable(ctx: Dictionary, c: Vector2i) -> bool:
+	var m: Dictionary = ctx.walk
+	if m.has(c):
+		return bool(m[c])
+	var v := walkable(c)
+	m[c] = v
+	return v
+
+
+func _ctx_wall(ctx: Dictionary, c: Vector2i) -> bool:
+	var m: Dictionary = ctx.wall
+	if m.has(c):
+		return bool(m[c])
+	var v := wall_at(c)
+	m[c] = v
+	return v
+
+
+func _ctx_grid_ok(ctx: Dictionary, c: Vector2i) -> bool:
+	var m: Dictionary = ctx.ok
+	if m.has(c):
+		return bool(m[c])
+	var v := grid_ok(ctx.grid, c)
+	m[c] = v
+	return v
+
+
+func _route_neighbours(u: Dictionary, id: int, ctx: Dictionary) -> Array[int]:
 	var out: Array[int] = []
 	var c := _route_cell(id)
 	var elevated := _route_elevated(id)
-	var ground_grid := _grid_for(u)
+	var claims: Dictionary = ctx.claims
 	if elevated:
-		if not wall_at(c):
+		if not _ctx_wall(ctx, c):
 			return out
 		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var next: Vector2i = c + d
-			if wall_at(next):
+			if _ctx_wall(ctx, next):
 				# A section another soldier stands on may be walked OVER: only
 				# stopping there is forbidden (the goal check in _hybrid_route),
 				# so a soldier can pass a comrade along the top.
 				out.append(_route_id(next, true))
-			elif walkable(next) and grid_ok(ground_grid, next):
+			elif _ctx_walkable(ctx, next) and _ctx_grid_ok(ctx, next):
 				out.append(_route_id(next, false))
 		return out
 	for d in DIRS8:
 		var next: Vector2i = c + d
-		if not walkable(next) or not grid_ok(ground_grid, next):
+		if not _ctx_walkable(ctx, next) or not _ctx_grid_ok(ctx, next):
 			continue
 		if d.x != 0 and d.y != 0:
 			var side_x := c + Vector2i(d.x, 0)
 			var side_y := c + Vector2i(0, d.y)
-			if not walkable(side_x) or not walkable(side_y) or not grid_ok(ground_grid, side_x) or not grid_ok(ground_grid, side_y):
+			if not _ctx_walkable(ctx, side_x) or not _ctx_walkable(ctx, side_y) or not _ctx_grid_ok(ctx, side_x) or not _ctx_grid_ok(ctx, side_y):
 				continue
 		out.append(_route_id(next, false))
-	if _can_use_walls(u):
+	if bool(ctx.climb):
 		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
 			var next: Vector2i = c + d
-			if wall_at(next) and claimed_by(next, u.uid) == 0:
+			if _ctx_wall(ctx, next) and not claims.has(next):
 				out.append(_route_id(next, true))
 	return out
 
@@ -677,7 +766,15 @@ func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
 ## A small state-space search with separate ground and wall-top nodes. Player
 ## soldiers use it for ordinary routes too, so they can climb and descend as
 ## part of one movement order.
-func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictionary:
+## `claims` (a claims_except() map) is built once per search instead of asking
+## claimed_by() for every tile, which scans EVERY unit: with 20 soldiers ordered
+## past a wall that scan was the whole cost (273 ms for the order, 0.5 ms
+## without a wall in the way). Same answer either way.
+func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool, claims := {}) -> Dictionary:
+	var ctx := _search_ctx(u)
+	if not claims.is_empty():
+		ctx.claims = claims
+	var taken: Dictionary = ctx.claims
 	var start := tile_of(u)
 	var ground_grid := _grid_for(u)
 	# The TILE under the soldier decides where it is, not the stored flag. The
@@ -691,25 +788,36 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictio
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	if (goal_elevated and not wall_at(goal)) or (not goal_elevated and not grid_ok(ground_grid, goal)):
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
-	if goal_elevated and claimed_by(goal, u.uid) != 0:
+	if goal_elevated and taken.has(goal):
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	var start_id := _route_id(start, start_elevated)
 	var goal_id := _route_id(goal, goal_elevated)
+	# A* ordered by Chebyshev distance to the goal (one step always closes that
+	# distance by at most 1, so the first route found is still the shortest).
+	# Plain breadth-first explored the WHOLE map before reaching a goal 25 tiles
+	# away: that was the 273 ms for 20 soldiers ordered past a wall.
 	var previous := {start_id: -1}
-	var queue: Array[int] = [start_id]
-	var queue_head := 0
+	var best := {start_id: 0}
+	var expanded := {}
+	var heap_f: Array[int] = []
+	var heap_id: Array[int] = []
+	_heap_push(heap_f, heap_id, _route_heuristic(start_id, goal), start_id)
 	var found := false
-	while queue_head < queue.size():
-		var id: int = queue[queue_head]
-		queue_head += 1
+	while not heap_id.is_empty():
+		var id: int = _heap_pop(heap_f, heap_id)
+		if expanded.has(id):
+			continue
+		expanded[id] = true
 		if id == goal_id:
 			found = true
 			break
-		for next_id in _route_neighbours(u, id):
-			if previous.has(next_id):
+		var depth: int = int(best[id]) + 1
+		for next_id in _route_neighbours(u, id, ctx):
+			if best.has(next_id) and int(best[next_id]) <= depth:
 				continue
+			best[next_id] = depth
 			previous[next_id] = id
-			queue.append(next_id)
+			_heap_push(heap_f, heap_id, depth + _route_heuristic(next_id, goal), next_id)
 	if not found:
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	var states: Array[int] = []

@@ -3684,3 +3684,80 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 
 ### Questions for Jamie
 - (none open)
+
+## Group pathing: the wall route search (2026-12-07, branch `group-pathing`)
+
+Jamie's question: "would it be more efficient to have a leader for each army and the others
+follow, to reduce pathing?" **Answer: a leader is not needed.** The wall route search
+(`army._hybrid_route`) ran once per soldier, and the search itself was the cost - it walked
+the whole map by breadth-first before reaching a goal 20 tiles away. Ordinary moves already
+use Godot's AStarGrid2D (0.5 ms for 20 soldiers), so the wall cases were the only slow ones.
+
+### Measured (headless, this PC; `tests/probe_wall_cost.gd`, 11 wall sections, one order)
+
+| case | before | after |
+|---|---|---|
+| 20 soldiers, past a wall (48x40) | 273.4 ms | 17.3 - 21.1 ms |
+| 20 soldiers, past a wall (168x140) | 275.5 ms | 18.5 - 20.8 ms |
+| 6 soldiers, past a wall (48x40) | 78.0 ms | 5.2 - 5.6 ms |
+| 6 soldiers, past a wall (168x140) | 74.7 ms | 5.3 - 5.8 ms |
+| 20 archers, ordered onto the wall | 30.5 / 38.3 ms | 4.4 - 5.8 ms |
+| the same orders with nothing in the way | 0.5 - 0.6 ms | 0.3 - 0.6 ms |
+
+Three runs each side; the after column is the spread of 3 runs. About 14x faster on the wall
+cases; the no-wall cases are untouched (they never used the slow search).
+
+### What changed (`scripts/army.gd` only, no behaviour change)
+
+1. `_hybrid_route` is A* instead of breadth-first: a binary min-heap (`_heap_push` /
+   `_heap_pop`) ordered by `g + Chebyshev(tile, goal)`. One step never closes that distance
+   by more than 1, so the first route found is still the shortest - the routes are the same
+   length as before (the test below works three of them out by hand).
+2. `_search_ctx` builds the search's constant inputs once: the ground grid, the `claims_except`
+   map (it was asked tile by tile, scanning every unit) and the climb flag.
+3. `_ctx_walkable` / `_ctx_wall` / `_ctx_grid_ok` memoise the three per-tile answers for the
+   length of one search (a tile is asked about up to eight times, once per neighbour, and each
+   answer costs several table lookups).
+
+Not a leader: soldiers still each get their own tile and their own shortest route, so nothing
+about how an order looks or behaves in play changed. First tried only the claims map (273 ->
+263 ms): that was not where the time went, which is why the search itself was changed.
+
+### Tests
+
+- New `tests/test_army_group_route.gd`: **23 passed, 0 failed**. Covers: 20 soldiers ordered
+  past 11 wall sections take under 60 ms (273 before); all 20 get their own tile on the far
+  side and all 20 walk there; 8 archers ordered onto the wall take under 60 ms, each on its
+  own section, all climbing it; the shortest route on a bare grid matches hand-worked lengths
+  (2 / 4 / 4 steps from three tiles); a soldier resting on a section still lets a route cross
+  it but no second soldier may stop there.
+- Wall and army suites, after the change: test_army_route 26, test_walls 48, test_wall_stuck 31,
+  test_wall_hold 22, test_wall_archers_safe 20, test_finish_walls 16, test_army 75,
+  test_army_flags 28, test_army_flags_orders 30, test_dungeon 155, test_raids 42 - all 0 failed,
+  no SCRIPT ERROR.
+- **All suites, one loop: 79 suites, 5179 passed, 0 failed**, no SCRIPT ERROR, every exit 0.
+  (flag-armies had 78 suites, 5155 passed; the new suite adds 23 and two run-dependent phone
+  counts moved by one.)
+- **No behaviour change, checked against the base commit**: `grow_sim` was run in `ck_flags`
+  (flag-armies, 6937159) and in this worktree. Both give the identical table - every cave
+  cleared at the same second with the same losses (2:18 / 3:19 / 9:01 / 14:05 / 28:22 / 36:22,
+  PASS on all six lands). Only the machine-speed line moved (305 vs 169 us/tick on land 0),
+  which is this PC's load, not the routing.
+
+### Not verified
+
+- A hand play-through: the numbers are headless, one order at a time, on this PC.
+- The pod/web build (Firefox was never fast at this anyway; the fix cuts GDScript work, so it
+  should help, but it is unmeasured).
+- The 20 ms target: 20 soldiers land at 17-21 ms on this machine, so it is at the line rather
+  than comfortably under it. A phone will be slower in absolute terms; the cut is ~14x either way.
+
+### Decisions
+
+- Built the invisible speed-up, not a visible leader: Jamie was asked "invisible fix only, or
+  also a leader-follow?" and did not answer, so the track that cannot change how orders look or
+  behave was taken. **Asked, not answered** - if Jamie wants armies to walk in a line behind a
+  lead soldier, that is a separate change on top of this one.
+- Wall manning (right-click a wall) was fixed in the same pass (Jamie said yes).
+- `tests/probe_wall_cost.gd` is committed here (it came from the stage 0 folder, where it was
+  untracked) so the before/after numbers can be re-run.
