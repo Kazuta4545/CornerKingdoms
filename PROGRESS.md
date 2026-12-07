@@ -3756,3 +3756,18 @@ Two runs in a row give identical raiders, survived, losses, targets and raid tim
 ### Questions for Jamie
 - (none open; pacing numbers are asked for when pacing starts)
 
+## Pacing stage 0: asked, not answered (2026-12-07)
+
+Before starting `PACING_0_MEASURE.md` I asked Jamie two questions in one batch; the session
+timed out with both unanswered, so pacing has NOT been started:
+
+1. Should the measuring bot play like a good player (economy first, trains non-stop, clears a
+   cave as soon as it has an army) or a cautious one (home guard, expand only when safe)? A
+   third option offered was to run both and report each.
+2. Which three maps should it play - meadow / forest / glacier_teeth (the three Jamie plays),
+   any three of my choosing, or every map?
+
+Next session: re-ask before writing any pacing code. The answers change the whole bot, and the
+brief says the times are what Jamie will tune numbers against, so guessing would waste the run.
+
+
