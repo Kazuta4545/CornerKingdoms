@@ -139,13 +139,14 @@ func test_portrait_iphone13() -> void:
 	check(not main.toolbar.visible, "portrait: the toolbar is hidden (the deck replaces it)")
 	check(main.toolbar_shown, "portrait: the player's 'toolbar shown' wish is kept")
 	check(main.toolbar.status_width_override > 200.0, "portrait: the status line measures the deck's width (%s)" % main.toolbar.status_width_override)
-	check(deck.action_button("melee") != null and deck.action_button("menu") != null, "the action row exists")
-	var row_y: int = deck.action_button("melee").get_global_rect().position.y
-	for k in ["melee", "ranged", "people", "quests", "cancel", "menu"]:
+	check(deck.action_button("people") != null and deck.action_button("menu") != null, "the action row exists")
+	var row_y: int = deck.action_button("people").get_global_rect().position.y
+	for k in ["people", "quests", "cancel", "menu"]:
 		var b: Button = deck.action_button(k)
 		check(b != null and b.is_visible_in_tree(), "action button %s is shown" % k)
 		check(int(b.get_global_rect().position.y) == row_y, "action button %s is in the one row" % k)
 		check(b.get_global_rect().size == Vector2(36, 36), "action button %s is 36 x 36 (%s)" % [k, b.get_global_rect().size])
+	check(not deck.action_button("flag0").is_visible_in_tree(), "no army: no flag button")
 
 
 func test_keep_first() -> void:
@@ -259,33 +260,37 @@ func test_demolish_and_cancel() -> void:
 	check(not main.view.demolish, "Cancel drops Demolish")
 	var u: Dictionary = main.army.spawn("melee", Vector2i(2, 3))
 	main.army.clear_selection()
-	click_btn(deck.action_button("melee"))
+	var f: Dictionary = main.armies.create("melee", Vector2i(4, 3), 1)
 	await frames(2)
-	check(u.selected, "Melee selects the melee soldiers")
+	check(deck.action_button("flag0").is_visible_in_tree(), "an army shows as a flag button")
+	click_btn(deck.action_button("flag0"))
+	await frames(2)
+	check(u.selected, "the flag selects its soldier")
 	click_btn(deck.action_button("cancel"))
 	await frames(2)
-	check(not u.selected, "Cancel drops the soldier selection")
+	check(not u.selected, "Cancel drops the army selection")
 	check(not main.menu.is_open(), "Cancel with nothing to drop still does not open the menu")
 	click_btn(deck.action_button("cancel"))
 	await frames(2)
 	check(not main.menu.is_open(), "Cancel on an empty hand: no menu")
+	main.armies.disband(int(f.id))
 	main.army.kill(u)
 
 
 func test_actions() -> void:
 	var u: Dictionary = main.army.spawn("ranged", Vector2i(3, 3))
 	main.army.clear_selection()
+	var f: Dictionary = main.armies.create("ranged", Vector2i(5, 3), 1)
 	await frames(2)
-	check(deck.action_button("ranged").get_node("Text").text == "1" and deck.action_button("melee").get_node("Text").text == "0",
-		"the army buttons count soldiers (%s / %s)" % [deck.action_button("melee").get_node("Text").text, deck.action_button("ranged").get_node("Text").text])
-	click_btn(deck.action_button("ranged"))
+	check(deck.action_button("flag0").get_node("Text").text == "1", "the flag button counts its soldiers (%s)"
+		% deck.action_button("flag0").get_node("Text").text)
+	click_btn(deck.action_button("flag0"))
 	await frames(2)
-	check(u.selected, "Ranged selects the ranged soldiers")
+	check(u.selected, "the flag selects the archer")
 	main.army.clear_selection()
-	main.army.kill(u)
-	click_btn(deck.action_button("melee"))
+	main.army.kill(u)   # the last soldier dies: the flag goes with him
 	await frames(2)
-	check(deck.status_label.text.begins_with("No melee soldiers"), "no soldiers: the status line says so (%s)" % deck.status_label.text)
+	check(not deck.action_button("flag0").is_visible_in_tree(), "no soldiers left: the flag button is gone")
 	# People and Quests
 	check(not main.village.people_panel.is_open(), "the People panel starts shut")
 	click_btn(deck.action_button("people"))
@@ -388,10 +393,15 @@ func check_one_phone(name: String, p: Dictionary) -> void:
 	check(deck.visible and deck.get_global_rect() == Rect2(0, 256, 256, p.deck), "%s: the deck fills canvas rows 256..%d" % [tag, p.height])
 	var deck_rect := deck.get_global_rect()
 	# the nodes sit where the rule says
-	var L: Dictionary = PhoneDeck.compute(p, 1 + main.toolbar.shown_indices().size())
+	var L: Dictionary = PhoneDeck.compute(p, 1 + main.toolbar.shown_indices().size(), deck.flags_shown().size() + PhoneDeck.ACTIONS.size())
 	var where_ok: bool = deck.demolish_button.get_global_rect() == Rect2(L.grid_x, L.grid_y, p.button, p.button)
-	for i in PhoneDeck.ACTIONS.size():
-		where_ok = where_ok and deck.action_button(PhoneDeck.ACTIONS[i]).get_global_rect() == Rect2(L.action_rects[i])
+	var acts: Array = []
+	for i in deck.flags_shown().size():
+		acts.append("flag%d" % i)
+	acts += PhoneDeck.ACTIONS
+	where_ok = where_ok and acts.size() == L.action_rects.size()
+	for i in acts.size():
+		where_ok = where_ok and deck.action_button(acts[i]).get_global_rect() == Rect2(L.action_rects[i])
 	where_ok = where_ok and deck.info_label.get_global_rect() == Rect2(L.info) and deck.status_label.get_global_rect() == Rect2(L.status)
 	check(where_ok, "%s: demolish, the action row, the status and info boxes sit where compute() says" % tag)
 	# every shown button: big enough, whole pixels, inside the deck
@@ -454,7 +464,7 @@ func check_one_phone(name: String, p: Dictionary) -> void:
 	# the action row's words fit their buttons
 	var font: Font = deck.status_label.get_theme_font("font")
 	var words_ok := true
-	for w in [["melee", "99"], ["ranged", "99"], ["people", "99 idle"], ["people", "People"], ["quests", "13/13"], ["cancel", "Cancel"], ["menu", "Menu"]]:
+	for w in [["flag", "99"], ["people", "99 idle"], ["people", "People"], ["quests", "13/13"], ["cancel", "Cancel"], ["menu", "Menu"]]:
 		var wpx := font.get_string_size(w[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
 		if wpx > p.button:
 			words_ok = false

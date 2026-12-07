@@ -28,6 +28,7 @@ func _initialize() -> void:
 	main = await new_main()
 	deck = main.phone_deck
 	await test_hud_buttons()
+	await test_deck_flags()
 	await test_hint_in_the_deck()
 	await test_barracks_state()
 	await test_barracks_other_phones()
@@ -84,11 +85,12 @@ func test_starts_in_portrait() -> void:
 	await frames(3)
 	var d: Control = m.phone_deck
 	check(d.active and d.is_visible_in_tree(), "a phone that starts upright: the deck is up")
-	check(not m.hud.melee_button.is_visible_in_tree() and not m.hud.ranged_button.is_visible_in_tree(),
-		"a phone that starts upright: the HUD's army buttons are hidden from the start")
+	check(not m.hud.flag_row.is_visible_in_tree(),
+		"a phone that starts upright: the HUD's corner flags are hidden from the start")
 	check(m.hud.people_button != null and not m.hud.people_button.is_visible_in_tree(), "a phone that starts upright: the People button is hidden from the start")
 	check(m.hud.minimap.is_visible_in_tree(), "a phone that starts upright: the minimap shows")
-	check(d.action_button("melee").get_node("Text").text == m.hud.melee_button.text, "the deck's army count is the HUD's")
+	check(d.action_button("people").is_visible_in_tree() and not d.action_button("flag0").is_visible_in_tree(),
+		"the deck's action row is there, with no flag button until an army exists")
 	m.queue_free()
 	await frames(2)
 	root.size = Vector2i(256, 256)
@@ -99,24 +101,44 @@ func test_starts_in_portrait() -> void:
 
 func test_hud_buttons() -> void:
 	var hud: Node = main.hud
-	check(hud.melee_button.is_visible_in_tree() and hud.ranged_button.is_visible_in_tree(), "256 x 256: the army buttons show")
-	check(hud.people_button != null and hud.people_button.is_visible_in_tree(), "256 x 256: the People button shows")
+	check(hud.flag_row.is_visible_in_tree() == false and hud.people_button != null and hud.people_button.is_visible_in_tree(),
+		"256 x 256: no army, so no corner flag row; the People button shows")
 	set_canvas(plan_of(IPHONE_13))
 	await frames(3)
-	check(not hud.melee_button.is_visible_in_tree() and not hud.ranged_button.is_visible_in_tree(), "portrait: the army buttons are hidden")
+	check(not hud.flag_row.is_visible_in_tree(), "portrait: the corner flags are hidden (the deck shows them)")
 	check(not hud.people_button.is_visible_in_tree(), "portrait: the People button is hidden")
 	check(hud.minimap.is_visible_in_tree(), "portrait: the minimap stays")
 	check(hud.get_global_rect().end.y < 120.0, "portrait: the HUD column ends higher now (%s)" % hud.get_global_rect())
 	check(hud.get_global_rect().end.x == 256.0, "portrait: the HUD is still flush with the right edge (%s)" % hud.get_global_rect())
-	check(deck.action_button("melee").is_visible_in_tree() and deck.action_button("people").is_visible_in_tree(), "portrait: the deck's action row has them")
+	check(deck.action_button("people").is_visible_in_tree() and deck.action_button("menu").is_visible_in_tree(), "portrait: the deck's action row has them")
 	set_canvas(PhoneLayout.plan(Vector2i(2532, 1020), 3.0, true))   # sideways
 	await frames(3)
-	check(hud.melee_button.is_visible_in_tree() and hud.ranged_button.is_visible_in_tree() and hud.people_button.is_visible_in_tree(),
-		"sideways: the army and People buttons are back")
+	check(hud.people_button.is_visible_in_tree(), "sideways: the People button is back")
 	check(hud.get_global_rect().end.x == 256.0, "sideways: the HUD is flush with the right edge again")
 	set_canvas(plan_of(IPHONE_13))
 	await frames(3)
-	check(not hud.melee_button.is_visible_in_tree(), "upright again: hidden again")
+	check(not hud.people_button.is_visible_in_tree(), "upright again: hidden again")
+
+
+## A flag in the town shows as a deck button (count + colour), and its tap selects.
+func test_deck_flags() -> void:
+	check(not deck.action_button("flag0").is_visible_in_tree(), "no flag yet: no flag button")
+	var u: Dictionary = main.army.spawn("melee", Vector2i(6, 6))
+	var f: Dictionary = main.armies.create("melee", Vector2i(8, 6), 1)
+	main.armies.clear_selection()
+	await frames(3)
+	check(deck.action_button("flag0").is_visible_in_tree(), "a flag shows in the action row")
+	check(deck.action_button("flag0").get_node("Text").text == "1", "with its living count (%s)" % deck.action_button("flag0").get_node("Text").text)
+	check(deck.action_button("flag0").get_node("Icon").modulate == Color(str(f.colour)), "in the army's colour")
+	check(deck.action_button("flag0").get_global_rect().position.y == deck.action_button("people").get_global_rect().position.y,
+		"flags and the fixed actions share the one row")
+	click_btn(deck.action_button("flag0"))
+	await frames(3)
+	check(main.armies.selected_id == int(f.id) and u.selected, "tapping the flag selects the army")
+	main.armies.disband(int(f.id))
+	main.army.kill(u)
+	await frames(3)
+	check(not deck.action_button("flag0").is_visible_in_tree(), "disbanded: the button goes")
 
 
 # --- The tutorial hint --------------------------------------------------------------------
@@ -285,7 +307,9 @@ func test_barracks_state() -> void:
 		main.barracks.tick(5.0)   # (one order finishes per tick)
 	await frames(3)
 	check(main.army.soldier_count() == 2 and q.text == "Queue empty", "both trained: queue empty again (%s, %d soldiers)" % [q.text, main.army.soldier_count()])
-	check(deck.action_button("melee").get_node("Text").text == "1" and deck.action_button("ranged").get_node("Text").text == "1", "the action row counts them (%s / %s)" % [deck.action_button("melee").get_node("Text").text, deck.action_button("ranged").get_node("Text").text])
+	check(main.armies.free_count("melee") == 1 and main.armies.free_count("ranged") == 1 and not deck.action_button("flag0").is_visible_in_tree(),
+		"the trained soldiers are free: no flag button until one takes them (%d / %d)"
+		% [main.armies.free_count("melee"), main.armies.free_count("ranged")])
 	# refusals say why, on the status line, and queue nothing
 	for r in ["food", "wood"]:
 		main.economy.resources.stock[r] = 0.0
@@ -336,7 +360,7 @@ func test_barracks_state() -> void:
 
 
 func PhoneDeckActions() -> Array:
-	return ["melee", "ranged", "people", "quests", "cancel", "menu"]
+	return ["people", "quests", "cancel", "menu"]
 
 
 func test_barracks_other_phones() -> void:
@@ -414,8 +438,8 @@ func test_dungeon_state() -> void:
 		check(b.get_global_rect().size == Vector2(p.button, p.button), "dungeon button is %d square" % p.button)
 	check(deck.status_label.text == main.dungeons.status_text() or deck.status_label.text == main.toolbar.status_text(), "the status line is the dungeon's (%s)" % deck.status_label.text)
 	check(main.toolbar.info_box() == null, "no toolbar info box")
-	check(deck.action_button("melee").get_node("Text").text == main.hud.melee_button.text and deck.action_button("ranged").get_node("Text").text == main.hud.ranged_button.text,
-		"the action row counts the soldiers (town and dungeon) like the HUD does (%s / %s)" % [deck.action_button("melee").get_node("Text").text, deck.action_button("ranged").get_node("Text").text])
+	check(deck.action_button("people").is_visible_in_tree() and not deck.action_button("flag0").is_visible_in_tree(),
+		"the action row is there (flags only when an army has soldiers down here)")
 	check(deck.info_label.get_visible_line_count() == deck.info_label.get_line_count() and deck.info_label.get_line_count() <= 2, "the dungeon info is drawn whole (%d lines)" % deck.info_label.get_line_count())
 	# the hint never shows down here
 	main.village.tutorial.check()
@@ -429,10 +453,10 @@ func test_dungeon_state() -> void:
 	check(s1.order != "leave" and s2.order != "leave", "nobody was sent")
 	# the info lines follow the last tap
 	check(deck.info_label.text.begins_with("Leave"), "the info lines say Leave after the tap (%s)" % words(deck.info_label.text))
-	# a soldier picked from the action row, then Leave
-	click_btn(deck.action_button("melee"))
+	# soldiers picked (no flag down here in this test), then Leave
+	w.army._select([s1], false)
 	await frames(3)
-	check(s1.selected and not s2.selected, "Melee selects the melee soldier down here")
+	check(s1.selected and not s2.selected, "the Shieldman is selected down here")
 	click_btn(tb[1])
 	await frames(3)
 	check(deck.status_label.text.contains("heading for the stair"), "Leave sends the selected soldier (%s)" % deck.status_label.text)

@@ -32,7 +32,13 @@ const INFO_INSET := 2
 ## button is, what each tap reached, and every text the player can read. Off for
 ## players: only the web page's ?phone_debug=1 or a --phone-debug command-line
 ## argument turns it on (see wants_debug / _debug_wanted).
-const ACTIONS := ["melee", "ranged", "people", "quests", "cancel", "menu"]
+## The action row's fixed half. The row starts with one button per army flag
+## (0 to Armies.MAX_ARMIES of them, each with its living count); these four
+## follow. The old Melee / Ranged buttons are gone: soldiers are only ever
+## ordered as an army, selected from its flag.
+const ACTIONS := ["people", "quests", "cancel", "menu"]
+const MAX_FLAGS := 4                       ## Armies.MAX_ARMIES: one deck button each
+const FLAG_ICON := "flag_icon.png"
 const UI_DIR := "res://assets/sprites/ui/"
 const GOLD := Color8(230, 191, 62)         # palette gold2
 const SHADOW := Color8(43, 36, 51)         # palette shadow
@@ -54,7 +60,9 @@ var queue_label: Label                    ## the Barracks queue, the rest of the
 
 var _back: Control
 var _type_buttons: Array[Button] = []     ## one per catalog type, same order as the toolbar's
-var _actions: Dictionary = {}             ## name -> Button
+var _actions: Dictionary = {}             ## name -> Button (the four fixed ones)
+var _flag_buttons: Array[Button] = []     ## one per army flag, in flag order
+var _acts := -1                           ## action buttons the row was laid out for
 var _box_n: StyleBox
 var _box_h: StyleBox
 var _box_p: StyleBox
@@ -145,10 +153,11 @@ func _dbg_layout(L: Dictionary) -> void:
 			var r: Rect2 = bb.get_global_rect()
 			_dbg("btn %s %d %d %d %d%s" % [bb.name, int(r.position.x), int(r.position.y), int(r.size.x), int(r.size.y),
 				" disabled" if bb.disabled else ""])
-	for a in ACTIONS:
-		var ab: Button = _actions[a]
+	for ab in _flag_buttons + ACTIONS.map(func(a): return _actions[a]):
+		if not ab.is_visible_in_tree():
+			continue
 		var ar: Rect2 = ab.get_global_rect()
-		_dbg("btn Act_%s %d %d %d %d" % [a, int(ar.position.x), int(ar.position.y), int(ar.size.x), int(ar.size.y)])
+		_dbg("btn %s %d %d %d %d" % [ab.name, int(ar.position.x), int(ar.position.y), int(ar.size.x), int(ar.size.y)])
 	if queue_label.is_visible_in_tree():
 		var qr: Rect2 = queue_label.get_global_rect()
 		_dbg("box Queue %d %d %d %d" % [int(qr.position.x), int(qr.position.y), int(qr.size.x), int(qr.size.y)])
@@ -200,38 +209,42 @@ func _near_label(b: Button) -> String:
 ## Where everything goes, in canvas coordinates, for `plan` and `slots` grid slots
 ## (Demolish + shown buildings). Pure: no scene. Keys: cols, rows, paged, per_page,
 ## pages, grid_x, grid_y, status, info (Rect2i), action_rects (Array[Rect2i]).
-static func compute(p: Dictionary, slots: int) -> Dictionary:
+## `actions` = how many buttons the action row holds (the flags showing + the
+## four fixed ones); phone_layout.plan budgets for six, so a fuller row takes a
+## grid row back rather than pushing the info lines out of the deck.
+static func compute(p: Dictionary, slots: int, actions := 6) -> Dictionary:
 	var b: int = p.button
 	var cols: int = maxi(1, int(p.columns))
 	var height: int = p.height
 	var grid_w := cols * b + (cols - 1) * GAP
 	var x0 := (BASE - grid_w) / 2
-	# the six actions: one row when they fit the columns, else as many rows as needed
-	var act_rows := ceili(float(ACTIONS.size()) / cols)
-	var per_row := ceili(float(ACTIONS.size()) / act_rows)
+	# the actions: one row when they fit the columns, else as many rows as needed
+	var act_rows := ceili(float(actions) / cols)
+	var per_row := ceili(float(actions) / act_rows)
 	var act_h := act_rows * b + (act_rows - 1) * GAP
 	var act_y := height - 1 - act_h               # 1 px of frame under the row
-	# grid rows: what the plan says fits between the status line and the info lines
-	var rows_max := maxi(1, int(p.grid_rows))
+	# grid rows: what the plan says fits between the status line and the info
+	# lines, less any extra action rows one full flag row needs
+	var rows_max := maxi(1, int(p.grid_rows) - maxi(0, act_rows - ceili(6.0 / cols)))
 	var needed := maxi(1, ceili(float(slots) / cols))
 	var paged := needed > rows_max
 	var rows := rows_max if paged else needed
 	var per_page := maxi(1, rows * cols - (2 if paged else 0))   # paged: the last two slots are < >
 	var pages := ceili(float(slots) / per_page) if paged else 1
 	var grid_y := BASE + STATUS_H + GAP
-	var actions: Array[Rect2i] = []
-	for i in ACTIONS.size():
+	var out: Array[Rect2i] = []
+	for i in actions:
 		var row := i / per_row
-		var n_row := mini(per_row, ACTIONS.size() - row * per_row)
+		var n_row := mini(per_row, actions - row * per_row)
 		var k := i % per_row
 		var x := x0 + (roundi(float(k) * (grid_w - b) / (n_row - 1)) if n_row > 1 else 0)
-		actions.append(Rect2i(x, act_y + row * (b + GAP), b, b))
+		out.append(Rect2i(x, act_y + row * (b + GAP), b, b))
 	return {
 		"cols": cols, "rows": rows, "paged": paged, "per_page": per_page, "pages": pages,
 		"grid_x": x0, "grid_y": grid_y,
 		"status": Rect2i(PAD, BASE + 1, BASE - 2 * PAD, STATUS_H - 1),
 		"info": Rect2i(PAD + INFO_INSET, grid_y + rows * (b + GAP), BASE - 2 * PAD - 2 * INFO_INSET, INFO_H),
-		"action_rects": actions,
+		"action_rects": out,
 	}
 
 
@@ -290,11 +303,17 @@ func build(p_main: Node) -> void:
 	next_button = _make_button(null, ">", "Next")
 	next_button.pressed.connect(func(): _turn_page(1))
 	var icons := {
-		"melee": _ui_icon("army_melee.png"), "ranged": _ui_icon("army_ranged.png"),
 		"people": _ui_icon("people.png"), "quests": _ui_icon("quest.png"),
 		"cancel": _cross_icon(), "menu": _ui_icon("menu_icon.png"),
 	}
-	var texts := {"melee": "0", "ranged": "0", "people": "People", "quests": "Quests", "cancel": "Cancel", "menu": "Menu"}
+	var texts := {"people": "People", "quests": "Quests", "cancel": "Cancel", "menu": "Menu"}
+	# The flags come first in the row, one button each, and only exist while the
+	# army does (see _refresh_actions).
+	for i in MAX_FLAGS:
+		var fb := _make_button(_ui_icon(FLAG_ICON), "0", "Act_flag%d" % i)
+		fb.pressed.connect(_on_flag.bind(i))
+		fb.visible = false
+		_flag_buttons.append(fb)
 	for a in ACTIONS:
 		var b := _make_button(icons[a], str(texts[a]), "Act_" + a)
 		b.pressed.connect(_on_action.bind(a))
@@ -397,11 +416,8 @@ func apply_plan(p: Dictionary) -> void:
 		_fit_button(tb, b, _icon_scale)
 	_fit_button(prev_button, b, 1)
 	_fit_button(next_button, b, 1)
-	var L := compute(p, 1 + toolbar.shown_indices().size())
-	for i in ACTIONS.size():
-		var ab: Button = _actions[ACTIONS[i]]
-		_fit_button(ab, b, 2)
-		ab.position = _local(L.action_rects[i].position)
+	var L := compute(p, 1 + toolbar.shown_indices().size(), _action_count())
+	_place_actions(L)
 	_place(status_label, L.status)
 	_place(info_label, L.info)
 	_sig = ""
@@ -432,6 +448,37 @@ func _refresh_hint_banner() -> void:
 	var village: Node = main.village if main != null else null
 	if village != null and village.tutorial != null:
 		village.tutorial.refresh_banner()
+
+
+## The flags whose buttons show in the action row: the same list the corner
+## flags use (the town's flags, or the ones with soldiers down the dungeon on screen).
+func flags_shown() -> Array:
+	if main == null or main.hud == null or main.hud.armies == null:
+		return []
+	return main.hud.shown_flags()
+
+
+## Buttons in the action row: one per flag, then People / Quests / Cancel / Menu.
+func _action_count() -> int:
+	return flags_shown().size() + ACTIONS.size()
+
+
+## Places the action row for `L` (which was computed for this many buttons). Only
+## done when that count changes: the row moves a row down, and the info lines with it.
+func _place_actions(L: Dictionary) -> void:
+	var b: int = int(plan.button)
+	var flags: int = mini(flags_shown().size(), _flag_buttons.size())
+	for i in mini(flags, L.action_rects.size()):
+		var fb: Button = _flag_buttons[i]
+		_fit_button(fb, b, 2)
+		fb.position = _local(L.action_rects[i].position)
+	for k in ACTIONS.size():
+		var at := flags + k
+		if at >= L.action_rects.size():
+			break      # (a full row of four flags already fills the deck's budget)
+		var ab: Button = _actions[ACTIONS[k]]
+		_fit_button(ab, b, 2)
+		ab.position = _local(L.action_rects[at].position)
 
 
 func _local(canvas_pos: Vector2i) -> Vector2:
@@ -483,7 +530,12 @@ func refresh() -> void:
 	var cur := -1 if toolbar.is_demolish() else (sel if sel >= 0 else -2)
 	if sel >= 0 or toolbar.is_demolish():
 		_peek = ""
-	var L := compute(plan, slots)
+	var acts := _action_count()
+	if acts != _acts:   # a flag was made or disbanded: the row moves, and the info lines with it
+		_acts = acts
+		_sig = ""
+		_place_actions(compute(plan, slots, acts))
+	var L := compute(plan, slots, acts)
 	var training: bool = toolbar.train_open()
 	if training != train_mode or (training and toolbar.train_serial != _entry_serial):
 		train_mode = training
@@ -669,9 +721,23 @@ func _info_fits(text: String) -> bool:
 
 
 func _refresh_actions() -> void:
-	var hud: Node = main.hud
-	_set_text("melee", hud.melee_button.text)
-	_set_text("ranged", hud.ranged_button.text)
+	var flags := flags_shown()
+	for i in _flag_buttons.size():
+		var fb: Button = _flag_buttons[i]
+		if i >= flags.size():
+			fb.visible = false
+			fb.set_meta("id", 0)
+			continue
+		var f: Dictionary = flags[i]
+		fb.visible = true
+		fb.set_meta("id", int(f.id))
+		_set_text_on(fb, str(main.hud.flag_count(f)))
+		var icon: TextureRect = fb.get_node_or_null("Icon")
+		if icon != null:
+			icon.modulate = Color(str(f.colour))
+		var sel: bool = int(main.armies.selected_id) == int(f.id)
+		fb.modulate = Color.WHITE if sel else Color(0.82, 0.82, 0.82)
+		_set_selected(fb, sel)
 	var village: Node = main.village
 	var people: Button = _actions.people
 	var quests: Button = _actions.quests
@@ -679,9 +745,9 @@ func _refresh_actions() -> void:
 		b.disabled = village == null
 		b.modulate = GREY if village == null else Color.WHITE
 	if village != null:
-		if hud.people_button != null:
-			_set_text("people", hud.people_button.text.trim_prefix("! "))
-			var tint: Color = hud.people_button.modulate
+		if main.hud.people_button != null:
+			_set_text("people", main.hud.people_button.text.trim_prefix("! "))
+			var tint: Color = main.hud.people_button.modulate
 			if people.modulate != tint:
 				people.modulate = tint
 		var q: Node = village.quests
@@ -689,10 +755,15 @@ func _refresh_actions() -> void:
 
 
 func _set_text(action: String, text: String) -> void:
-	var l: Label = _actions[action].get_node("Text")
+	_set_text_on(_actions[action], text)
+
+
+## Writes `text` on a deck button, only when it changed.
+func _set_text_on(b: Button, text: String) -> void:
+	var l: Label = b.get_node("Text")
 	if l.text != text:
 		l.text = text
-		_dbg_text("act " + action, text)
+		_dbg_text("act " + b.name.trim_prefix("Act_"), text)
 
 
 # --- Taps ---------------------------------------------------------------------
@@ -722,12 +793,18 @@ func _turn_page(step: int) -> void:
 	refresh()
 
 
+## A flag button: the first tap selects the army, a second tap moves the view to
+## its flag (main.press_flag does both, the same as a corner or world flag).
+func _on_flag(i: int) -> void:
+	if i >= _flag_buttons.size():
+		return
+	var id: int = int(_flag_buttons[i].get_meta("id"))
+	if id != 0:
+		main.press_flag(id)
+
+
 func _on_action(a: String) -> void:
 	match a:
-		"melee":
-			main.select_army("melee")
-		"ranged":
-			main.select_army("ranged")
 		"people":
 			if main.village != null:
 				main.village.toggle_people()
@@ -758,7 +835,11 @@ func train_buttons() -> Array[Button]:
 	return out
 
 
+## "flag0".."flag3" (the flags showing) or one of ACTIONS.
 func action_button(a: String) -> Button:
+	if a.begins_with("flag"):
+		var i := int(a.trim_prefix("flag"))
+		return _flag_buttons[i] if i >= 0 and i < _flag_buttons.size() else null
 	return _actions.get(a)
 
 

@@ -69,7 +69,7 @@ func set_flag_source(node: Node2D) -> void:
 
 
 ## The flags the corner shows right now, in the order they were made.
-func _shown_flags() -> Array:
+func shown_flags() -> Array:
 	if armies == null:
 		return []
 	if flag_source == null:
@@ -81,7 +81,7 @@ func _shown_flags() -> Array:
 	return out
 
 
-func _flag_count(f: Dictionary) -> int:
+func flag_count(f: Dictionary) -> int:
 	if flag_source == null:
 		return int(armies.count_of(int(f.id)))
 	return armies.units_in(flag_source, int(f.id)).size()
@@ -92,7 +92,7 @@ func _flag_count(f: Dictionary) -> int:
 func refresh_flags() -> void:
 	if armies == null or flag_row == null:
 		return
-	var shown := _shown_flags()
+	var shown := shown_flags()
 	while flag_buttons.size() < shown.size():
 		var b := _army_button("flag_icon.png", _pressed_flag.bind(flag_buttons.size()), flag_row)
 		b.custom_minimum_size.x = 40
@@ -107,11 +107,11 @@ func refresh_flags() -> void:
 		var f: Dictionary = shown[i]
 		entry.id = int(f.id)
 		b.visible = true
-		b.text = str(_flag_count(f))
+		b.text = str(flag_count(f))
 		var c := Color(str(f.colour))
 		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(k, c)
-		b.tooltip_text = "%s (%d)" % [armies.label(str(f.kind)), _flag_count(f)]
+		b.tooltip_text = "%s (%d)" % [armies.label(str(f.kind)), flag_count(f)]
 		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else Color(0.82, 0.82, 0.82)
 	flag_row.visible = shown.size() > 0
 	_place()
@@ -126,7 +126,7 @@ func _pressed_flag(index: int) -> void:
 ## The portrait layout turned on or off (main.apply_phone_layout).
 func set_phone(on: bool) -> void:
 	phone = on
-	flag_row.visible = not on and _shown_flags().size() > 0
+	flag_row.visible = not on and shown_flags().size() > 0
 	if people_button != null:
 		people_button.get_parent().visible = not on
 	_place()

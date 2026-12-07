@@ -133,7 +133,10 @@ func world(cave_id: String) -> Node2D:
 	w.armies = town.armies
 	town.armies.watch(w.army)
 	var fv: Node2D = FlagsViewScript.new()
-	w.army.add_child(fv)
+	# Above the overlay, which draws the HP bars and their text: under it the
+	# flag disappeared behind the soldiers' "12/12" labels (see screenshots/
+	# flags_dungeon.png) and could not be seen or clicked.
+	w.add_child(fv)
 	fv.source = w.army
 	fv.setup(town.armies, w.army)
 	w.flags = fv
