@@ -48,6 +48,6 @@ wall themselves and grow a barracks, Beginner ones put up a couple of sections s
   `data/maps/maps.json` lists. `data/maps/greycrag_pass.json` is the last unused file; four test
   scripts still name it as a fixture.
 - **Difficulty is chosen on the New game page only**, never in Settings (pause menu Settings keeps
-  zoom/sound only).
+  zoom, sound and the older enemy-damage slider; that slider is not the bot level).
 - **Pacing bot:** if it means the enemy bot, run both playstyles; if it means the AI player, use the
   "good player" style. Measure on **ashfall_caldera only**.

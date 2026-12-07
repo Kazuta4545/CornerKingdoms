@@ -4063,7 +4063,9 @@ change. Do not start pacing or the menu until these are answered.
 - **Maps:** keep the three listed (`meadow`, `glacier_teeth`, `ashfall_caldera`, already in
   `data/maps/maps.json`). The other 17 files are already gone; `greycrag_pass.json` is the last
   unused one and four test scripts still use it as a fixture.
-- **Difficulty is picked on the New game page only**, never in Settings.
+- **Difficulty is picked on the New game page only**, never in Settings. The pause-menu Settings
+  keeps its enemy-damage slider (Jamie, 2026-12-07: "keep it") — that slider is separate from the
+  bot level and stays.
 - **Pacing:** enemy bot -> run both playstyles; AI player -> the good-player style. Measure on
   **ashfall_caldera only**.
 
