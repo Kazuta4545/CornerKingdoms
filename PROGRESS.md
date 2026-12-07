@@ -3684,3 +3684,75 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 
 ### Questions for Jamie
 - (none open)
+
+## Raid burrows (branch `raid-burrows`)
+
+### Stage 0: raids as they are today (done 2026-12-07)
+
+Measured only: no game code or data changed. `tests/burrow_sim.gd` (new) runs land size
+0-5, each a fresh meadow game in village mode (so neutral camps and trees exist), the land
+grown by `map_growth.grow_next()` called by hand (nothing depends on clearing caves), the
+same stated defence, and the real faction clock reset so the first raid comes 300 s after
+the town is ready, then run until 3 raids are sent and every raider is gone (cap 900 s).
+Cave waves are frozen (`caves.tick` not called) so each row is the raid rules alone.
+
+**The stated defence**: north_raid_sim's town (Keep at (22,18), Storehouse, 3 Houses,
+2 Woodcutters, Farm, Quarry, Barracks) and 6 soldiers standing by the Keep with NO orders
+(3 Shieldmen, 3 Archers), so soldiers only fight inside army.gd `defend_radius`. A tree sits
+on the 2nd Woodcutter's tile (22,22) in village mode, so that building goes on the nearest
+free tile, (21,21); 10 buildings on every land. A raid counts as survived when the Keep is
+still standing once all of its raiders have gone.
+
+**Two rows per land size.** `pick_faction_target()` prefers a neutral camp with guards over
+the Keep, and camp Thornwick is always nearer the North Burrow - so in the real game **no
+raid reaches the town at any land size**. The "raid on town" row marks the camps cleared for
+the run (the `lost` flag `pick_faction_target()` already skips) so the SAME raids come at the
+Keep: that is the row that measures the defence and the row stage 3 compares against.
+
+Two runs in a row give identical raiders, survived, losses, targets and raid times:
+
+| Land | Size | Raiders per raid | Survived | Soldiers lost | Buildings lost | Keep HP | us/tick with raiders |
+|---|---|---|---|---|---|---|---|
+| 0 as today | 48x40 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 240 |
+| 0 raid on town | 48x40 | 3, 3, 4 | 3/3 | 0 | 0 | 142/150 | 351 |
+| 1 as today | 72x60 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 395 |
+| 1 raid on town | 72x60 | 3, 3, 4 | 3/3 | 0 | 0 | 144/150 | 437 |
+| 2 as today | 96x80 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 513 |
+| 2 raid on town | 96x80 | 3, 3, 4 | 3/3 | 0 | 0 | 140/150 | 565 |
+| 3 as today | 120x100 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 588 |
+| 3 raid on town | 120x100 | 3, 3, 4 | 3/3 | 1 | 0 | 142/150 | 698 |
+| 4 as today | 144x120 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 746 |
+| 4 raid on town | 144x120 | 3, 3, 4 | 3/3 | 1 | 0 | 142/150 | 815 |
+| 5 as today | 168x140 | 3, 3, 4 | 3/3 | 0 | 0 | 150/150 | 963 |
+| 5 raid on town | 168x140 | 3, 3, 4 | 3/3 | 0 | 0 | 142/150 | 993 |
+| 5 stress | 168x140 | 18 | - | 4 | 1 | destroyed | 1466 |
+
+- **Raids do not scale with the land**: the same 3, 3, 4 raiders at every size (`party_size`
+  2 + 1 per 240 s stage, capped at 6; interval 150 s - 12 s per stage), and the raids are
+  over at the same moments on every size: 319.0, 455.8, 598.6 s after the town was ready
+  (317-318 / 455-456 / 595-599 s when they come at the Keep instead).
+- **No raid ever reaches the town while a camp is nearer**: every "as today" raid targets
+  camp Thornwick, fights its guards and leaves, so the 6 soldiers never fight and the Keep is
+  never touched. This is the targeting trap RAID_COMMON lists, and it is already true today,
+  before any new burrows. The "as today" rows kill 14: 10 raiders plus 4 camp guards.
+- **With the raids sent at the Keep**, 6 idle soldiers hold 3, 3, 4 raiders at every land
+  size: Keep 140-144 of 150, 0-1 soldiers lost, 0 buildings lost, 10 of 10 raiders killed.
+- **The stress row** (18 raiders at once, all sent at the Keep, fully grown map) destroys the
+  Keep before the 600 s cap, with 3 raiders killed and 4 of the 6 soldiers lost. That is
+  today's ceiling with no scaling - and today's raid strength never gets there.
+- **Rules tick cost grows with the land**: median 240 us/tick on 48x40, 963 us on 168x140
+  with raiders alive, 1,466 us with 18 raiders (about 6x from land 0 to the stress row). The
+  `us` column is wall-clock: it moves 5-15% between runs, so read it as a trend, not a fixed
+  value. Native numbers only; the Firefox/web cost is still unmeasured.
+- The sim prints, it does not assert (exit 0); no SCRIPT ERROR in it. Godot prints
+  "3 ObjectDB instances were leaked" / "1 resource still in use" at exit, after the table.
+- Noticed, not changed: `north_raid_sim`'s own building list puts the 2nd Woodcutter on the
+  same tile, so that sim runs with 9 buildings, not 10.
+- Claude's unattended run left this file uncommitted and its Godot hung; Jamie said to stop
+  it (hermes pid 14616) and finish by hand. Its median-tick timing and its nearest-free-tile
+  town fix were kept, and the "raid on town" rows were added on top.
+- Next: **group pathing** (`PATHING_HANDOVER.md`), then pacing, then burrow stages 1-4.
+
+### Questions for Jamie
+- (none open; pacing numbers are asked for when pacing starts)
+
