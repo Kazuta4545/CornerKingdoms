@@ -2543,7 +2543,11 @@ func _draw() -> void:
 		if tex:
 			var w := tex.get_width()
 			var h := tex.get_height()
-			var tl := p + Vector2(-floori(w / 2.0), 5 - h)
+			# On a wall the feet sit on the section's top cap (4 px higher than the
+			# ground offset): on a vertical run the palisade posts stacked above and
+			# below otherwise read as the archer standing inside the wall.
+			var foot := 1 if u.get("elevated", false) else 5
+			var tl := p + Vector2(-floori(w / 2.0), foot - h)
 			if u.face < 0:
 				draw_texture_rect(tex, Rect2(tl.x + w, tl.y, -w, h), false)
 			else:
