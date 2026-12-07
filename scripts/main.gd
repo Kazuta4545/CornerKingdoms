@@ -378,6 +378,7 @@ func _wire_town(t: RefCounted) -> void:
 	t.army.soldiers_changed.connect(_on_soldiers_changed.bind(i))
 	t.army.selection_changed.connect(_on_town_selection.bind(i))
 	t.army.rank_up.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
+	t.army.order_blocked.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.map_objects.broken.connect(_on_object_broken.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))

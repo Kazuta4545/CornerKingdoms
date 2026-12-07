@@ -3610,8 +3610,19 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 ### Decisions so far
 - Probes are tracked (tests/probe_move_cost.gd, tests/probe_unreachable.gd) so the numbers can be re-run; they are not suites (no test_ prefix).
 
+### Step 1: AStarGrid2D for ordinary ground routes (done)
+- `army.gd _set_goal` now asks the ground AStarGrid2D first (`path_for`, 0.02 ms) and keeps `_hybrid_route` for: goals on a wall, ground goals the ground grid cannot reach, and ground goals where a standing wall section lies on the straight line between soldier and goal (`_wall_on_line`). A climb route is only taken when it is shorter than the ground one, so a lake's detour never gets longer. `walls_present()` (cached on `model.buildings_revision`) skips the climb search entirely in a town with no walls.
+- Timings after (same probe, same machine): 20 soldiers, 48x40 **647.7 -> 0.8 ms**; 96x80 **1531.9 -> 0.6 ms**; 168x140 **1741.6 -> 0.8 ms** (6 soldiers: 169 / 449.9 / 522.6 -> 0.2 / 0.2 / 0.3 ms). Walking steps unchanged (worst 1.3 ms).
+- Wall shortcut kept: `tests/test_army_route.gd` walls off a rock column so the ground way is 14 tiles and the climb is 5; the route climbs (elevated steps > 0), is shorter, and the soldier really walks over and arrives.
+
+### Step 2: the unreachable-target freeze (done)
+- `_engage` now re-plans only when the path is empty (arrived / never had one) or REPATH (0.4 s) has run out; a route that fails outright sets `REPATH_FAILED` (2 s) before it is searched again. `can_reach()` (ground route complete, or a climb for a wall) answers "is this possible at all"; `order_attack` checks it once per order (`_any_can_reach`) and emits the new `order_blocked(text)` signal, shown on the status line via `main.gd`.
+- Probe after: glacier_teeth `berg` 431.0 ms/step **-> 0.9 ms/step**, **13 of 13 soldiers moving** (they walk as close as the closed door lets them). The others: fang 1.4 -> 0.3, meadow hollow 20.6 -> 0.4, pit 22.3 -> 0.5.
+- New suite `tests/test_army_route.gd` (26 passed, 0 failed): move order for 20 soldiers on the fully grown map < 20 ms + every step while they walk < 20 ms; the wall shortcut above; glacier_teeth berg: the message is said, avg and worst step under 20 ms, some soldiers moving.
+- Wall suites green after the change: test_walls 48, test_wall_hold 22, test_wall_stuck 31, test_wall_archers_safe 20, test_finish_walls 16, test_army 73, test_raids 42, test_dungeon 155 - all 0 failed, no SCRIPT ERROR.
+
 ### Next
-- Step 1: AStarGrid2D for ordinary ground routes, `_hybrid_route` only when walls matter.
+- Step 3: the army model with no UI (create / resize / disband / deaths / free soldiers / save+load).
 
 ### Questions for Jamie
 - (none yet)

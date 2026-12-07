@@ -37,3 +37,7 @@ desktop.ini
 
 # Web export (deployed through the corner-kingdoms-site repo)
 build/web/
+
+# Flag armies run scratch (probe/test logs)
+probe_out/
+step_out/
