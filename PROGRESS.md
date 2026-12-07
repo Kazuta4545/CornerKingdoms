@@ -3584,3 +3584,37 @@ All suites, one loop, branch head f4799e5: **69 suites, 4800 passed, 0 failed**,
 - **BUG (open): an attack order on an unreachable enemy freezes the soldiers and the game.** On glacier_teeth a door at (40,10) closes off cave `berg`. Right-click an enemy behind it with 13 soldiers: none move, `army.step` goes from 0.6 to 383 ms (0 of 13 moving). With the door broken first: 13 of 13 move, 18.6 ms. Likely cause: `army._engage` re-plans whenever `u.path.is_empty()`, so a failed route is searched again every tick, ignoring `REPATH`.
 - Balance note: with no soldiers, the first north raid (3 raiders, about 4 game minutes in) took the Keep from 140 HP to destroyed in about 30 game seconds (10 s at x3).
 - Not covered: portrait phone layout, web build, achievements page, real frame rate on screen (the recording runs at a fixed frame rate).
+
+## Fix: attack order on an unreachable enemy re-ran A* every tick (2026-12-07)
+
+Jamie: "fix the target freeze". The open bug from the merge playtest (`army._engage` re-planned whenever `u.path.is_empty()`).
+
+**Cause.** `_engage`, `_think_raider`, `_siege_wall` and the mage step-back all used
+`u.repath -= delta; if u.path.is_empty() or u.repath <= 0.0:` -> a route that failed or came back
+short leaves `u.path` empty, so the condition was true every tick and the search ran per frame,
+ignoring `REPATH`. `_set_goal` now records the outcome in `u.no_path`, and `_search_due(u, delta)`
+only blocks the immediate search when the last attempt failed; a path that merely ran out
+(arrival, chase) still re-plans at once, so chasing behaves as before. `_think_camp_raider` already
+had this throttle and is unchanged.
+
+**Instrumentation (kept):** `army.path_searches` counts route searches (`path_for` + `_hybrid_route`),
+so a perf test can assert the count instead of timing.
+
+**Test first, RED then GREEN.** `tests/test_attack_unreachable.gd`: a melee soldier ordered onto an
+enemy behind a full column of water (free ground either side, no route).
+- Before the fix: **120 path searches in 2.0 s** (one per tick) - FAIL.
+- After: **5 searches in 2.0 s** (REPATH 0.4), the soldier stays at the closest tile, the sealed
+  enemy is untouched, a fresh order after the failure is obeyed at once, and a reachable enemy is
+  still closed on and hit. 8 passed, 0 failed.
+
+**Suites re-run (all green):** army 73, walls 48, wall_stuck 31, wall_hold 22, wall_archers_safe 20,
+raids 42, auto_defend 11, dungeon 155, neutral_camps 57, big_map 124, attack_unreachable 8 =
+**591 checks, 0 failed**. Full 73-suite loop NOT re-run.
+
+**Not verified:** the glacier_teeth repro by hand (the suite is a rig, not that map); enemy raids
+against a sealed town (their path is the same `_search_due`, but no suite seals a building);
+step time in ms (the test counts searches, not microseconds).
+
+**Environment note:** this clone's `.godot/global_script_class_cache.cfg` was stale (no `GameSpeed`),
+which made every Main-based suite fail to compile / hang. Fixed with
+`godot --headless --path . --import`. Unrelated to the code change.

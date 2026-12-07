@@ -85,6 +85,7 @@ const UI_DIR := "res://assets/sprites/ui/"
 const DEFAULT_PATH := "res://data/units.json"
 const LEVELS_PATH := "res://data/levels.json"
 const REPATH := 0.4       ## seconds between re-plans while chasing
+var path_searches := 0    ## A* searches run so far (perf tests count these)
 const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
 const DIRS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
@@ -603,6 +604,7 @@ func free_tiles_near(start: Vector2i, n: int, ignore: Array = [], g: AStarGrid2D
 ## Tiles from `u`'s tile to `goal` (start not included). Partial paths are
 ## allowed: an unreachable goal gets as close as possible.
 func path_for(u: Dictionary, goal: Vector2i) -> Array[Vector2i]:
+	path_searches += 1
 	var g := _grid_for(u)
 	var out: Array[Vector2i] = []
 	var start := tile_of(u)
@@ -671,6 +673,7 @@ func _route_neighbours(u: Dictionary, id: int) -> Array[int]:
 ## soldiers use it for ordinary routes too, so they can climb and descend as
 ## part of one movement order.
 func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool) -> Dictionary:
+	path_searches += 1
 	var start := tile_of(u)
 	var ground_grid := _grid_for(u)
 	# The TILE under the soldier decides where it is, not the stored flag. The
@@ -732,11 +735,13 @@ func _set_goal(u: Dictionary, goal: Vector2i, elevated := false) -> bool:
 			u.path_modes.clear()
 			u.goal = tile_of(u)
 			u.goal_elevated = bool(u.get("elevated", false))
+			u.no_path = true     # remembered: a failed route waits REPATH (see _search_due)
 			return false
 		u.path = route.path
 		u.path_modes = route.modes
 		u.goal = u.path[-1] if not u.path.is_empty() else tile_of(u)
 		u.goal_elevated = elevated
+		u.no_path = false
 		return true
 	u.path = path_for(u, goal)
 	u.path_modes.clear()
@@ -746,7 +751,22 @@ func _set_goal(u: Dictionary, goal: Vector2i, elevated := false) -> bool:
 	u.goal_elevated = false
 	if u.path.is_empty() and grid_ok(_grid_for(u), goal) and goal == tile_of(u):
 		u.goal = goal
-	return (u.path.is_empty() and goal == tile_of(u)) or (not u.path.is_empty() and u.path[-1] == goal)
+	var reached: bool = (u.path.is_empty() and goal == tile_of(u)) or (not u.path.is_empty() and u.path[-1] == goal)
+	u.no_path = not reached
+	return reached
+
+
+## True when `u` may run a route search this tick. A route that came back empty
+## or short is retried on the REPATH clock, not every tick: an attack order on an
+## enemy behind a closed door used to re-run A* 60 times a second (13 soldiers:
+## army.step 0.6 -> 383 ms). A path that simply ran out (arrival) still re-plans
+## at once, so a chase reacts as before.
+func _search_due(u: Dictionary, delta: float) -> bool:
+	u.repath -= delta
+	if u.repath > 0.0 and bool(u.get("no_path", false)):
+		return false
+	u.repath = REPATH
+	return true
 
 
 # --- Units ------------------------------------------------------------------------
@@ -1876,9 +1896,7 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
 			_attack_building(u, int(u.raid), info)
 		return
-	u.repath -= delta
-	if u.path.is_empty() or u.repath <= 0.0:
-		u.repath = REPATH
+	if _search_due(u, delta):
 		var dest := building_approach_tile(u, info)
 		var sealed := walls_enabled and _sealed_off(u, dest)
 		if sealed and not u.has("raid_main"):
@@ -1964,9 +1982,7 @@ func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable
 		if u.path.is_empty() and u.cooldown <= 0.0 and not is_moving(u):
 			_attack_building(u, id, info)
 		return true
-	u.repath -= delta
-	if u.path.is_empty() or u.repath <= 0.0:
-		u.repath = REPATH
+	if _search_due(u, delta):
 		var dest := building_approach_tile(u, info)
 		if dest == NONE or (dest != tile_of(u) and path_for(u, dest).is_empty()):
 			return false
@@ -2188,9 +2204,7 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	if min_r > 0.0 and dist < min_r:
 		# Too close (mage): step back to a tile in range but far enough away;
 		# with nowhere to go, fight from here.
-		u.repath -= delta
-		if u.path.is_empty() or u.repath <= 0.0:
-			u.repath = REPATH
+		if _search_due(u, delta):
 			var away := _approach_tile(u, t)
 			if away != NONE and away != tile_of(u):
 				_set_goal(u, away)
@@ -2210,9 +2224,7 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 		if u.path.is_empty() and u.cooldown <= 0.0:
 			_attack(u, t)
 		return
-	u.repath -= delta
-	if u.path.is_empty() or u.repath <= 0.0:
-		u.repath = REPATH
+	if _search_due(u, delta):
 		var dest := _approach_tile(u, t)
 		if dest != NONE and (dest != u.goal or u.path.is_empty()):
 			_set_goal(u, dest, wall_at(dest))
