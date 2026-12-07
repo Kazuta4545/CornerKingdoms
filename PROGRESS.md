@@ -3770,4 +3770,33 @@ timed out with both unanswered, so pacing has NOT been started:
 Next session: re-ask before writing any pacing code. The answers change the whole bot, and the
 brief says the times are what Jamie will tune numbers against, so guessing would waste the run.
 
+## Difficulty + main menu: Jamie's request, not started (2026-12-07)
+
+Jamie's words: "bot player should have difficulty you change at the start, means making a main
+menu with start game button and settings before loading into game, allow player to pick from
+Beginner, Intermediate and Expert. I think glacier teeth and forest would be perfect maps, we
+could remove the other maps and keep them as the main ones. maybe one of the fire maps"
+
+What already exists, checked in `ck_pathing` (so it is on flag-armies): `scripts/start_screen.gd`
+(220 lines) already IS that main menu - Start, Load, Load autosave, Settings, Exit, and it picks
+a random map. There is no difficulty anywhere in it. The New game list is `data/maps/maps.json`
+with **20 maps**: meadow, whispering_woods (biome forest), glacier_teeth (tundra), two volcanic
+ones (ashfall_caldera 4 caves, cinder_steps 3 caves), frostmere, and 15 more.
+
+So the work is: add a difficulty choice to the existing start screen, carry it into the game, and
+narrow the map list. Asked, NOT answered (four questions, batch timed out):
+
+1. What do Beginner / Intermediate / Expert change - raids and cave enemies only (economy
+   identical, so pacing numbers stay comparable), raids + economy (starting resources, build and
+   train speed), or everything (also soldier stats, building health, costs)?
+2. Which maps stay: Glacier Teeth + Whispering Woods + Ashfall Caldera (4 caves) / + Cinder Steps
+   (3 caves) / just the two?
+3. The other 17 maps: unlist only (files kept, one line to restore) or delete the files?
+4. Where the difficulty can be changed: New game only, or Settings too (mid-game)?
+
+Order to confirm when answered: pace AFTER difficulty exists, because the pacing bot has to play
+at each difficulty - otherwise every pacing number is measured against numbers that are about to
+change. Do not start pacing or the menu until these are answered.
+
+
 
