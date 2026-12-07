@@ -10,19 +10,26 @@ Goal: an army is made by clicking a Barracks / Archery Range, clicking it again,
 - **Steps 3-6: input + count + pay/queue + disband.** `grid_view` no longer has `FLAG_RING`: a first press on a training building arms it (roof flag lifted, `armed_building`), the second press starts `FLAG_PULL`, motion sets the count, release plants the flag through `Armies.create_pending` and `Barracks.enqueue_pull`. A placed flag drags as `FLAG_MOVE`; dropped on a building that trains its kind it cancels its orders (`Barracks.cancel_army`, the panel's refund path) and disbands.
 - **Step 7 save.** Flags carry `pending`; `SaveGame.VERSION` 13 -> **14**; the pins in `test_save_v6/v7/v8` and `test_armies` say 14. A v13 flag (no `pending`) loads with 0, tested in `test_army_pull`.
 - **Ported suites:** `test_army_flags` 36 passed (was 28: ring drag replaced with "a placed flag drag no longer sizes it" and drop-on-building disband), `test_two_barracks` 51 passed (was 50: pulls now queue instead of drafting free men; roof flags no longer depend on the free pool), `test_armies` 57 and `test_touch` 20 unchanged and green. `flags_shot.gd` now shoots `_pull.png`.
+- **Portrait and phone (step 8).** `tests/pull_shot.gd` (new) shot a desktop and a portrait pull; both were looked at: the ring, the "6" ghost flag and the lifted roof flag fit above the deck. The first full run found two phone suites red because a closed panel left the roof flag armed (`test_phone_deck_states` 5 failed, `test_phone_touch_taps` 4 failed). Fixed with `grid_view.disarm()`, called from `main.close_barracks`, `pick_building` and `pick_demolish`; both suites are green (241 and 16).
+- **Step 9 full suite.** 82 suites, **5290 passed, 0 failed, 0 `SCRIPT ERROR`**, every run exit 0 (baseline 81 suites / 5239 passed; `test_army_pull` adds 42, the two ported suites add 9).
+- **Step 10 web.** `build/web/index.pck` **1,427,672 bytes**, md5 `4e38f034dcaa659224582a7f2a749f30`; copied to the site clone, `"index.pck":1427672` in `public/game/index.html`, site `main` pushed as `9837b6e`. Vercel serves `content-length: 1427672` on `/game/index.pck` (checked at 12:47) and `/play` loads the start screen in a real browser: "Corner Kingdoms", "Map: Green Meadow", "Bot: Intermediate".
+- **Step 11 desktop.** Exe **110,696,168 bytes**; `build/CornerKingdoms_win64.zip` **38,893,423 bytes**, SHA-256 `b422b290c11bf0ea5709e2d04432fa73fb7aa8996b1faa8f08b5a17bd961c2bf`, containing `CornerKingdoms.exe` + `PLAY.txt` at the root. Unzipped to a temp folder and ran `--headless --quit-after 40`: exit 0, log shows the 18-type catalog, Green Meadow and the start screen.
+- **Track B.** `WOLF_CREATURE_PLAN.md` committed alone (`ff19612`): fantasy, the B&W2 paraphrase, our 256 px version, the numbers table, Hati/Fenrir paths, integration map (save 15), 8 stages, tests and 6 open questions. No wolf code, data or sprites.
 
 ### Next
-- Full suite loop, portrait pull screenshot, web + Windows builds, then `WOLF_CREATURE_PLAN.md`.
+- Nothing: shipped. `main` pushed after the build.
+
+### Unverified
+- Nobody has played the new gesture by hand (mouse or phone): the suites send events, and the portrait check is a screenshot of a drawn pull, not a finger on glass.
+- The wolf plan is design only; none of its numbers have been simulated.
 
 ### Decisions
 - The drag maximum is `min(free queue slots, what the stock pays for, House room)` at that building, computed by `Barracks.accept_cap`; the pulled flag takes no free soldiers.
 - A pull always makes at least 1 soldier; `size_for_distance` stays the count curve (0 was the old ring's disband).
-- Armed state is a grid_view field; a press elsewhere disarms. The roof flag is lifted while armed.
+- Armed state is a grid_view field; a press elsewhere disarms, and so do closing the training panel and picking a build/demolish tool (found by the phone suites).
+- The roof flag is shown on every training building regardless of the free pool; it is lifted while armed.
 - Disbanding by drop is allowed on any military building that trains the flag's kind (buildings have no saved kind-specific origin id).
 - Save: flags gain `pending`; `SaveGame.VERSION` 13 -> 14; a v13 flag loads with `pending` 0.
-
-### Unverified
-- (nothing yet)
 
 ## Merge and release (2026-12-07, Hermes/DeepSeek)
 
