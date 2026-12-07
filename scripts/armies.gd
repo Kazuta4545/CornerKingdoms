@@ -208,6 +208,18 @@ func joined(units: Array) -> void:
 	changed.emit()
 
 
+## Orders for flag `id` were cancelled by the building (it was demolished, and
+## its queue refunded): drop its pending count by `n` soldiers. A flag with no
+## men left and nothing on order goes.
+func orders_cancelled(id: int, n: int) -> void:
+	var f := flag_of(id)
+	if f.is_empty() or n <= 0:
+		return
+	f["pending"] = maxi(0, int(f.get("pending", 0)) - n)
+	sync()
+	changed.emit()
+
+
 ## Brings flag `id` up or down to `n` soldiers. Taking soldiers picks the free
 ## ones nearest the flag; releasing soldiers frees the ones furthest from it
 ## (they go back to defending the town where they stand). 0 disbands. Returns

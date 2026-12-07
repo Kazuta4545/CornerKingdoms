@@ -100,6 +100,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	economy.unit_blocker = army.blocks_cells
 	army.building_hp = building_hp
 	barracks = Barracks.new(model, catalog, economy, army)
+	barracks.armies = armies
 
 	view = GridViewScript.new()
 	view.setup(model, catalog, str(biome.get("ground", "")))

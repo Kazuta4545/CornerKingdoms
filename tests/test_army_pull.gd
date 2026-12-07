@@ -200,7 +200,25 @@ func _tests() -> void:
 	check(blocked.any(func(w): return w.contains("House") or w.contains("pop")),
 		"and the status line says House room is the limit (%s)" % str(blocked))
 
-	# --- 7. Save carries pending; a v13 flag loads with 0 --------------------
+	# --- 7. Demolishing the building drops the flag's pending count ----------
+	money(50.0)   # under the storage cap, so the refund is not swallowed by a full store
+	main.economy.base_population = 200
+	var b5 := place("barracks")
+	var f5: Dictionary = pull(b5, b5.px + Vector2(40, 0))
+	check(not f5.is_empty() and a.pending_of(int(f5.id)) > 0, "a flag with orders at the new Barracks")
+	if not f5.is_empty():
+		var id5 := int(f5.id)
+		var food5 := stock("food")
+		var reserved5: int = main.economy.reserved
+		var q5 := queue_at(int(b5.id)).size()
+		main.model.remove_at(b5.spot)
+		check(a.flag_of(id5).is_empty(), "demolishing the Barracks drops the flag: its orders are gone")
+		check(queue_at(int(b5.id)).is_empty(), "the queue is gone with the building")
+		check(main.economy.reserved == reserved5 - q5, "its places are let go (%d)" % main.economy.reserved)
+		check(near(stock("food"), food5 + 7.0 * q5, 0.01),
+			"and its orders are refunded (%dF back)" % int(stock("food") - food5))
+
+	# --- 8. Save carries pending; a v13 flag loads with 0 --------------------
 	var st: Dictionary = a.save_state()
 	var b2_flag: Dictionary = a.flag_of(int(f2.id))
 	check(not b2_flag.is_empty() and int(st.flags.filter(func(x): return int(x.id) == int(f2.id))[0].pending) == 3,

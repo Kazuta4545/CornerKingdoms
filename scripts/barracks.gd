@@ -18,6 +18,7 @@ var model: GridModel
 var catalog: BuildingCatalog
 var economy: Economy
 var army: Node2D                 ## army.gd
+var armies: Armies               ## optional: flags drop their pending when a queue is cancelled
 var queues: Dictionary = {}      ## building id -> [{"party": unit id, "left": seconds, ...}]
 var speed := 1.0                 ## training speed (Drill Yard tech); 1.0 = as before
 
@@ -242,9 +243,16 @@ func status_text(id: int) -> String:
 func _on_removed(id: int, _info: Dictionary) -> void:
 	if not queues.has(id):
 		return
+	var lost := {}   # flag id -> soldiers it was still waiting for
 	for item in queues[id]:
 		_refund(item)
+		var aid := int(item.get("army", 0))
+		if aid != 0:
+			lost[aid] = int(lost.get(aid, 0)) + int(item.get("count", 1))
 	queues.erase(id)
+	if armies != null:
+		for aid in lost:
+			armies.orders_cancelled(int(aid), int(lost[aid]))
 
 
 ## Return one queued order's cost and the place it held (the same numbers the
