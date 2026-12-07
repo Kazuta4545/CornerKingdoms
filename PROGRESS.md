@@ -3651,8 +3651,27 @@ Armies in the style of Black & White 2, per HERMES_BRIEF.md: a flag pulled out o
 - Also fixed in the same commit: `main.press_flag` only moved the camera when its army was already the selected one, so a flag whose soldiers had just come back up out of a dungeon (marks gone, `selected_id` kept) could not re-mark them; it now re-selects when the view army's marks do not match.
 - Suites after the change: test_armies 57, test_army 75, test_army_flags 28, test_army_route 26, test_army_flags_orders 30, test_walls 48, test_wall_hold 22, test_wall_stuck 31, test_wall_archers_safe 20, test_finish_walls 16, test_raids 42, test_save 60 - all 0 failed. test_dungeon 137 passed, 0 failed but still prints 1 SCRIPT ERROR (`hud.melee_button`, a removed button the test itself reads): step 8.
 
+### Step 7: touch and portrait layout (done, 4b26e19)
+- The deck's Melee / Ranged buttons are gone: the action row starts with one button per army flag (colour icon + living count; a tap selects, a second tap moves the camera), then People / Quests / Cancel / Menu. `PhoneDeck.compute(p, slots, actions)` budgets the row by however many buttons it holds and takes a grid row back when a full flag row needs one, so the info lines stay inside the deck.
+- `hud.shown_flags()` / `flag_count(f)` are public for the deck; `flags_shown()` is the deck's view of them.
+- Dungeon flag views are added to the dungeon world instead of the army node, so a flag draws above the HP bars and their "12/12" labels (screenshots/flags_dungeon.png re-shot).
+- Suites after: test_phone_deck 333, test_phone_deck_states 260, test_phone_debug 18, test_phone_hint 5, test_phone_layout 165, test_phone_switch 43, test_phone_touch_taps 16, test_phone_turn 63 - all 0 failed. Still red then, left for step 8: test_phone_map_area (3 checks expect the old soldier click / box), test_phone_text (7 SCRIPT ERRORs reading action_button("melee") -> nil), test_phone_deck_states' barracks part (two train buttons in one Barracks).
+
+### Two military buildings: Barracks + Archery Range (TWO_BARRACKS_BRIEF, 55e3fb2)
+- The building a flag is pulled from decides the army's kind, replacing "the kind last trained there". `barracks` keeps its id, name, cost, HP and impress and trains `["melee"]`; the new `archery_range` ("Archery Range") trains `["ranged"]` with the same size/cost/HP/impress. Its sprite is the Barracks' hall with a green shingle roof, a green banner with an arrow, straw targets and a quiver; same 32x32 and a 16x16 toolbar icon, all from `tools/make_sprites.py` (plus a `_w` hit flash).
+- Both unlock together: `data/quests.json` has the Archery Range rule with the Barracks' goal ("Build 2 Houses here"). Hints now say "Build a Barracks, then an Archery Range" / "Click a Barracks or Archery Range to train", the attack hint drops "tap a soldier" (it is a flag now), and `goal_buildings` in auto_jobs includes archery_range.
+- `barracks.can_train` refuses a kind the building does not train ("Barracks trains Shieldmen only" / "Archery Range trains Archers only"), so the panel and the API agree. The panel gains a "Free for a flag: N" line; `status_text` names the building.
+- `grid_view.roof_flag_kind(id)` (unit-tested) says which roof flag a building shows; the roof flag is drawn in grid_view and disappears when that kind has no free soldiers. A pull from a building with none makes no flag, shows no ghost flag, and says why on the status line (armies.can_create: "No free archers: train some at an Archery Range"). `armies.trained_at` / `kind_colour` carry the wording and colours.
+- Old saves: nothing is converted or added. The Barracks stays a Barracks (now melee only) and any Archer order already in its queue still finishes, because queues are saved by party id and the loader does not re-check the kind.
+- New suite `tests/test_two_barracks.gd` (**50 passed, 0 failed**): the two data entries and their art, both locked then unlocked by two Houses, each refuses the other kind, roof flags appear/vanish with the free pool, a no-freemen drag says why and makes nothing, the panel shows the free count, a deck tap queues an Archer, and a save with no Archery Range loads with its queued Archer still training.
+- Known reds after this change (step 8): `test_army` 11 checks and `test_tutorial_quests` 3 checks still expect two train buttons in one Barracks and the old hint words.
+
+### Step 8: old suites, README, every suite (in progress)
+- The suites that still assume individual selection or one two-kind Barracks: test_dungeon, test_camera, test_camera_zoom, test_touch, test_window, test_phone_map_area, test_phone_text, test_phone_deck_states, test_army, test_tutorial_quests.
+- Still to do: README controls, the desktop + portrait screenshots of both buildings with roof flags, and the full run of every suite.
+
 ### Next
-- Step 7: touch and portrait layout (`phone_deck.gd` still reads `hud.melee_button` / `hud.ranged_button`, which no longer exist, so the portrait deck is broken). Known reds to fix in step 8: `test_dungeon` reads `hud.melee_button` (1 SCRIPT ERROR), `test_touch` 1 check expects the old selection box, `test_camera` reads `melee_button` (1 SCRIPT ERROR), `test_camera_zoom`, `test_phone_*` and `test_window` still assert the old army buttons / selection box.
+- Step 8 as above; then re-run every tests/test_*.gd suite and the balance sims, write the totals here, and say any sim table that changed.
 
 ### Questions for Jamie
 - (none yet)
