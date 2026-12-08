@@ -399,6 +399,7 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 			else:
 				armed_building = id
 				queue_redraw()
+				action_done.emit("Press it again and drag the flag off its roof to recruit")
 				_drag = Drag.NONE
 			return
 	if armed_building != GridModel.NO_BUILDING:

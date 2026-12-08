@@ -789,17 +789,17 @@ func open_barracks_row(id: int) -> void:
 	for p in barracks.trainable(id):
 		var icon_path: String = ICON_DIR + str(p.get("icon", p.id)) + ".png"
 		var unit: Dictionary = army.defs.get(p.unit, {})
-		var n := int(p.get("count", 1))
+		var cap: int = barracks.accept_cap(id, str(p.id))
 		entries.append({
 			"icon": load(icon_path) if ResourceLoader.exists(icon_path) else null,
 			"lines": PackedStringArray([
-				"Train 1 %s" % unit.get("name", p.unit),
+				str(unit.get("name", p.unit)) + ": tap here, then drag its roof flag",
 				"Cost: " + economy.amounts_text(p.cost),
 				"Trains in %ds, +1 pop" % int(p.train_seconds),
 				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
-				"Flag pull: up to %d now" % barracks.accept_cap(id, str(p.id)),
+				"Drag up to %d now" % cap if cap > 0 else barracks.cap_reason(id, str(p.id)),
 			]),
-			"on_press": func(): _train(id, str(p.id)),
+			"on_press": func(): _arm_pull(id, str(p.id)),
 			"label": str(p.id).capitalize(),
 		})
 	toolbar.show_train(entries)
@@ -807,11 +807,20 @@ func open_barracks_row(id: int) -> void:
 	show_message(barracks.status_text(id), MESSAGE_SECONDS)
 
 
-func _train(id: int, party_id: String) -> void:
-	var why := barracks.enqueue(id, party_id)
-	if why != "":
-		sfx.play("blocked")
-	show_message(why if why != "" else barracks.status_text(id))
+## A train button is a shortcut for the building's own press: it arms the roof
+## flag so the next drag recruits. There is one way to get soldiers (the flag),
+## the button only starts it.
+func _arm_pull(id: int, party_id: String) -> void:
+	if view:
+		view.armed_building = id
+		view.queue_redraw()
+	var cap: int = barracks.accept_cap(id, party_id)
+	if sfx != null:
+		sfx.play("click")
+	if cap > 0:
+		show_message("Now drag the flag off the roof: up to %d soldier%s" % [cap, "" if cap == 1 else "s"], MESSAGE_SECONDS)
+	else:
+		show_message(barracks.cap_reason(id, party_id), MESSAGE_SECONDS)
 
 
 func _queue_text(id: int) -> String:

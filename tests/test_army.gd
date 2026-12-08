@@ -62,8 +62,12 @@ func test_train_party(main: Node) -> void:
 	var before := e.resources.snapshot()
 	var pop := e.pop_used()
 	click(MOUSE_BUTTON_LEFT, main.toolbar.train_buttons()[0].get_global_rect().get_center())
+	check(int(main.view.get("armed_building")) == int(bid),
+		"tapping the button arms the roof flag for a pull (%s)" % str(main.view.get("armed_building")))
+	check(main.barracks.queue_of(bid).is_empty(), "a tap trains nothing: the flag is the one way to recruit")
 	var p: Dictionary = army.party_def("melee")
-	check(main.barracks.queue_of(bid).size() == 1, "clicking Train queues one Shieldman")
+	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
+	check(made == 1 and main.barracks.queue_of(bid).size() == 1, "the flag pull queues one Shieldman (%d made)" % made)
 	check(e.resources.get_amount("food") == before.food - p.cost.food and
 		e.resources.get_amount("wood") == before.wood - p.cost.wood, "its cost (%s) is paid at once" % e.amounts_text(p.cost))
 	check(e.pop_used() == pop + 1, "one population held while it trains (%d -> %d)" % [pop, e.pop_used()])

@@ -275,13 +275,22 @@ func test_barracks_state() -> void:
 	check(main.toolbar.info_box() == null, "the toolbar's own info box stays shut")
 	check(deck.info_label.text.contains("Shieldman") and deck.info_label.text.contains("Cost"), "the info lines open on the first button (%s)" % words(deck.info_label.text))
 	check(deck.status_label.text == main.toolbar.status_text() and deck.status_label.text.contains("Barracks"), "the status line is the Barracks line (%s)" % deck.status_label.text)
-	# train a Shieldman by tap
+	# a tap arms the roof flag; the pull is the one way to queue soldiers
 	var before: Dictionary = main.economy.resources.snapshot()
 	var pop: int = main.economy.pop_used()
 	click_btn(tb[0])
 	await frames(3)
+	check(int(main.view.get("armed_building")) == bid,
+		"tapping Melee arms the roof flag (%s)" % str(main.view.get("armed_building")))
+	check(main.barracks.queue_of(bid).is_empty(), "a tap queues nothing: the flag pull is the one way to recruit")
+	check(deck.status_label.text.contains("drag the flag"),
+		"the status line says what to do next (%s)" % deck.status_label.text)
 	var part: Dictionary = main.army.party_def("melee")
-	check(main.barracks.queue_of(bid).size() == 1 and main.barracks.queue_of(bid)[0].party == "melee", "tapping Melee queues one Shieldman")
+	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
+	await frames(3)
+	check(made == 1 and main.barracks.queue_of(bid).size() == 1 and str(main.barracks.queue_of(bid)[0].party) == "melee",
+		"the pull queues one Shieldman (%d made)" % made)
+	check(tb.size() == 1, "the panel offers Shieldmen only, no Archer button (%d)" % tb.size())
 	# (the town runs while we look: food and wood move a little on their own, so a margin)
 	var paid_food: float = before.food - main.economy.resources.get_amount("food")
 	var paid_wood: float = before.wood - main.economy.resources.get_amount("wood")
@@ -289,9 +298,9 @@ func test_barracks_state() -> void:
 		"its cost is paid (food %.1f of %s, wood %.1f of %s)" % [paid_food, part.cost.food, paid_wood, part.cost.wood])
 	check(main.economy.pop_used() == pop + 1, "one population held")
 	check(q.text == main._queue_text(bid) and q.text.contains("1 soldiers queued"), "the queue box shows the queue (%s)" % q.text)
+	main.show_message(main.barracks.status_text(bid), 4.0)   # refresh the status line
+	await frames(3)
 	check(deck.status_label.text == main.barracks.status_text(bid), "the status line says what was queued (%s)" % deck.status_label.text)
-	check(main.barracks.queue_of(bid).size() == 1 and str(main.barracks.queue_of(bid)[0].party) == "melee",
-		"the panel offers Shieldmen only: no Archer button (%d)" % tb.size())
 	var font: Font = deck.info_label.get_theme_font("font")
 	for line in deck.info_label.text.split("\n"):
 		check(font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x <= deck.info_label.size.x, "info line fits 244 px (%s)" % line)
@@ -317,9 +326,10 @@ func test_barracks_state() -> void:
 	give_stock()
 	var qmax: int = main.army.queue_max
 	for i in qmax + 1:
-		click_btn(tb[0])
-		await frames(1)
+		main.barracks.enqueue_pull(bid, "melee", 1, 0)
 	check(main.barracks.queue_of(bid).size() == qmax, "the queue stops at %d" % qmax)
+	click_btn(tb[0])
+	await frames(3)
 	check(deck.status_label.text.begins_with("Queue full"), "a full queue: the status line says so (%s)" % deck.status_label.text)
 	# Cancel closes the row, never the menu
 	click_btn(deck.action_button("cancel"))
@@ -511,7 +521,8 @@ func test_back_to_desktop() -> void:
 	check(deck.train_mode and deck.train_buttons().size() == 1 and deck.train_buttons()[0].is_visible_in_tree(), "turned upright with the row open: the deck has the train button")
 	click_btn(deck.train_buttons()[0])
 	await frames(3)
-	check(main.barracks.queue_of(barracks_id()).size() == 1, "...and they train")
+	check(int(main.view.get("armed_building")) == barracks_id(), "...and the roof flag is armed to drag")
+	check(main.barracks.queue_of(barracks_id()).is_empty(), "...a tap trains nothing (the pull is the one way)")
 	main.barracks.queues.clear()
 	main.economy.reserved = 0
 	main.close_barracks()

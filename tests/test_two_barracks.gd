@@ -207,6 +207,10 @@ func _test_kinds_and_flags() -> void:
 # --- 4. The panel says how many orders a pull can queue now ------------------
 
 func _test_panel() -> void:
+	# The panel now only arms the roof flag; start from an empty queue with House
+	# room so the line it shows really is the pull's maximum.
+	main.barracks.queues.clear()
+	main.economy.reserved = 0
 	var size: Vector2i = main.catalog.get_type("archery_range").size
 	var spot := find_spot(size)
 	main.model.place("archery_range", spot, size)
@@ -215,8 +219,10 @@ func _test_panel() -> void:
 	var entries: Array = main.toolbar.train_entries()
 	check(entries.size() == 1 and str(entries[0].label) == "Ranged", "the Archery Range panel has one entry, Ranged")
 	var lines := " | ".join(entries[0].lines) if not entries.is_empty() else ""
-	check(lines.contains("Train 1 Archer"), "it offers one Archer (%s)" % lines)
-	check(lines.contains("Flag pull: up to %d now" % main.barracks.accept_cap(aid, "ranged")),
+	check(lines.contains("Archer: tap here, then drag its roof flag"),
+		"it offers one Archer, trained by dragging the roof flag (%s)" % lines)
+	var cap_a: int = main.barracks.accept_cap(aid, "ranged")
+	check(cap_a > 0 and lines.contains("Drag up to %d now" % cap_a),
 		"it says how many orders a pull can queue now (%s)" % lines)
 	check(main.barracks.status_text(aid).begins_with("Archery Range:"),
 		"the status line names the Archery Range (%s)" % main.barracks.status_text(aid))
@@ -224,11 +230,21 @@ func _test_panel() -> void:
 		func(x): return x.type == "barracks")[0].origin)
 	main.open_barracks_row(bid)
 	var lines_b := " | ".join(main.toolbar.train_entries()[0].lines)
-	check(lines_b.contains("Train 1 Shieldman") and lines_b.contains("Flag pull: up to %d now" % main.barracks.accept_cap(bid, "melee")),
+	var cap_b: int = main.barracks.accept_cap(bid, "melee")
+	check(lines_b.contains("Shieldman: tap here, then drag its roof flag")
+		and cap_b > 0 and lines_b.contains("Drag up to %d now" % cap_b),
 		"the Barracks panel offers a Shieldman and says what a pull can queue (%s)" % lines_b)
-	check(main.barracks.status_text(bid).contains("Shieldman"),
-		"its status line reports the Barracks' Shieldman training (%s)" % main.barracks.status_text(bid))
+	check(main.barracks.status_text(bid).begins_with("Barracks:") and main.barracks.status_text(bid).contains("train"),
+		"its status line reports the Barracks' training (%s)" % main.barracks.status_text(bid))
+	main.barracks.queues.clear()
+	main.economy.reserved = 0
+	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
+	main.open_barracks_row(bid)
+	check(made == 1 and main.barracks.status_text(bid).contains("Shieldman"),
+		"with a pull queued its status line reports the Shieldman (%s)" % main.barracks.status_text(bid))
 	main.close_barracks()
+	main.barracks.queues.clear()
+	main.economy.reserved = 0
 
 
 # --- 5. Touch: the portrait deck's train row is one button per building ------
@@ -254,8 +270,10 @@ func _test_touch_train() -> void:
 		return
 	click(MOUSE_BUTTON_LEFT, tb[0].get_global_rect().get_center())
 	await frames(3)
-	var q: Array = main.barracks.queue_of(aid)
-	check(q.size() == 1 and str(q[0].party) == "ranged", "a tap queues an Archer (%s)" % str(q))
+	check(int(main.view.get("armed_building")) == aid, "a tap arms the Archery Range's roof flag")
+	check(main.barracks.queue_of(aid).is_empty(), "a tap queues nothing (the pull is the one way)")
+	check(deck.status_label.text.to_lower().contains("drag the flag"),
+		"the status line says to drag the roof flag (%s)" % deck.status_label.text)
 	main.close_barracks()
 	main.barracks.queues.clear()
 	main.economy.reserved = 0

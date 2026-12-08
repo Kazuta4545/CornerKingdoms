@@ -4140,5 +4140,22 @@ they were not seen failing first.
 Shot (`tests/settlement_shot.gd`, expert, 14 pieces): hall, fence run, farm plots and a quarry on
 the camp's land, nothing overlapping.
 
+## One way to recruit: the flag pull (2026-12-08)
+
+Jamie, playing: "u can train AND also use the flag to recruit them but obviously i only want one,
+i also need it to be more obvious on what you need to do." He picked the flag over the Train button.
+
+`main.gd` `open_barracks_row`: the train entries no longer queue anything. Their `on_press` is
+`_arm_pull(id, party_id)`, which arms the building's roof flag (`view.armed_building`) and says
+"Now drag the flag off the roof: up to N soldiers" (or the cap reason). The tooltip lines read
+"<Name>: tap here, then drag its roof flag" / cost / train time / stats / "Drag up to N now".
+`grid_view._press_begin` now also says "Press it again and drag the flag off its roof to recruit"
+when a building is armed by a plain press. The pull itself is unchanged, so the queue, cost and
+population rules are the same code path.
+
+Note: a mid-edit mistake put that arming `return` inside the else branch, which disarmed the
+building immediately and broke every pull; `test_army_pull` caught it (50 checks), fixed before
+anything was committed.
+
 
 
