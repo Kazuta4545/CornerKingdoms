@@ -1,6 +1,6 @@
 # Corner Kingdoms
 
-A tiny pixel-art kingdom builder that lives in a 256 x 256 window in the corner of your screen. Build a town, train soldiers, clear monster caves, explore torch-lit dungeons, research techs, and defend your buildings from revenge raids. 20 maps across 12 biomes.
+A tiny pixel-art kingdom builder that lives in a 256 x 256 window in the corner of your screen. Build a town, train soldiers, clear monster caves, explore torch-lit dungeons, research techs, and defend your buildings from revenge raids. 3 maps across 12 biomes.
 
 ## Play
 
@@ -14,6 +14,8 @@ https://corner-kingdoms-site.vercel.app/play (no download; sound starts after yo
 4. If Windows shows "Windows protected your PC", click **More info**, then **Run anyway** (the game isn't code-signed).
 
 The window opens in the bottom-right corner. Drag the six-dot grip (bottom right, next to the pin) to move it. Settings and saves are kept in `%APPDATA%\Godot\app_userdata\Corner Kingdoms`.
+
+The start screen's **Map** button opens on a random one of the three maps each launch; tap it to cycle them.
 
 ## Controls
 | Key / mouse | Does |
@@ -38,7 +40,7 @@ Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoi
 Soldiers are only ever commanded as armies: a soldier can't be selected or ordered on his own. Each army has one kind (Shieldmen or Archers, picked by the building the flag came from), its own colour, and its count above the flag. A training building shows a small flag on its roof: click it, click it again and drag to pull an army (the drag sets its size, paid for and queued there); drag the flag back onto that building to disband it.
 
 ### Villagers, jobs, impressiveness and desires
-- **Villagers are a pool.** Farms, Woodcutters, Quarries and Markets only offer job slots (Farmer, Woodcutter, Miner, Trader). Press **V** (or the People button, which shows how many are idle) and use **+ / -** (hold to repeat) to send villagers to work; a job makes what its filled slots make. Newcomers start idle.
+- **Villagers are a pool.** Farms, Woodcutters, Quarries and Markets only offer job slots (Farmer, Woodcutter, Miner, Trader). A Woodcutter also needs a Storehouse within 6 tiles to work (it says so in its info). Press **V** (or the People button, which shows how many are idle) and use **+ / -** (hold to repeat) to send villagers to work; a job makes what its filled slots make. Newcomers start idle.
 - **Auto** (button in the People panel title row): one press gives every idle villager a job, one at a time, to the job with the best score right now: Food first (a Farmer while Food income is short or the stock is low), then the resource you have least of (Wood, Stone, Gold, counting what the cheapest building you cannot afford yet is waiting for), never a resource whose storage is full, nothing for slots in buildings that do not work, and a little less for job groups with low mood. It never takes anybody off a job. **Always OFF/ON** (next to it) does the same for newcomers and new slots, at most every 3 seconds, and is saved with the city. The numbers are in `data/auto_jobs.json`. Press **G** (or the Auto button) to give jobs.
 - **The village grows** while there is free House room, a Food surplus (at least 10 Food in the store and income for one more mouth) and enough impressiveness; a new villager arrives about every 20 seconds. People leave slowly (one at a time) when Houses are missing, when Food runs out, or when a job group stays very unhappy. Soldiers stay at the Barracks and share House room and Food.
 - **Impressiveness** (the star meter next to Pop): what stands (every building type has its own value, repeats count less, variety counts) plus what happened (techs, cleared caves, won camps, raiders killed, the **Monument**), scaled by how many villagers saw it, fading slowly when nothing happens. Levels Unknown / Noticed / Admired / Legendary raise the villager limit and arrival speed, add influence tiles and unlock the Monument at Admired.
@@ -49,7 +51,7 @@ Soldiers are only ever commanded as armies: a soldier can't be selected or order
 - **Armies**: click a Barracks or Archery Range, click it again and drag: the drag sets how many men the flag will hold (paid for and queued at that building), and the flag fills as they finish training. Up to 4 armies; click a flag (in the world or the corner) to select it. Drag a flag onto its own military building to disband it and refund its still-queued orders. Soldiers trained from the panel wait free and defend the town on their own; a pulled flag brings its own men.
 - **Walls**: the Wall (5 Wood, on the toolbar after the Road) blocks walking, but your soldiers can climb a wall and walk along connected sections, one soldier per section. Archers get +1 range on a wall.
 - **Tech tree**: build a Research hall and study techs (click it; tabs Tier 1 / 2 / 3). Tier 2 and 3 techs each need two earlier techs. **Stone Walls** unlocks the Stone Wall (2 Stone, 70 HP) and the **Gate**: soldiers and villagers walk through a Gate, raiders can't, so they break a wall or the gate instead. **Watchtowers** unlocks the Watchtower (shoots raiders within 5 tiles). Also: Granary (Storehouses +50%), Veterans (soldiers +2 HP), Field Medics (soldiers heal twice as fast), Delving (dungeon rewards +25%), Bulk Orders (buildings cost 15% less), Wide Banners (influence +1 tile).
-- **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About five minutes after you place your Keep it starts sending raiding parties (3 raiders at first, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select their flag (Q / E or the corner) and right click to send them somewhere else.
+- **North raids**: the Northbarrow Clan lives in the North Burrow at the top of the map. About five minutes after you place your Keep it starts sending raiding parties (2 raiders at first, 3 on Expert, growing to 6, every 2-3 minutes) at the nearest neutral camp or your Keep. Idle soldiers fight raiders that come within about 10 tiles of their post or march on a building that close, then walk back to their post; select their flag (Q / E or the corner) and right click to send them somewhere else.
 
 ### The growing map
 - **One map that grows.** Clear every cave of the land (the North Burrow doesn't count) and the land grows by itself on all four sides, with one short message: 48 x 40 tiles, then 72 x 60, 96 x 80, 120 x 100, 144 x 120 and 168 x 140 (at most 5 growths). Nothing moves: your buildings, your soldiers and the camera stay where they are, and the minimap keeps its size and zooms out.

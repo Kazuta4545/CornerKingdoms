@@ -222,6 +222,16 @@ func door_of(id: int) -> Vector2i:
 	return below
 
 
+## Soldiers still queued at building `id`. The panel's queue line and its status
+## line both count through this, so the two can never drift apart.
+func queued_count(id: int) -> int:
+	var n := 0
+	for item in queue_of(id):
+		n += int(item.get("count", 3))
+	return n
+
+
+## The panel's status line for building `id`.
 func status_text(id: int) -> String:
 	var nm := "Barracks"
 	if model != null and is_barracks(id):
@@ -230,9 +240,7 @@ func status_text(id: int) -> String:
 	if q.is_empty():
 		return "%s: train one soldier per order (%d queued max)" % [nm, army.queue_max]
 	var p: Dictionary = army.party_def(q[0].party)
-	var queued := 0
-	for item in q:
-		queued += int(item.get("count", 3))
+	var queued := queued_count(id)
 	var s := "Training %s %ds (%d soldier%s queued)" % [p.get("name", q[0].party), ceili(q[0].left),
 		queued, "" if queued == 1 else "s"]
 	if economy.is_hungry():

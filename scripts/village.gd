@@ -105,6 +105,9 @@ func wire_town(t: RefCounted) -> void:
 		t.view.add_child(t.camps)
 		t.camps.setup(t, data.get("camps", {}), false, not main.applying_save and SaveGame.pending.is_empty())
 		t.camps.camp_won.connect(_on_camp_won.bind(i))
+	if t.camps:   # the settlement's own wall is not the player's to demolish (D2)
+		t.economy.remove_guard = func(cell: Vector2i) -> String:
+			return "The camp's wall" if t.camps.wall_at(cell) else ""
 	if t.banner == null and t.desires:   # the flag beside the Keep that shows what the villagers want
 		t.banner = DesireBannerScript.new()
 		t.view.add_child(t.banner)

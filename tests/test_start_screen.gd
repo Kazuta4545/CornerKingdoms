@@ -86,7 +86,7 @@ func _test_launch() -> void:
 	check(s.visible and paused, "the screen is still there after 30 frames")
 
 
-## Start game: a new game on a random map out of the catalog's 20.
+## Start game: a new game on a random map out of the catalog's 3 maps.
 func _test_start_game() -> void:
 	var s = launch_main.start_screen
 	check(s.on_new_game.get_object() == launch_main and s.on_new_game.get_method() == "new_game",

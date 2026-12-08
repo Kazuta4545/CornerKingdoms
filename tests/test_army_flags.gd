@@ -149,6 +149,21 @@ func _tests() -> void:
 	check(a.selected_id == id2, "a click on the world flag selects the army")
 	check(main.army.selected_units().size() == 3, "its 3 trained soldiers are selected")
 
+	# 4b. A SECOND click on that flag brings the camera to it, as the corner flag does.
+	a.clear_selection()
+	var flag_world: Vector2 = a.center_of(f2.tile)
+	var half: Vector2 = main.camera.visible_world() / 2.0
+	main.camera.set_cam(Vector2i((flag_world - half - Vector2(70, 30)).round()))
+	var moved_from: Vector2i = main.camera.cam
+	click(MOUSE_BUTTON_LEFT, scr(flag_world))
+	check(a.selected_id == id2, "the first click selects the flag's army again")
+	check(main.camera.cam == moved_from, "and leaves the camera where it was")
+	click(MOUSE_BUTTON_LEFT, scr(flag_world))
+	var off: Vector2 = flag_world - (Vector2(main.camera.cam) + half)
+	check(main.camera.cam != moved_from, "the second click moves the camera (%s -> %s)" % [moved_from, main.camera.cam])
+	check(off.length() <= 1.0, "and centres it on the flag (off by %.2f px)" % off.length())
+	main.camera.set_cam(moved_from)   # the rest of the suite clicks in the old view
+
 	# 5. Clicking a soldier does nothing special; nor does dragging a box.
 	var soldier: Dictionary = main.army.soldiers().filter(func(u): return int(u.get("army", 0)) == 0)[0]
 	click(MOUSE_BUTTON_LEFT, scr(soldier.pos))

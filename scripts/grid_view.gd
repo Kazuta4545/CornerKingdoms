@@ -88,6 +88,9 @@ var flags: Node2D
 ## Optional: func(building id) -> String, the flag kind a Barracks pulls
 ## ("melee" / "ranged"). Unset = Shieldmen.
 var flag_kind_for: Callable = Callable()
+## Optional: func(flag id), a left press on a world flag whose army is already
+## selected (the second click: main brings the camera to it).
+var flag_pressed: Callable = Callable()
 ## Optional: building_hp.gd. Hurt buildings get an HP bar along their top
 ## edge; a hit shows the white flash sprite buildings/<id>_w.png for 2 frames.
 var building_hp: RefCounted
@@ -133,6 +136,7 @@ var _pull_cap := 0                   ## most orders the building accepts now
 var _pull_origin := Vector2.ZERO     ## its centre (the drag distance starts here)
 var _cap_said := false               ## the "why it stopped" line was said once
 var _flag_drag_id := 0               ## the placed flag being dragged (to disband)
+var _flag_jump := false              ## this press jumped the camera: its release is not a click
 var _frame_lists: Dictionary = {}   ## "frames:<type>" -> every animation frame
 
 
@@ -380,6 +384,10 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 	if not f.is_empty():
 		_drag = Drag.FLAG_MOVE
 		_flag_drag_id = int(f.id)
+		# Pressing the flag already selected: its release (no drag) moves the camera,
+		# the same as the corner flag. A drag still disbands it, so this is decided
+		# on the release (see _finish_left).
+		_flag_jump = int(f.id) == armies.selected_id and flag_pressed.is_valid()
 		armies.select(int(f.id))
 		return
 	var cell := _cell_at(world)
@@ -451,6 +459,13 @@ func _finish_left(world: Vector2, screen: Vector2, additive: bool) -> void:
 		_finish_pull(world, dragged)
 		return
 	if was == Drag.FLAG_MOVE:
+		var jump := _flag_jump and not dragged
+		_flag_jump = false
+		if jump:   # a click on the flag already selected: the camera goes to it
+			var jid := _flag_drag_id
+			_flag_drag_id = 0
+			flag_pressed.call(jid)
+			return
 		_finish_flag_drag(world, dragged)
 		return
 	if dragged:

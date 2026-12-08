@@ -26,6 +26,7 @@ func _initialize() -> void:
 	Village.forced = 0
 	await _test_plain()
 	Village.forced = 1
+	await _test_plain_village()
 	await _test_basic()
 	await _test_all_caves()
 	await _test_settlements()
@@ -157,6 +158,28 @@ func _test_plain() -> void:
 	check(m2.growth.level == 0 and m2.model.bounds == Rect2i(0, 0, 48, 40), "all caves cleared but no village mode: no growth")
 	check(model_list(m2.model) == saved_list(ra.state.buildings), "and every building is back")
 	m2.free()
+
+
+## The shipped game always runs with village mode on (village.gd `on()`), and there
+## the Storehouse is 2x2. A version 7 file was written while it was 1x1, so the
+## Woodcutter beside it no longer fits: it must move or the Storehouse must fall
+## back to the legacy 1x1, never vanish.
+func _test_plain_village() -> void:
+	print("a version 7 save from the 1x1 Storehouse days loads whole in village mode")
+	var r := fixture("v7_plain")
+	check(r.ok and r.version == 7, "the plain version 7 fixture reads (%s)" % r.get("error", ""))
+	if not r.ok:
+		return
+	var m: Node = await load_fresh(r.state)
+	var all: Dictionary = m.model.get_all_buildings()
+	check(all.size() == 5, "5 of 5 buildings are on the map (%d)" % all.size())
+	var woodcutter := false
+	for info in all.values():
+		if str(info.type) == "woodcutter":
+			woodcutter = true
+	check(woodcutter, "the Woodcutter is on the map")
+	check(no_overlap(m.model, m.catalog), "nothing overlaps and no building stands on terrain")
+	m.free()
 
 
 func _test_basic() -> void:

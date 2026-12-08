@@ -222,6 +222,17 @@ func _build_next(c: Dictionary) -> bool:
 	return true
 
 
+## True when `cell` holds a piece this camp built (the player's own buildings are
+## not in any camp's `built` list). Economy.remove_guard asks this before a
+## demolition: a settlement's wall is not the player's to sell.
+func wall_at(cell: Vector2i) -> bool:
+	for c in camps:
+		for p in c.get("built", []):
+			if Vector2i(p.get("cell", NO_CELL)) == cell:
+				return true
+	return false
+
+
 ## A free tile of the camp's own land that touches the piece built last (the
 ## hall for the first wall), nearest the centre first, so the base grows as one
 ## connected run instead of a scatter of single blocks.
@@ -390,6 +401,11 @@ func tick(delta: float) -> void:
 				_set_hostile(c, false)
 		# Stage 2 (docs/SETTLEMENTS_PLAN.md): the base grows on its own clock,
 		# and the difficulty sets how often (Bots.build_every()).
+		# A piece whose wall no longer stands (a demolition from before the guard,
+		# a raider) is forgotten here, so the camp still reaches its cap.
+		var standing: Array = c.get("built", []).filter(func(p): return town.model.building_at(Vector2i(p.get("cell", NO_CELL))) != GridModel.NO_BUILDING)
+		if standing.size() != c.get("built", []).size():
+			c["built"] = standing
 		c["build_at"] = float(c.get("build_at", 0.0)) - step
 		if float(c.build_at) <= 0.0:
 			c.build_at = Bots.build_every() if _build_next(c) else 0.0

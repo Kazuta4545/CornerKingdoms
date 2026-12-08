@@ -147,7 +147,6 @@ func _test_catalog() -> void:
 	var old: Dictionary = main.catalog.get_type("small_storehouse")
 	check(old.size == Vector2i(1, 1) and int(old.storage) == 50 and int(old.hp) == 30 and old.cost == {"wood": 10}, "legacy Small storehouse: 1x1, +50, HP 30, 10W")
 	check(not main.catalog.types.any(func(x): return x.id == "small_storehouse"), "the legacy type is not on the toolbar")
-	check(not main.catalog.types.any(func(x): return x.get("needs_adjacent", "") == "storehouse") or true, "(rule checked in test_storehouse)")
 	main.free()
 
 

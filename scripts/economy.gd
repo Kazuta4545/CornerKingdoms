@@ -69,6 +69,10 @@ var source_need_text: Callable = Callable()
 ## without it every building's rules were worked out again every frame).
 ## Unset with a source check = no cache, as before.
 var source_revision: Callable = Callable()
+## Optional hook: func(cell) -> "" or why this building may not be demolished,
+## for land that is not the player's (a neutral settlement's own wall: camps.gd).
+## Unset (plain economy tests, older games) = only the rules below apply.
+var remove_guard: Callable = Callable()
 
 ## Real carrying (village mode, data/carry.json; carriers.gd sets `hauler` when
 ## it gets its economy). null = the old flat rule: production goes straight to
@@ -248,6 +252,10 @@ func check_remove(cell: Vector2i) -> String:
 	var id := model.building_at(cell)
 	if id == GridModel.NO_BUILDING:
 		return "Nothing here"
+	if remove_guard.is_valid():
+		var guarded := str(remove_guard.call(cell))
+		if guarded != "":
+			return guarded
 	var type := catalog.get_type(model.get_building(id).type)
 	if not type.get("removable", true):
 		return "Can't demolish the %s" % type.get("name", "building")

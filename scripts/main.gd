@@ -58,6 +58,7 @@ const StartScreenScript := preload("res://scripts/start_screen.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
+const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
 const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
 const STRIP := 48             ## toolbar strip at the bottom of a desktop / landscape canvas; the map ends above it
 
@@ -721,6 +722,18 @@ func press_flag(id: int) -> void:
 	close_barracks()
 
 
+## A second left press on a WORLD flag (grid_view.flag_pressed): the camera goes
+## to its army, like the corner flag. The flag's soldiers must be on the army view
+## (inside a dungeon the town flag has nothing to show), otherwise it only stays
+## selected.
+func press_world_flag(id: int) -> void:
+	if id == 0 or armies.flag_of(id).is_empty():
+		return
+	armies.select(id)
+	if not armies.units_in(active_army(), id).is_empty():
+		jump_to_flag(id)
+
+
 ## Bring the view to flag `id`: the town flag, or its army inside the dungeon
 ## on screen.
 func jump_to_flag(id: int) -> void:
@@ -805,9 +818,7 @@ func _queue_text(id: int) -> String:
 	var q := barracks.queue_of(id)
 	if q.is_empty():
 		return "Queue empty"
-	var queued := 0
-	for item in q:
-		queued += int(item.get("count", 3))
+	var queued := barracks.queued_count(id)
 	return "Queue empty" if queued == 0 else "%ds  %d soldiers queued" % [ceili(q[0].left), queued]
 
 
@@ -1026,6 +1037,21 @@ func storehouse_note() -> String:
 	return "Loaded: %d grew to 4x4, %d stay%s small" % [up, small, "s" if small == 1 else ""]
 
 
+## Nearest free top-left for a `size` footprint to sit at: rings of 1..3 tiles
+## around `origin`, same orientation (a save has no rotation). NO_ORIGIN when
+## nothing fits. Rings keep a moved building as close to where it was saved.
+func _free_origin_near(origin: Vector2i, size: Vector2i) -> Vector2i:
+	for ring in range(1, 4):
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var at := origin + Vector2i(dx, dy)
+				if model.can_place(at, size):
+					return at
+	return NO_ORIGIN
+
+
 ## Rebuild a saved game into this (fresh) Main. Called at the end of _ready()
 ## after a Load reloaded the scene; tests call it the same way.
 func apply_save(s: Dictionary) -> void:
@@ -1038,12 +1064,30 @@ func apply_save(s: Dictionary) -> void:
 	var upgrade := {}
 	if village and s.get("storehouse_upgrade", false):   # a save older than version 7: 1x1 Storehouses
 		upgrade = StorehouseUpgrade.run(s.buildings, model, catalog, s.get("building_hp", {}))
+	var no_room: Array[String] = []
 	for b in s.buildings:
 		var t := catalog.get_type(str(b.type))
 		if t.is_empty():
 			push_warning("save: unknown building type %s skipped" % b.type)
 			continue
-		model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
+		var placed := model.place_with_id(int(b.id), str(b.type), b.origin, t.size)
+		if placed == GridModel.NO_BUILDING:
+			# A type that grew since the save (the 2x2 Storehouse) no longer covers
+			# its old tiles. Keep it anyway: the nearest free spot first, then the
+			# legacy 1x1 Storehouse on its own tile. Never drop a building silently.
+			var at := _free_origin_near(b.origin, t.size)
+			if at != NO_ORIGIN:
+				placed = model.place_with_id(int(b.id), str(b.type), at, t.size)
+			if placed != GridModel.NO_BUILDING and at != b.origin:
+				push_warning("save: %s moved from %s to %s (its old tiles were taken)" % [b.type, b.origin, at])
+		if placed == GridModel.NO_BUILDING and str(b.type) == "storehouse":
+			var small := catalog.get_type("small_storehouse")
+			if not small.is_empty() and model.can_place(b.origin, small.size):
+				placed = model.place_with_id(int(b.id), "small_storehouse", b.origin, small.size)
+				push_warning("save: Storehouse at %s became the legacy 1x1" % b.origin)
+		if placed == GridModel.NO_BUILDING:
+			push_warning("save: could not place %s at %s" % [b.type, b.origin])
+			no_room.append(str(t.get("name", b.type)))
 	model.set_next_id(int(s.next_building))
 	impacts.loading = false
 	research.load_state(s.get("research", {}))      # tech effects first (building max HP)
@@ -1087,6 +1131,8 @@ func apply_save(s: Dictionary) -> void:
 	# Settlements are gone (save version 8): an older save's are not loaded.
 	var gone: int = s.get("settlements", []).size() if s.get("settlements", []) is Array else 0
 	growth.after_load("Settlements are gone." if gone > 0 else "")   # grows now if every cave is cleared
+	if not no_room.is_empty():
+		show_message("%s could not be placed" % ", ".join(no_room))   # after the load: last message wins
 	applying_save = false
 
 

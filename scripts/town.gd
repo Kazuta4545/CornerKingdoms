@@ -145,6 +145,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	flags_view.setup(armies, army)
 	view.flags = flags_view
 	view.flag_kind_for = main._flag_kind
+	view.flag_pressed = main.press_world_flag
 	impacts = ImpactsScript.new()
 	parent.add_child(impacts)     # drawn above the units
 	impacts.setup(main.sfx, army, caves, model, barracks, view)

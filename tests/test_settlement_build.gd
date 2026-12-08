@@ -64,6 +64,17 @@ func _initialize() -> void:
 		"and the wall is on the map at %s" % str(first.get("cell")))
 	check(camps.land_cells(c2.center).has(first.get("cell", Vector2i.ZERO)), "on the camp's own land")
 	check(float(c2.build_at) > 0.0, "the build clock resets (%s s)" % str(c2.build_at))
+	# --- D2: a camp's wall is not the player's to demolish ---
+	var wall_cell := Vector2i(first.get("cell", Vector2i.ZERO))
+	var wood_before: float = float(main.economy.resources.stock.get("wood", 0.0))
+	check(main.economy.remove_guard.is_valid(), "the economy asks the camps before a demolition")
+	var reason: String = main.economy.try_remove(wall_cell)
+	check(reason != "", "demolishing a camp wall is refused ('%s')" % reason)
+	check(model.building_at(wall_cell) != GridModel.NO_BUILDING,
+		"the camp's wall is still at %s" % str(wall_cell))
+	check(is_equal_approx(float(main.economy.resources.stock.get("wood", 0.0)), wood_before),
+		"and the stock did not change (%.1f -> %.1f)" % [wood_before, float(main.economy.resources.stock.get("wood", 0.0))])
+	check(c2.built.size() == 1, "the camp still counts the piece it built (%d)" % c2.built.size())
 	var walls := 0
 	for k in int(Bots.max_buildings()) + 6:
 		camps.tick(every + 1.0)
