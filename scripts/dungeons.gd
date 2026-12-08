@@ -52,6 +52,7 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 		main.hud.add_view_button(main.toggle_dungeon_view)
 		town.view.ui_blockers.append(main.hud.view_button)
 	town.view.cave_handler = on_cave_click
+	town.view.cave_query = func(cell: Vector2i) -> bool: return not cleared_cave_at(cell).is_empty()
 
 
 ## True when this city is the one on screen.

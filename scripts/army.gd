@@ -1411,6 +1411,12 @@ func clear_selection() -> void:
 		selection_changed.emit()
 
 
+## Tap a soldier to select it (`additive`: shift, adds to what is selected).
+## Stage 1 of the flag removal: soldiers are picked directly, not through a flag.
+func select_soldier(u: Dictionary, additive := false) -> void:
+	_select([u], additive)
+
+
 func _select(list: Array, additive: bool) -> void:
 	if not additive:
 		for u in units:
