@@ -4085,5 +4085,21 @@ Tests: new `tests/test_settlement_build.gd` 10 passed, 0 failed (red first: the 
 exist). `test_bots` 34/0, `test_neutral_camps` 57/0. Nothing places a building yet — that is
 stage 2 (`02-walls.md`).
 
+## Settlements build their own base — stage 2: walls (2026-12-07)
+
+`camps.gd`: `_build_next()` / `_free_land_cell()`. Every `Bots.build_every()` seconds an unwon,
+un-lost camp puts up one 1x1 `wall` on its own land, on the tile touching the piece it built last
+(the hall first), so the base is one connected run and not a scatter of single blocks. It stops at
+`Bots.max_buildings()`; a won camp builds nothing more; `army.rebuild_nav()` runs after each piece.
+
+Tests: `tests/test_settlement_build.gd` 20 passed, 0 failed — wall on the camp's land, clock reset,
+cap honoured, connected run (every piece shares an edge with the one before), survives save/load,
+won camp stops. `test_neutral_camps` 57/0, `test_big_map` 124/0, `test_hostiles` 18/0, `test_walls`
+48/0.
+
+`tests/settlement_shot.gd` (new) renders the camp at 2x: 12 walls now form a ring around the hall.
+Balance note for stage 6: Intermediate reaches 12 pieces in ~30 min and Expert 20 in ~30 min, so an
+unplayed settlement becomes walled in; whether that is too much is a pacing question, not a bug.
+
 
 

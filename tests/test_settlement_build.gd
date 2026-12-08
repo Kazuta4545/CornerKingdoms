@@ -49,6 +49,48 @@ func _initialize() -> void:
 		and Bots.max_buildings("intermediate") < Bots.max_buildings("expert"),
 		"so is the cap: %d / %d / %d" % [Bots.max_buildings("beginner"),
 			Bots.max_buildings("intermediate"), Bots.max_buildings("expert")])
+
+	# --- stage 2: the camp walls itself in ---
+	var model = main.towns[0].model
+	var c2: Dictionary = camps.camps[0]
+	c2.built.clear()
+	c2.build_at = 1.0
+	var every: float = Bots.build_every()
+	camps.tick(every + 1.0)
+	check(c2.built.size() == 1, "one build tick puts up one building (%d)" % c2.built.size())
+	var first: Dictionary = c2.built[0] if c2.built.size() > 0 else {}
+	check(str(first.get("type", "")) == "wall", "the first thing a camp builds is a wall (%s)" % str(first.get("type")))
+	check(model.building_at(first.get("cell", Vector2i.ZERO)) > 0,
+		"and the wall is on the map at %s" % str(first.get("cell")))
+	check(camps.land_cells(c2.center).has(first.get("cell", Vector2i.ZERO)), "on the camp's own land")
+	check(float(c2.build_at) > 0.0, "the build clock resets (%s s)" % str(c2.build_at))
+	var walls := 0
+	for k in int(Bots.max_buildings()) + 6:
+		camps.tick(every + 1.0)
+	for bb in c2.built:
+		if str(bb.type) == "wall":
+			walls += 1
+	check(c2.built.size() <= int(Bots.max_buildings()),
+		"it stops at the level's cap (%d built, cap %d)" % [c2.built.size(), Bots.max_buildings()])
+	check(walls >= 2, "and it keeps going until the cap (%d walls)" % walls)
+	# connected run: every wall after the first shares an edge with the one before
+	var prev: Dictionary = {}
+	var loose := 0
+	for w in c2.built:
+		if not prev.is_empty():
+			var gap: Vector2i = Vector2i(w.cell) - Vector2i(prev.cell)
+			if absi(gap.x) + absi(gap.y) != 1:
+				loose += 1
+		prev = w
+	check(loose == 0, "the walls form one connected run (%d loose pieces)" % loose)
+	camps.load_state(camps.save_state())
+	var after: Dictionary = camps.get_camp(str(c2.id))
+	check(after.built.size() == c2.built.size(), "the walls it built survive save/load (%d)" % after.built.size())
+	after.won = true
+	var kept: int = after.built.size()
+	after.build_at = 1.0
+	camps.tick(every + 1.0)
+	check(after.built.size() == kept, "a won camp builds nothing more (%d)" % after.built.size())
 	main.free()
 	Village.forced = -1
-	finish("settlement build stage 1")
+	finish("settlement build (stages 1-2)")

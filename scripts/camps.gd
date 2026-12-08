@@ -27,6 +27,7 @@ const BUILDING_DIR := "res://assets/sprites/buildings/"
 const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
 const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
 const COL_SHADE := Color("1a1420")
+const NO_CELL := Vector2i(-9999, -9999)   ## "no cell fits" return of _free_land_cell
 
 var town: RefCounted              ## town.gd
 var cfg: Dictionary = {}
@@ -202,6 +203,49 @@ func land_cells(c: Vector2) -> Array:
 	return out
 
 
+## Stage 2 (docs/SETTLEMENTS_PLAN.md): a settlement grows its base one piece at
+## a time, walls first, joined to its hall or to the wall before it.
+## Returns true when something was placed (so the clock can restart).
+func _build_next(c: Dictionary) -> bool:
+	if c.get("built", []).size() >= Bots.max_buildings():
+		return false
+	var t: Dictionary = town.catalog.get_type("wall")
+	if t.is_empty():
+		return false
+	var cell := _free_land_cell(c)
+	if cell == NO_CELL:
+		return false
+	if town.model.place("wall", cell, t.size) == GridModel.NO_BUILDING:
+		return false
+	c.built.append({"type": "wall", "cell": cell})
+	town.army.rebuild_nav()
+	return true
+
+
+## A free tile of the camp's own land that touches the piece built last (the
+## hall for the first wall), nearest the centre first, so the base grows as one
+## connected run instead of a scatter of single blocks.
+func _free_land_cell(c: Dictionary) -> Vector2i:
+	var land := land_cells(c.center)
+	var anchors: Array = []
+	if not c.get("built", []).is_empty():
+		anchors.append(c.built[c.built.size() - 1].cell)
+	else:
+		anchors = town.model.footprint(c.origin, Vector2i(2, 2))
+	var best := NO_CELL
+	var best_d := INF
+	for a in anchors:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var cell: Vector2i = a + d
+			if not land.has(cell) or not town.model.is_free(cell):
+				continue
+			var dist := Vector2(cell).distance_squared_to(c.center)
+			if dist < best_d:
+				best_d = dist
+				best = cell
+	return best
+
+
 ## Puts camp `c` on the map (hall terrain, leash, patrol), with fresh guards
 ## if `spawn`. Growing map chat (step 6): only the hall's 4 tiles are set
 ## again in the army's grids (the full rebuild it did took ~36 ms per camp at
@@ -344,6 +388,11 @@ func tick(delta: float) -> void:
 			if c.calm >= float(cfg.get("calm_after", 10)):
 				c.calm = 0.0
 				_set_hostile(c, false)
+		# Stage 2 (docs/SETTLEMENTS_PLAN.md): the base grows on its own clock,
+		# and the difficulty sets how often (Bots.build_every()).
+		c["build_at"] = float(c.get("build_at", 0.0)) - step
+		if float(c.build_at) <= 0.0:
+			c.build_at = Bots.build_every() if _build_next(c) else 0.0
 
 
 ## Camps of a grown map's newer land (those with a "mult") sleep while calm,
