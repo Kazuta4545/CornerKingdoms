@@ -513,6 +513,8 @@ func test_need_text() -> void:
 	var why: String = eco.need_text(cat.get_type("woodcutter"))
 	check(why == "a grown tree within 3 tiles", "Woodcutter reason: '%s'" % why)
 	check(why.find("tree") >= 0, "the reason names the tree")
+	var lines: Array = Array(eco.type_details(cat.get_type("woodcutter")))
+	check(lines.has("Must have a grown tree within 3 tiles"), "the hover details say what it waits on: '%s'" % str(lines))
 	check(eco.need_text(cat.get_type("quarry")).find("tree") == -1, "a Quarry's reason does not mention a tree")
 
 

@@ -642,6 +642,10 @@ func type_details(type: Dictionary) -> PackedStringArray:
 		lines.append("Must touch a %s" % catalog.get_type(type.needs_adjacent).get("name", type.needs_adjacent))
 	elif type.get("needs_near") is Dictionary:
 		lines.append("Must be within %d tiles of a %s" % [int(type.needs_near.get("tiles", 0)), _near_name(type.needs_near)])
+	if str(type.get("needs_source", "")) != "" and source_need_text.is_valid():
+		var src := str(source_need_text.call(type))
+		if src != "":
+			lines.append("Must have %s" % src)   # the last rule a building waits on (a tree for a Woodcutter)
 	var w := int(type.get("workers", 0))
 	if w > 0 and jobs and jobs.job_of(type) != "":
 		lines.append("Jobs: %d %s slot%s" % [w, jobs.job_name(jobs.job_of(type)).to_lower(), "" if w == 1 else "s"])
