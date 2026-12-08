@@ -1,7 +1,7 @@
 extends "res://tests/test_base.gd"
 ## The 4x4 Storehouse and the Woodcutter rule, headless, with the real data.
-## Village mode (the 4x4, cost 10W, +200 storage, a Woodcutter works within 6
-## tiles of a Storehouse) and the plain catalog every old suite and sim sees
+## Village mode (the 4x4, cost 10W, +200 storage; a Woodcutter needs only a tree,
+## no Storehouse distance) and the plain catalog every old suite and sim sees
 ## (1x1, 10W, +50, a Woodcutter must touch it). The optional trees hook:
 ## Economy.source_check(info) -> bool, asked only by buildings with a
 ## "needs_source" key (the Woodcutter: "tree"); unset = always true.
@@ -115,49 +115,30 @@ func test_remove_and_refund() -> void:
 
 
 func test_woodcutter_near() -> void:
-	print("Woodcutter rule: within 6 tiles of a Storehouse (village)")
+	print("Woodcutter rule: a tree, and no Storehouse distance any more (village)")
 	var w := t("woodcutter")
-	check(not w.has("needs_adjacent") and w.needs_near.tiles == 6 and w.needs_near.types.has("storehouse"), "data: needs_near 6 tiles, no needs_adjacent")
-	check(w.get("needs_source", "") == "tree", "data: needs_source tree")
-	var cases := {
-		"touching (gap 1)": [Vector2i(12, 10), true], "gap 6, right": [Vector2i(17, 10), true], "gap 7, right": [Vector2i(18, 10), false],
-		"gap 6, left": [Vector2i(4, 10), true], "gap 7, left": [Vector2i(3, 10), false],
-		"gap 6, above": [Vector2i(10, 4), true], "gap 7, above": [Vector2i(10, 3), false],
-		"gap 6, below": [Vector2i(10, 17), true], "gap 7, below": [Vector2i(10, 18), false],
-		"gap 6, diagonal": [Vector2i(17, 17), true], "gap 7, diagonal": [Vector2i(18, 18), false],
-		"far away": [Vector2i(40, 30), false],
-	}
-	for label in cases:
+	check(not w.has("needs_adjacent") and not w.has("needs_near"), "data: no Storehouse rule at all, neither next to it nor within 6")
+	check(w.get("needs_source", "") == "tree", "data: needs_source tree (the tree is the only rule left)")
+	for at in [Vector2i(12, 10), Vector2i(18, 10), Vector2i(10, 3), Vector2i(40, 30)]:
 		var e := fresh()
 		place(e, "storehouse", Vector2i(10, 10))
-		var c: Array = cases[label]
-		var why := place(e, "woodcutter", c[0])
-		var id := e.model.building_at(c[0])
-		check(why == "" and e.is_active(id) == c[1], "%s: %s" % [label, "works" if c[1] else "idle"])
+		var why := place(e, "woodcutter", at)
+		check(why == "" and e.is_active(e.model.building_at(at)),
+			"a Woodcutter at %s works, however far the Storehouse is" % str(at))
 	var e := fresh(true, 3)
-	place(e, "storehouse", Vector2i(10, 10))
-	place(e, "woodcutter", Vector2i(16, 10))
+	place(e, "woodcutter", Vector2i(18, 10))
 	e.jobs.set_count("woodcutter", 1)
-	check(near(e.production_rates().wood, float(w.produces.wood)), "a staffed Woodcutter 5 tiles away makes wood")
-	e.try_remove(Vector2i(10, 10))
-	check(near(e.production_rates().wood, 0.0), "without the Storehouse it stops")
-	place(e, "storehouse", Vector2i(22, 10))   # gap to (16,10): 22 - 16 = 6
-	check(near(e.production_rates().wood, float(w.produces.wood)), "a new Storehouse 6 tiles on the other side: it works again")
-	var one := fresh(true, 3)
-	place(one, "woodcutter", Vector2i(18, 10))
-	one.jobs.set_count("woodcutter", 1)
-	check(near(one.production_rates().wood, 0.0), "no Storehouse at all: idle")
-	# Walls and roads between them change nothing (distance, not walking).
+	check(near(e.production_rates().wood, float(w.produces.wood)), "no Storehouse at all: a staffed Woodcutter still makes wood")
+	# Walls and roads around it change nothing (the tree rule looks at tiles, not walking).
 	var walled := fresh()
-	place(walled, "storehouse", Vector2i(10, 10))
 	for y in range(8, 17):
 		place(walled, "wall", Vector2i(16, y))
 	place(walled, "woodcutter", Vector2i(17, 10))
-	check(walled.is_active(walled.model.building_at(Vector2i(17, 10))), "a wall in between does not stop it (looks only: carriers need a way, production does not)")
+	check(walled.is_active(walled.model.building_at(Vector2i(17, 10))), "a wall between it and the rest of the town does not stop it")
 
 
 func test_legacy_counts() -> void:
-	print("the legacy Small storehouse counts for the rule")
+	print("the legacy Small storehouse: +50 storage, and no rule left to meet")
 	var e := fresh()
 	place(e, "small_storehouse", Vector2i(30, 10))
 	check(near(e.storage_capacity(), 150.0), "+50 storage")
@@ -166,7 +147,7 @@ func test_legacy_counts() -> void:
 	place(e, "woodcutter", Vector2i(37, 10))
 	check(e.is_active(e.model.building_at(Vector2i(31, 10))), "touching it: works")
 	check(e.is_active(e.model.building_at(Vector2i(36, 10))), "6 tiles from it: works")
-	check(not e.is_active(e.model.building_at(Vector2i(37, 10))), "7 tiles from it: idle")
+	check(e.is_active(e.model.building_at(Vector2i(37, 10))), "7 tiles from it: works too (no distance rule)")
 
 
 func test_hook() -> void:
@@ -196,10 +177,11 @@ func test_hook() -> void:
 	check(not e.is_active(wc), "the same hook flips with its answer")
 	e.source_check = Callable()
 	check(e.is_active(wc), "unset again: it works")
-	# Both rules apply: far from the Storehouse is idle even when the hook says yes.
+	# With the Storehouse rule gone, a hook that says yes is the only thing a
+	# Woodcutter at the far end of the map needs.
 	e.source_check = func(_info: Dictionary) -> bool: return true
 	place(e, "woodcutter", Vector2i(30, 30))
-	check(not e.is_active(e.model.building_at(Vector2i(30, 30))), "the distance rule still applies when the hook says yes")
+	check(e.is_active(e.model.building_at(Vector2i(30, 30))), "the source hook alone keeps a Woodcutter working, however far from the town")
 
 
 func test_hook_plain() -> void:
@@ -218,13 +200,13 @@ func test_texts() -> void:
 	print("texts (village)")
 	var e := fresh(true, 1)
 	var lines := Array(e.type_details(t("woodcutter")))
-	check(lines.has("Must be within 6 tiles of a Storehouse"), "Woodcutter details: '%s'" % str(lines))
+	check(not lines.has("Must be within 6 tiles of a Storehouse"), "Woodcutter details no longer name a Storehouse: '%s'" % str(lines))
 	var sl := Array(e.type_details(t("storehouse")))
 	check(sl.has("Storehouse  2x2") and sl.has("Storage +200 each") and sl.has("Cost: 10W"), "Storehouse details: %s" % str(sl))
-	check(e.type_summary(t("woodcutter")).contains("near Storehouse") and not e.type_summary(t("woodcutter")).contains("by Storehouse"), "summary: '%s'" % e.type_summary(t("woodcutter")))
+	check(not e.type_summary(t("woodcutter")).contains("near Storehouse") and not e.type_summary(t("woodcutter")).contains("by Storehouse"), "summary: '%s'" % e.type_summary(t("woodcutter")))
 	check(e.type_summary(t("storehouse")).contains("+200 store"), "Storehouse summary: '%s'" % e.type_summary(t("storehouse")))
-	check(e.need_text(t("woodcutter")) == "a Storehouse within 6 tiles" and e.need_text(t("farm")) == "", "need_text")
-	# Auto says the same thing when a Woodcutter stands too far away.
+	check(e.need_text(t("woodcutter")) == "" and e.need_text(t("farm")) == "", "need_text")
+	# Auto now offers the Woodcutter's slot wherever it stands.
 	var f := fresh(true, 2)
 	place(f, "farm", Vector2i(2, 2))
 	place(f, "woodcutter", Vector2i(30, 30))
@@ -235,8 +217,9 @@ func test_texts() -> void:
 	f.resources.stock["stone"] = 80.0
 	f.resources.stock["gold"] = 80.0
 	f.jobs.set_count("farmer", 1)
+	check(f.jobs.slots("woodcutter") == 1, "a Woodcutter far from any Storehouse offers its slot (%d)" % f.jobs.slots("woodcutter"))
 	var res: Dictionary = f.jobs.auto.run(f)
-	check(res.reason == "inactive" and res.text == "Woodcutter needs a Storehouse within 6 tiles", "Auto: '%s'" % res.text)
+	check(int(res.assigned.get("woodcutter", 0)) == 1, "Auto gives the idle villager the Woodcutter job ('%s')" % res.text)
 	var hints = JSON.parse_string(FileAccess.get_file_as_string("res://data/hints.json"))
 	var wood_hint := ""
 	for h in hints.hints:

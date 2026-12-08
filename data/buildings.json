@@ -29,7 +29,7 @@
     { "id": "woodcutter", "impress": 0.5, "hp": 20, "name": "Woodcutter", "size": [1, 1], "color": "#2e7d32",
       "cost": { "wood": 10, "food": 5 }, "workers": 1, "job": "woodcutter", "produces": { "wood": 0.3 },
       "needs_adjacent": "storehouse", "needs_source": "tree",
-      "village": { "needs_adjacent": null, "needs_near": { "types": ["storehouse", "small_storehouse"], "tiles": 6 },
+      "village": { "needs_adjacent": null,
                    "carries": "log" } },
     { "id": "quarry", "impress": 0.8, "hp": 50, "name": "Quarry", "size": [2, 2], "color": "#9e9e9e",
       "cost": { "wood": 25, "food": 10 }, "workers": 2, "job": "miner", "produces": { "stone": 0.25 },

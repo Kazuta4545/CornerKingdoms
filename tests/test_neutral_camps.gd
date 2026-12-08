@@ -196,7 +196,7 @@ func _test_hit() -> void:
 		var picks: Dictionary = main.army._nearest_foe(cave_enemy, 999 * TILE)
 		check(picks.get("side", "player") != "neutral", "cave enemies never pick camp guards")
 	else:
-		check(true, "cave enemies never pick camp guards")
+		print("  note: no cave enemy on this map, the pick rule was not asked")
 	main.army.kill(s)
 	run(12.0)
 	check(not c.hostile, "calm again")

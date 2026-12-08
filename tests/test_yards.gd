@@ -245,10 +245,11 @@ func test_scene() -> void:
 	check(main.economy.try_remove(Vector2i(21, 22)) == "", "first Storehouse removed")
 	piles = main.view.yard_piles()
 	check(piles.all(func(p): return p.id == second) and piles.any(func(p): return p.res == "wood" and p.step == 5), "its piles are gone; the second now holds the Wood first (full)")
-	# the view draws it all without errors, and a hit flash too
+	# the view draws it all without errors, and a hit flash too (the redraw is the
+	# check: a bad pile on a removed yard raises a SCRIPT ERROR, headless has no
+	# pixels to read)
 	main.view.queue_redraw()
 	await frames(3)
-	check(true, "drawn")
 	main.free()
 
 

@@ -9,8 +9,8 @@ extends Node2D
 ## again (walkable, buildable) and the Woodcutter rests `rest_seconds` (hauling
 ## the logs) before the next tree.
 ##
-## Woodcutters plant a forest. Every staffed Woodcutter whose Storehouse rule
-## (its needs_near) is met plants a sapling every plant_seconds on a free tile
+## Woodcutters plant a forest. Every staffed Woodcutter whose needs_near rule
+## (no type carries one today) is met plants a sapling every plant_seconds on a free tile
 ## within tree_radius (deterministic: map id + building id + a counter) while
 ## fewer than max_trees_near trees of any stage stand in that radius. A sapling
 ## becomes young at half grow_seconds and grown at grow_seconds. Saplings and
@@ -341,8 +341,8 @@ func _reach_of(id: int, info: Dictionary) -> Array:
 	return _reach[id]
 
 
-## The Storehouse half of a Woodcutter's gate (its needs_near), WITHOUT the
-## tree half, so a Woodcutter can replant a bare spot (economy.is_active also
+## The needs_near half of a building's gate (no type carries one today), WITHOUT
+## the tree half, so a Woodcutter can replant a bare spot (economy.is_active also
 ## asks for a tree). Same rule as economy._near_type: Chebyshev gap in tiles.
 func _near_ok(id: int, info: Dictionary) -> bool:
 	if _near_rev != model.buildings_revision:

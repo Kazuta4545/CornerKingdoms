@@ -1,5 +1,21 @@
 # Corner Kingdoms: progress
 
+## Woodcutter rule removed, villagers verified, QA nits (2026-12-08, Hermes/DeepSeek)
+
+Jamie: "remove the need for a woodcutter to be near a storehouse" and "make sure villagers are properly walking across paths and not glitching out or getting stuck in buildings", plus a pass over the QA report's remaining nits.
+
+### Done
+- **The rule is gone (village mode).** `data/buildings.json`: the Woodcutter's `"village"` block keeps `"needs_adjacent": null` and `"carries": "log"` and no longer carries `needs_near` (was `storehouse` / `small_storehouse` within 6 tiles). A Woodcutter now works wherever a grown tree is within 3 tiles (`needs_source`), however far the Storehouse is. Its carrier still walks the load to the cheapest reachable depot, so distance costs time, and a Woodcutter walled off from every depot still pauses on "No path to a Storehouse" (the carry rule, not the old distance rule). The plain (non-village) catalog keeps `needs_adjacent: "storehouse"`; no shipped build uses it.
+- **Texts follow the rule.** A tree-less Woodcutter's need text is now "a grown tree within 3 tiles" (no Storehouse half); the details panel, the type summary and the Auto reason lose the Storehouse line. `trees.gd` plants wherever a Woodcutter stands. README and `build/PLAY.txt` state the tree rule.
+- **Tests re-encode the new spec.** `test_storehouse`: the Woodcutter works at any distance (4 positions), with no Storehouse at all, and behind a wall; the legacy Small storehouse keeps its +50 storage but gates nothing; the Auto check asserts the far Woodcutter's slot is offered and filled. `test_trees`: a Woodcutter far from the Storehouse plants saplings. `test_carriers`: a far Woodcutter works and carries; the trees hook is the only "not working" state left. Totals after: `test_storehouse` 71, `test_trees` 114, `test_carriers` 135, all 0 failed.
+- **Villagers: new guard suite** `tests/test_village_walking.gd` (20 checks) on a real `Main` village: a villager walks House -> Farm for 40 s and never stands on a solid tile; a road two rows off the straight line wins (>= 4 road tiles on the route, `speed_at` doubles there); several villagers run 120 s with 0 solid-tile samples, 0 off-map samples and no outside villager still for >= 1 s; a Pond dropped on a walking villager's route re-plans it, nobody stands on the Pond. Proven able to fail: with the re-plan removed on building placement "nobody stands on the Pond" fails (40 samples); with `WALK_SPEED = 0` the stall check fails at 119.97 s.
+- **No walking bug found in the shipped code** beyond that: the 2026-12-06 villager fixes hold. One quirk is documented, not changed: when a House and its workplace share a door tile the path is 1 tile and the villager stays indoors (drawn only while outside), which is correct but looks like an idle workplace.
+- **QA nits.** The five `check(true, ...)` notes that could never fail are gone (`test_big_map`, `test_yards`, and the three conditional `else` branches in `test_neutral_camps` / `test_raids` / `test_tutorial_quests` now print a note instead of counting a pass); the four history comments cite the rule, not the incident (`main.gd`, `save_game.gd`, `army.gd`, `grid_view.gd`); `storehouse_note` builds its plurals through `_plural()`. The `impress_meter.hovered` nit was wrong: `village.gd:73` connects it (`_show_impress`), so the signal stays.
+
+### Decisions
+- The `needs_near` data key and its `economy` support stay (data-driven; one type could use it later). Only the Woodcutter's use of it is removed.
+- The sims' "resources still in use at exit" lines are engine teardown noise from the static sprite caches; clearing statics at exit risks a crash on quit, so they stay and the suites/sims are judged on rc and `SCRIPT ERROR`.
+
 ## Barracks pull and wolf plan (2026-12-07, Hermes/DeepSeek)
 
 Goal: an army is made by clicking a Barracks / Archery Range, clicking it again, then dragging: the distance sets the count, the men are paid for and queued at that building, and the flag fills as they train. The ring gesture is gone; a flag is disbanded by dragging it onto its own military building. Plus a design-only wolf creature plan (no code).

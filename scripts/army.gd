@@ -1182,8 +1182,8 @@ func load_state(s: Dictionary) -> void:
 	for u in s.get("units", []):
 		var d: Dictionary = u
 		if not defs.has(str(d.kind)):
-			# Unknown type (edited file, removed unit type): leave it out rather
-			# than run it with made-up default stats (review #12).
+			# Unknown type (edited file, a unit type that no longer exists): leave
+			# it out rather than run it with made-up default stats.
 			push_warning("army: skipped saved unit %s of unknown type '%s'" % [d.uid, d.kind])
 			continue
 		if str(d.get("side", "")) == "player":

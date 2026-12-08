@@ -434,8 +434,8 @@ func _process(delta: float) -> void:
 		if _message_left <= 0.0:
 			_show_selection_status()
 	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL and touch.finger_count() == 0:
-		# (not while a finger is down: it would say "Tiles blocked" for the
-		# building the tap just put there, and stay after the finger lifts; N6)
+		# (not while a finger is down: the status line would describe the
+		# building the tap just put there and could stay after the finger lifts)
 		var why: String = view.hover_reason()
 		toolbar.set_status(economy.type_summary(_selected) if why == "" else why)
 	elif dungeons and dungeons.viewing == "" and not view.has_tool():
@@ -1024,17 +1024,23 @@ func add_storehouse_report(r: Dictionary) -> void:
 	storehouse_report.legacy += int(r.get("legacy", 0))
 
 
-## "Loaded: 2 Storehouses grew to 4x4" (or "" when the load touched none).
+## "Loaded: 2 Storehouses grew to 4x4" (or "Loaded: 3 Storehouses stay small",
+## or both, or "" when the load touched none).
 func storehouse_note() -> String:
 	var up := int(storehouse_report.upgraded)
 	var small := int(storehouse_report.legacy)
 	if up == 0 and small == 0:
 		return ""
 	if small == 0:
-		return "Loaded: %d Storehouse%s grew to 4x4" % [up, "" if up == 1 else "s"]
+		return "Loaded: %s grew to 4x4" % _plural(up, "Storehouse")
 	if up == 0:
-		return "Loaded: %d Storehouse%s stay%s small" % [small, "" if small == 1 else "s", "s" if small == 1 else ""]
+		return "Loaded: %s %s small" % [_plural(small, "Storehouse"), "stays" if small == 1 else "stay"]
 	return "Loaded: %d grew to 4x4, %d stay%s small" % [up, small, "s" if small == 1 else ""]
+
+
+## "1 Storehouse" / "2 Storehouses".
+static func _plural(n: int, word: String) -> String:
+	return "%d %s%s" % [n, word, "" if n == 1 else "s"]
 
 
 ## Nearest free top-left for a `size` footprint to sit at: rings of 1..3 tiles

@@ -181,16 +181,16 @@ func test_planting_rules() -> void:
 	trees.tick(float(trees.cfg.plant_seconds) * float(trees.cfg.max_trees_near + 2))
 	var b: Array = trees.trees.map(func(e): return e.tile)
 	check(a == b, "deterministic: same tiles on every run")
-	# a Woodcutter with no Storehouse in reach does not plant
+	# a Woodcutter plants wherever it stands: the Storehouse distance rule is gone
 	make_harness()
 	trees.clear()
 	var far: int = model.place("woodcutter", Vector2i(2, 2), Vector2i(1, 1))
 	eco.jobs.set_count("woodcutter", 2)
 	trees.tick(float(trees.cfg.plant_seconds) * 3.0)
 	var near_far: Array = trees.trees.filter(func(e): return TreesScript.gap(info_at(Vector2i(2, 2)), e.tile) <= trees.radius())
-	check(near_far.is_empty(), "no Storehouse near the far Woodcutter: it plants nothing")
+	check(near_far.size() > 0, "a Woodcutter far from the Storehouse plants around itself (%d saplings)" % near_far.size())
 	var near_near: Array = trees.trees.filter(func(e): return TreesScript.gap(info_at(Vector2i(25, 22)), e.tile) <= trees.radius())
-	check(near_near.size() > 0, "...while the one beside the Storehouse does (%d)" % near_near.size())
+	check(near_near.size() > 0, "...and so does the one beside the Storehouse (%d)" % near_near.size())
 	check(far > 0, "a second Woodcutter exists")
 
 
@@ -505,12 +505,13 @@ func test_save_hits() -> void:
 	check(t2.trees.size() == 2, "both trees back (%d)" % t2.trees.size())
 
 
-## The Auto panel's reason for an idle Woodcutter names the Storehouse and the tree.
+## The Auto panel's reason for an idle Woodcutter names the tree (the Storehouse
+## distance rule is gone).
 func test_need_text() -> void:
 	print("the reason text names the tree")
 	make_harness()
 	var why: String = eco.need_text(cat.get_type("woodcutter"))
-	check(why == "a Storehouse within 6 tiles and a grown tree within 3 tiles", "Woodcutter reason: '%s'" % why)
+	check(why == "a grown tree within 3 tiles", "Woodcutter reason: '%s'" % why)
 	check(why.find("tree") >= 0, "the reason names the tree")
 	check(eco.need_text(cat.get_type("quarry")).find("tree") == -1, "a Quarry's reason does not mention a tree")
 

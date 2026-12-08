@@ -38,8 +38,8 @@ const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
 ## The same for a finger (the press came from "emulate mouse from touch"): a
 ## thumb wanders several css px between touching and lifting, which is 3+ game
-## px at phone scales, so a tap on a building turned into an empty box select
-## (Jamie's iPhone, 2026-12-06: the Barracks did not open).
+## px at phone scales, so a tap on a building would turn into an empty box
+## select and the building would not open.
 const CLICK_SLOP_TOUCH := 8.0
 const WalkersScript := preload("res://scripts/walkers.gd")
 const CarriersScript := preload("res://scripts/carriers.gd")

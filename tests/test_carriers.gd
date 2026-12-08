@@ -422,16 +422,31 @@ func test_not_working_waits() -> void:
 	print("only active producers get a carrier; one that stops working keeps it inside")
 	var r := rig()
 	put(r, "storehouse", Vector2i(10, 10))
-	var far := put(r, "woodcutter", Vector2i(24, 10))   # 10 tiles from the Storehouse: outside the 6-tile rule
+	var far := put(r, "woodcutter", Vector2i(24, 10))   # far from the Storehouse: no rule stops it any more
 	staff(r, "woodcutter", 1)
-	check(not r.economy.is_working(far) and r.economy.jobs.filled(far) == 0, "fixture: the far Woodcutter does not work and has no villager")
-	check(r.carriers.carriers.is_empty(), "so it has no carrier")
-	var near_cutter := put(r, "woodcutter", Vector2i(16, 10))   # inside the rule
+	check(r.economy.is_working(far) and r.economy.jobs.filled(far) == 1, "fixture: a Woodcutter far from the Storehouse works")
+	check(r.carriers.carriers.size() == 1 and int(r.carriers.carriers[0].src) == far,
+		"so it gets a carrier of its own (the walk is just longer)")
+	# The trees hook is the only rule left: no tree -> not working -> no carrier.
+	r.economy.source_check = func(_info): return false
 	staff(r, "woodcutter", 2)
-	check(r.economy.is_working(near_cutter), "fixture: the near Woodcutter works")
-	check(r.carriers.carriers.size() == 1 and r.carriers.carriers[0].src == near_cutter and r.carriers.carriers[0].item == "log", "the near one carries a log")
-	var c: Dictionary = r.carriers.carriers[0]
-	# The trees hook (later feature): no tree -> not working -> the carrier stays inside.
+	check(not r.economy.is_working(far) and r.economy.jobs.filled(far) == 0, "fixture: source_check says no tree: not working")
+	check(r.carriers.carriers.is_empty(), "and it loses its carrier")
+	var near_cutter := put(r, "woodcutter", Vector2i(16, 10))
+	r.economy.source_check = Callable()
+	staff(r, "woodcutter", 2)
+	check(r.economy.is_working(near_cutter), "fixture: the new Woodcutter works (a tree within 3)")
+	check(r.carriers.carriers.size() == 2, "both Woodcutters carry a log (%d)" % r.carriers.carriers.size())
+	var c: Dictionary = {}
+	for k in r.carriers.carriers:
+		if int(k.src) == near_cutter:
+			c = k
+	check(not c.is_empty() and c.item == "log", "one of them is the new one, carrying a log")
+	if c.is_empty():
+		r.carriers.free()
+		r.walkers.free()
+		return
+	# No tree again: the carrier stays inside.
 	r.economy.source_check = func(_info): return false
 	check(not r.economy.is_working(near_cutter), "fixture: source_check says no tree: not working")
 	c.wait = 0.05

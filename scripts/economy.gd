@@ -8,7 +8,8 @@ extends RefCounted
 ##   needs_adjacent (type id that must touch it edge to edge to produce),
 ##   needs_near {"types": [ids], "tiles": n} (a building of one of those types
 ##   within n tiles: the gap from this tile to its nearest tile is at most n, any
-##   direction, diagonals included; village mode's Woodcutter), needs_source
+##   direction, diagonals included; no building type carries the rule today, the
+##   data key and the rules stay so a future type can), needs_source
 ##   (a name for the optional `source_check` hook below).
 ## Optional (all default to "off" when missing, so older data still works):
 ##   economy.base_storage       cap for every resource (missing = no cap)
@@ -334,9 +335,9 @@ func _compute_active(id: int) -> bool:
 	return true
 
 
-## "a Storehouse next to it" / "a Storehouse within 6 tiles and a tree within 3
-## tiles" / "" (the rules a building waits on; the source half comes from the
-## source_need_text hook, so a Woodcutter with no tree says so).
+## "a Storehouse next to it" / "a tree within 3 tiles" / "" (the rules a building
+## waits on; the source half comes from the source_need_text hook, so a
+## Woodcutter with no tree says so).
 func need_text(type: Dictionary) -> String:
 	var parts: Array = []
 	if type.has("needs_adjacent"):

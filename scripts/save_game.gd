@@ -354,9 +354,9 @@ static func _plant_ok(d) -> bool:
 	return true
 
 
-## Checks one level deeper than the keys above (review #14 / N2): every value
-## apply_save() reads with a fixed type. Keys may be missing where the game
-## has a default (a version 1 file upgrades to empty raids / research).
+## Checks one level deeper than the keys above: every value apply_save() reads
+## with a fixed type. Keys may be missing where the game has a default (a
+## version 1 file upgrades to empty raids / research).
 static func _num(v) -> bool:
 	return v is int or v is float
 

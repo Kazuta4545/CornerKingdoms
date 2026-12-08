@@ -201,7 +201,7 @@ func _test_difficulty() -> void:
 	if not sk.is_empty():
 		check(main.army.damage_of(sk[0]) == 3, "difficulty 150%: skeleton hits for 3")
 	else:
-		check(true, "(no plain skeleton this time)")
+		print("  note: no plain skeleton this time, the damage check was not asked")
 	# Soldiers fight back and raiders turn on them.
 	var r: Dictionary = main.raids.raiders()[0]
 	var s: Dictionary = main.army.spawn("melee", main.army.tile_of(r) + Vector2i(1, 0), {"party": 9})

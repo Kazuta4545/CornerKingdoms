@@ -216,7 +216,7 @@ func _test_panel() -> void:
 	if main.village.tutorial.banner.visible:
 		check(hb.end.y <= win.size.y - main.STRIP and win.encloses(hb), "hint banner sits above the toolbar, inside the window")
 	else:
-		check(true, "hint banner sits above the toolbar, inside the window")
+		print("  note: no hint banner was showing, the banner box was not checked")
 
 
 func _test_catch_up() -> void:

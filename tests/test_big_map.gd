@@ -570,7 +570,8 @@ func _test_piles() -> void:
 	check(placed_ok and piles.all(func(p): return p.at.x < 0), "each pile on its pallet at negative world pixels, inside the 64 x 64 yard")
 	main.view.queue_redraw()
 	await frames(2)
-	check(true, "the view draws them")
+	# The redraw itself is the check: a bad pile rect or a missing sprite
+	# raises a SCRIPT ERROR and the suite fails. Headless has no pixels to read.
 	main.economy.base_storage = -1.0
 	main.economy.update_caps()
 	for r in ["food", "wood", "stone", "gold"]:

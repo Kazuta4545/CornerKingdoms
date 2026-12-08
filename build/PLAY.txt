@@ -19,5 +19,5 @@ C: switch city / found a Settlement after every cave is cleared.
 Esc > Achievements: your achievements, Reset hints.
 Shift + right click: queue waypoints, soldiers walk the route in order (touch: two-finger hold).
 Walls: soldiers climb and walk along walls (Archers get +1 range). Stone Wall, Gate and Watchtower unlock in the Research tech tree (tabs Tier 1 / 2 / 3).
-Woodcutters need a tree near a Storehouse; trees regrow after being chopped. V: People panel (send villagers to work, Auto).
+Woodcutters need a grown tree within 3 tiles (a Storehouse can be anywhere); trees regrow after being chopped. V: People panel (send villagers to work, Auto).
 North Burrow raiders attack from the top of the map; clear every cave and the land grows.
