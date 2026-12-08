@@ -4069,5 +4069,21 @@ change. Do not start pacing or the menu until these are answered.
 - **Pacing:** enemy bot -> run both playstyles; AI player -> the good-player style. Measure on
   **ashfall_caldera only**.
 
+## Settlements build their own base — stage 1 done (2026-12-07)
+
+Staged plan: `docs/SETTLEMENTS_PLAN.md` (6 stages, one session each; prompts in
+`C:\Users\jamie\prompts\ck-settlements\01-state.md` ... `06-tune-and-prove.md`).
+
+Stage 1 (state + data, no visible change): a camp dict now carries `built` (`[{type, cell}]`) and
+`build_at` (seconds to its next build), both saved in `save_state()` and restored in
+`load_state()`; an older save without the keys loads with `built == []` and a fresh clock.
+Difficulty ladder for growth: `data/bots.json` `build_every` 240/150/90 s and `max_buildings`
+6/12/20 for beginner/intermediate/expert, read through `Bots.build_every()` /
+`Bots.max_buildings()` (150 s / 12 = today, so Intermediate lists nothing).
+
+Tests: new `tests/test_settlement_build.gd` 10 passed, 0 failed (red first: the keys did not
+exist). `test_bots` 34/0, `test_neutral_camps` 57/0. Nothing places a building yet — that is
+stage 2 (`02-walls.md`).
+
 
 

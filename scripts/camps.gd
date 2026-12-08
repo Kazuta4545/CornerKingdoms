@@ -118,7 +118,8 @@ func place_land(k: int, scan: Rect2i, old_land: Rect2i, want: int, mult: float) 
 		if not ok:
 			continue
 		var camp := {"id": next_id(), "name": str(names[(rng.randi() + camps.size()) % names.size()]),
-			"origin": o, "center": c, "hostile": false, "won": false, "calm": 0.0, "paid": {}}
+			"origin": o, "center": c, "hostile": false, "won": false, "calm": 0.0, "paid": {},
+			"built": [], "build_at": Bots.build_every()}
 		if mult != 1.0:
 			camp["mult"] = mult
 		_add_camp(camp, true)
@@ -208,6 +209,10 @@ func land_cells(c: Vector2) -> Array:
 ## load_state() still ends with one full rebuild (clear_all() leaves old hall
 ## tiles to it).
 func _add_camp(c: Dictionary, spawn: bool) -> void:
+	if not c.has("built"):
+		c["built"] = []                    # older save / a camp made before stage 1
+	if not c.has("build_at"):
+		c["build_at"] = Bots.build_every()
 	camps.append(c)
 	if c.won or c.get("lost", false):
 		return
@@ -445,7 +450,8 @@ func save_state() -> Array:
 	for c in camps:
 		var e := {"id": c.id, "name": c.name, "origin": c.origin, "center": c.center,
 			"hostile": c.hostile, "won": c.won, "lost": c.get("lost", false),
-			"calm": c.calm, "paid": c.paid.duplicate()}
+			"calm": c.calm, "paid": c.paid.duplicate(),
+			"built": c.get("built", []).duplicate(true), "build_at": float(c.get("build_at", 0.0))}
 		if c.has("mult"):
 			e["mult"] = c.mult   # save version 8: a camp of a grown map's newer land
 		out.append(e)
@@ -467,7 +473,9 @@ func load_state(list) -> void:
 		var c := {"id": str(s.id), "name": str(s.get("name", "Camp")), "origin": s.origin,
 			"center": s.center, "hostile": bool(s.get("hostile", false)), "won": bool(s.get("won", false)),
 			"lost": bool(s.get("lost", false)), "calm": float(s.get("calm", 0.0)),
-			"paid": Dictionary(s.get("paid", {}))}
+			"paid": Dictionary(s.get("paid", {})),
+			"built": Array(s.get("built", [])).duplicate(true),
+			"build_at": float(s.get("build_at", Bots.build_every()))}
 		if s.has("mult"):
 			c["mult"] = float(s.mult)
 		_add_camp(c, false)

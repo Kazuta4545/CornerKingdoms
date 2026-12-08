@@ -5,11 +5,13 @@
     {"id": "none", "name": "No bot", "raids": false, "clan": false},
     {"id": "beginner", "name": "Beginner", "raids": true, "clan": true,
       "first_raid": 600, "interval": 300, "minimum_interval": 150,
-      "party_size": 1, "maximum_party": 3, "interval_step": 18},
+      "party_size": 1, "maximum_party": 3, "interval_step": 18,
+      "build_every": 240, "max_buildings": 6},
     {"id": "intermediate", "name": "Intermediate", "raids": true, "clan": true},
     {"id": "expert", "name": "Expert", "raids": true, "clan": true,
       "first_raid": 180, "interval": 90, "minimum_interval": 45,
       "party_size": 3, "maximum_party": 9, "party_step": 1,
-      "interval_step": 6, "progress_every": 180}
+      "interval_step": 6, "progress_every": 180,
+      "build_every": 90, "max_buildings": 20}
   ]
 }

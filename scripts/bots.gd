@@ -15,6 +15,8 @@ extends RefCounted
 ## "intermediate" and a missing file both behave like the game does today.
 
 const PATH := "res://data/bots.json"
+const DEFAULT_BUILD_EVERY := 150.0   ## s between a settlement's builds (Intermediate)
+const DEFAULT_MAX_BUILDINGS := 12    ## how many a settlement may put up (Intermediate)
 
 ## The level in force. Set from SettingsStore at boot and by the start screen.
 static var level := "intermediate"
@@ -78,6 +80,19 @@ static func has_raids(id := "") -> bool:
 static func has_clan(id := "") -> bool:
 	var l := get_level(id if id != "" else current())
 	return bool(l.get("clan", true))
+
+
+## Seconds between a settlement's builds (data/bots.json `build_every`): the
+## ladder is how fast a settlement grows its base, 150 s = today's pace.
+static func build_every(id := "") -> float:
+	var l := get_level(id if id != "" else current())
+	return float(l.get("build_every", DEFAULT_BUILD_EVERY))
+
+
+## How many buildings a settlement may put up on its own land.
+static func max_buildings(id := "") -> int:
+	var l := get_level(id if id != "" else current())
+	return int(l.get("max_buildings", DEFAULT_MAX_BUILDINGS))
 
 
 ## The hostile settlement's numbers with this level's overrides applied.
