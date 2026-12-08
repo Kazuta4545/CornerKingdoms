@@ -75,25 +75,40 @@ func _initialize() -> void:
 	check(is_equal_approx(float(main.economy.resources.stock.get("wood", 0.0)), wood_before),
 		"and the stock did not change (%.1f -> %.1f)" % [wood_before, float(main.economy.resources.stock.get("wood", 0.0))])
 	check(c2.built.size() == 1, "the camp still counts the piece it built (%d)" % c2.built.size())
-	var walls := 0
-	for k in int(Bots.max_buildings()) + 6:
+	# walls stop at the plan's count, then come farm, woodcutter, quarry
+	var plan_walls := int(camps.plan().get("walls", 6))
+	for k in plan_walls - 1:
 		camps.tick(every + 1.0)
+	var walls := 0
 	for bb in c2.built:
 		if str(bb.type) == "wall":
 			walls += 1
-	check(c2.built.size() <= int(Bots.max_buildings()),
-		"it stops at the level's cap (%d built, cap %d)" % [c2.built.size(), Bots.max_buildings()])
-	check(walls >= 2, "and it keeps going until the cap (%d walls)" % walls)
+	check(walls == plan_walls, "it walls its base first (%d of %d)" % [walls, plan_walls])
 	# connected run: every wall after the first shares an edge with the one before
 	var prev: Dictionary = {}
 	var loose := 0
 	for w in c2.built:
+		if str(w.type) != "wall":
+			continue
 		if not prev.is_empty():
 			var gap: Vector2i = Vector2i(w.cell) - Vector2i(prev.cell)
 			if absi(gap.x) + absi(gap.y) != 1:
 				loose += 1
 		prev = w
 	check(loose == 0, "the walls form one connected run (%d loose pieces)" % loose)
+	# --- stage 3: supply after the walls ---
+	var order: Array = camps.plan().get("order", [])
+	for k in order.size():
+		camps.tick(every + 1.0)
+		var got := str(c2.built[-1].type)
+		check(got == str(order[k]), "build %d after the walls is a %s (%s)" % [k + 1, order[k], got])
+		check(model.building_at(Vector2i(c2.built[-1].cell)) > 0, "and it is on the map")
+		check(camps.land_cells(c2.center).has(Vector2i(c2.built[-1].cell)), "on the camp's own land")
+	for k in int(Bots.max_buildings()) + 6:
+		camps.tick(every + 1.0)
+	check(c2.built.size() <= int(Bots.max_buildings()),
+		"it stops at the level's cap (%d built, cap %d)" % [c2.built.size(), Bots.max_buildings()])
+	check(c2.built.size() > walls, "and it built its supply before the cap (%d pieces)" % c2.built.size())
 	camps.load_state(camps.save_state())
 	var after: Dictionary = camps.get_camp(str(c2.id))
 	check(after.built.size() == c2.built.size(), "the walls it built survive save/load (%d)" % after.built.size())

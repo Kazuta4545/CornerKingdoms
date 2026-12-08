@@ -1,0 +1,6 @@
+{
+  "info": "What a settlement builds, in order: walls first (a connected run), then this list, cycling. data/bots.json says how fast (build_every) and how many (max_buildings) per difficulty.",
+  "walls": 6,
+  "order": ["farm", "woodcutter", "quarry"],
+  "cycle": true
+}

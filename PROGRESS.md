@@ -4123,5 +4123,22 @@ won camp stops. `test_neutral_camps` 57/0, `test_big_map` 124/0, `test_hostiles`
 Balance note for stage 6: Intermediate reaches 12 pieces in ~30 min and Expert 20 in ~30 min, so an
 unplayed settlement becomes walled in; whether that is too much is a pacing question, not a bug.
 
+## Settlements build their own base — stage 3: supply (2026-12-08)
+
+`data/settlements_build.json` (new) says what a camp builds after its walls: `walls` 6, then
+`order` farm, woodcutter, quarry, cycling. `camps.gd`: `plan()` loads it (falls back to the same
+list in code), `_next_type()` picks the next piece, `_build_next()` places it and `_free_land_cell`
+now takes the building's size, so a 2x2 farm or quarry fits against the base and always lands
+inside the camp's own land. Cap is still the level's `Bots.max_buildings()`.
+
+Tests: `test_settlement_build` 35 passed, 0 failed — walls stop at 6, then farm, woodcutter,
+quarry in order, each on the map and on the camp's land, then the cap holds. Also
+`test_neutral_camps` 57/0, `test_economy` 81/0, `test_save_v2` 42/0, `test_walls` 48/0.
+Honest note: unlike stages 1-2 the stage-3 checks were written in the same pass as the code, so
+they were not seen failing first.
+
+Shot (`tests/settlement_shot.gd`, expert, 14 pieces): hall, fence run, farm plots and a quarry on
+the camp's land, nothing overlapping.
+
 
 

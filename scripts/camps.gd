@@ -28,6 +28,8 @@ const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
 const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
 const COL_SHADE := Color("1a1420")
 const NO_CELL := Vector2i(-9999, -9999)   ## "no cell fits" return of _free_land_cell
+const PLAN_PATH := "res://data/settlements_build.json"
+const DEFAULT_PLAN := {"walls": 6, "order": ["farm", "woodcutter", "quarry"], "cycle": true}
 
 var town: RefCounted              ## town.gd
 var cfg: Dictionary = {}
@@ -203,22 +205,99 @@ func land_cells(c: Vector2) -> Array:
 	return out
 
 
-## Stage 2 (docs/SETTLEMENTS_PLAN.md): a settlement grows its base one piece at
-## a time, walls first, joined to its hall or to the wall before it.
-## Returns true when something was placed (so the clock can restart).
+## Stage 2/3 (docs/SETTLEMENTS_PLAN.md): a settlement grows its base one piece
+## at a time — walls first, in one connected run, then its supply (data/
+## settlements_build.json). Returns true when something was placed (so the
+## clock can restart).
 func _build_next(c: Dictionary) -> bool:
 	if c.get("built", []).size() >= Bots.max_buildings():
 		return false
-	var t: Dictionary = town.catalog.get_type("wall")
+	var type_id := _next_type(c)
+	if type_id == "":
+		return false
+	var t: Dictionary = town.catalog.get_type(type_id)
 	if t.is_empty():
 		return false
-	var cell := _free_land_cell(c)
+	var cell := _free_land_cell(c, t.size)
 	if cell == NO_CELL:
 		return false
-	if town.model.place("wall", cell, t.size) == GridModel.NO_BUILDING:
+	if town.model.place(type_id, cell, t.size) == GridModel.NO_BUILDING:
 		return false
-	c.built.append({"type": "wall", "cell": cell})
+	c.built.append({"type": type_id, "cell": cell})
 	town.army.rebuild_nav()
+	return true
+
+
+## The build order: `walls` of wall, then the `order` list (cycling).
+static var _plan: Dictionary = {}
+
+
+func plan() -> Dictionary:
+	if _plan.is_empty():
+		_plan = DEFAULT_PLAN.duplicate(true)
+		if FileAccess.file_exists(PLAN_PATH):
+			var f := FileAccess.open(PLAN_PATH, FileAccess.READ)
+			var data = JSON.parse_string(f.get_as_text())
+			if data is Dictionary:
+				_plan = data
+	return _plan
+
+
+func _next_type(c: Dictionary) -> String:
+	var p := plan()
+	var walls := 0
+	for b in c.get("built", []):
+		if str(b.get("type", "")) == "wall":
+			walls += 1
+	if walls < int(p.get("walls", 6)):
+		return "wall"
+	var order: Array = p.get("order", [])
+	if order.is_empty():
+		return "wall"
+	var i: int = c.get("built", []).size() - walls
+	if bool(p.get("cycle", true)):
+		i = i % order.size()
+	elif i >= order.size():
+		return ""
+	return str(order[i])
+
+
+## A free spot of the camp's own land that touches the piece built last (the
+## hall first), nearest the centre first: the walls grow as one connected run
+## and the supply sits against the base, not out in the fields.
+func _free_land_cell(c: Dictionary, size := Vector2i(1, 1)) -> Vector2i:
+	var land := land_cells(c.center)
+	var anchors: Array = []
+	if not c.get("built", []).is_empty():
+		anchors.append(c.built[c.built.size() - 1].cell)
+	else:
+		anchors = town.model.footprint(c.origin, Vector2i(2, 2))
+	var best := NO_CELL
+	var best_d := INF
+	for a in anchors:
+		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var o: Vector2i = a + d
+			if not _fits(o, size, land):
+				continue
+			var dist := (Vector2(o) + Vector2(size) * 0.5).distance_squared_to(c.center)
+			if dist < best_d:
+				best_d = dist
+				best = o
+	if best != NO_CELL:
+		return best
+	# nothing fits against the base: anywhere free on the camp's own land
+	for cell in land:
+		if _fits(Vector2i(cell), size, land) and Vector2(cell).distance_squared_to(c.center) < best_d:
+			best_d = Vector2(cell).distance_squared_to(c.center)
+			best = Vector2i(cell)
+	return best
+
+
+## Room for a `size` footprint at `o`: every tile on the camp's land and free.
+func _fits(o: Vector2i, size: Vector2i, land: Array) -> bool:
+	for cell in town.model.footprint(o, size):
+		if not land.has(cell) or not town.model.is_free(cell):
+			return false
 	return true
 
 
@@ -231,30 +310,6 @@ func wall_at(cell: Vector2i) -> bool:
 			if Vector2i(p.get("cell", NO_CELL)) == cell:
 				return true
 	return false
-
-
-## A free tile of the camp's own land that touches the piece built last (the
-## hall for the first wall), nearest the centre first, so the base grows as one
-## connected run instead of a scatter of single blocks.
-func _free_land_cell(c: Dictionary) -> Vector2i:
-	var land := land_cells(c.center)
-	var anchors: Array = []
-	if not c.get("built", []).is_empty():
-		anchors.append(c.built[c.built.size() - 1].cell)
-	else:
-		anchors = town.model.footprint(c.origin, Vector2i(2, 2))
-	var best := NO_CELL
-	var best_d := INF
-	for a in anchors:
-		for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-			var cell: Vector2i = a + d
-			if not land.has(cell) or not town.model.is_free(cell):
-				continue
-			var dist := Vector2(cell).distance_squared_to(c.center)
-			if dist < best_d:
-				best_d = dist
-				best = cell
-	return best
 
 
 ## Puts camp `c` on the map (hall terrain, leash, patrol), with fresh guards
