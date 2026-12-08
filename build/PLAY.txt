@@ -9,7 +9,7 @@ Dungeons: clear a cave, select soldiers, right click the cave to send them down.
 T = Town/Dungeon view, L = selected soldiers leave by the stair.
 Pin button (bottom right, next to the menu): gold = window stays on top of other windows, grey = it doesn't. Also in Esc > Settings > Always on top.
 Move the window: hold the six-dot grip (bottom right, left of the pin) and drag. Esc > Settings > Window: Reset puts it back in the corner.
-New game: press Esc, then New game, pick one of 20 maps with < >, then Start (click twice).
+New game: press Esc, then New game, pick one of 3 maps with < >, then Start (click twice).
 Buildings have HP now. If soldiers die in (or leave) a dungeon before its boss falls, 3 skeletons climb out of that cave and attack your nearest building. Defend it! Damaged buildings heal slowly when left alone. If your Keep falls, load a save or start a new game.
 Rocks, crates, barrels and doors on some maps: select soldiers and right click them to break them (some give a small reward).
 Research: build a Research (last toolbar button), click it, and Start a tech. One at a time.
