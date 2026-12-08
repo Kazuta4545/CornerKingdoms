@@ -100,7 +100,6 @@ var selected_type: Dictionary = {}  ## empty = no building tool
 ## handled the click (a cleared cave sends the selected soldiers into its
 ## dungeon: dungeons.gd). The selection is never touched here.
 var cave_handler: Callable = Callable()
-var cave_query: Callable = Callable()   ## pure: is this tile a cleared cave mouth?
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
 ## Screen row where the map ends when something sits under it (the portrait phone deck);
@@ -391,18 +390,6 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 		_flag_jump = int(f.id) == armies.selected_id and flag_pressed.is_valid()
 		armies.select(int(f.id))
 		return
-	# Stage 1 of the flag removal (docs/FLAGS_REMOVAL_PLAN.md): a tap on a
-	# soldier selects it, shift adds a second, and tapping the soldier already
-	# selected clears the selection.
-	if army:
-		var u: Dictionary = army.unit_at(world, "player")
-		if not u.is_empty():
-			if not event.shift_pressed and u.selected:
-				army.clear_selection()
-			else:
-				army.select_soldier(u, event.shift_pressed)
-			_drag = Drag.NONE
-			return
 	var cell := _cell_at(world)
 	if cell != NO_CELL and armies:
 		var id := model.building_at(cell)
@@ -418,12 +405,6 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 		armed_building = GridModel.NO_BUILDING
 		queue_redraw()
 	_drag = Drag.NONE
-	# Open ground under the press: the selection goes (stage 1 of the flag
-	# removal, so a tap on the map is "deselect"). Not on a cave mouth: a long
-	# press there needs the selection to send them down.
-	var cave_here: bool = cave_query.is_valid() and bool(cave_query.call(cell))
-	if army and not cave_here and not army.selected_units().is_empty():
-		army.clear_selection()
 
 
 ## The second press: grab the armed building's roof flag. The count follows the

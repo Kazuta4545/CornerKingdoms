@@ -4137,21 +4137,8 @@ quarry in order, each on the map and on the camp's land, then the cap holds. Als
 Honest note: unlike stages 1-2 the stage-3 checks were written in the same pass as the code, so
 they were not seen failing first.
 
-shot (`tests/settlement_shot.gd`, expert, 14 pieces): hall, fence run, farm plots and a quarry on
+Shot (`tests/settlement_shot.gd`, expert, 14 pieces): hall, fence run, farm plots and a quarry on
 the camp's land, nothing overlapping.
-
-## Flags removal — stage 1: soldiers are tapped, not flagged (2026-12-08)
-
-Jamie: "remove completely" the army flags. Plan: `docs/FLAGS_REMOVAL_PLAN.md`, six stages, prompts
-in `C:\Users\jamie\prompts\ck-remove-flags\`. Stage 1 is control without flags: `army.select_soldier`
-(public wrapper of `_select`) and `grid_view._press_begin` now select the soldier under a tap
-(shift adds, tapping the selected soldier or open ground clears). Flags themselves are untouched
-this stage, so nothing regresses while the rest is removed.
-
-Tests: new `tests/test_soldier_select.gd` 6 passed, 0 failed (red first: nothing got selected).
-A tap on a cave mouth does not clear the selection (`grid_view.cave_query`, set by `dungeons.gd`), so
-the long press that sends soldiers down still has them: `test_dungeon` 155/0, `test_army` 75/0,
-`test_army_flags` 40/0, `test_raids` 42/0.
 
 
 
