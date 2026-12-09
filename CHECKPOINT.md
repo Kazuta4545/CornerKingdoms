@@ -62,7 +62,8 @@ The open grass is now y≈36-60. The bottom half is the build area.
 ## Suites
 
 Full gate (all `tests/test_*.gd` except `test_base`; 87 suites) is the only truth. Baseline before
-the fixture repair: **87 suites, 43 red** — all fixture coordinates, none a game bug. After the repair: see the last "Full gate" line in PROGRESS.md.
+the fixture repair: **87 suites, 43 red** — all fixture coordinates, none a game bug. After it:
+**87 suites, 5608 passed, 0 failed, no `SCRIPT ERROR`, every rc 0** (`ck-qa/logs/final-1209b/`).
 `ck-qa/logs/` keeps every run's `summary.txt` (one line per suite: `name|rc|N passed, M failed|SCRIPT_ERROR=n`).
 
 ### The sims after the taller map (measured 2026-12-09 night)

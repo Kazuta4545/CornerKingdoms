@@ -4351,8 +4351,15 @@ live_production 16, menu 60, neutral_camps 57, people_panel 51, phone_deck 342, 
 save_v7 61, scene 38, sfx 159, shop 65, soldier_levels 55. `CHECKPOINT.md` (new) carries this state
 and the recipe.
 
+- **Full gate, final run** (`ck-qa/logs/final-1209b/`): **87 suites, 5608 passed, 0 failed, no
+  `SCRIPT ERROR`, every rc 0.** That is the whole tree green on the 48x64 map for the first time
+  since it landed (43 of those suites were red when the night began). Sim note: `north_raid_sim`
+  PASS, `dungeon_sim` PASS, `burrow_sim` done; `raid_sim`, `map_sim`, `balance_sim`,
+  `impress_sim`, `grow_sim` still measure the old 48x40 pacing — diagnosed in `CHECKPOINT.md`,
+  they need a balance pass, not a fixture shift.
+
 ### Where things stand
-`main` = the five commits above, pushed to `Kazuta4545/CornerKingdoms`. The live web build and the
+`main` = the seven commits above, pushed to `Kazuta4545/CornerKingdoms`. The live web build and the
 downloadable zip both contain the barracks flag-only work, the taller map with caves along the top,
 and stage 4. `CHECKPOINT.md` lists what is next: settlements stage 5 (a won camp hands its
 buildings over), the map editor's window (stage 2 of 6), and the camp's supply buildings still
