@@ -4208,6 +4208,32 @@ the map, an object type the game does not know, a missing cave).
 Red first: 4 fails, and the first run died on `set_meta` clashing with `Object.set_meta`
 (renamed `set_field`). One real fix fell out of it: a map with no `info` key must not gain one.
 
+## Builds from `196021d` (2026-12-09)
+
+Web (exported, deployed, live): `build/web/index.pck` **1,451,616 bytes**
+sha256 `c58145304d579291b8a532334495c98fe25a111f60426a4119235c37332c0c40`, exported with
+`--export-release "Web" build/web/index.html` from a clean `build/web/` (no node_modules or
+screenshot bloat: 1.43 MB -> 1.45 MB is the new `map_doc.gd`). Site clone committed
+`a2a9f53` ("web: the flag pull's leftover fixes and map editor stage 1 (game 196021d;
+pck 1451616)"), `fileSizes["index.pck"]` taken from the export's own `index.html`.
+Vercel commit status: success. Live `/game/index.pck` (cache-busted) returns
+**Content-Length 1451616** and that exact sha256, byte-identical to the local export.
+Real-browser boot of `/play` with an error hook installed before navigation: **0 console
+errors**, canvas up, start screen drawn (Map: Ashfall Caldera, Bot: Intermediate,
+Start game / Load game / Load autosave / Settings).
+Rollback: site `main` back to `e53e1d6` (pck 1435500).
+
+Windows: `build/CornerKingdoms.exe` **110,720,112 B** sha
+`161459acf6b387cc9978e483b07f3db9a5729a39e27aca4a2caebde633e8963e`;
+`build/CornerKingdoms_win64.zip` **38,855,548 B** sha
+`60f652f3236cce7aeebdb298a2a8429b26ccb11f432ae73b3edfdc0253b0c0e5` (exe + PLAY.txt at
+the root, written with Python `zipfile`, level 9). Smoke: exe `--headless --quit-after 120`
+with `APPDATA` at a fresh temp folder -> rc 0, `catalog: loaded 18`, map Green Meadow,
+`start_screen: start`; the extracted zip's exe is the same sha256 and runs `--quit-after 40`
+-> rc 0. Only the known teardown line ("resources still in use at exit"), no `BUG:` and no
+`SCRIPT ERROR`. The web build was NOT phone-checked this pass (not asked).
+
+
 
 
 
