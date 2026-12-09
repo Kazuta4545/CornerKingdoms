@@ -101,12 +101,14 @@ func test_town_events(main: Node) -> void:
 	n = sfx.requests.size()
 	main.barracks.tick(11.0)
 	check(since(main, n) == ["trained"], "party trained -> 'trained' once (%s)" % [since(main, n)])
-	# Can't afford a party: the train button says no with 'blocked'.
+	# Can't afford a party: the train button (now the flag-arming shortcut) says no with 'blocked'.
 	var food: float = e.resources.get_amount("food")
 	e.resources.stock["food"] = 0.0
+	var queued: int = main.barracks.queue_of(bid).size()
 	n = sfx.requests.size()
-	main._train(bid, "melee")
+	main._arm_pull(bid, "melee")
 	check(since(main, n) == ["blocked"], "train refused -> 'blocked' once (%s)" % [since(main, n)])
+	check(main.barracks.queue_of(bid).size() == queued, "a refused train button queues nothing")
 	e.resources.stock["food"] = food
 	for u in main.army.soldiers():
 		main.army.kill(u)

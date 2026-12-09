@@ -31,8 +31,8 @@ func _initialize() -> void:
 	var before := e.pop_used()
 	# train two soldiers and let them finish
 	var ids: Array = main.barracks.trainable(bid).map(func(p): return str(p.id))
-	main._train(bid, ids[0])
-	main._train(bid, ids[0])
+	main.barracks.enqueue_pull(bid, ids[0], 1, 0)
+	main.barracks.enqueue_pull(bid, ids[0], 1, 0)
 	for i in 400:
 		main.barracks.tick(0.25) if main.barracks.has_method("tick") else null
 		await frames(1)
@@ -50,8 +50,8 @@ func _initialize() -> void:
 	check(e.pop_used() == with_soldiers - 2, "Pop drops by 2 when the 2 soldiers die (%d -> %d)" % [with_soldiers, e.pop_used()])
 	# --- in a dungeon: two go down, the skeletons kill them -----------------------
 	var base := e.pop_used()
-	main._train(bid, ids[0])
-	main._train(bid, ids[0])
+	main.barracks.enqueue_pull(bid, ids[0], 1, 0)
+	main.barracks.enqueue_pull(bid, ids[0], 1, 0)
 	for i in 400:
 		main.barracks.tick(0.25)
 		await frames(1)

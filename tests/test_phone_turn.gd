@@ -206,12 +206,18 @@ func test_barracks() -> void:
 		if r.position.y < 256.0 or r.end.y > 256.0 + p.deck:
 			inside = false
 	check(inside, "upright again: the train buttons are inside the deck again")
-	# and training still works after the turn
+	# and recruiting still works after the turn: the tap arms the roof flag (one way
+	# to get soldiers - it queues nothing), then the pull itself is what orders them.
 	var before: int = main.barracks.queue_of(bid).size()
 	click_btn(tb[0])
 	await frames(2)
-	check(main.barracks.queue_of(bid).size() == before + 1,
-		"upright again: a tap on Melee still queues one (%d -> %d)" % [before, main.barracks.queue_of(bid).size()])
+	check(main.barracks.queue_of(bid).size() == before,
+		"upright again: a tap on Melee arms the flag and queues nothing (%d -> %d)" % [before, main.barracks.queue_of(bid).size()])
+	check(main.view.armed_building == bid, "upright again: the roof flag is armed (%d)" % main.view.armed_building)
+	check(main.barracks.can_train(bid, "melee") == "", "upright again: the Barracks can still train")
+	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
+	check(made == 1 and main.barracks.queue_of(bid).size() == before + 1,
+		"upright again: pulling the armed flag queues one (%d made, %d queued)" % [made, main.barracks.queue_of(bid).size()])
 	main.barracks.queues.clear()
 	main.close_barracks()
 	main.toolbar.deselect()

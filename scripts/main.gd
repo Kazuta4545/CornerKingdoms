@@ -815,11 +815,13 @@ func _arm_pull(id: int, party_id: String) -> void:
 		view.armed_building = id
 		view.queue_redraw()
 	var cap: int = barracks.accept_cap(id, party_id)
-	if sfx != null:
-		sfx.play("click")
 	if cap > 0:
+		if sfx != null:
+			sfx.play("click")
 		show_message("Now drag the flag off the roof: up to %d soldier%s" % [cap, "" if cap == 1 else "s"], MESSAGE_SECONDS)
 	else:
+		if sfx != null:
+			sfx.play("blocked")   # the old Train button said no the same way
 		show_message(barracks.cap_reason(id, party_id), MESSAGE_SECONDS)
 
 

@@ -28,6 +28,12 @@ func _initialize() -> void:
 	await process_frame
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
+	# The player's own settings can sit at x2/x3, which is Engine.time_scale: this
+	# suite compares the stock against REAL seconds, so pin the speed to x1 or the
+	# 60 s timer and the production clock disagree (a run at x3 finished in 19.8 s).
+	main.settings.speed = 1
+	Engine.time_scale = 1.0
+	check(is_equal_approx(Engine.time_scale, 1.0), "game speed pinned to x1 for a real-second run")
 
 	# A normal opening from the real starting stockpile, then a richer town.
 	# The Keep comes first (free), south of the North Burrow's keep-free zone. Influence rules are tested in
