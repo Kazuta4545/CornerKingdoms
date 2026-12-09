@@ -31,42 +31,42 @@ func _initialize() -> void:
 	var cat: BuildingCatalog = main.catalog
 	var m: GridModel = main.model
 	var army = main.army
-	check(e.try_place(cat.get_type("keep"), Vector2i(22, 18)) == "", "Keep")
+	check(e.try_place(cat.get_type("keep"), Vector2i(22, 38)) == "", "Keep")
 	e.resources.stock["wood"] = 200.0
 
 	# House 2x2 at (19, 21): solid while it stands.
-	var house := Vector2i(19, 21)
+	var house := Vector2i(19, 41)
 	check(e.try_place(cat.get_type("house"), house) == "", "House placed")
 	var cells: Array = m.footprint(house, Vector2i(2, 2))
 	check(solid(army, cells) == 4, "House tiles are solid while it stands")
-	var soldier: Dictionary = army.spawn("melee", Vector2i(16, 22))
-	check(army.path_for(soldier, Vector2i(20, 22)).is_empty(), "no path onto a standing House")
+	var soldier: Dictionary = army.spawn("melee", Vector2i(16, 42))
+	check(army.path_for(soldier, Vector2i(20, 42)).is_empty(), "no path onto a standing House")
 
 	# Demolished (same call as the Demolish tool): every tile opens again.
 	check(e.try_remove(house) == "", "House demolished")
 	check(solid(army, cells) == 0, "all 4 House tiles walkable again after demolish")
-	var path: Array = army.path_for(soldier, Vector2i(20, 22))
-	check(not path.is_empty() and path[-1] == Vector2i(20, 22), "path ends on a former House tile")
-	army.order_move([soldier], Vector2i(20, 22))
+	var path: Array = army.path_for(soldier, Vector2i(20, 42))
+	check(not path.is_empty() and path[-1] == Vector2i(20, 42), "path ends on a former House tile")
+	army.order_move([soldier], Vector2i(20, 42))
 	walk(army, 4.0)
-	check(army.tile_of(soldier) == Vector2i(20, 22), "soldier walks onto the former House tile")
+	check(army.tile_of(soldier) == Vector2i(20, 42), "soldier walks onto the former House tile")
 
 	# A Storehouse between a soldier and his goal: the path goes round it while
 	# it stands, and straight through its tile once it is demolished.
-	var gap := Vector2i(27, 24)
+	var gap := Vector2i(27, 44)
 	check(e.try_place(cat.get_type("storehouse"), gap) == "", "Storehouse placed")
-	var west: Dictionary = army.spawn("melee", Vector2i(25, 24))
-	check(army.path_for(west, Vector2i(29, 24)).find(gap) == -1, "Storehouse standing: path goes round it")
+	var west: Dictionary = army.spawn("melee", Vector2i(25, 44))
+	check(army.path_for(west, Vector2i(29, 44)).find(gap) == -1, "Storehouse standing: path goes round it")
 	main.view.set_demolish(true)
 	main.view.hover_cell = gap
 	main.view._try_remove()     # the Demolish tool's click
 	main.view.set_demolish(false)
 	check(m.building_at(gap) == GridModel.NO_BUILDING, "Demolish tool removed the Storehouse")
 	check(not army.astar.is_point_solid(gap), "gap tile walkable")
-	check(army.path_for(west, Vector2i(29, 24)).find(gap) != -1, "path now goes straight through its tile")
+	check(army.path_for(west, Vector2i(29, 44)).find(gap) != -1, "path now goes straight through its tile")
 
 	# Placing still blocks (the fix must not open standing buildings).
 	check(e.try_place(cat.get_type("storehouse"), gap) == "", "Storehouse rebuilt")
 	check(army.astar.is_point_solid(gap), "rebuilt Storehouse is solid again")
-	check(solid(army, m.footprint(Vector2i(22, 18), Vector2i(3, 3))) == 9, "Keep tiles still solid")
+	check(solid(army, m.footprint(Vector2i(22, 38), Vector2i(3, 3))) == 9, "Keep tiles still solid")
 	finish("nav tests")
