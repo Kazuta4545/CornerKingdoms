@@ -238,6 +238,7 @@ func build(p_settings: SettingsStore) -> void:
 
 	# --- New game page (map picker)
 	new_page = _page("New game")
+	new_page.add_theme_constant_override("separation", 1)   # the taller preview must still fit 256 px
 	pages.add_child(new_page)
 	new_preview = TextureRect.new()
 	new_preview.custom_minimum_size = Vector2(96, 128)
