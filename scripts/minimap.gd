@@ -1,6 +1,6 @@
 extends Control
 ## Small map of the whole world inside a 2 px frame (ui/minimap_frame.png):
-## a 48 x 40 pixel box, 1 pixel per tile for the 48 x 40 map. Shows ground
+## a 48 x 40 pixel box (fixed HUD size; the 48 x 64 map is fitted into it). Shows ground
 ## (lighter green inside your influence), lakes, buildings, caves, soldiers
 ## (white, gold when selected), enemies (red) and the camera's view as a white
 ## rectangle. Left click or drag on it moves the camera there (camera.jump_to).
@@ -49,7 +49,7 @@ var _part := Rect2i()                ## tiles whose pixels must be redrawn (empt
 ## Pixels per tile: 1 for the town; a dungeon (24 x 20) uses 2 so the minimap
 ## keeps its size. `color_fn` (tile -> Color) replaces tile_color() for it.
 var px_per_tile := 1
-## Town: tiles per pixel (1 for the 48 x 40 map; more once the map grew).
+## Town: tiles per pixel (1.6 for the 48 x 64 map; more once the map grew).
 var tiles_per_px := 1.0
 var _img_off := Vector2i.ZERO        ## picture offset inside the box (centred)
 var _town_model: GridModel           ## the town's model (its signals only matter while it is shown)

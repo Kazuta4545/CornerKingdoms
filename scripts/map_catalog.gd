@@ -12,7 +12,7 @@ extends RefCounted
 ##   caves      [{id, name, tile, waves, spawn_radius, leash_radius, reward,
 ##               dungeon (layout id in dungeons.json), dungeon_name}]
 ##   objects    [{type: rock|crate|barrel|door, tile: [x, y]}]
-##   size       [w, h]  (every map is 48 x 40 now; checked, never changed)
+##   size       [w, h]  (every map is 48 x 64 now: taller than wide; checked, never changed)
 
 const DIR := "res://data/maps/"
 const INDEX := "res://data/maps/maps.json"
@@ -72,7 +72,7 @@ static func preview_image(id: String) -> Image:
 	var m := load_map(id)
 	var b := biome(str(m.get("biome", DEFAULT_ID)))
 	var mm: Dictionary = b.get("minimap", {})
-	var img := Image.create(48, 40, false, Image.FORMAT_RGBA8)
+	var img := Image.create(48, 64, false, Image.FORMAT_RGBA8)
 	img.fill(Color(str(mm.get("ground", "3e6f38"))))
 	for key in [["water", "liquid"], ["obstacles", "rock"]]:
 		var col := Color(str(mm.get(key[1], "595b68")))
@@ -82,7 +82,7 @@ static func preview_image(id: String) -> Image:
 		img.fill_rect(Rect2i(int(c.tile[0]), int(c.tile[1]), 2, 2), Color("1a1420"))
 	for o in m.get("objects", []):
 		img.set_pixel(int(o.tile[0]), int(o.tile[1]), Color("a5703c"))
-	var st: Array = m.get("start_camera_tile", [24, 20])
+	var st: Array = m.get("start_camera_tile", [24, 32])
 	img.fill_rect(Rect2i(int(st[0]) - 1, int(st[1]) - 1, 3, 3), Color("f4efe2"))
 	return img
 

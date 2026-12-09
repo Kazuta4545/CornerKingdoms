@@ -2,7 +2,7 @@ extends Node
 ## Map growth (growing map chat). A game has ONE map that grows: when every
 ## cave of the current land is cleared (village mode, i.e. the real game),
 ## the home map grows by one step on all four sides, at most `steps` times
-## (data/growth.json): 48x40 -> 72x60 -> 96x80 -> 120x100 -> 144x120 -> 168x140.
+## (data/growth.json): 48x64 -> 72x84 -> 96x104 -> 120x124 -> 144x144 -> 168x164.
 ##
 ## Tiles never move: the first map keeps its coordinates and land added on
 ## the left / top has negative tile numbers (grid_model.gd `bounds`), so every
@@ -26,7 +26,7 @@ var main: Node
 var cfg: Dictionary = {}
 var level := 0                   ## steps done (0 = the map file as it is)
 var steps: Array = []            ## [{bounds, water, rock, objects, caves}], in order (saved)
-var base := Rect2i(0, 0, 48, 40) ## the land before any growth (the map file)
+var base := Rect2i(0, 0, 48, 64) ## the land before any growth (the map file)
 var _pending := false
 
 static var _data: Dictionary = {}
@@ -177,7 +177,7 @@ static func check(d) -> bool:
 	var list = d.get("steps", [])
 	if not _num(lv) or not list is Array or int(lv) < 0 or int(lv) > max_level() or list.size() != int(lv):
 		return false
-	var prev := Rect2i(0, 0, 48, 40)
+	var prev := Rect2i(0, 0, 48, 64)
 	for st in list:
 		if not st is Dictionary or not _nums(st.get("bounds"), 4):
 			return false

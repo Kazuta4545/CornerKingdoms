@@ -30,7 +30,7 @@ const KEYS_RIGHT := [KEY_RIGHT, KEY_D]
 const KEYS_UP := [KEY_UP, KEY_W]
 const KEYS_DOWN := [KEY_DOWN, KEY_S]
 
-var map_size := Vector2i(768, 640)   ## world pixels
+var map_size := Vector2i(768, 1024)   ## world pixels
 var map_origin := Vector2i.ZERO      ## world pixel of the map's top-left corner
 var view_size := Vector2i(256, 256)  ## game pixels
 var bottom_margin := 48              ## canvas rows under the map: the toolbar strip (the deck in portrait)

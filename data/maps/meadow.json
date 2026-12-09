@@ -3,24 +3,134 @@
   "name": "Green Meadow",
   "biome": "meadow",
   "info": "Map 1: the original map (the same lakes and caves the game had before there were several maps).",
-  "start_camera_tile": [24, 20],
+  "start_camera_tile": [
+    24,
+    40
+  ],
   "water": [
-    [12, 17, 4, 5],
-    [11, 18, 1, 3],
-    [16, 18, 1, 3],
-    [24, 3, 6, 3],
-    [25, 2, 4, 1],
-    [25, 6, 4, 1],
-    [21, 32, 6, 3],
-    [22, 35, 4, 1],
-    [43, 17, 3, 4],
-    [42, 18, 1, 2]
+    [
+      12,
+      17,
+      4,
+      5
+    ],
+    [
+      11,
+      18,
+      1,
+      3
+    ],
+    [
+      16,
+      18,
+      1,
+      3
+    ],
+    [
+      24,
+      3,
+      6,
+      3
+    ],
+    [
+      25,
+      2,
+      4,
+      1
+    ],
+    [
+      25,
+      6,
+      4,
+      1
+    ],
+    [
+      21,
+      32,
+      6,
+      3
+    ],
+    [
+      22,
+      35,
+      4,
+      1
+    ],
+    [
+      43,
+      17,
+      3,
+      4
+    ],
+    [
+      42,
+      18,
+      1,
+      2
+    ]
   ],
   "obstacles": [],
   "caves": [
-    {"id": "hollow", "name": "Mossy Hollow", "tile": [40, 3], "waves": [3, 4], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 30, "gold": 20}, "dungeon": "hollow"},
-    {"id": "den", "name": "Rootdeep Den", "tile": [3, 34], "waves": [3, 4, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"stone": 40, "gold": 30, "food": 20}, "dungeon": "den"},
-    {"id": "pit", "name": "Ember Pit", "tile": [42, 34], "waves": [4, 5, 5], "spawn_radius": 3, "leash_radius": 7, "reward": {"gold": 50, "stone": 50}, "dungeon": "pit"}
+    {
+      "id": "hollow",
+      "name": "Mossy Hollow",
+      "tile": [
+        6,
+        4
+      ],
+      "waves": [
+        3,
+        4
+      ],
+      "spawn_radius": 3,
+      "leash_radius": 7,
+      "reward": {
+        "stone": 30,
+        "gold": 20
+      },
+      "dungeon": "hollow"
+    },
+    {
+      "id": "den",
+      "name": "Rootdeep Den",
+      "tile": [
+        22,
+        5
+      ],
+      "waves": [
+        3,
+        4,
+        5
+      ],
+      "spawn_radius": 3,
+      "leash_radius": 7,
+      "reward": {
+        "stone": 40,
+        "gold": 30,
+        "food": 20
+      },
+      "dungeon": "den"
+    },
+    {
+      "id": "pit",
+      "name": "Ember Pit",
+      "tile": [
+        38,
+        4
+      ],
+      "waves": [
+        4,
+        5,
+        5
+      ],
+      "spawn_radius": 3,
+      "leash_radius": 7,
+      "reward": {
+        "gold": 50,
+        "stone": 50
+      },
+      "dungeon": "pit"
+    }
   ],
   "objects": []
 }
