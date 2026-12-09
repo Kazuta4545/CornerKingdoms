@@ -4329,11 +4329,12 @@ Night session, Jamie asleep: "work for the next 2 hours". Two deliveries and one
 - **Web redeployed**: pck **1,458,880** sha `06a4387a…ea5d`; site commit `e05efe3`, Vercel
   success, served `/game/index.pck` hash matches, `/play` boots with 0 console errors.
 
-### The debt: the 48x64 map had left 43 suites red
+### The debt: the 48x64 map had left 44 suites red
 `maps-taller` (merged as `d9fdfd6`) put **every cave in the top band (y≈4-5)** and moved the
 start `[24,20]` -> `[24,40]`. The Keep needs `influence 8 + leash 7 + clearance 2 = 17` tiles of
-clearance from a cave, so the old fixture blocks at y≈12-30 became illegal: **43 of 87 suites** were
-red, and none of them because the game was wrong. The game itself (and the shipped build) placed
+clearance from a cave, so the old fixture blocks at y≈12-30 became illegal: **44 of 87 suites** were
+red (baseline `ck-qa/logs/pristine-d9fdfd6/`: 4682 passed, 668 failed), and none of them because the
+game was wrong. The game itself (and the shipped build) placed
 the Keep on the new start area fine.
 
 **The repair** (proven on `test_army`, 31/20 -> 77/0, then applied by four parallel workers to the
@@ -4353,7 +4354,7 @@ and the recipe.
 
 - **Full gate, final run** (`ck-qa/logs/final-1209b/`): **87 suites, 5608 passed, 0 failed, no
   `SCRIPT ERROR`, every rc 0.** That is the whole tree green on the 48x64 map for the first time
-  since it landed (43 of those suites were red when the night began). Sim note: `north_raid_sim`
+  since it landed (44 of those suites were red when the night began). Sim note: `north_raid_sim`
   PASS, `dungeon_sim` PASS, `burrow_sim` done; `raid_sim`, `map_sim`, `balance_sim`,
   `impress_sim`, `grow_sim` still measure the old 48x40 pacing — diagnosed in `CHECKPOINT.md`,
   they need a balance pass, not a fixture shift.
