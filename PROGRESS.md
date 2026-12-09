@@ -4157,5 +4157,57 @@ Note: a mid-edit mistake put that arming `return` inside the else branch, which 
 building immediately and broke every pull; `test_army_pull` caught it (50 checks), fixed before
 anything was committed.
 
+## Catch-up + the flag-pull leftovers (2026-12-09)
+
+Re-ran the whole gate on `2404ea0` (the last commit, 2026-12-08 10:18) instead of trusting the
+log: `84 suites, 5354 passed, 5 failed`, plus `test_soldier_pop` timing out at 300 s with no
+result, and `SCRIPT ERROR` in 2 suites. The flag-pull commit (`2404ea0`) had left three suites
+on the old contract, and none of them was in the counts it committed:
+
+- `tests/test_soldier_pop.gd` called `main._train`, which no longer exists (renamed
+  `_arm_pull`): the call raised `SCRIPT ERROR`, the suite never reached `finish()` and every
+  later check in `_initialize` was lost. Now queues through the real pull path
+  (`barracks.enqueue_pull(bid, ids[0], 1, 0)`), 8/0.
+- `tests/test_sfx.gd:108` also called `main._train`; the `SCRIPT ERROR` aborted the rest of
+  `test_town_events` while still printing `157 passed, 0 failed`. Now calls `_arm_pull` and
+  asserts it says `blocked` **and queues nothing**, 159/0.
+- `tests/test_phone_turn.gd:208` asserted a tap on Melee queues one soldier. Re-encoded to the
+  new truth: the tap arms the roof flag, queues nothing, then the pull queues one. 66/0.
+- `scripts/main.gd` `_arm_pull` played `click` even when the cap was 0, so a refused train
+  button lost the `blocked` sound the old `_train` played. Now `blocked` + the cap reason
+  (this is what makes the sfx check above meaningful).
+- `tests/test_live_production.gd` measured a 60 s timer against wall clock, and the player's
+  own settings now sit at **speed x3** (`settings.cfg` `speed=3`, `Engine.time_scale`), so the
+  timer expired after 19.8 s while production accrued 60 s of game value: 4 red checks that
+  were pure environment. The suite now pins `settings.speed = 1` / `Engine.time_scale = 1` and
+  says so in a check, 16/0.
+
+Full gate after the fixes (logs `ck-qa/logs/catchup-1209b/`): **85 suites, 5496 passed, 0 failed,
+0 SCRIPT ERROR, every rc 0** — the 84 of the pre-fix baseline plus the new `test_map_doc` (123).
+The five touched suites read `test_soldier_pop 8`, `test_sfx 159`, `test_phone_turn 66`,
+`test_live_production 16`, all green.
+
+## Map editor — stage 1: the document (2026-12-09)
+
+Jamie: "make a map building tool similar to FinalAlert 2 YR but for corner kingdoms". Plan and
+the five remaining stage prompts: `docs/MAP_EDITOR_PLAN.md`,
+`C:\Users\jamie\prompts\ck-map-editor\02-the-window.md` ... `06-polish-and-prove.md`.
+
+Stage 1 is the document with no window: `scripts/map_editor/map_doc.gd` (`class_name MapDoc`).
+It loads `data/maps/<id>.json` into the shape `MapCatalog` reads, edits it (paint a water or
+rock rect, erase part of one, add/move/remove a cave with its numbers, place objects, move the
+start), keeps a 60-step undo/redo stack of file text, validates against the game's own
+`biomes.json` / `dungeons.json` / `objects.json`, and writes the file back in the game's key
+order (`info` left out when empty, so the shipped files round-trip byte for byte).
+
+Tests: new `tests/test_map_doc.gd` **123 passed, 0 failed** — the 3 shipped maps round-trip
+(open → write → parse-equal to the file on disk, then save into a temp folder and read back
+byte for byte), painting/erasing rects with clipping, caves and objects and their refusals,
+undo/redo back to the exact text, save/save-as, and the problems list (Keep in water, rect off
+the map, an object type the game does not know, a missing cave).
+Red first: 4 fails, and the first run died on `set_meta` clashing with `Object.set_meta`
+(renamed `set_field`). One real fix fell out of it: a map with no `info` key must not gain one.
+
+
 
 
