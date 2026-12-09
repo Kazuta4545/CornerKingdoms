@@ -32,7 +32,7 @@ func _initialize() -> void:
 	give_stock()
 	main.toolbar.set_locked({})
 	# The Keep first: until it stands, the shop is only the Keep
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "",
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(24, 40)) == "",
 		"the Keep is down")
 	await frames(2)
 	await test_tool_and_people()
@@ -116,7 +116,7 @@ func camera_clamped(tag: String, margin: int) -> void:
 	var m: Vector2i = main.camera.max_cam()
 	var view: Vector2i = main.camera.view_size
 	var want: Vector2i = main.camera.map_origin + Vector2i(maxi(48 * 16 - view.x, 0),
-		maxi(40 * 16 - (view.y - margin), 0))
+		maxi(64 * 16 - (view.y - margin), 0))
 	check(main.camera.cam == m and m == want,
 		tag + ": the camera stops at the land's edge (%s, want %s)" % [main.camera.cam, want])
 
@@ -175,11 +175,11 @@ func test_tool_and_people() -> void:
 # --- The Barracks train row, through a turn --------------------------------------------
 
 func place_barracks() -> int:
-	var why: String = main.economy.try_place(main.catalog.get_type("house"), Vector2i(19, 17))
-	why += main.economy.try_place(main.catalog.get_type("barracks"), Vector2i(26, 18))
+	var why: String = main.economy.try_place(main.catalog.get_type("house"), Vector2i(19, 40))
+	why += main.economy.try_place(main.catalog.get_type("barracks"), Vector2i(28, 40))
 	if why != "":
 		print("place: ", why)
-	return main.model.building_at(Vector2i(26, 18))
+	return main.model.building_at(Vector2i(28, 40))
 
 
 func test_barracks() -> void:
@@ -189,10 +189,10 @@ func test_barracks() -> void:
 	var p := plan_of(IPHONE_13)
 	set_canvas(p)
 	await frames(3)
-	main.camera.jump_to(Vector2(24 * 16, 20 * 16))
+	main.camera.jump_to(Vector2(24 * 16, 40 * 16))
 	main.toolbar.deselect()
 	await frames(2)
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))    # a tap on the Barracks opens it and arms its roof flag
+	click(MOUSE_BUTTON_LEFT, tile(29, 41))    # a tap on the Barracks opens it and arms its roof flag
 	await frames(3)
 	check(not main.toolbar.train_open() and main.open_barracks == bid, "a tap on the Barracks opens it, with no train row")
 	check(not deck.train_mode and deck.train_buttons().is_empty(), "the deck stays on the grid, with no train button")

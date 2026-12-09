@@ -19,7 +19,7 @@ func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
 	var main := await new_main()
 	var cam: Camera2D = main.camera
-	check(main.model.width == 48 and main.model.height == 40, "map is 48 x 40 tiles (%d x %d)" %
+	check(main.model.width == 48 and main.model.height == 64, "map is 48 x 64 tiles (%d x %d)" %
 		[main.model.width, main.model.height])
 	await test_pan_limits(main, cam)
 	await test_whole_pixels(main, cam)
@@ -34,7 +34,7 @@ func _initialize() -> void:
 
 
 func test_pan_limits(_main: Node, cam: Camera2D) -> void:
-	var biggest := Vector2i(48 * 16 - 256, 40 * 16 - (256 - 48))
+	var biggest := Vector2i(48 * 16 - 256, 64 * 16 - (256 - 48))
 	check(cam.max_cam() == biggest, "camera range is 0..%s (map minus the view above the toolbar)" % biggest)
 	cam.set_cam(Vector2i(-100, -7))
 	check(cam.cam == Vector2i.ZERO, "camera stops at the top-left edge (%s)" % cam.cam)
@@ -149,8 +149,9 @@ func test_clicks_with_offset(main: Node, cam: Camera2D) -> void:
 				print("  camera %s mouse %s -> %s, want %s" % [cam.cam, p, v.hover_cell, want])
 	check(ok, "hover lands on the right tile at 4 camera positions")
 	# The new game starts with the Keep tool: place it by clicking, camera offset.
-	cam.set_cam(Vector2i(293, 211))
-	var target := Vector2i(22, 18)
+	# The map's own start tile (24, 40) is where the Keep fits (the caves line the top).
+	cam.set_cam(Vector2i(24 * 16 - 100, 40 * 16 - 100))
+	var target := Vector2i(24, 40)
 	var p := Vector2(target * 16) + Vector2(4, 4) - Vector2(cam.cam)
 	click(MOUSE_BUTTON_LEFT, p)
 	var id: int = main.model.building_at(target)
@@ -189,17 +190,17 @@ func test_minimap(main: Node, cam: Camera2D) -> void:
 	check(mm.tile_color(Vector2i(13, 19)) == mm.C_WATER, "minimap shows lakes")
 	var cave: Dictionary = main.caves.caves[0]
 	check(mm.tile_color(cave.tile) == mm.C_CAVE, "minimap shows caves")
-	check(mm.tile_color(Vector2i(23, 19)) == mm.C_KEEP, "minimap shows the Keep")
-	check(mm.tile_color(Vector2i(23, 23)) == mm.C_INSIDE and mm.tile_color(Vector2i(2, 2)) == mm.C_GRASS,
+	check(mm.tile_color(Vector2i(25, 41)) == mm.C_KEEP, "minimap shows the Keep")
+	check(mm.tile_color(Vector2i(24, 44)) == mm.C_INSIDE and mm.tile_color(Vector2i(2, 2)) == mm.C_GRASS,
 		"minimap shows the influence area lighter")
 	# Camera rectangle.
 	cam.set_cam(Vector2i(160, 96))
-	check(mm.view_rect() == Rect2i(Vector2i(b, b) + Vector2i(10, 6), Vector2i(16, 13)),
+	check(mm.view_rect() == Rect2i(Vector2i(2, 2) + Vector2i(9, 0) + Vector2i(6, 3), Vector2i(10, 8)),
 		"minimap view rectangle follows the camera (%s)" % mm.view_rect())
 	# Click jumps there (centred on the clicked tile, then clamped).
 	click(MOUSE_BUTTON_LEFT, o + Vector2(b + 30, b + 20) + Vector2(0.5, 0.5))
-	var want := Vector2i(30 * 16 + 8 - 128, 20 * 16 + 8 - 104)
-	check(cam.cam == want, "minimap click on tile (30, 20) moves the camera to %s (got %s)" % [want, cam.cam])
+	var want := Vector2i(34 * 16 + 8 - 128, 32 * 16 + 8 - 104)
+	check(cam.cam == want, "minimap click on tile (34, 32) moves the camera to %s (got %s)" % [want, cam.cam])
 	check(main.model.occupied_count() == 9, "a minimap click builds nothing under it")
 	click(MOUSE_BUTTON_LEFT, o + Vector2(b + 0.5, b + 0.5))
 	check(cam.cam == Vector2i.ZERO, "minimap click in the corner clamps to the map edge (%s)" % cam.cam)
@@ -210,7 +211,7 @@ func test_minimap(main: Node, cam: Camera2D) -> void:
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	root.push_input(e)
 	button(MOUSE_BUTTON_LEFT, e.position, false)
-	check(cam.cam == Vector2i(512, 30 * 16 + 8 - 104), "dragging on the minimap follows the mouse (%s)" % cam.cam)
+	check(cam.cam == Vector2i(512, 48 * 16 + 8 - 104), "dragging on the minimap follows the mouse (%s)" % cam.cam)
 	# Toggle.
 	key(KEY_M)
 	check(not main.hud.visible, "M hides the minimap")
