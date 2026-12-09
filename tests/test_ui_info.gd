@@ -139,9 +139,9 @@ func _test_panel_line() -> void:
 	check(win.encloses(panel.arrival.get_global_rect()), "the line is inside the window")
 	# A House gives room and a Farm feeds the next mouth: then the line is the
 	# countdown to the next villager.
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
-	check(main.economy.try_place(main.catalog.get_type("house"), Vector2i(19, 17)) == "", "House placed")
-	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(26, 15)) == "", "Farm placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("house"), Vector2i(19, 37)) == "", "House placed")
+	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(26, 35)) == "", "Farm placed")
 	await frames(2)
 	rich(main)
 	j.set_count("farmer", 1)   # (the Farm makes Food)
@@ -195,7 +195,7 @@ func _test_type_info() -> void:
 	check(widest <= 256.0, "the House info box still fits the 256 px window (%.0f px)" % widest)
 	main.toolbar.hide_info()
 	# A placed building: clicking it says its impressiveness (the status line).
-	var hid: int = main.model.building_at(Vector2i(19, 17))
+	var hid: int = main.model.building_at(Vector2i(19, 37))
 	check(hid != GridModel.NO_BUILDING, "the House is on the map")
 	var status: String = e.building_status(hid)
 	check(status.contains("Imp +0.8"), "a clicked House says 'Imp +0.8': %s" % status)
@@ -210,13 +210,13 @@ func _test_float_text() -> void:
 	await create_timer(1.4).timeout
 	check(floats().is_empty(), "the float texts freed themselves")
 	main.territory.bonus = 99.0   # (the ring: room to place)
-	check(main.economy.try_place(main.catalog.get_type("quarry"), Vector2i(18, 21)) == "", "Quarry placed")
+	check(main.economy.try_place(main.catalog.get_type("quarry"), Vector2i(18, 41)) == "", "Quarry placed")
 	var nodes := floats()
 	check(nodes.size() == 1, "placing a Quarry shows one float text")
 	if nodes.size() == 1:
 		check(str(nodes[0].text) == "+0.8 Imp", "it says '+0.8 Imp' (%s)" % str(nodes[0].text))
 		check(nodes[0].get_parent() == main.view, "it lives in the map view (world pixels)")
-		check(nodes[0].position.y <= 21 * 16, "above the Quarry's top edge (y %.0f)" % nodes[0].position.y)
+		check(nodes[0].position.y <= 41 * 16, "above the Quarry's top edge (y %.0f)" % nodes[0].position.y)
 	await create_timer(1.4).timeout
 	check(floats().is_empty(), "the Quarry's float text freed itself too")
 

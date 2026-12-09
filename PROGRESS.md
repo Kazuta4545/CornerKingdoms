@@ -4329,10 +4329,10 @@ Night session, Jamie asleep: "work for the next 2 hours". Two deliveries and one
 - **Web redeployed**: pck **1,458,880** sha `06a4387a…ea5d`; site commit `e05efe3`, Vercel
   success, served `/game/index.pck` hash matches, `/play` boots with 0 console errors.
 
-### The debt: the 48x64 map had left 30 suites red
+### The debt: the 48x64 map had left 43 suites red
 `maps-taller` (merged as `d9fdfd6`) put **every cave in the top band (y≈4-5)** and moved the
 start `[24,20]` -> `[24,40]`. The Keep needs `influence 8 + leash 7 + clearance 2 = 17` tiles of
-clearance from a cave, so the old fixture blocks at y≈12-30 became illegal: 30 of 85 suites were
+clearance from a cave, so the old fixture blocks at y≈12-30 became illegal: **43 of 87 suites** were
 red, and none of them because the game was wrong. The game itself (and the shipped build) placed
 the Keep on the new start area fine.
 
@@ -4343,12 +4343,13 @@ build area +20 in y; `cam.set_cam(x, y+320)` so the block keeps its screen place
 vectors or footprint sizes; where a check needed a lake in the way, retarget it to a lake that
 still is (west x11-16 y17-21, south x21-26 y32-35) rather than deleting or weakening it.
 
-Repaired (all 0 failed, no `SCRIPT ERROR`, `ab7f221`): achievements 30, army 77,
+Repaired (all 0 failed, no `SCRIPT ERROR`, `ab7f221` + `e2c63e3`): achievements 30, army 77,
 army_flags_orders 30, army_group_route 23, auto_jobs 317, building_hp 45, carriers 135,
 desire_banner 113, desires 117, dungeon 155, finish_walls 16, g_key 18, impress 104, influence 48,
 live_production 16, menu 60, neutral_camps 57, people_panel 51, phone_deck 342, phone_deck_states
-301, phone_switch 43, phone_text 121, research 56, save 60, save_v6 50, save_v7 61, scene 38,
-sfx 159, shop 65, soldier_levels 55. `CHECKPOINT.md` (new) carries this state and the recipe.
+301, phone_switch 43, phone_text 121, phone_touch_taps 16, research 56, save 60, save_v6 50,
+save_v7 61, scene 38, sfx 159, shop 65, soldier_levels 55. `CHECKPOINT.md` (new) carries this state
+and the recipe.
 
 ### Where things stand
 `main` = the five commits above, pushed to `Kazuta4545/CornerKingdoms`. The live web build and the

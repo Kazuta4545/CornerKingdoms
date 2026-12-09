@@ -22,11 +22,11 @@ func _initialize() -> void:
 		e.resources.caps.erase(r)
 		e.resources.stock[r] = 5000.0
 	main.toolbar.set_locked({})
-	check(e.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "a Keep")
-	for step in [["house", Vector2i(19, 17)], ["barracks", Vector2i(26, 18)]]:
+	check(e.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "a Keep")
+	for step in [["house", Vector2i(19, 37)], ["barracks", Vector2i(26, 38)]]:
 		check(e.try_place(main.catalog.get_type(step[0]), step[1]) == "", "place %s" % step[0])
 	await frames(3)
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	print("start: pop_used %d cap %d pool %d soldiers %d reserved %d | stock '%s'" % [e.pop_used(), e.population_capacity(), e.jobs.pool, e.soldiers, e.reserved, e.stock_text()])
 	var before := e.pop_used()
 	# train two soldiers and let them finish

@@ -252,13 +252,13 @@ func test_quest_counts_legacy() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 500.0
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
 	var g := {"type": "build", "building": "storehouse", "count": 1}
 	check(main.village.quests.goal_count(g) == 0, "no Storehouse yet: 0")
-	check(main.economy.try_place(main.catalog.get_type("small_storehouse"), Vector2i(27, 22)) == "", "a legacy Small storehouse (as an old save can hold)")
+	check(main.economy.try_place(main.catalog.get_type("small_storehouse"), Vector2i(27, 42)) == "", "a legacy Small storehouse (as an old save can hold)")
 	check(main.village.quests.goal_count(g) == 1 and main.village.quests.goal_met(g), "it counts: 1")
 	check(main.village.shop.goal_count(main.towns[0], g) == 1, "and for the shop's goals")
-	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "a 2x2 as well")
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 42)) == "", "a 2x2 as well")
 	check(main.village.quests.goal_count(g) == 2, "both count: 2")
 	check(main.catalog.count_built(main.model, "farm") == 0, "other types are not mixed in")
 	main.free()

@@ -126,7 +126,7 @@ func _test_shop() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "the Keep stands")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "the Keep stands")
 	var h1 := build_type("house")
 	var h2 := h1 + "/" + build_type("house")
 	check(h2 == "/", "two Houses built (%s)" % h2)

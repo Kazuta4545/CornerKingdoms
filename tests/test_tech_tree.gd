@@ -116,7 +116,7 @@ func _test_data() -> void:
 func _test_unlocks() -> void:
 	print("unlocks: Stone Wall + Gate need Stone Walls, the Watchtower needs Watchtowers")
 	main.territory.bonus = 60.0
-	place("keep", Vector2i(22, 18))
+	place("keep", Vector2i(22, 38))
 	await frames(2)
 	var eco = main.economy
 	var sw: Dictionary = main.catalog.get_type("stone_wall")
@@ -124,7 +124,7 @@ func _test_unlocks() -> void:
 	check(eco.check_place(main.catalog.get_type("gate"), Vector2i(11, 10)) == "Research Stone Walls", "Gate locked")
 	check(eco.check_place(main.catalog.get_type("watchtower"), Vector2i(12, 10)) == "Research Watchtowers", "Watchtower locked")
 	check(eco.check_place(main.catalog.get_type("wall"), Vector2i(13, 10)) == "", "the wood Wall is open from the start")
-	place("research", Vector2i(26, 18))
+	place("research", Vector2i(26, 38))
 	var r = main.research
 	check(r.can_start("stone_walls") == "Needs Masonry", "Stone Walls first needs Masonry: '%s'" % r.can_start("stone_walls"))
 	r.complete("masonry")
@@ -175,16 +175,16 @@ func _test_shop_locks() -> void:
 func _test_soldier_techs() -> void:
 	print("Veterans: soldiers +2 max HP; Field Medics: soldiers heal twice as fast")
 	var a = main.army
-	var s: Dictionary = a.spawn("melee", Vector2i(20, 26))
-	var bow: Dictionary = a.spawn("ranged", Vector2i(21, 26))
-	var foe: Dictionary = a.spawn("burrowling", Vector2i(5, 36))
+	var s: Dictionary = a.spawn("melee", Vector2i(20, 46))
+	var bow: Dictionary = a.spawn("ranged", Vector2i(21, 46))
+	var foe: Dictionary = a.spawn("burrowling", Vector2i(5, 56))
 	s.hp = 5
 	check(s.max_hp == 12 and bow.max_hp == 8, "before: Shieldman 12, Archer 8")
 	learn(["veterans"])
 	check(s.max_hp == 14 and s.hp == 7 and bow.max_hp == 10 and bow.hp == 10,
 		"Veterans: +2 max HP for every living soldier, and +2 HP of the new room (%d/%d)" % [s.hp, s.max_hp])
 	check(foe.max_hp == a.scaled(10, a.enemy_scale), "enemies are not touched")
-	var late: Dictionary = a.spawn("melee", Vector2i(22, 26))
+	var late: Dictionary = a.spawn("melee", Vector2i(22, 46))
 	check(late.max_hp == 14 and late.hp == 14, "a soldier trained later starts with 14")
 	main.research.apply_effects()
 	main.research.apply_effects()
@@ -220,10 +220,10 @@ func _test_soldier_techs() -> void:
 func _test_economy_techs() -> void:
 	print("Granary +50% storage, Bulk Orders -15% cost, Wide Banners +1 influence")
 	main.territory.bonus = 60.0
-	place("keep", Vector2i(22, 18))
+	place("keep", Vector2i(22, 38))
 	var eco = main.economy
 	var base_cap: float = eco.storage_capacity()
-	var store := place("storehouse", Vector2i(30, 24))
+	var store := place("storehouse", Vector2i(30, 44))
 	check(store != 0 and is_equal_approx(eco.storage_capacity(), base_cap + 50.0), "a Storehouse adds 50 storage")
 	learn(["granary"])
 	check(is_equal_approx(eco.storage_capacity(), base_cap + 75.0) and eco.storage_mult == 1.5,
@@ -237,17 +237,17 @@ func _test_economy_techs() -> void:
 	check(eco.cost_of(main.catalog.get_type("road")) == {"wood": 1}, "a cost never drops below 1")
 	check(eco.cost_of(main.catalog.get_type("gate")) == {"stone": 4, "wood": 2}, "Gate 4S 2W stays 4S 2W (3.4 and 1.7 round up)")
 	var wood: float = eco.resources.stock.wood
-	var hid := place("house", Vector2i(30, 28))
+	var hid := place("house", Vector2i(30, 48))
 	check(hid != 0 and is_equal_approx(wood - eco.resources.stock.wood, 13.0), "placing it really costs 13W")
 	check(eco.type_summary(house).contains("13W") and "\n".join(eco.type_details(house)).contains("13W"),
 		"the toolbar texts show the discounted cost")
 	eco.resources.stock.wood = 100.0   # below the (Granary) cap, so the refund can land
 	wood = eco.resources.stock.wood
-	check(eco.try_remove(Vector2i(30, 28)) == "" and is_equal_approx(eco.resources.stock.wood - wood, float(floori(13.0 * eco.refund_fraction))),
+	check(eco.try_remove(Vector2i(30, 48)) == "" and is_equal_approx(eco.resources.stock.wood - wood, float(floori(13.0 * eco.refund_fraction))),
 		"demolish refunds half of what it costs now")
 	# Wide Banners: a tile 9 tiles from the Keep centre is outside radius 8, inside 9.
 	main.territory.bonus = 0.0
-	var edge := Vector2i(32, 19)
+	var edge := Vector2i(32, 39)
 	check(not main.territory.is_inside(edge), "before Wide Banners the tile 9 tiles east of the Keep is outside")
 	var n0: int = main.territory.cells().size()
 	learn(["wide_banners"])
@@ -308,19 +308,19 @@ func _test_gates_and_breaches() -> void:
 	print("gates: the player walks through, raiders do not; a sealed raider breaks a wall")
 	await fresh()
 	main.territory.bonus = 60.0
-	place("keep", Vector2i(22, 18))
+	place("keep", Vector2i(22, 38))
 	learn(["stone_walls"])
 	var a = main.army
-	var sealed := ring(6, 6, 12, 12)
-	var house := place("house", Vector2i(8, 8))
+	var sealed := ring(6, 26, 12, 32)
+	var house := place("house", Vector2i(8, 28))
 	check(house != 0, "House inside the stone ring")
-	check(a.astar.is_point_solid(Vector2i(6, 8)) and a.foe_astar.is_point_solid(Vector2i(6, 8)), "a Stone Wall is solid for everyone")
-	var s: Dictionary = a.spawn("melee", Vector2i(9, 15))
-	var inside := Vector2i(10, 10)
+	check(a.astar.is_point_solid(Vector2i(6, 28)) and a.foe_astar.is_point_solid(Vector2i(6, 28)), "a Stone Wall is solid for everyone")
+	var s: Dictionary = a.spawn("melee", Vector2i(9, 35))
+	var inside := Vector2i(10, 30)
 	var p: Array[Vector2i] = a.path_for(s, inside)
 	check(p.is_empty() or p[-1] != inside, "no ground path into the sealed ring")
 	# Same ring with a Gate: tear down one wall piece and put a Gate in its place.
-	var gate_at := Vector2i(9, 12)
+	var gate_at := Vector2i(9, 32)
 	check(main.economy.try_remove(gate_at) == "", "(remove one wall piece)")
 	check(place("gate", gate_at) != 0, "Gate placed in the ring")
 	check(a.gate_at(gate_at) and a.walkable(gate_at), "the Gate is walkable ground")
@@ -328,8 +328,8 @@ func _test_gates_and_breaches() -> void:
 	p = a.path_for(s, inside)
 	check(not p.is_empty() and p[-1] == inside and p.has(gate_at), "a soldier's ground path goes through the Gate")
 	a.remove_unit(s)   # (a soldier next to it would start a fight instead)
-	var r := raider(Vector2i(9, 15), house)
-	check(a._sealed_off(r, Vector2i(10, 10)), "for a raider the ring is still sealed")
+	var r := raider(Vector2i(9, 35), house)
+	check(a._sealed_off(r, Vector2i(10, 30)), "for a raider the ring is still sealed")
 	# Raiders never get through the Gate; they break something.
 	var crossed := false
 	var breached := false
@@ -343,7 +343,7 @@ func _test_gates_and_breaches() -> void:
 		for id in sealed:
 			if id != main.model.building_at(gate_at) and main.model.get_building(id).is_empty():
 				perimeter_whole = false
-		if tile.x > 6 and tile.x < 12 and tile.y > 6 and tile.y < 12 and perimeter_whole and not main.model.get_building(main.model.building_at(gate_at)).is_empty():
+		if tile.x > 6 and tile.x < 12 and tile.y > 26 and tile.y < 32 and perimeter_whole and not main.model.get_building(main.model.building_at(gate_at)).is_empty():
 			crossed = true
 		if r.has("raid_main"):
 			breached = true
@@ -374,23 +374,23 @@ func _test_tower() -> void:
 	print("Watchtower: shoots raiders in range 5, nothing else")
 	await fresh()
 	main.territory.bonus = 60.0
-	place("keep", Vector2i(22, 18))
-	check(main.economy.check_place(main.catalog.get_type("watchtower"), Vector2i(30, 30)) == "Research Watchtowers", "locked until Watchtowers is researched")
+	place("keep", Vector2i(22, 38))
+	check(main.economy.check_place(main.catalog.get_type("watchtower"), Vector2i(30, 50)) == "Research Watchtowers", "locked until Watchtowers is researched")
 	learn(["watchtowers"])
-	var tower := place("watchtower", Vector2i(30, 30))
+	var tower := place("watchtower", Vector2i(30, 50))
 	check(tower != 0 and main.army.tower_cd.has(tower), "Watchtower built and registered")
 	check(int(main.building_hp.max_of(tower)) == int(60 * main.building_hp.hp_mult), "it has 60 HP")
 	var a = main.army
-	var near := raider(Vector2i(30, 35), main.territory.keep_id())    # 5 tiles south
-	var far := raider(Vector2i(30, 39), main.territory.keep_id())     # 9 tiles
-	var wild: Dictionary = a.spawn("burrowling", Vector2i(26, 30))     # no raid field: a cave monster
+	var near := raider(Vector2i(30, 55), main.territory.keep_id())    # 5 tiles south
+	var far := raider(Vector2i(30, 59), main.territory.keep_id())     # 9 tiles
+	var wild: Dictionary = a.spawn("burrowling", Vector2i(26, 50))     # no raid field: a cave monster
 	var cap := int(near.max_hp)
 	run(2.5)
 	check(not a.is_alive(near.uid) or near.hp < cap, "the raider in range was shot (%s)" % (str(near.hp) if a.is_alive(near.uid) else "dead"))
-	check(far.hp == far.max_hp or a.tile_of(far).distance_to(Vector2(30, 30)) <= 5.5, "the raider 9 tiles away was not")
+	check(far.hp == far.max_hp or a.tile_of(far).distance_to(Vector2(30, 50)) <= 5.5, "the raider 9 tiles away was not")
 	check(wild.hp == wild.max_hp, "a non-raider enemy near the tower is left alone")
 	check(a.projectiles.any(func(p): return p.from == 0) or near.hp < cap or not a.is_alive(near.uid), "arrows come from the tower (from = 0)")
-	main.economy.try_remove(Vector2i(30, 30))
+	main.economy.try_remove(Vector2i(30, 50))
 	check(not a.tower_cd.has(tower), "a demolished tower stops (no entry left)")
 
 
@@ -400,8 +400,8 @@ func _test_panel() -> void:
 	print("panel: tabs for tier 1 / 2 / 3, locked rows say what they need, still fits 190 px")
 	await fresh()
 	main.territory.bonus = 60.0
-	place("keep", Vector2i(22, 18))
-	place("research", Vector2i(26, 18))
+	place("keep", Vector2i(22, 38))
+	place("research", Vector2i(26, 38))
 	await frames(2)
 	var panel = main.research_panel
 	panel.open()

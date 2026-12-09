@@ -106,8 +106,8 @@ func _test_road_preference() -> void:
 	print("a villager takes the road even when the grass line is straighter")
 	# A House and a Market two rows apart from a road run: the road route is two
 	# tiles longer but at walk_cost 0.3 it is the cheaper way.
-	var house := place("house", Vector2i(10, 30))
-	var market := place("market", Vector2i(22, 30))
+	var house := place("house", Vector2i(10, 50))
+	var market := place("market", Vector2i(22, 50))
 	check(house != GridModel.NO_BUILDING and market != GridModel.NO_BUILDING, "a House and a Market stand")
 	var y := int(m.get_building(house).origin.y) + 3
 	var roads := 0
@@ -233,9 +233,10 @@ func _test_building_on_the_route() -> void:
 	# Pick a walker that is outside and drop a Pond on the tile it is walking into.
 	# (Wait until one is mid-walk: a villager spends 2-3 s indoors between trips.)
 	var v := {}
+	var pond: Dictionary = main.catalog.get_type("pond")
 	for tick in 600:
 		for x in w.walkers:
-			if w.is_outside(x) and x.idx + 2 < x.path.size():
+			if w.is_outside(x) and x.idx + 2 < x.path.size() and m.can_place(x.path[x.idx + 2], pond.size):
 				v = x
 				break
 		if not v.is_empty():
@@ -246,7 +247,6 @@ func _test_building_on_the_route() -> void:
 	if v.is_empty():
 		return
 	var ahead: Vector2i = v.path[v.idx + 2]
-	var pond: Dictionary = main.catalog.get_type("pond")
 	var placed := false
 	if m.can_place(ahead, pond.size) and v.path.has(ahead):
 		placed = m.place("pond", ahead, pond.size) != GridModel.NO_BUILDING

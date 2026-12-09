@@ -61,9 +61,27 @@ The open grass is now y≈36-60. The bottom half is the build area.
 
 ## Suites
 
-Full gate (all `tests/test_*.gd` except `test_base`) is the only truth. Baseline before the fixture
-repair: **85 suites, 30 red**. After the repair: see the last "Full gate" line in PROGRESS.md.
+Full gate (all `tests/test_*.gd` except `test_base`; 87 suites) is the only truth. Baseline before
+the fixture repair: **87 suites, 43 red** — all fixture coordinates, none a game bug. After the repair: see the last "Full gate" line in PROGRESS.md.
 `ck-qa/logs/` keeps every run's `summary.txt` (one line per suite: `name|rc|N passed, M failed|SCRIPT_ERROR=n`).
+
+### The sims after the taller map (measured 2026-12-09 night)
+
+`north_raid_sim` PASS (4 raids, 14 raiders killed) once its fixture moved down; `dungeon_sim` PASS;
+`burrow_sim` done. Still red, all for the same reason — **the map is 24 tiles taller, so the
+northern cave sits ~33 tiles from the town instead of ~10**:
+
+- `raid_sim` FAIL — the revenge party reaches town, 6 soldiers intercept it, the house takes 0
+  damage. The sim expects a raid to damage a building; on the taller map the walk is long enough
+  that the defenders always win. Fix by spawning the target house nearer the cave or by using
+  `raid_side_distance` sides, not by loosening the expectation.
+- `map_sim` FAIL — meadow and ashfall "not cleared (0 soldiers left)": the bot climbs to the
+  caves along the top and dies there. Glacier Teeth passes.
+- `balance_sim` FAIL, `impress_sim` FAIL (first level "at never", wanted 5:00-8:00), `grow_sim`
+  FAIL — pacing numbers measured on the 48x40 map.
+
+Treat those as a **balance pass on the taller map**, not test repair: stage 6 of
+`docs/SETTLEMENTS_PLAN.md` plus a pacing measurement is the natural home.
 
 ## Next, in order
 

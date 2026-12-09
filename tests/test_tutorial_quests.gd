@@ -7,7 +7,7 @@ extends "res://tests/test_base.gd"
 
 const PATH := "user://test_tutorial_quests.cfg"
 const Village := preload("res://scripts/village.gd")
-const KEEP_AT := Vector2i(23, 19)
+const KEEP_AT := Vector2i(23, 39)
 
 var main: Node
 
@@ -39,7 +39,7 @@ func rich() -> void:
 
 func build(type: String) -> String:
 	var bt: Dictionary = main.catalog.get_type(type)
-	var kc := Vector2(24, 20)
+	var kc := Vector2(24, 40)
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	for y in main.model.height:

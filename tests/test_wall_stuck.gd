@@ -75,7 +75,7 @@ func _initialize() -> void:
 	var economy: Economy = main.economy
 	var army = main.army
 	economy.resources.stock["wood"] = 500.0
-	check(economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "place Keep")
+	check(economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "place Keep")
 	var s := find_line(main)
 	check(s != Vector2i(-1, -1), "found open ground for a wall line")
 	if s == Vector2i(-1, -1):

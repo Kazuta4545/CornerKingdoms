@@ -56,7 +56,7 @@ func _initialize() -> void:
 	var economy: Economy = main.economy
 	var army = main.army
 	economy.resources.stock["wood"] = 500.0
-	check(economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "place Keep to unlock town building")
+	check(economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "place Keep to unlock town building")
 	if not main.territory.has_keep():
 		finish("wall tests")
 		return

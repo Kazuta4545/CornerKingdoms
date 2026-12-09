@@ -217,9 +217,9 @@ func test_scene() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 100.0
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
 	check(main.view.yard_piles().is_empty(), "no Storehouse: no piles")
-	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "Storehouse built")
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 42)) == "", "Storehouse built")
 	main.economy.resources.stock["wood"] = 100.0   # caps are back after the placing
 	check(main.view.yard_piles().is_empty(), "base cap not full: empty yard")
 	main.economy.resources.stock["wood"] = 250.0
@@ -233,16 +233,16 @@ func test_scene() -> void:
 	check(piles.size() == 1 and piles[0].res == "food", "Wood drops to the base: its pile is gone")
 	# a second Storehouse: it fills after the first
 	main.economy.resources.stock["wood"] = 400.0
-	var why: String = main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(25, 22))
+	var why: String = main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(25, 42))
 	check(why == "", "second Storehouse built (%s)" % why)
 	piles = main.view.yard_piles()
-	var first: int = main.model.building_at(Vector2i(21, 22))
-	var second: int = main.model.building_at(Vector2i(25, 22))
+	var first: int = main.model.building_at(Vector2i(21, 42))
+	var second: int = main.model.building_at(Vector2i(25, 42))
 	var wood1: Array = piles.filter(func(p): return p.res == "wood" and p.id == first)
 	var wood2: Array = piles.filter(func(p): return p.res == "wood" and p.id == second)
 	check(wood1.size() == 1 and wood1[0].step == 5 and wood2.size() == 1 and wood2[0].step == 3, "Wood 400: first 5, second 3 (%s)" % str(piles.filter(func(p): return p.res == "wood").map(func(p): return [p.id, p.step])))
 	# removing the first one
-	check(main.economy.try_remove(Vector2i(21, 22)) == "", "first Storehouse removed")
+	check(main.economy.try_remove(Vector2i(21, 42)) == "", "first Storehouse removed")
 	piles = main.view.yard_piles()
 	check(piles.all(func(p): return p.id == second) and piles.any(func(p): return p.res == "wood" and p.step == 5), "its piles are gone; the second now holds the Wood first (full)")
 	# the view draws it all without errors, and a hit flash too (the redraw is the

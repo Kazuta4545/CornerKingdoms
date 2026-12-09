@@ -51,10 +51,10 @@ func _initialize() -> void:
 	var cat: BuildingCatalog = main.catalog
 	for r in ["food", "wood", "stone", "gold"]:
 		e.resources.add(r, 100)
-	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
-		["woodcutter", Vector2i(22, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
-		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)],
-		["house", Vector2i(28, 17)]]
+	var build := [["keep", Vector2i(22, 38)], ["house", Vector2i(19, 37)], ["storehouse", Vector2i(21, 42)],
+		["woodcutter", Vector2i(22, 42)], ["farm", Vector2i(26, 35)], ["woodcutter", Vector2i(20, 42)],
+		["quarry", Vector2i(18, 41)], ["house", Vector2i(19, 34)], ["barracks", Vector2i(26, 41)],
+		["house", Vector2i(28, 37)]]
 	for step in build:
 		var guard := 0
 		while e.try_place(cat.get_type(step[0]), step[1]) != "" and guard < 6000:
@@ -68,7 +68,7 @@ func _initialize() -> void:
 	var keep_c := Vector2(23.5, 19.5)
 	var soldiers := []
 	for k in ["melee", "ranged"]:
-		soldiers += main.army.spawn_party(k, 3, Vector2i(24, 25))
+		soldiers += main.army.spawn_party(k, 3, Vector2i(24, 45))
 	note("town ready: %d buildings, %d soldiers by the Keep" % [main.model.get_all_buildings().size(), soldiers.size()])
 	# A party of 3 dies in Hollow Crypt.
 	var cave: Dictionary = main.caves.get_cave("hollow")
