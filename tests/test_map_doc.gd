@@ -1,0 +1,255 @@
+extends "res://tests/test_base.gd"
+## Map editor stage 1: the document model only (load / edit / undo / validate /
+## save) with no window. Run:
+##   godot --headless --path . -s res://tests/test_map_doc.gd
+
+const TMP := "user://test_map_editor/"
+const SHIPPED := ["meadow", "glacier_teeth", "ashfall_caldera"]
+
+
+func _initialize() -> void:
+	_clean()
+	print("--- the three shipped maps round-trip ---")
+	for id in SHIPPED:
+		test_shipped(str(id))
+	print("--- a new map ---")
+	test_blank()
+	print("--- painting water and rock ---")
+	test_paint()
+	print("--- caves ---")
+	test_caves()
+	print("--- objects ---")
+	test_objects()
+	print("--- the start tile ---")
+	test_start()
+	print("--- undo and redo ---")
+	test_undo()
+	print("--- saving ---")
+	test_save()
+	print("--- what the editor refuses ---")
+	test_refusals()
+	print("--- files the game must not load ---")
+	test_bad_files()
+	finish("map doc tests")
+
+
+func test_shipped(id: String) -> void:
+	var doc := MapDoc.open(id)
+	check(doc != null, "%s opens" % id)
+	if doc == null:
+		return
+	check(not doc.dirty, "%s: opening is not an edit" % id)
+	check(doc.data.keys() == ["id", "name", "biome", "info", "start_camera_tile",
+		"water", "obstacles", "caves", "objects"], "%s: the file's key order is kept" % id)
+	var disk := _parsed("res://data/maps/%s.json" % id)
+	var out := _parse(doc.to_json())
+	check(out == disk, "%s: every value survives the round trip" % id)
+	check(doc.to_json() == doc.to_json(), "%s: writing twice is the same text" % id)
+	var p := doc.problems()
+	check(p.is_empty(), "%s: no problems (%s)" % [id, str(p)])
+	var err := doc.save(TMP)
+	check(err == "", "%s: saves into the editor folder (%s)" % [id, err])
+	var again := MapDoc.open(id, TMP)
+	check(again != null and again.to_json() == doc.to_json(), "%s: reads back byte for byte" % id)
+
+
+func test_blank() -> void:
+	var b := MapDoc.blank("test_map", "Test Map")
+	check(b.id() == "test_map" and b.name() == "Test Map", "blank keeps the id and name")
+	check(b.biome() == "meadow", "blank starts on the meadow biome")
+	check(b.start_tile() == Vector2i(24, 20), "blank starts in the middle (%s)" % str(b.start_tile()))
+	check(b.data["water"].is_empty() and b.data["obstacles"].is_empty(), "blank has no water or rock")
+	check(b.caves().is_empty() and b.objects().is_empty(), "blank has no caves or objects")
+	check(not b.dirty, "a blank map is not dirty")
+	check(b.problems() == ["the map needs at least one cave (clearing them grows the land)"],
+		"a blank map has exactly one problem (%s)" % str(b.problems()))
+
+
+func test_paint() -> void:
+	var b := MapDoc.blank("water_map", "Water Map")
+	check(b.paint_rect("water", Rect2i(10, 10, 3, 2)), "paint a lake")
+	check(b.is_water(Vector2i(10, 10)) and b.is_water(Vector2i(12, 11)), "every painted tile is water")
+	check(not b.is_water(Vector2i(13, 10)) and not b.is_water(Vector2i(10, 12)), "the tiles just outside are land")
+	check(b.dirty, "painting marks the document dirty")
+	check(b.paint_rect("obstacles", Rect2i(20, 25, 5, 1)), "paint a rock wall")
+	check(b.is_obstacle(Vector2i(24, 25)) and not b.is_obstacle(Vector2i(20, 26)), "one row of rock")
+	check(not b.paint_rect("grass", Rect2i(0, 0, 2, 2)), "only water and obstacles are painted")
+	check(not b.paint_rect("water", Rect2i(100, 100, 5, 5)), "a rect off the map paints nothing")
+	check(b.paint_rect("water", Rect2i(44, 0, 10, 2)), "a rect hanging off the edge is clipped")
+	var last: Array = b.data["water"][b.data["water"].size() - 1]
+	check(last == [44, 0, 4, 2], "clipped to %s" % str(last))
+	check(b.paint_rect("water", Rect2i(11, 10, 1, 1), false), "erase one tile out of the lake")
+	check(not b.is_water(Vector2i(11, 10)), "the erased tile is land")
+	check(b.is_water(Vector2i(10, 10)) and b.is_water(Vector2i(12, 10)) and b.is_water(Vector2i(11, 11)),
+		"the lake around the hole is still water")
+	b.add_cave(Vector2i(5, 5))
+	check(b.problems().is_empty(), "a map with one cave and these lakes is fine (%s)" % str(b.problems()))
+
+
+func test_caves() -> void:
+	var b := MapDoc.blank("cave_map", "Cave Map")
+	var i := b.add_cave(Vector2i(5, 5))
+	check(i == 0, "add a cave (%d)" % i)
+	check(b.cave_at(Vector2i(5, 5)) == 0, "the cave is on its tile")
+	check(b.caves()[0]["id"] == "cave1", "it gets a free id (%s)" % str(b.caves()[0]["id"]))
+	check(b.caves()[0]["dungeon"] == "hollow" and str(b.caves()[0]["dungeon_name"]) == "Hollow Crypt",
+		"it points at a real dungeon (%s)" % str(b.caves()[0]))
+	check(b.add_cave(Vector2i(5, 5)) == -1, "two caves cannot share a tile")
+	check(b.add_cave(Vector2i(-1, 5)) == -1, "no cave outside the map")
+	b.paint_rect("water", Rect2i(9, 9, 2, 2))
+	check(b.add_cave(Vector2i(9, 9)) == -1, "no cave in the water")
+	check(b.add_cave(Vector2i(8, 8), "cave1") == -1, "an id already in use is refused")
+	var j := b.add_cave(Vector2i(20, 8), "den_mouth")
+	check(j == 1 and b.caves()[1]["id"] == "den_mouth", "a named cave goes in second")
+	check(b.set_cave(1, "waves", [4, 5, 6]) and b.caves()[1]["waves"] == [4, 5, 6], "waves can be set")
+	check(b.set_cave(1, "reward", {"gold": 50, "wood": 10}), "a reward of real resources is taken")
+	check(not b.set_cave(1, "reward", {"gold": 10, "xp": 5}), "an unknown reward is refused")
+	check(b.set_cave(1, "tile", Vector2i(24, 8)) and b.cave_at(Vector2i(24, 8)) == 1, "a cave can be moved")
+	check(not b.set_cave(1, "tile", Vector2i(5, 5)), "moved onto another cave: refused")
+	check(b.caves()[1]["tile"] == [24, 8], "the refused move changed nothing")
+	check(b.remove_cave(1), "remove the second cave")
+	check(b.caves().size() == 1 and b.cave_at(Vector2i(24, 8)) == -1, "it is gone")
+	check(not b.remove_cave(9), "removing a cave that is not there does nothing")
+
+
+func test_objects() -> void:
+	var b := MapDoc.blank("object_map", "Object Map")
+	var i := b.add_object("barrel", Vector2i(7, 7))
+	check(i == 0 and b.object_at(Vector2i(7, 7)) == 0, "place a barrel")
+	check(b.is_solid(Vector2i(7, 7)), "an object tile is solid")
+	check(b.add_object("crate", Vector2i(7, 7)) == -1, "one object per tile")
+	check(b.add_object("tree", Vector2i(8, 8)) == -1, "an object the game does not know is refused")
+	b.paint_rect("water", Rect2i(10, 10, 1, 1))
+	check(b.add_object("rock", Vector2i(10, 10)) == -1, "no object in the water")
+	check(b.add_object("door", Vector2i(12, 7)) == 1, "a door goes in")
+	check(b.remove_object_at(Vector2i(7, 7)), "remove the barrel")
+	check(b.object_at(Vector2i(7, 7)) == -1 and b.objects().size() == 1, "one object left")
+	check(not b.remove_object_at(Vector2i(7, 7)), "removing nothing does nothing")
+
+
+func test_start() -> void:
+	var b := MapDoc.blank("start_map", "Start Map")
+	check(b.set_start(Vector2i(30, 12)), "move the start")
+	check(b.start_tile() == Vector2i(30, 12), "the start moved")
+	check(not b.set_start(Vector2i(-1, 5)), "a start outside the map is refused")
+	b.paint_rect("water", Rect2i(30, 12, 1, 1))
+	check(not b.set_start(Vector2i(30, 12)), "a start in the water is refused")
+	check(b.start_tile() == Vector2i(30, 12), "the refused start changed nothing")
+	b.paint_rect("water", Rect2i(30, 12, 1, 1), false)
+	b.add_cave(Vector2i(30, 12))
+	check(not b.set_start(Vector2i(30, 12)), "a start on a cave is refused")
+	check(b.set_start(Vector2i(20, 20)), "a clear start is taken")
+	check(b.is_valid(), "and the map is fine (%s)" % str(b.problems()))
+
+
+func test_undo() -> void:
+	var b := MapDoc.blank("undo_map", "Undo Map")
+	check(not b.can_undo() and not b.can_redo(), "a new map has no history")
+	var before := b.to_json()
+	check(b.paint_rect("water", Rect2i(0, 0, 2, 2)), "paint lake")
+	check(b.can_undo() and b.to_json() != before, "that is one undo step")
+	check(b.undo() and b.to_json() == before, "undo restores the exact file")
+	check(b.can_redo(), "and it can be redone")
+	check(b.redo() and b.is_water(Vector2i(0, 0)), "redo paints it again")
+	b.add_cave(Vector2i(6, 6))
+	b.undo()
+	b.undo()
+	check(not b.can_undo(), "undo stops at the start of the document")
+	check(b.caves().is_empty() and not b.is_water(Vector2i(0, 0)), "both edits are gone")
+	check(b.redo() and b.redo() and b.caves().size() == 1 and b.is_water(Vector2i(0, 0)),
+		"both come back")
+	check(not b.redo(), "redo stops at the end")
+
+
+func test_save() -> void:
+	var b := MapDoc.blank("editor_test", "Editor Test")
+	b.add_cave(Vector2i(6, 6))
+	check(b.dirty, "an edit marks the document dirty")
+	var err := b.save(TMP)
+	check(err == "", "save writes it (%s)" % err)
+	check(not b.dirty, "saving clears the dirty flag")
+	check(FileAccess.file_exists(TMP + "editor_test.json"), "the file is there")
+	check(b.path() == TMP + "editor_test.json", "the document knows its path (%s)" % b.path())
+	var back := MapDoc.open("editor_test", TMP)
+	check(back != null, "the saved file opens")
+	if back != null:
+		check(back.is_valid(), "the saved map is valid (%s)" % str(back.problems()))
+		check(back.caves().size() == 1 and back.cave_at(Vector2i(6, 6)) == 0, "with its cave")
+		check(back.to_json() == b.to_json(), "and it reads back byte for byte")
+	check(b.save_as("editor_test_two") == "", "save as writes the second name")
+	check(b.id() == "editor_test_two" and FileAccess.file_exists(TMP + "editor_test_two.json"),
+		"under the new id")
+	check(b.save_as("") != "", "saving as an empty id is refused")
+
+
+func test_refusals() -> void:
+	var b := MapDoc.blank("refuse_map", "Refuse Map")
+	check(not b.set_field("biome", "lava_sea"), "an unknown biome is refused")
+	check(b.set_field("biome", "tundra") and b.biome() == "tundra", "a real biome is taken")
+	check(MapDoc.slug("Glacier Teeth 2") == "glacier_teeth_2", "a name becomes an id")
+	check(MapDoc.slug("!!!") == "", "nothing usable is an empty id")
+	check(b.set_field("id", "My Map!") and b.id() == "my_map", "the id is slugged (%s)" % b.id())
+	check(not b.set_field("speed", 3), "an unknown map key is refused")
+	b.add_cave(Vector2i(6, 6))
+	check(b.is_valid(), "one cave on land and it is fine")
+	check(not b.set_cave(0, "dungeon", "crypt"), "an unknown dungeon is refused")
+	check(b.set_cave(0, "dungeon", "pit") and b.caves()[0]["dungeon"] == "pit", "a real dungeon is taken")
+	check(not b.set_cave(0, "waves", []), "a cave with no waves is refused")
+	check(b.set_cave(0, "waves", [0]) and b.caves()[0]["waves"] == [1], "a wave of 0 becomes 1 (%s)" % str(b.caves()[0]["waves"]))
+	check(not b.set_cave(5, "name", "Nope"), "a cave that is not there does nothing")
+
+
+func test_bad_files() -> void:
+	_write(TMP + "broken.json", '{"id":"broken","name":"Broken","biome":"meadow",'
+		+ '"start_camera_tile":[1,1],"water":[[46,38,10,10]],"obstacles":[],'
+		+ '"caves":[],"objects":[{"type":"tree","tile":[5,5]}]}')
+	var br := MapDoc.open("broken", TMP)
+	check(br != null, "a broken map still opens")
+	if br == null:
+		return
+	var p := br.problems()
+	check(_has(p, "outside the 48 x 40 map"), "the rect off the map is reported (%s)" % str(p))
+	check(_has(p, "at least one cave"), "and the missing cave")
+	check(_has(p, "is a 'tree'"), "and the object the game does not know")
+	check(not br.is_valid(), "so it is not valid")
+	_write(TMP + "kept.json", '{"id":"kept","name":"Kept","biome":"tundra",'
+		+ '"start_camera_tile":[2,2],"water":[[1,1,3,3]],"obstacles":[],'
+		+ '"caves":[{"id":"one","name":"One","tile":[5,5],"waves":[3],"spawn_radius":3,'
+		+ '"leash_radius":7,"reward":{"gold":10},"dungeon":"hollow"}],"objects":[]}')
+	var k := MapDoc.open("kept", TMP)
+	check(k != null and _has(k.problems(), "Keep needs 3 x 3 clear tiles"),
+		"a Keep standing in water is reported (%s)" % str([] if k == null else k.problems()))
+	check(MapDoc.biome_ids().size() == 12, "the 12 biomes are offered (%d)" % MapDoc.biome_ids().size())
+	check(MapDoc.dungeon_ids() == ["hollow", "den", "pit"], "the 3 dungeon layouts (%s)" % str(MapDoc.dungeon_ids()))
+	check(MapDoc.object_ids().size() == 4, "the 4 map objects (%d)" % MapDoc.object_ids().size())
+
+
+# --- helpers ----------------------------------------------------------------
+
+func _parsed(path: String) -> Dictionary:
+	return _parse(FileAccess.get_file_as_string(path))
+
+
+func _parse(text: String) -> Dictionary:
+	var d = JSON.parse_string(text)
+	return d if d is Dictionary else {}
+
+
+func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
+
+
+func _has(list: Array, text: String) -> bool:
+	for x in list:
+		if str(x).contains(text):
+			return true
+	return false
+
+
+func _clean() -> void:
+	DirAccess.make_dir_recursive_absolute(TMP)
+	for f in DirAccess.get_files_at(TMP):
+		DirAccess.remove_absolute(TMP + f)
