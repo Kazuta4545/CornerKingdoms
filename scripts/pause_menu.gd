@@ -240,7 +240,7 @@ func build(p_settings: SettingsStore) -> void:
 	new_page = _page("New game")
 	pages.add_child(new_page)
 	new_preview = TextureRect.new()
-	new_preview.custom_minimum_size = Vector2(96, 80)
+	new_preview.custom_minimum_size = Vector2(96, 128)
 	new_preview.stretch_mode = TextureRect.STRETCH_SCALE
 	new_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	new_preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
