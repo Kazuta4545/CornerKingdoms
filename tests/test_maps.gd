@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## The 20 maps: every one loads, is 48x40, has a known biome whose art
+## The 20 maps: every one loads, is 48x64, has a known biome whose art
 ## exists, a Keep that fits at the start, 2-5 caves that each have a dungeon
 ## and can be reached on foot (map objects count as breakable), the nearest
 ## cave reachable without breaking anything, and objects on free tiles. Then
@@ -96,11 +96,11 @@ func _test_every_map() -> void:
 		var why := []
 		if main.map_id != id:
 			why.append("loaded %s" % main.map_id)
-		if main.model.width != 48 or main.model.height != 40:
+		if main.model.width != 48 or main.model.height != 64:
 			why.append("size")
 		if main.biome.is_empty():
 			why.append("unknown biome")
-		var st: Array = m.get("start_camera_tile", [24, 20])
+		var st: Array = m.get("start_camera_tile", [24, 32])
 		var keep_at := Vector2i(int(st[0]) - 1, int(st[1]) - 1)
 		var kp: String = main.economy.check_place(main.catalog.get_type("keep"), keep_at)
 		if kp != "":
@@ -111,7 +111,7 @@ func _test_every_map() -> void:
 		var raid_source: Dictionary = main.caves.raid_source
 		if raid_source.is_empty():
 			why.append("no northern raid cave")
-		elif raid_source.tile.y >= 10:
+		elif raid_source.tile.y >= 16:
 			why.append("northern raid cave is too far south")
 		else:
 			for dy in 2:

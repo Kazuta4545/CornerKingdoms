@@ -57,7 +57,7 @@ func test_blank() -> void:
 	var b := MapDoc.blank("test_map", "Test Map")
 	check(b.id() == "test_map" and b.name() == "Test Map", "blank keeps the id and name")
 	check(b.biome() == "meadow", "blank starts on the meadow biome")
-	check(b.start_tile() == Vector2i(24, 20), "blank starts in the middle (%s)" % str(b.start_tile()))
+	check(b.start_tile() == Vector2i(24, 32), "blank starts in the middle (%s)" % str(b.start_tile()))
 	check(b.data["water"].is_empty() and b.data["obstacles"].is_empty(), "blank has no water or rock")
 	check(b.caves().is_empty() and b.objects().is_empty(), "blank has no caves or objects")
 	check(not b.dirty, "a blank map is not dirty")
@@ -208,7 +208,7 @@ func test_bad_files() -> void:
 	if br == null:
 		return
 	var p := br.problems()
-	check(_has(p, "outside the 48 x 40 map"), "the rect off the map is reported (%s)" % str(p))
+	check(_has(p, "outside the 48 x 64 map"), "the rect off the map is reported (%s)" % str(p))
 	check(_has(p, "at least one cave"), "and the missing cave")
 	check(_has(p, "is a 'tree'"), "and the object the game does not know")
 	check(not br.is_valid(), "so it is not valid")

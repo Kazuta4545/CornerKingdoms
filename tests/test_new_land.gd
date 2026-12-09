@@ -174,7 +174,7 @@ func _test_rules_next_to_a_town() -> void:
 	main.caves.set_process(false)
 	await frames(2)
 	check(main.growth.level == 1, "the save grew once on loading")
-	var err := land_ok(main, 1, Rect2i(0, 0, 48, 40), 3)
+	var err := land_ok(main, 1, Rect2i(0, 0, 48, 64), 3)
 	check(err == "", "step 1 keeps every rule (%s)" % err)
 	# No building of the old land is walled in: each one keeps a walkable tile next to it.
 	var walled := 0
@@ -207,7 +207,7 @@ func _test_objects_and_camps() -> void:
 	var step: Dictionary = main.growth.steps[0]
 	var objs: Array = main.map_objects.objects.slice(objects0)
 	check(objs.size() >= 2 and objs.size() <= 4 and objs.size() == step.objects.size(), "2-4 map objects (%d)" % objs.size())
-	check(objs.all(func(o): return not Rect2i(0, 0, 48, 40).grow(3).has_point(o.tile) and main.model.terrain_at(o.tile) == "object"),
+	check(objs.all(func(o): return not Rect2i(0, 0, 48, 64).grow(3).has_point(o.tile) and main.model.terrain_at(o.tile) == "object"),
 		"on the new land, off the strip")
 	check(objs.all(func(o): return main.army.get_unit(o.uid).get("object", -1) == o.index), "each one has its still unit")
 	var o0: Dictionary = objs[0]
@@ -219,7 +219,7 @@ func _test_objects_and_camps() -> void:
 	check(news.size() == 1, "one camp on the new land")
 	if news.size() == 1:
 		var c: Dictionary = news[0]
-		check(not Rect2i(0, 0, 48, 40).intersects(Rect2i(c.origin, Vector2i(2, 2))), "its hall stands on the new land")
+		check(not Rect2i(0, 0, 48, 64).intersects(Rect2i(c.origin, Vector2i(2, 2))), "its hall stands on the new land")
 		check(is_equal_approx(float(c.get("mult", 1.0)), 1.2), "its guards are x1.2")
 		var guards: Array = main.town.camps.guards(c)
 		check(guards.size() == 6 and guards.all(func(g): return is_equal_approx(float(g.get("mult", 1.0)), 1.2)), "6 guards with the multiplier")
