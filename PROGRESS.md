@@ -4157,6 +4157,40 @@ Note: a mid-edit mistake put that arming `return` inside the else branch, which 
 building immediately and broke every pull; `test_army_pull` caught it (50 checks), fixed before
 anything was committed.
 
+## Raids come from all sides after the first expansion (2026-12-09)
+
+Jamie: "after the first expansion i would prefer enemies to be randomly placed to return the attacked
+from all sides feeling. the game needs to ease you in to then overwhelm you late."
+
+`scripts/raids.gd` `send_faction_party()`: at growth level 0 nothing changes (2 raiders leave the
+northern cave). From growth 1 it picks 1-4 sides of the *built* area (`_choose_sides`, never the
+last raid's sides while another is free), spawns each share on free walkable ground
+`raid_side_distance` tiles out (`side_spawn_tiles`), and stamps `raid_side` on each raider so the
+march and the log know the direction. `faction_state.last_sides` is saved and restored.
+
+The ladder is data: `data/hostile_settlements.json` sides 1 / max_sides 3 / sides_every 2 /
+sides_growth 1 / raid_side_distance 6; Beginner gentler (max_sides 2, sides_every 4, sides_growth 3,
+distance 8); Expert harsher (max_sides 4, distance 5). Intermediate overrides nothing, so today's
+numbers are its numbers.
+
+Tests: new `tests/test_raids_allsides.gd` 28/0 (red first: the helpers did not exist), `test_raids`
+42/0, `test_bots` 34/0, `test_hostiles` 18/0, `test_auto_defend` 11/0, `north_raid_sim` PASS.
+Merged into `main` as `3c1b891`.
+
+## Taller maps, caves along the top — WIP (2026-12-09)
+
+Branch `maps-taller` in the `ck_mapsize` worktree, commit `f2c8f4d`. Grid 48x64 (768x1024 px), all
+caves moved into the top quarter, start `[24,40]`, preview/camera/minimap constants updated. Two
+real bugs fixed on the way: `tree_gen.BASE` and `map_growth`'s step validator hardcoded 48x40 (the
+new bottom 24 rows would have had no trees), and `greycrag_pass.json`'s wall stopped at y=39.
+
+NOT merged and NOT green yet: the suites that hardcode the old geometry still fail. Worked out
+numbers for the edit pass: max_cam desktop (512, 816), portrait (512, 768), 0.5x (256, 512); growth
+level 5 bounds `Rect2i(-60,-50,168,164)`; minimap level 0 `tiles_per_px` 1.6, level 5 4.1 with a
+41x40 picture and `_img_off (3,0)`; camera max at 168x164 `(1472, 1616)`; save v2 preview 96x128.
+Affected suites: camera, camera_zoom, maps, map_doc, map_grow, new_land, trees, save_v2, save_v8,
+phone_map_area, phone_turn, big_map.
+
 ## Catch-up + the flag-pull leftovers (2026-12-09)
 
 Re-ran the whole gate on `2404ea0` (the last commit, 2026-12-08 10:18) instead of trusting the
