@@ -426,9 +426,9 @@ func _test_town_and_panel() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
-	place("keep", Vector2i(22, 18))
-	place("house", Vector2i(19, 17))
-	place("farm", Vector2i(26, 15))
+	place("keep", Vector2i(22, 38))
+	place("house", Vector2i(19, 37))
+	place("farm", Vector2i(26, 35))
 	await frames(2)
 	var j: Jobs = main.economy.jobs
 	j.set_count("farmer", 1)

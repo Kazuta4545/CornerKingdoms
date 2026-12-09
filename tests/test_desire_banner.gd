@@ -144,7 +144,7 @@ func _test_spot() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
-	var keep := place("keep", Vector2i(22, 18))
+	var keep := place("keep", Vector2i(22, 38))
 	await frames(3)
 	var b: Node2D = main.town.banner
 	b.refresh()
@@ -256,9 +256,9 @@ func _test_click_panel() -> void:
 	var b: Node2D = main.town.banner
 	var ds: Desires = main.town.desires
 	# People: farmers and miners with nobody idle, so the group texts are exact.
-	place("farm", Vector2i(26, 14))
-	place("quarry", Vector2i(18, 22))
-	for at in [Vector2i(19, 17), Vector2i(19, 15), Vector2i(21, 15)]:
+	place("farm", Vector2i(26, 34))
+	place("quarry", Vector2i(18, 42))
+	for at in [Vector2i(19, 37), Vector2i(19, 35), Vector2i(21, 35)]:
 		place("house", at)
 	await frames(2)
 	var j: Jobs = main.economy.jobs

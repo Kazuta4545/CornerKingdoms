@@ -32,7 +32,7 @@ func _initialize() -> void:
 	main.economy.base_population = 999
 	# Same idea for the Keep and influence (their rules: tests/test_influence.gd):
 	# a Keep away from the tiles used below, and influence over the whole map.
-	check(main.economy.try_place(cat.get_type("keep"), Vector2i(20, 20)) == "", "Keep placed first")
+	check(main.economy.try_place(cat.get_type("keep"), Vector2i(20, 40)) == "", "Keep placed first")
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
 	await process_frame
@@ -190,26 +190,30 @@ func _initialize() -> void:
 	check(m.building_at(Vector2i(W - 1, 6)) == 0 or s.x == 1, "off-grid click places nothing")
 	cam.set_cam(Vector2i.ZERO)
 
-	# Drag-place along row 5: occupied tiles are skipped, no overlaps
+	# Drag-place along row 25 (row 5 is the cave band now, with its cave
+	# enemies wandering the rows below it): occupied tiles are skipped,
+	# no overlaps. The camera moved down with the row.
+	cam.set_cam(Vector2i(0, 320))
 	var before := m.occupied_count()
-	motion(tile(2, 5))
-	button(MOUSE_BUTTON_LEFT, tile(2, 5), true)
+	motion(tile(2, 25))
+	button(MOUSE_BUTTON_LEFT, tile(2, 25), true)
 	for x in range(2, 12):
-		motion(tile(x, 5))
-	button(MOUSE_BUTTON_LEFT, tile(11, 5), false)
+		motion(tile(x, 25))
+	button(MOUSE_BUTTON_LEFT, tile(11, 25), false)
 	var dragged := (m.occupied_count() - before) / (s.x * s.y)
 	check(dragged == 10 / s.x, "drag placed %d buildings side by side (got %d)" % [10 / s.x, dragged])
 	# Drag again over the same occupied row: nothing new
 	before = m.occupied_count()
-	button(MOUSE_BUTTON_LEFT, tile(2, 5), true)
+	button(MOUSE_BUTTON_LEFT, tile(2, 25), true)
 	for x in range(2, 12):
-		motion(tile(x, 5))
-	button(MOUSE_BUTTON_LEFT, tile(11, 5), false)
+		motion(tile(x, 25))
+	button(MOUSE_BUTTON_LEFT, tile(11, 25), false)
 	check(m.occupied_count() == before, "drag over occupied tiles places nothing")
 	# After release, moving does not keep placing
-	motion(tile(2, 9))
-	motion(tile(8, 9))
+	motion(tile(2, 29))
+	motion(tile(8, 29))
 	check(m.occupied_count() == before, "no placing after button released")
+	cam.set_cam(Vector2i.ZERO)
 
 	# Click a toolbar button: selects it, places nothing under it
 	if tb._buttons.size() >= 3:
@@ -235,14 +239,15 @@ func _initialize() -> void:
 	click(MOUSE_BUTTON_LEFT, tile(s.x - 1, s.y - 1))
 	check(m.building_at(Vector2i(0, 0)) == 0, "Demolish click on a non-origin tile removes the building")
 	check(m.get_all_buildings().size() == n_before - 1, "exactly one building removed")
-	motion(tile(2, 5))
-	button(MOUSE_BUTTON_LEFT, tile(2, 5), true)
+	cam.set_cam(Vector2i(0, 320))
+	motion(tile(2, 25))
+	button(MOUSE_BUTTON_LEFT, tile(2, 25), true)
 	for x in range(2, 12):
-		motion(tile(x, 5))
-	button(MOUSE_BUTTON_LEFT, tile(11, 5), false)
+		motion(tile(x, 25))
+	button(MOUSE_BUTTON_LEFT, tile(11, 25), false)
 	var row_clear := true
 	for x in range(2, 12):
-		if m.building_at(Vector2i(x, 5)) != 0:
+		if m.building_at(Vector2i(x, 25)) != 0:
 			row_clear = false
 	check(row_clear, "Demolish drag removes the whole row")
 

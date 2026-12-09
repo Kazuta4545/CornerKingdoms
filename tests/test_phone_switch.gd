@@ -122,7 +122,7 @@ func test_live_switch() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.stock[r] = 900.0
 	main.toolbar.set_locked({})
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "",
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "",
 		"the Keep is down (so the shop has more than the Keep)")
 	await frames(2)
 	var house := type_index("house")

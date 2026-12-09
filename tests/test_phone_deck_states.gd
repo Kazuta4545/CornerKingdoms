@@ -124,8 +124,8 @@ func test_hud_buttons() -> void:
 ## A flag in the town shows as a deck button (count + colour), and its tap selects.
 func test_deck_flags() -> void:
 	check(not deck.action_button("flag0").is_visible_in_tree(), "no flag yet: no flag button")
-	var u: Dictionary = main.army.spawn("melee", Vector2i(6, 6))
-	var f: Dictionary = main.armies.create("melee", Vector2i(8, 6), 1)
+	var u: Dictionary = main.army.spawn("melee", Vector2i(6, 26))
+	var f: Dictionary = main.armies.create("melee", Vector2i(8, 26), 1)
 	main.armies.clear_selection()
 	await frames(3)
 	check(deck.action_button("flag0").is_visible_in_tree(), "a flag shows in the action row")
@@ -187,7 +187,7 @@ func test_hint_in_the_deck() -> void:
 	check(deck.info_label.get_line_count() == 2 and deck.info_label.get_visible_line_count() == 2, "a long hint wraps to 2 lines, both drawn (%d / %d)" % [deck.info_label.get_line_count(), deck.info_label.get_visible_line_count()])
 	# the Keep goes down; the hints carry on
 	give_stock()
-	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
 	check(why == "", "Keep placed (%s)" % why)
 	main.toolbar.deselect()
 	await frames(3)
@@ -221,7 +221,7 @@ func test_hint_in_the_deck() -> void:
 func place_town() -> void:
 	give_stock()
 	main.toolbar.set_locked({})
-	for step in [["house", Vector2i(19, 17)], ["house", Vector2i(19, 21)], ["barracks", Vector2i(26, 18)]]:
+	for step in [["house", Vector2i(19, 37)], ["house", Vector2i(19, 41)], ["barracks", Vector2i(26, 38)]]:
 		var why: String = main.economy.try_place(main.catalog.get_type(step[0]), step[1])
 		if why != "":
 			print("place %s: %s" % [step[0], why])
@@ -229,7 +229,7 @@ func place_town() -> void:
 
 
 func barracks_id() -> int:
-	return main.model.building_at(Vector2i(26, 18))
+	return main.model.building_at(Vector2i(26, 38))
 
 
 func test_barracks_state() -> void:
@@ -237,7 +237,7 @@ func test_barracks_state() -> void:
 	main.army.animate = false
 	main.caves.set_process(false)
 	main.raids.set_process(false)
-	main.camera.jump_to(Vector2(24 * 16, 20 * 16))
+	main.camera.jump_to(Vector2(24 * 16, 40 * 16))
 	main.toolbar.deselect()
 	await frames(3)
 	var bid := barracks_id()
@@ -246,7 +246,7 @@ func test_barracks_state() -> void:
 	check(not deck.train_mode and building_buttons_shown() >= 10 and deck.train_buttons().is_empty(), "before: the grid shows the buildings")
 	check(not deck.queue_label.is_visible_in_tree(), "before: no queue box")
 	# tap the Barracks on the map: it opens and its roof flag is armed. No train row.
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(not main.toolbar.train_open() and main.open_barracks == bid, "a tap on the Barracks opens it, with no train row")
 	check(int(main.view.get("armed_building")) == bid, "the tap arms its roof flag (%s)" % str(main.view.get("armed_building")))
@@ -322,14 +322,14 @@ func test_barracks_state() -> void:
 	main.barracks.queues.clear()
 	main.economy.reserved = 0
 	# a tap on the map ground closes it too
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(main.open_barracks == bid, "open again")
-	click(MOUSE_BUTTON_LEFT, tile(30, 12))
+	click(MOUSE_BUTTON_LEFT, tile(30, 32))
 	await frames(3)
 	check(main.open_barracks == GridModel.NO_BUILDING and not deck.train_mode and building_buttons_shown() >= 10, "a tap on the ground closes it, the grid is back")
 	# picking a building (key 1) from the open Barracks state
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(main.open_barracks == bid, "open once more")
 	main.pick_building(main.toolbar.shown_indices()[0])
@@ -337,13 +337,13 @@ func test_barracks_state() -> void:
 	check(not deck.train_mode and main.toolbar.has_selection() and deck.selected_building() != "", "a number key picks a building and the grid is back (%s)" % deck.selected_building())
 	main.toolbar.deselect()
 	# demolishing the Barracks while it is open
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(main.open_barracks == bid, "open for the last time")
-	main.model.remove_at(Vector2i(26, 18))
+	main.model.remove_at(Vector2i(26, 38))
 	await frames(3)
 	check(main.open_barracks == GridModel.NO_BUILDING and not deck.train_mode, "the Barracks is gone: it closes, the grid is back")
-	main.economy.try_place(main.catalog.get_type("barracks"), Vector2i(26, 18))
+	main.economy.try_place(main.catalog.get_type("barracks"), Vector2i(26, 38))
 	await frames(2)
 
 
@@ -360,7 +360,7 @@ func test_barracks_other_phones() -> void:
 		await frames(3)
 		main.toolbar.deselect()
 		main.army.clear_selection()
-		click(MOUSE_BUTTON_LEFT, tile(27, 19))
+		click(MOUSE_BUTTON_LEFT, tile(27, 39))
 		await frames(3)
 		var bid := barracks_id()
 		var tag := "%s (button %d)" % [phone[0], p.button]
@@ -495,7 +495,7 @@ func test_back_to_desktop() -> void:
 	set_canvas(PhoneLayout.plan(Vector2i(2532, 1020), 3.0, true))
 	await frames(3)
 	check(not deck.is_visible_in_tree() and main.toolbar.is_visible_in_tree(), "sideways: the toolbar is back, the deck is gone")
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(main.open_barracks == barracks_id() and not main.toolbar.train_open(), "sideways: the Barracks opens, with no train row")
 	var stale: Array[Button] = main.toolbar.train_buttons()
@@ -507,7 +507,7 @@ func test_back_to_desktop() -> void:
 	check(int(main.view.get("armed_building")) == barracks_id(), "sideways: the roof flag is armed")
 	main.close_barracks()
 	# a Barracks left open while the phone turns upright shows in the deck at once
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	set_canvas(plan_of(IPHONE_13))
 	await frames(3)

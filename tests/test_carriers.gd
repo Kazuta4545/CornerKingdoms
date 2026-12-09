@@ -680,14 +680,14 @@ func test_scene() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 100.0
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
 	main.economy.jobs.pool = 10
 	main.economy.jobs.welcome = false
-	var why: String = main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22))
+	var why: String = main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 42))
 	check(why == "", "Storehouse built (%s)" % why)
 	main.economy.resources.stock["wood"] = 100.0
 	main.economy.resources.stock["food"] = 100.0
-	why = main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 22))
+	why = main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 42))
 	check(why == "", "Farm built (%s)" % why)
 	main.economy.jobs.set_count("farmer", 1)
 	check(v.carriers.carriers.size() == 1 and v.carriers.carriers[0].item == "sack", "a staffed Farm: one carrier with a sack")
@@ -734,14 +734,14 @@ func test_scene_save() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 100.0
-	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
 	main.economy.jobs.pool = 10
 	main.economy.jobs.welcome = false
-	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 22)) == "", "Storehouse built")
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(21, 42)) == "", "Storehouse built")
 	main.economy.resources.stock["wood"] = 100.0
-	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 22)) == "", "Farm built")
+	check(main.economy.try_place(main.catalog.get_type("farm"), Vector2i(27, 42)) == "", "Farm built")
 	main.economy.jobs.set_count("farmer", 1)
-	var farm: int = main.model.building_at(Vector2i(27, 22))
+	var farm: int = main.model.building_at(Vector2i(27, 42))
 	var guard := 0
 	while guard < 3000 and not (main.view.carriers.carriers[0].idx >= 1 and main.view.carriers.has_item(main.view.carriers.carriers[0])):
 		main.town.tick(0.1)
@@ -758,7 +758,7 @@ func test_scene_save() -> void:
 	SaveGame.pending = {"state": r1.state, "label": "Loaded save (test)", "scale": 1}
 	var m2: Node = await carry_main()
 	await frames(2)
-	var farm2: int = m2.model.building_at(Vector2i(27, 22))
+	var farm2: int = m2.model.building_at(Vector2i(27, 42))
 	var c2: Dictionary = m2.view.carriers.carriers[0] if m2.view.carriers.carriers.size() == 1 else {}
 	# (new_main lets the scene run 2 real frames before a test can stop it, so a little time has passed: allow 0.5 s of farming)
 	var grown: float = m2.economy.buffer_of(farm2) - buf

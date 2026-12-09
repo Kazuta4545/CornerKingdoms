@@ -1,0 +1,90 @@
+# CHECKPOINT — Corner Kingdoms, 2026-12-09 (Hermes / DeepSeek)
+
+Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
+
+## Where `main` is
+
+- Repo: `C:\Users\jamie\Documents\Projects for Deepseek\CornerKingdoms` (Godot 4.7.2).
+- Godot: `../tools/godot/Godot_v4.7.2-stable_win64_console.exe`.
+- Suite: `timeout 280 ../tools/godot/Godot_v4.7.2-stable_win64_console.exe --headless --path . -s res://tests/<name>.gd`
+- Site repo: `..\corner-kingdoms-site` (Next.js, Vercel, live at https://corner-kingdoms-site.vercel.app/play).
+- `main` is **pushed** to `Kazuta4545/CornerKingdoms` (see `git log`). The site is pushed to
+  `Kazuta4545/corner-kingdoms-site`.
+
+## Shipped tonight
+
+| thing | value |
+|---|---|
+| web game commit | site `e05efe3`, game `1fa9050` |
+| web pck | **1,458,880 B** sha256 `06a4387a9bf1e5cf9405029b97f6960f2ed44a8c376ed3b359a755c2a272ea5d` (served hash verified) |
+| Vercel | success; `/play` boots with 0 console errors, canvas + start screen |
+| Windows exe | **110,727,376 B** sha256 `d2a21ca16ebb3468ab8e7352373834807ca473b3a4d77d2e9c543cf635938da7`, headless smoke rc 0 |
+| Windows zip | **38,860,450 B** sha256 `ca60e9856d00d620c30fd5ef47c12a8a5db2207192f4d9176643d6f87e72eefb` (GitHub raw served hash verified) |
+
+## What is new in the last day (newest first)
+
+1. **A camp's walls feed its clan's raids** (stage 4 of `docs/SETTLEMENTS_PLAN.md`, commit `1fa9050`).
+   `camps.wall_count()` counts `wall`/`stone_wall` on **un-won** camps; `raids._built_bonus()` adds
+   `min(built_bonus_max, walls / built_bonus_per)` raiders to the Northbarrow party. Data:
+   `hostile_settlements.json` 3 walls per raider up to +2; Beginner +1 per 6; Expert +3 per 2.
+   Tests: `test_hostiles` 28 (was 18), `test_bots` 34, `test_raids` 42, `test_settlement_build` 35,
+   `test_raids_allsides` 28, `test_save_v2` 42, `test_army` 77.
+2. **No barracks panel; the roof flag is the only way to recruit; 20 per army** (commit `23854e8`).
+   `main.open_barracks_row` opens the building, arms the roof flag and prints the hint; `_arm_pull`
+   and `_queue_text` are gone; `Armies.MAX_ARMY = 20`, `Barracks.PULL_MAX = 20`; the roof flag shows
+   the number it can hand over now. Camp land is not the player's: `territory.sources()` and
+   `impress.standing()` skip buildings on camp land (that was the "enemy influence is wrong" bug).
+3. **Taller maps, 48x64, caves along the top** (merged from `maps-taller`, `d9fdfd6` + `f2c8f4d`).
+   Start tile `[24,40]`; preview/camera/minimap retargeted; a `monument` building exists in data.
+
+## The one thing that bit us, and the recipe
+
+The taller map moved **all caves into the top band (y≈4-5)** and the start from `[24,20]` to
+`[24,40]`. The Keep must stand more than `influence 8 + leash 7 + clearance 2 = 17` tiles from any
+cave, so the **old fixture blocks (y≈12-30) became illegal** and ~30 suites went red —
+they were testing the map, not the game.
+
+**The proven repair** (see `tests/test_army.gd`, 31/20 → 77/0): move the whole fixture block
+**down 20 rows** —
+- every world cell literal in the old build area gets `+20` in y (placements, spawns, move targets,
+  the cells checks compare against);
+- `cam.set_cam(Vector2i(x, y))` → `y + 320` (20 tiles × 16 px), so the block stays in the same
+  screen place;
+- every `tile(x, y)` / screen click that targets a fixture cell gets `+20` in y (screen position
+  unchanged, so clicks land where they used to);
+- **never** shift cave cells, `map_data` cells, direction vectors (`Vector2i(1,0)`), footprint
+  sizes (`Vector2i(3,3)`), or anything with y < 8;
+- if a check's subject was a lake that is no longer in the way, retarget it to a lake that still is
+  (west x11-16 y17-21, south x21-26 y32-35) — never delete or weaken a check.
+
+The open grass is now y≈36-60. The bottom half is the build area.
+
+## Suites
+
+Full gate (all `tests/test_*.gd` except `test_base`) is the only truth. Baseline before the fixture
+repair: **85 suites, 30 red**. After the repair: see the last "Full gate" line in PROGRESS.md.
+`ck-qa/logs/` keeps every run's `summary.txt` (one line per suite: `name|rc|N passed, M failed|SCRIPT_ERROR=n`).
+
+## Next, in order
+
+1. **Stage 5 of the settlements plan** — a won camp hands its buildings to the player instead of
+   deleting them (`camps.gd`, `town.gd`, `tests/test_neutral_camps.gd`). Then stage 6 (tuning + an
+   ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
+2. **Map editor, stages 2-6** (`docs/MAP_EDITOR_PLAN.md`, `scripts/map_editor/map_doc.gd` done,
+   `tests/test_map_doc.gd` 123 checks green). Next is the window (`scenes/map_editor.tscn`,
+   terrain paint with the game's own art).
+3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
+   Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
+   whether supply should also feed the clan (more party, faster builds) or stay decorative.
+4. `test_sfx`'s "even with every voice busy" check is a **load-dependent flake** (fills every audio
+   voice, needs `playing_count() == voices.size()` after one frame; passes 3/3 alone, sometimes drops
+   one voice in a long sequential loop). Worth making robust, not weaker.
+
+## Standing rules (unchanged)
+
+- Write the failing check first; the runtime data comes from the real JSON (`data/maps/*.json`,
+  `biomes.json`, `dungeons.json`, `objects.json`), never a test-only shortcut.
+- Never claim a deploy is live without matching the served file's size **and** sha256 to the export.
+- A suite printing "0 failed" can still be red: check for `SCRIPT ERROR` too.
+- `build/CornerKingdoms.exe` is gitignored; the zip in `build/` is tracked and is what the download
+  link serves (`.../raw/main/build/CornerKingdoms_win64.zip`).

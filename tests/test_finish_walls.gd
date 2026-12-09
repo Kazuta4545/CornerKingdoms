@@ -100,7 +100,7 @@ func _test_raid_clock() -> void:
 		main.raids.tick(0.1)
 	check(main.raids.faction_state.sent == 0 and float(main.raids.faction_state.elapsed) == 0.0,
 		"no Keep: no raid and the clock hasn't moved")
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(23, 19)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(23, 39)) == "", "Keep placed")
 	for i in 2900:   # 290 s
 		main.raids.tick(0.1)
 	check(main.raids.faction_state.sent == 0, "290 s after the Keep: still no raid")

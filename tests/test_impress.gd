@@ -223,7 +223,7 @@ func _test_game_events() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
-	check(place("keep", Vector2i(22, 18)) == "", "Keep placed")
+	check(place("keep", Vector2i(22, 38)) == "", "Keep placed")
 	await frames(2)
 	var im: Impress = main.town.impress
 	check(im != null and main.economy.impress_lock.is_valid(), "village game: the city has impressiveness")
@@ -240,12 +240,12 @@ func _test_game_events() -> void:
 	main.village._on_camp_won({"name": "Test Camp", "id": "x"}, {}, 0)
 	check(near(im.bonus - before, float(im.cfg.events.camp)), "a camp won: +%d" % int(im.cfg.events.camp))
 	before = im.bonus
-	var raider: Dictionary = main.army.spawn("burrowling", Vector2i(30, 30), {"raid": main.territory.keep_id(),
-		"raid_home": Vector2i(30, 30), "raid_cave": "north_burrow", "raid_state": "march", "raid_stuck": 0.0, "order": "raid"})
+	var raider: Dictionary = main.army.spawn("burrowling", Vector2i(30, 50), {"raid": main.territory.keep_id(),
+		"raid_home": Vector2i(30, 50), "raid_cave": "north_burrow", "raid_state": "march", "raid_stuck": 0.0, "order": "raid"})
 	main.army.kill(raider)
 	check(near(im.bonus - before, float(im.cfg.events.raider)), "a raider killed: +%.1f" % float(im.cfg.events.raider))
 	before = im.bonus
-	var other: Dictionary = main.army.spawn("burrowling", Vector2i(31, 30))
+	var other: Dictionary = main.army.spawn("burrowling", Vector2i(31, 50))
 	main.army.kill(other)
 	check(near(im.bonus, before), "a plain enemy dying is not a raider")
 	# Villagers' number matters: an empty town impresses nobody.
@@ -257,7 +257,7 @@ func _test_game_events() -> void:
 	# Standing follows the real map.
 	var st := im.standing()
 	check(st >= float(main.catalog.get_type("keep").impress), "standing counts the Keep (%.1f)" % st)
-	place("house", Vector2i(19, 17))
+	place("house", Vector2i(19, 37))
 	check(im.standing() > st, "a House raises the standing")
 	# The level message goes through the city's news (status line).
 	im.bonus = float(im.levels[1].at) + 1.0
@@ -277,7 +277,7 @@ func _test_monument() -> void:
 	main.territory.bonus = 60.0
 	var spot := Vector2i(-1, -1)
 	var mt: Dictionary = main.catalog.get_type("monument")
-	for y in range(14, 30):
+	for y in range(34, 50):
 		for x in range(14, 34):
 			var o := Vector2i(x, y)
 			if spot.x < 0 and main.model.can_place(o, Vector2i(3, 3)) and main.territory.check(mt, o) == "":

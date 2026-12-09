@@ -683,10 +683,10 @@ func test_panel_fit_and_buttons() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
-	place("keep", Vector2i(22, 18))
-	place("house", Vector2i(19, 17))
-	place("farm", Vector2i(26, 15))
-	place("quarry", Vector2i(18, 21))
+	place("keep", Vector2i(22, 38))
+	place("house", Vector2i(19, 37))
+	place("farm", Vector2i(26, 35))
+	place("quarry", Vector2i(18, 41))
 	await frames(2)
 	var panel = main.village.people_panel
 	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
@@ -1152,7 +1152,7 @@ func test_goal_filter_scene() -> void:
 	main.economy.resources.stock["wood"] = 200.0
 	# The filter follows the shop: a second House unlocks the Barracks, which then is the goal.
 	var built := false
-	for at in [Vector2i(28, 17), Vector2i(19, 14), Vector2i(28, 20), Vector2i(16, 17), Vector2i(24, 22)]:
+	for at in [Vector2i(28, 37), Vector2i(19, 34), Vector2i(28, 40), Vector2i(16, 37), Vector2i(24, 42)]:
 		if main.economy.try_place(main.catalog.get_type("house"), at) == "":
 			built = true
 			break
@@ -1253,8 +1253,8 @@ func test_save_round_trip() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		m.economy.resources.caps.erase(r)
 		m.economy.resources.stock[r] = 3000.0
-	check(m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep")
-	check(m.economy.try_place(m.catalog.get_type("farm"), Vector2i(26, 15)) == "", "Farm")
+	check(m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 38)) == "", "Keep")
+	check(m.economy.try_place(m.catalog.get_type("farm"), Vector2i(26, 35)) == "", "Farm")
 	m.economy.jobs.auto.set_latch(true)
 	var st: Dictionary = m.collect_state()
 	check(st.jobs.get("auto", false) == true, "collect_state: jobs.auto is true")

@@ -55,10 +55,10 @@ func walled_town() -> int:
 	var e = main.economy
 	for id in e.resources.ids:
 		e.resources.stock[id] = 100000.0
-	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
 	var walls := 0
 	for x in range(18, 29):
-		if e.try_place(main.catalog.get_type("wall"), Vector2i(x, 23)) == "":
+		if e.try_place(main.catalog.get_type("wall"), Vector2i(x, 43)) == "":
 			walls += 1
 	return walls
 
@@ -67,14 +67,14 @@ func walled_town() -> int:
 func test_twenty_past_a_wall() -> void:
 	var walls := await walled_town()
 	var a = main.army
-	check(walls == 11, "11 wall sections stand at y 23 (%d)" % walls)
-	var tiles: Array = a.free_tiles_near(Vector2i(23, 27), 20, [], null, 900, true)
+	check(walls == 11, "11 wall sections stand at y 43 (%d)" % walls)
+	var tiles: Array = a.free_tiles_near(Vector2i(23, 47), 20, [], null, 900, true)
 	var mine: Array = []
 	for i in tiles.size():
 		mine.append(a.spawn("melee" if i % 2 == 0 else "ranged", tiles[i]))
 	check(mine.size() == 20, "20 soldiers ready (%d)" % mine.size())
 	var t := Time.get_ticks_usec()
-	a.order_move(mine, Vector2i(23, 15))
+	a.order_move(mine, Vector2i(23, 35))
 	var ms := (Time.get_ticks_usec() - t) / 1000.0
 	print("G one order, 20 soldiers past 11 wall sections: %.2f ms" % ms)
 	check(ms < ORDER_MS, "the order takes %.2f ms (under %d; it was 273 ms before)" % [ms, int(ORDER_MS)])
@@ -83,7 +83,7 @@ func test_twenty_past_a_wall() -> void:
 	for u in mine:
 		if not u.path.is_empty():
 			goals[u.goal] = true
-		if u.goal.y < 23:
+		if u.goal.y < 43:
 			past += 1
 	check(goals.size() == mine.size(), "every soldier got its own tile (%d of %d)" % [goals.size(), mine.size()])
 	check(past == mine.size(), "all 20 were sent to the far side of the wall (%d)" % past)
@@ -104,8 +104,8 @@ func test_twenty_past_a_wall() -> void:
 func test_archers_onto_a_wall() -> void:
 	var walls := await walled_town()
 	var a = main.army
-	check(walls == 11, "11 wall sections stand at y 23 (%d)" % walls)
-	var tiles: Array = a.free_tiles_near(Vector2i(23, 27), 8, [], null, 900, true)
+	check(walls == 11, "11 wall sections stand at y 43 (%d)" % walls)
+	var tiles: Array = a.free_tiles_near(Vector2i(23, 47), 8, [], null, 900, true)
 	var mine: Array = []
 	for i in tiles.size():
 		var u: Dictionary = a.spawn("ranged", tiles[i])
@@ -113,7 +113,7 @@ func test_archers_onto_a_wall() -> void:
 		mine.append(u)
 	check(mine.size() == 8, "8 archers selected (%d)" % mine.size())
 	var t := Time.get_ticks_usec()
-	a.order_at(a.center_of(Vector2i(23, 23)))
+	a.order_at(a.center_of(Vector2i(23, 43)))
 	var ms := (Time.get_ticks_usec() - t) / 1000.0
 	print("G archers ordered onto the wall: %.2f ms" % ms)
 	check(ms < ORDER_MS, "manning the wall takes %.2f ms (under %d)" % [ms, int(ORDER_MS)])

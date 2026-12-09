@@ -65,7 +65,7 @@ func _test_untouched() -> void:
 func _test_toolbar_and_panel() -> void:
 	var tb = main.toolbar
 	check(not tb.compact, "before the Keep: normal toolbar")
-	place("keep", Vector2i(22, 18))
+	place("keep", Vector2i(22, 38))
 	await frames(2)
 	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
 	check(tb.shown_indices().size() == 16 and not tb.compact and tb.page_count() == 2, "16 buttons (Archery Range, Wall, Stone Wall, Gate, Watchtower added): paged toolbar, no compact mode")
@@ -74,12 +74,12 @@ func _test_toolbar_and_panel() -> void:
 		if tb.page_of(i) == tb.page and not (tb._buttons[i].is_visible_in_tree() and win.encloses(tb._buttons[i].get_global_rect())):
 			all_in = false
 	check(all_in and win.encloses(tb.demolish_button.get_global_rect()), "every button of this page visible inside the window")
-	var rid := place("research", Vector2i(26, 18))
+	var rid := place("research", Vector2i(26, 38))
 	check(rid != 0 and main.building_hp.max_of(rid) == 50, "Research built, 50 HP")
-	check(main.economy.check_place(main.catalog.get_type("research"), Vector2i(18, 22)) == "Only one Research", "only one Research")
+	check(main.economy.check_place(main.catalog.get_type("research"), Vector2i(18, 42)) == "Only one Research", "only one Research")
 	var panel = main.research_panel
 	check(not panel.is_open(), "panel closed at first")
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(2)
 	check(panel.is_open(), "clicking the Research building opens the panel")
 	var pr: Rect2 = panel.get_global_rect()
@@ -154,7 +154,7 @@ func _test_destroyed() -> void:
 	var r = main.research
 	check(r.start("lookouts") == "", "start Lookouts")
 	r.tick(10.0)
-	var rid: int = main.model.building_at(Vector2i(26, 18))
+	var rid: int = main.model.building_at(Vector2i(26, 38))
 	main.building_hp.damage(rid, 999)
 	check(not r.has_building() and r.current == "lookouts", "Research destroyed: Lookouts still the current tech")
 	var left: float = r.left
@@ -162,7 +162,7 @@ func _test_destroyed() -> void:
 	check(r.left == left and r.is_stalled(), "no Research building: paused, progress kept (%.0f s left)" % r.left)
 	main.research_panel.refresh()
 	check(main.research_panel.status.text == "Lookouts paused: no Research building", "panel says paused")
-	place("research", Vector2i(26, 18))
+	place("research", Vector2i(26, 38))
 	r.tick(20.5)
 	check(r.is_done("lookouts"), "rebuilt: it carries on and finishes")
 
@@ -171,7 +171,7 @@ func _test_effects() -> void:
 	var r = main.research
 	var bh = main.building_hp
 	# Masonry (done above): existing and new buildings.
-	var house := place("house", Vector2i(18, 14))
+	var house := place("house", Vector2i(18, 34))
 	check(bh.max_of(house) == 50, "Masonry: a new House has 50 HP")
 	check(bh.max_of(main.territory.keep_id()) == 188, "Masonry: the Keep went 150 -> 188")
 	# Repair Crews.
@@ -184,13 +184,13 @@ func _test_effects() -> void:
 	# Lookouts (done above).
 	check(main.raids.lookouts, "Lookouts: early raid warning on")
 	# Better Farms.
-	var farm := place("farm", Vector2i(30, 14))
+	var farm := place("farm", Vector2i(30, 34))
 	var before: float = main.economy.production_rates().food
 	r.complete("better_farms")
 	var after: float = main.economy.production_rates().food
 	check(farm != 0 and is_equal_approx(after, before * 1.2), "Better Farms: food %.2f -> %.2f /s" % [before, after])
 	# Drill Yard.
-	var bar := place("barracks", Vector2i(16, 24))
+	var bar := place("barracks", Vector2i(16, 44))
 	r.complete("drill_yard")
 	main.barracks.enqueue(bar, "melee")
 	main.barracks.tick(3.1)
@@ -199,8 +199,8 @@ func _test_effects() -> void:
 	check(main.barracks.queue_of(bar).is_empty(), "Drill Yard: a 4 s soldier trains in 3.2 s")
 	# Longbows: town archers and dungeon archers.
 	var w: Node2D = main.dungeons.world("hollow")
-	var archer: Dictionary = main.army.spawn("ranged", Vector2i(30, 30))
-	var foe: Dictionary = main.army.spawn("burrowling", Vector2i(36, 30))
+	var archer: Dictionary = main.army.spawn("ranged", Vector2i(30, 50))
+	var foe: Dictionary = main.army.spawn("burrowling", Vector2i(36, 50))
 	var before_r: float = main.army.attack_range(archer, foe)
 	r.complete("longbows")
 	check(is_equal_approx(before_r, 4.5 * 16) and is_equal_approx(main.army.attack_range(archer, foe), 5.5 * 16),
@@ -208,7 +208,7 @@ func _test_effects() -> void:
 	check(w.army.range_bonus.get("ranged", 0.0) == 1.0, "Longbows: archers in an existing dungeon too")
 	var w2: Node2D = main.dungeons.world("den")
 	check(w2.army.range_bonus.get("ranged", 0.0) == 1.0, "Longbows: and in a dungeon opened later")
-	var melee: Dictionary = main.army.spawn("melee", Vector2i(30, 32))
+	var melee: Dictionary = main.army.spawn("melee", Vector2i(30, 52))
 	check(is_equal_approx(main.army.attack_range(melee, foe), 1.5 * 16), "Longbows: Shieldmen unchanged")
 	main.army.kill(foe)
 

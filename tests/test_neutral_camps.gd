@@ -143,7 +143,7 @@ func _test_build_rules() -> void:
 	var keep: Dictionary = main.catalog.get_type("keep")
 	var near := Vector2i(c.center) + Vector2i(2, 2)
 	check(main.territory.check(keep, Vector2i(c.center) + Vector2i(4, 4)) == "Too close to a camp", "no Keep next to a camp")
-	check(main.economy.try_place(keep, Vector2i(23, 19)) == "", "Keep at the start is fine")
+	check(main.economy.try_place(keep, Vector2i(23, 39)) == "", "Keep at the start is fine")
 	var spot := Vector2i(-1, -1)
 	for cell in camps().land_cells(c.center):
 		if main.model.can_place(cell, Vector2i(2, 2)) and main.territory.is_foreign(cell):

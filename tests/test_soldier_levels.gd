@@ -29,7 +29,7 @@ func _initialize() -> void:
 	var a = main.army
 	for id in main.economy.resources.ids:
 		main.economy.resources.stock[id] = 200.0
-	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))   # the info line needs a Keep
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))   # the info line needs a Keep
 	# Spawns one unit on a scratch tile far from everything (tests never step
 	# the army, so positions only matter for the leash rules).
 	var n := 0
@@ -293,6 +293,6 @@ func test_dungeon_kills(spot: Callable) -> void:
 	main.dungeons.viewing = ""
 	w.army.clear_selection()
 	w.army.remove_unit(ds)
-	main.army.adopt(ds, Vector2i(28, 28))
+	main.army.adopt(ds, Vector2i(28, 48))
 	check(is_equal_approx(float(ds.xp), xp) and int(ds.rank) == rank,
 		"a soldier keeps its rank and XP back in town")

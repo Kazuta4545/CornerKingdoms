@@ -24,7 +24,7 @@ func _initialize() -> void:
 		main.economy.resources.add(r, 5000)
 	main.economy.base_population = 200
 	_test_data()
-	_place("keep", Vector2i(22, 18))
+	_place("keep", Vector2i(22, 38))
 	await _test_hit_and_regen()
 	await _test_destroy()
 	_test_indestructible()
@@ -58,7 +58,7 @@ func _test_data() -> void:
 
 func _test_hit_and_regen() -> void:
 	var bh = main.building_hp
-	var id := _place("house", Vector2i(18, 18))
+	var id := _place("house", Vector2i(18, 38))
 	check(id != 0 and bh.hp_of(id) == 40 and bh.max_of(id) == 40, "new House 40/40")
 	check(not bh.is_damaged(id), "full HP: no bar")
 	main.sfx.requests.clear()
@@ -67,7 +67,7 @@ func _test_hit_and_regen() -> void:
 	check(bh.is_damaged(id), "hurt: HP bar shows")
 	check(bh.state[id].flash == 2, "hit flash on for 2 frames")
 	check(main.sfx.requests.has("building_hit"), "hit sound asked for")
-	check(main.model.building_at(Vector2i(18, 18)) == id, "still standing")
+	check(main.model.building_at(Vector2i(18, 38)) == id, "still standing")
 	bh.tick(0.016)
 	bh.tick(0.016)
 	check(bh.state[id].flash == 0, "flash gone after 2 frames")
@@ -91,8 +91,8 @@ func _test_hit_and_regen() -> void:
 
 func _test_destroy() -> void:
 	var bh = main.building_hp
-	var id := _place("storehouse", Vector2i(26, 18))
-	var tile := Vector2i(26, 18)
+	var id := _place("storehouse", Vector2i(26, 38))
+	var tile := Vector2i(26, 38)
 	check(not main.army.walkable(tile), "Storehouse tile solid for soldiers")
 	var stock: Dictionary = main.economy.resources.stock.duplicate()
 	var got := [0, {}]
@@ -114,16 +114,16 @@ func _test_destroy() -> void:
 
 func _test_indestructible() -> void:
 	var bh = main.building_hp
-	var id := _place("road", Vector2i(20, 24))
+	var id := _place("road", Vector2i(20, 44))
 	check(id != 0 and not bh.has_hp(id), "Road has no HP")
-	check(not bh.damage(id, 999) and main.model.building_at(Vector2i(20, 24)) == id, "Road can't be destroyed")
-	var pid := _place("pond", Vector2i(21, 24))
+	check(not bh.damage(id, 999) and main.model.building_at(Vector2i(20, 44)) == id, "Road can't be destroyed")
+	var pid := _place("pond", Vector2i(21, 44))
 	check(pid != 0 and not bh.damage(pid, 999), "Pond can't be destroyed")
 
 
 func _test_mult() -> void:
 	var bh = main.building_hp
-	var id := _place("farm", Vector2i(15, 22))
+	var id := _place("farm", Vector2i(15, 42))
 	bh.damage(id, 10)
 	bh.set_hp_mult(1.25)
 	check(bh.max_of(id) == 38 and bh.hp_of(id) == 28, "x1.25 max HP: Farm 30 -> 38, hurt 20 -> 28 (%d/%d)" % [bh.hp_of(id), bh.max_of(id)])
@@ -138,7 +138,7 @@ func _test_mult() -> void:
 
 func _test_pause() -> void:
 	var bh = main.building_hp
-	var id := _place("market", Vector2i(26, 22))
+	var id := _place("market", Vector2i(26, 42))
 	bh.damage(id, 20)
 	bh.regen_after = 0.0
 	bh.regen_every = 0.05

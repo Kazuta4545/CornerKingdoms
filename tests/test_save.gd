@@ -119,18 +119,18 @@ func build_busy_game(main: Node) -> void:
 	var cat: BuildingCatalog = main.catalog
 	for id in e.resources.ids:
 		e.resources.stock[id] = 140.0
-	check(e.try_place(cat.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(e.try_place(cat.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
-	e.try_place(cat.get_type("house"), Vector2i(19, 17))
-	e.try_place(cat.get_type("house"), Vector2i(19, 21))
-	e.try_place(cat.get_type("farm"), Vector2i(26, 22))
-	e.try_place(cat.get_type("road"), Vector2i(21, 22))
-	e.try_place(cat.get_type("barracks"), Vector2i(26, 18))
+	e.try_place(cat.get_type("house"), Vector2i(19, 37))
+	e.try_place(cat.get_type("house"), Vector2i(19, 41))
+	e.try_place(cat.get_type("farm"), Vector2i(26, 42))
+	e.try_place(cat.get_type("road"), Vector2i(21, 42))
+	e.try_place(cat.get_type("barracks"), Vector2i(26, 38))
 	# A removed building leaves a gap in the ids (ids must survive the load).
-	e.try_place(cat.get_type("house"), Vector2i(15, 17))
-	e.try_remove(Vector2i(15, 17))
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	e.try_place(cat.get_type("house"), Vector2i(15, 37))
+	e.try_remove(Vector2i(15, 37))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	check(main.barracks.enqueue(bid, "melee") == "", "a party queued")
 	main.barracks.tick(3.0)
 	main.economy.tick(1.7)
@@ -193,7 +193,7 @@ func test_round_trip(main: Node, state1: Dictionary) -> void:
 	check(SaveGame.pending.is_empty(), "pending save used up")
 	check(diff(state1, state2) == "", "loaded game == saved game (everything): %s" % diff(state1, state2))
 	check(fresh.model.get_all_buildings().keys() == main.model.get_all_buildings().keys(), "building ids kept")
-	var bid: int = fresh.model.building_at(Vector2i(26, 18))
+	var bid: int = fresh.model.building_at(Vector2i(26, 38))
 	check(fresh.barracks.queue_of(bid).size() == 1 and fresh.economy.reserved == 1, "one-soldier Barracks queue + held pop back")
 	check(fresh.economy.stock_text() == main.economy.stock_text(), "stock bar text the same (%s)" % fresh.economy.stock_text())
 	check(fresh.caves.get_cave("hollow").cleared and fresh.caves.cleared_count() == 1, "Mossy Hollow still cleared, no second reward")

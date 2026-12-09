@@ -26,12 +26,12 @@ func _initialize() -> void:
 	main.army.animate = false      # tests drive the army with step()
 	main.caves.set_process(false)  # and keep cave enemies out of the way
 	main.set_process(false)        # barracks.tick() is called by hand too
-	check(e.try_place(cat.get_type("keep"), Vector2i(22, 18)) == "", "Keep")
+	check(e.try_place(cat.get_type("keep"), Vector2i(22, 38)) == "", "Keep")
 	for id in e.resources.ids:
 		e.resources.stock[id] = 140.0
-	check(e.try_place(cat.get_type("house"), Vector2i(19, 17)) == "", "House")
-	check(e.try_place(cat.get_type("barracks"), Vector2i(26, 18)) == "", "Barracks (30W 10S)")
-	cam.set_cam(Vector2i(256, 216))
+	check(e.try_place(cat.get_type("house"), Vector2i(19, 37)) == "", "House")
+	check(e.try_place(cat.get_type("barracks"), Vector2i(26, 38)) == "", "Barracks (30W 10S)")
+	cam.set_cam(Vector2i(256, 536))   # the fixture block moved down 20 rows
 	await test_train_party(main)
 	await test_population(main)
 	await test_queue(main)
@@ -48,14 +48,14 @@ func _initialize() -> void:
 
 
 func barracks_id(main: Node) -> int:
-	return main.model.building_at(Vector2i(26, 18))
+	return main.model.building_at(Vector2i(26, 38))
 
 
 func test_train_party(main: Node) -> void:
 	var e: Economy = main.economy
 	var army = main.army
 	var bid := barracks_id(main)
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	check(main.open_barracks == bid and not main.toolbar.train_open(),
 		"clicking the Barracks opens it with no train row at all")
 	check(main.toolbar.train_buttons().is_empty(), "no train buttons exist: the roof flag is the one way to recruit")
@@ -129,12 +129,12 @@ func test_queue(main: Node) -> void:
 	# Demolishing a Barracks gives back what is still queued.
 	var wood := e.resources.get_amount("wood")
 	var reserved := e.reserved
-	check(e.try_place(main.catalog.get_type("barracks"), Vector2i(19, 21)) == "", "second Barracks")
-	var b2: int = main.model.building_at(Vector2i(19, 21))
+	check(e.try_place(main.catalog.get_type("barracks"), Vector2i(19, 41)) == "", "second Barracks")
+	var b2: int = main.model.building_at(Vector2i(19, 41))
 	wood = e.resources.get_amount("wood")
 	check(main.barracks.enqueue(b2, "melee") == "", "queue at the second Barracks")
 	var wood_after := e.resources.get_amount("wood")
-	e.try_remove(Vector2i(19, 21))
+	e.try_remove(Vector2i(19, 41))
 	check(e.reserved == reserved and e.resources.get_amount("wood") >= wood_after + 5,
 		"demolishing it refunds its queue and frees the held population")
 	main.barracks.queues.clear()
@@ -179,7 +179,7 @@ func test_army_flags(main: Node) -> void:
 	check(army.selected_units().is_empty() and a.selected_id == 0, "E with no army selects nothing")
 	# One Shieldman army and one Archer army, on free tiles near the town.
 	# (The Barracks trains Shieldmen only now: the Archers are spawned free.)
-	var tiles: Array = army.free_tiles_near(Vector2i(22, 26), 6)
+	var tiles: Array = army.free_tiles_near(Vector2i(22, 46), 6)
 	for i in 4:
 		army.spawn("ranged", tiles[2 + i])
 	var fm: Dictionary = a.create("melee", tiles[0], 4)
@@ -211,13 +211,13 @@ func test_move_paths_around(main: Node) -> void:
 	var e: Economy = main.economy
 	e.base_population = 30
 	# A wall of Storehouses between the archers and the target.
-	for y in range(20, 27):
+	for y in range(40, 47):
 		e.try_place(main.catalog.get_type("storehouse"), Vector2i(25, y))
 	var sel: Array = army.selected_units()
-	var target := Vector2i(13, 23)   # far side of the lake at x 11-16, y 17-21
-	click(MOUSE_BUTTON_RIGHT, tile(29, 25))   # first a short move to the east of the wall
+	var target := Vector2i(13, 43)   # far side of the Storehouse wall at x 25
+	click(MOUSE_BUTTON_RIGHT, tile(29, 45))   # first a short move to the east of the wall
 	run(army, 8.0)
-	cam.set_cam(Vector2i(100, 200))
+	cam.set_cam(Vector2i(100, 520))
 	click(MOUSE_BUTTON_RIGHT, tile(target.x, target.y))
 	var ok := true
 	var bad := []
@@ -231,14 +231,14 @@ func test_move_paths_around(main: Node) -> void:
 	check(ok, "right click: every path avoids buildings and water %s" % [bad])
 	var t := run(army, 40.0, func(): return sel.all(func(u): return not army.is_moving(u)))
 	check(sel.all(func(u): return army.tile_of(u).distance_to(target) <= 3.0),
-		"they walk round the wall and the lake and arrive (%.1f s)" % t)
+		"they walk round the wall and arrive (%.1f s)" % t)
 
 
 func test_no_stacking(main: Node) -> void:
 	var army = main.army
 	var everyone: Array = army.soldiers()
 	army._select(everyone, false)
-	army.order_move(everyone, Vector2i(20, 28))
+	army.order_move(everyone, Vector2i(20, 48))
 	run(army, 40.0, func(): return everyone.all(func(u): return not army.is_moving(u)))
 	var tiles := {}
 	var goals := {}
@@ -257,25 +257,25 @@ func test_no_stacking(main: Node) -> void:
 
 func test_queued_waypoints(main: Node) -> void:
 	var army = main.army
-	var u: Dictionary = army.spawn("melee", Vector2i(9, 25))
-	army.order_move([u], Vector2i(12, 25))
-	army.order_move([u], Vector2i(15, 25), true)
-	check(u.waypoints.size() == 1 and u.waypoints[0].tile == Vector2i(15, 25),
+	var u: Dictionary = army.spawn("melee", Vector2i(9, 45))
+	army.order_move([u], Vector2i(12, 45))
+	army.order_move([u], Vector2i(15, 45), true)
+	check(u.waypoints.size() == 1 and u.waypoints[0].tile == Vector2i(15, 45),
 		"Shift-style movement appends a saved waypoint")
 	run(army, 10.0, func(): return not army.is_moving(u) and u.waypoints.is_empty())
-	check(army.tile_of(u).distance_to(Vector2i(15, 25)) <= 1.0 and u.waypoints.is_empty(),
+	check(army.tile_of(u).distance_to(Vector2i(15, 45)) <= 1.0 and u.waypoints.is_empty(),
 		"the soldier completes the first move, then follows the queued waypoint")
-	army.order_move([u], Vector2i(12, 27))
-	army.order_move([u], Vector2i(16, 28), true)
-	army.order_move([u], Vector2i(14, 28))
-	check(u.waypoints.is_empty() and army.tile_of(u) != Vector2i(16, 28),
+	army.order_move([u], Vector2i(12, 47))
+	army.order_move([u], Vector2i(16, 48), true)
+	army.order_move([u], Vector2i(14, 48))
+	check(u.waypoints.is_empty() and army.tile_of(u) != Vector2i(16, 48),
 		"a normal move replaces the current route and clears queued waypoints")
 
 
 func test_melee_kills(main: Node) -> void:
 	var army = main.army
 	var melee: Array = army.soldiers().filter(func(u): return u.kind == "melee")
-	var foe: Dictionary = army.spawn("burrowling", Vector2i(21, 31))
+	var foe: Dictionary = army.spawn("burrowling", Vector2i(21, 51))
 	var died := []
 	army.unit_died.connect(func(u): died.append(u.uid))
 	army.order_attack(melee, foe)
@@ -339,7 +339,7 @@ func test_hp_text(main: Node) -> void:
 	check(whole, "every unit has a small whole-number HP (6-15) and whole damage")
 	check(army.text_width("10/10") == 19, "\"10/10\" is 19 px wide in the 3x5 digit font")
 	# Text only on selected, hovered or hurt units; the bar is on everyone.
-	var full: Dictionary = army.spawn("melee", army.free_tiles_near(Vector2i(30, 26), 1)[0])
+	var full: Dictionary = army.spawn("melee", army.free_tiles_near(Vector2i(30, 46), 1)[0])
 	army.clear_selection()
 	army.hover_uid = 0
 	check(not army.shows_hp_text(full), "a healthy, unselected unit shows only its bar")

@@ -86,9 +86,9 @@ func load_fresh(state: Dictionary) -> Node:
 ## them), the stock set to `wood` and no caps (like the economy tests).
 func base_state(wood := 100.0) -> Dictionary:
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(19, 17))
-	place(main, "farm", Vector2i(26, 15))
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "house", Vector2i(19, 37))
+	place(main, "farm", Vector2i(26, 35))
 	var st: Dictionary = main.collect_state()
 	st.stock["wood"] = wood
 	main.free()
@@ -122,8 +122,8 @@ func _test_no_village() -> void:
 	print("without village mode nothing is replaced")
 	Village.forced = 0
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	var sid := place(main, "storehouse", Vector2i(21, 22))
+	place(main, "keep", Vector2i(22, 38))
+	var sid := place(main, "storehouse", Vector2i(21, 42))
 	check(main.model.get_building(sid).size == Vector2i(1, 1), "the old game's Storehouse is still 1x1")
 	var st: Dictionary = main.collect_state()
 	var wood_before := float(st.stock.wood)
@@ -153,10 +153,10 @@ func _test_catalog() -> void:
 func _test_round_trip_v7() -> void:
 	print("version 7 round trip")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	var sid := place(main, "storehouse", Vector2i(21, 22))
+	place(main, "keep", Vector2i(22, 38))
+	var sid := place(main, "storehouse", Vector2i(21, 42))
 	check(sid != 0 and main.model.get_building(sid).size == Vector2i(2, 2), "a 2x2 Storehouse placed")
-	var small := place(main, "small_storehouse", Vector2i(27, 22))
+	var small := place(main, "small_storehouse", Vector2i(27, 42))
 	var st: Dictionary = main.collect_state()
 	var wood_before := float(st.stock.wood)
 	var r := roundtrip(st)
@@ -164,9 +164,9 @@ func _test_round_trip_v7() -> void:
 	main.free()
 	var m: Node = await load_fresh(r.state)
 	var b: Dictionary = m.model.get_building(sid)
-	check(b.type == "storehouse" and b.size == Vector2i(2, 2) and b.origin == Vector2i(21, 22), "the 2x2 comes back unchanged")
+	check(b.type == "storehouse" and b.size == Vector2i(2, 2) and b.origin == Vector2i(21, 42), "the 2x2 comes back unchanged")
 	var s: Dictionary = m.model.get_building(small)
-	check(s.type == "small_storehouse" and s.size == Vector2i(1, 1) and s.origin == Vector2i(27, 22), "a legacy Small storehouse comes back unchanged")
+	check(s.type == "small_storehouse" and s.size == Vector2i(1, 1) and s.origin == Vector2i(27, 42), "a legacy Small storehouse comes back unchanged")
 	check(is_equal_approx(m.economy.resources.get_amount("wood"), wood_before), "no refund: a version 7 save is never migrated")
 	check(no_overlap(m.model, m.catalog), "nothing overlaps")
 	m.free()
@@ -201,7 +201,7 @@ func _test_fixture_4x4_to_2x2() -> void:
 func _test_open_ground() -> void:
 	print("version 6 save, old Storehouse in open ground")
 	var st: Dictionary = await base_state(100.0)
-	var at := Vector2i(21, 22)
+	var at := Vector2i(21, 42)
 	var id := add_old(st, at)
 	var wc := add_old(st, at + Vector2i(-1, 0), "woodcutter")   # touches the old Storehouse on its left
 	st.building_hp[id] = [10, 5.0, 0.0]   # an old, damaged Storehouse
@@ -241,7 +241,7 @@ func free_area(main: Node) -> Vector2i:
 			for dy in 9:
 				for dx in 9:
 					ok = ok and main.model.in_bounds(Vector2i(x + dx, y + dy)) and main.model.terrain_at(Vector2i(x + dx, y + dy)) == ""
-			if ok and not (x < 28 and y < 26 and x + 9 > 17 and y + 9 > 14):   # not on the Keep / House / Farm
+			if ok and not (x < 30 and y < 46 and x + 9 > 17 and y + 9 > 34):   # not on the Keep / House / Farm
 				return Vector2i(x, y)
 	return Vector2i(-1, -1)
 
@@ -280,9 +280,9 @@ func _test_wedged() -> void:
 func _test_neighbours() -> void:
 	print("version 6 save, two old Storehouses side by side")
 	var st: Dictionary = await base_state(100.0)
-	var a := add_old(st, Vector2i(21, 22))
-	var b := add_old(st, Vector2i(22, 22))
-	var c := add_old(st, Vector2i(33, 22))
+	var a := add_old(st, Vector2i(21, 42))
+	var b := add_old(st, Vector2i(22, 42))
+	var c := add_old(st, Vector2i(33, 42))
 	var count: int = st.buildings.size()
 	var m: Node = await load_fresh(roundtrip(st, 6).state)
 	await frames(2)

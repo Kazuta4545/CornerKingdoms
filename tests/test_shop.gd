@@ -7,7 +7,7 @@ extends "res://tests/test_base.gd"
 
 const PATH := "user://test_shop.cfg"
 const Village := preload("res://scripts/village.gd")
-const KEEP_AT := Vector2i(23, 19)
+const KEEP_AT := Vector2i(23, 39)
 
 
 func _initialize() -> void:
@@ -39,7 +39,8 @@ func rich(main: Node) -> void:
 ## First free spot for `type` (nearest the Keep), placed and paid. "" = ok.
 func build(main: Node, type: String) -> String:
 	var bt: Dictionary = main.catalog.get_type(type)
-	var kc := Vector2(main.towns[0].map_data.get("start_camera_tile", [24, 20])[0], 20)
+	var start: Array = main.towns[0].map_data.get("start_camera_tile", [24, 40])
+	var kc := Vector2(start[0], start[1])
 	var best := Vector2i(-1, -1)
 	var best_d := INF
 	for y in main.model.height:

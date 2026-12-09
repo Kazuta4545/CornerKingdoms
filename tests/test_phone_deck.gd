@@ -162,7 +162,7 @@ func test_keep_first() -> void:
 	check(deck.demolish_button.is_visible_in_tree(), "Demolish shows")
 	check(deck.building_button("keep").is_visible_in_tree() and deck.selected_building() == "keep", "the Keep tool is in hand and its button looks pressed")
 	give_stock()
-	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
 	check(why == "", "Keep placed (%s)" % why)
 	await frames(3)
 	check(not deck.building_button("keep").is_visible_in_tree(), "after the Keep its button is gone")
@@ -258,9 +258,9 @@ func test_demolish_and_cancel() -> void:
 	click_btn(deck.action_button("cancel"))
 	await frames(2)
 	check(not main.view.demolish, "Cancel drops Demolish")
-	var u: Dictionary = main.army.spawn("melee", Vector2i(2, 3))
+	var u: Dictionary = main.army.spawn("melee", Vector2i(2, 23))
 	main.army.clear_selection()
-	var f: Dictionary = main.armies.create("melee", Vector2i(4, 3), 1)
+	var f: Dictionary = main.armies.create("melee", Vector2i(4, 23), 1)
 	await frames(2)
 	check(deck.action_button("flag0").is_visible_in_tree(), "an army shows as a flag button")
 	click_btn(deck.action_button("flag0"))
@@ -278,9 +278,9 @@ func test_demolish_and_cancel() -> void:
 
 
 func test_actions() -> void:
-	var u: Dictionary = main.army.spawn("ranged", Vector2i(3, 3))
+	var u: Dictionary = main.army.spawn("ranged", Vector2i(3, 23))
 	main.army.clear_selection()
-	var f: Dictionary = main.armies.create("ranged", Vector2i(5, 3), 1)
+	var f: Dictionary = main.armies.create("ranged", Vector2i(5, 23), 1)
 	await frames(2)
 	check(deck.action_button("flag0").get_node("Text").text == "1", "the flag button counts its soldiers (%s)"
 		% deck.action_button("flag0").get_node("Text").text)

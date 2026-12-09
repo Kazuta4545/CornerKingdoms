@@ -56,8 +56,8 @@ func _test_pool_and_button() -> void:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
 	check(main.economy.jobs.pool == 0, "no villagers before the Keep")
-	place("keep", Vector2i(22, 18))
-	place("house", Vector2i(19, 17))
+	place("keep", Vector2i(22, 38))
+	place("house", Vector2i(19, 37))
 	await frames(2)
 	var j: Jobs = main.economy.jobs
 	check(j.pool == j.start_villagers and j.idle() == j.pool, "Keep: %d idle villagers" % j.pool)
@@ -66,8 +66,8 @@ func _test_pool_and_button() -> void:
 	check(b != null and b.is_visible_in_tree() and win.encloses(b.get_global_rect()), "People button inside the window %s" % str(b.get_global_rect()))
 	check(b.get_global_rect().end.y <= main.toolbar.get_global_rect().position.y, "People button above the toolbar")
 	check(main.hud.get_global_rect().end.y <= main.toolbar.get_global_rect().position.y, "the whole HUD column still ends above the toolbar")
-	place("farm", Vector2i(26, 15))
-	place("quarry", Vector2i(18, 21))
+	place("farm", Vector2i(26, 35))
+	place("quarry", Vector2i(18, 41))
 	await frames(3)
 	check(b.text == "%d idle" % j.idle(), "button shows the idle count: '%s'" % b.text)
 
@@ -173,13 +173,13 @@ func _test_close_and_exclusive() -> void:
 	await frames(1)
 	check(not panel.is_open(), "V toggles")
 	# One panel at a time with the research panel.
-	check(place("research", Vector2i(26, 19)) != 0, "Research built")
+	check(place("research", Vector2i(26, 39)) != 0, "Research built")
 	await frames(2)
 	main.research_panel.close()
 	key(KEY_V)
 	await frames(1)
 	check(panel.is_open(), "V opens People again")
-	main._on_building_clicked(main.model.building_at(Vector2i(27, 20)))   # (the panel covers the building on screen)
+	main._on_building_clicked(main.model.building_at(Vector2i(27, 40)))   # (the panel covers the building on screen)
 	await frames(2)
 	check(not panel.is_open() and main.research_panel.is_open(), "opening Research closes People")
 	key(KEY_V)

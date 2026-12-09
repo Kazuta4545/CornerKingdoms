@@ -26,9 +26,10 @@ func _initialize() -> void:
 		e.resources.stock[r] = 50.0
 	e.base_population = 99
 	# A new game starts with the Keep tool; build it so 1-9 work, and look at
-	# the top-left of the map (tile(x, y) assumes the camera at 0,0).
-	check(e.try_place(main.catalog.get_type("keep"), Vector2i(4, 4)) == "", "Keep placed")
-	main.camera.set_cam(Vector2i.ZERO)
+	# the top-left of the build area. tile(x, y) is a screen position: the camera
+	# sits 20 rows down, so screen tile(x, y) lands on world tile (x, y + 20).
+	check(e.try_place(main.catalog.get_type("keep"), Vector2i(4, 24)) == "", "Keep placed")
+	main.camera.set_cam(Vector2i(0, 320))
 	await frames(1)
 
 	# --- Open / close -------------------------------------------------------
@@ -86,8 +87,8 @@ func _initialize() -> void:
 	menu.close()
 
 	# --- Pause stops the economy and the villagers -----------------------------
-	e.try_place(main.catalog.get_type("house"), Vector2i(1, 1))
-	e.try_place(main.catalog.get_type("farm"), Vector2i(8, 1))
+	e.try_place(main.catalog.get_type("house"), Vector2i(1, 21))
+	e.try_place(main.catalog.get_type("farm"), Vector2i(8, 21))
 	await frames(5)
 	var walkers = v.walkers
 	check(walkers.walkers.size() > 0, "a villager exists")

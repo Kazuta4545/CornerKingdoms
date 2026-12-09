@@ -51,12 +51,12 @@ func town(main: Node) -> void:
 	var cat: BuildingCatalog = main.catalog
 	for id in e.resources.ids:
 		e.resources.stock[id] = 140.0
-	e.try_place(cat.get_type("keep"), Vector2i(22, 18))
+	e.try_place(cat.get_type("keep"), Vector2i(22, 38))
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
-	e.try_place(cat.get_type("house"), Vector2i(19, 17))
-	e.try_place(cat.get_type("house"), Vector2i(19, 21))
-	e.try_place(cat.get_type("barracks"), Vector2i(26, 18))
+	e.try_place(cat.get_type("house"), Vector2i(19, 37))
+	e.try_place(cat.get_type("house"), Vector2i(19, 41))
+	e.try_place(cat.get_type("barracks"), Vector2i(26, 38))
 
 
 func cave_px(c: Dictionary) -> Vector2:
@@ -223,7 +223,7 @@ func test_click_rules(main: Node) -> void:
 	check(not w.run_active and w.enemy_count() == 0, "everyone left before the boss died: the dungeon reset")
 	check(w.level == 1, "...and stays level 1 (no reward)")
 	check(main.dungeons.viewing == "", "the view went back to the town when the last soldier left")
-	check(main.camera.map_size == Vector2i(48 * TILE, 40 * TILE), "town camera limits back")
+	check(main.camera.map_size == Vector2i(48 * TILE, 64 * TILE), "town camera limits back")
 	# Touch: a long press on the cleared cave sends the selected party too.
 	main.army.clear_selection()
 	var b_tiles := b.map(func(u): return main.army.tile_of(u))
@@ -249,7 +249,7 @@ func test_production_while_inside(main: Node) -> void:
 	var w: Node2D = main.dungeons.worlds.hollow
 	check(main.dungeons.viewing == "hollow", "viewing the dungeon")
 	# Queue a party and let the real game run a little (economy + barracks tick in main._process).
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	check(main.barracks.enqueue(bid, "melee") == "", "a party queued at the Barracks")
 	var left_before: float = main.barracks.queue_of(bid)[0].left
 	var stock_before: Dictionary = main.economy.resources.stock.duplicate()
@@ -296,7 +296,7 @@ func test_view_toggle(main: Node) -> void:
 	key(KEY_T)
 	await frames(2)
 	check(main.dungeons.viewing == "" and main.view.visible and not w.visible, "T: back to the town")
-	check(main.camera.map_size == Vector2i(48 * TILE, 40 * TILE) and main.hud.minimap.px_per_tile == 1, "town camera + minimap back")
+	check(main.camera.map_size == Vector2i(48 * TILE, 64 * TILE) and main.hud.minimap.px_per_tile == 1, "town camera + minimap back")
 	check(main.hud.view_button.is_visible_in_tree() and main.hud.view_button.text == "Dungeon", "HUD button now says Dungeon (soldiers are inside)")
 	check(main.view.is_processing_unhandled_input() and not w.view.is_processing_unhandled_input(), "clicks go to the town again")
 	main.hud.view_button.pressed.emit()

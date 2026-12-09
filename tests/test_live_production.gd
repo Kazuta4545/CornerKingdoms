@@ -38,20 +38,20 @@ func _initialize() -> void:
 	# A normal opening from the real starting stockpile, then a richer town.
 	# The Keep comes first (free), south of the North Burrow's keep-free zone. Influence rules are tested in
 	# test_influence.gd; here the whole map counts as inside so the old layout works.
-	check(e.try_place(cat.get_type("keep"), Vector2i(10, 14)) == "", "Keep placed")
+	check(e.try_place(cat.get_type("keep"), Vector2i(10, 34)) == "", "Keep placed")
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
 	main.camera.set_cam(Vector2i.ZERO)
 	var label0: String = main.stock_label.text
 	print("  start label: ", label0)
 	check(label0 == e.stock_text(), "label shows the stockpile at start")
-	for step in [["house", Vector2i(0, 1)], ["storehouse", Vector2i(3, 1)],
-			["woodcutter", Vector2i(4, 1)], ["farm", Vector2i(0, 4)]]:
+	for step in [["house", Vector2i(0, 21)], ["storehouse", Vector2i(3, 21)],
+			["woodcutter", Vector2i(4, 21)], ["farm", Vector2i(0, 24)]]:
 		check(e.try_place(cat.get_type(step[0]), step[1]) == "", "opening: %s" % step[0])
 	e.resources.add("wood", 100)
 	e.resources.add("food", 40)
 	e.resources.add("stone", 20)
-	for step in [["house", Vector2i(6, 1)], ["quarry", Vector2i(3, 4)], ["market", Vector2i(6, 4)]]:
+	for step in [["house", Vector2i(6, 21)], ["quarry", Vector2i(3, 24)], ["market", Vector2i(6, 24)]]:
 		check(e.try_place(cat.get_type(step[0]), step[1]) == "", "then: %s" % step[0])
 
 	var rates := e.net_rates()   # production minus Food upkeep

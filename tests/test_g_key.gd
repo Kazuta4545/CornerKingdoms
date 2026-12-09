@@ -20,9 +20,9 @@ func _initialize() -> void:
 	for r in ["food", "wood", "stone", "gold"]:
 		m.economy.resources.caps[r] = 100.0
 	# A Keep, a Farm (1 Farmer slot) and a Quarry (2 Miner slots).
-	check(m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18)) == "", "(set-up) Keep")
-	check(m.economy.try_place(m.catalog.get_type("farm"), Vector2i(26, 15)) == "", "(set-up) Farm")
-	check(m.economy.try_place(m.catalog.get_type("quarry"), Vector2i(18, 21)) == "", "(set-up) Quarry")
+	check(m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 38)) == "", "(set-up) Keep")
+	check(m.economy.try_place(m.catalog.get_type("farm"), Vector2i(26, 35)) == "", "(set-up) Farm")
+	check(m.economy.try_place(m.catalog.get_type("quarry"), Vector2i(18, 41)) == "", "(set-up) Quarry")
 	await frames(2)
 	var panel = m.village.people_panel
 	var j: Jobs = m.economy.jobs

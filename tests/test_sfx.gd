@@ -24,9 +24,9 @@ func _initialize() -> void:
 	main.view.animate = false
 	main.caves.set_process(false)
 	main.set_process(false)        # barracks.tick() by hand
-	cam.set_cam(Vector2i(256, 216))
+	cam.set_cam(Vector2i(256, 536))
 	var n: int = main.sfx.requests.size()
-	check(e.try_place(cat.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(e.try_place(cat.get_type("keep"), Vector2i(22, 38)) == "", "Keep placed")
 	check(since(main, n) == ["build"], "placing the Keep asks for 'build' once (%s)" % [since(main, n)])
 	for id in e.resources.ids:
 		e.resources.stock[id] = 140.0
@@ -74,29 +74,29 @@ func test_town_events(main: Node) -> void:
 	var fx = main.impacts
 	var n: int = sfx.requests.size()
 	var effects_before: int = fx.effects.size()
-	check(e.try_place(cat.get_type("house"), Vector2i(19, 17)) == "", "House placed")
+	check(e.try_place(cat.get_type("house"), Vector2i(19, 37)) == "", "House placed")
 	check(since(main, n) == ["build"], "building placed -> 'build' once")
 	check(sfx.played.back() == "build", "on screen, so it really starts")
 	check(fx.effects.size() == effects_before + 2 and fx.effects.back().name == "builddust",
 		"build dust starts in the same call (2 puffs for a 2x2)")
-	check(e.try_place(cat.get_type("barracks"), Vector2i(26, 18)) == "", "Barracks placed")
-	check(e.try_place(cat.get_type("road"), Vector2i(20, 21)) == "", "Road placed")
+	check(e.try_place(cat.get_type("barracks"), Vector2i(26, 38)) == "", "Barracks placed")
+	check(e.try_place(cat.get_type("road"), Vector2i(20, 41)) == "", "Road placed")
 	n = sfx.requests.size()
 	effects_before = fx.effects.size()
-	check(e.try_remove(Vector2i(20, 21)) == "", "Road demolished")
+	check(e.try_remove(Vector2i(20, 41)) == "", "Road demolished")
 	check(since(main, n) == ["demolish"], "demolish -> 'demolish' once (%s)" % [since(main, n)])
 	check(fx.effects.size() > effects_before and fx.effects.back().name == "builddust", "demolish dust starts with it")
 
 	# Not allowed: a House on top of the Keep (a real click through the view).
 	main.toolbar.select_id("house")
 	n = sfx.requests.size()
-	click(MOUSE_BUTTON_LEFT, tile(23, 19))
+	click(MOUSE_BUTTON_LEFT, tile(23, 39))
 	check(since(main, n) == ["blocked"], "blocked placement -> 'blocked' once (%s)" % [since(main, n)])
 	main.toolbar.deselect()
 	main.view.cancel_drag()
 
 	# Party trained.
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	check(main.barracks.enqueue(bid, "melee") == "", "Melee party queued")
 	n = sfx.requests.size()
 	main.barracks.tick(11.0)
@@ -118,10 +118,10 @@ func test_combat_events(main: Node) -> void:
 	var army = main.army
 	var sfx = main.sfx
 	var fx = main.impacts
-	cam.set_cam(Vector2i(33 * 16 - 128, 25 * 16 - 104))
+	cam.set_cam(Vector2i(33 * 16 - 128, 45 * 16 - 104))
 	# Arrow: fire, fly, hit.
-	var a: Dictionary = army.spawn("ranged", Vector2i(30, 27))
-	var foe: Dictionary = army.spawn("burrowling", Vector2i(34, 27))
+	var a: Dictionary = army.spawn("ranged", Vector2i(30, 47))
+	var foe: Dictionary = army.spawn("burrowling", Vector2i(34, 47))
 	a.scan = 999.0
 	foe.scan = 999.0
 	var n: int = sfx.requests.size()
@@ -150,8 +150,8 @@ func test_combat_events(main: Node) -> void:
 	check(since(main, n) == ["soldier_death"], "soldier dies -> 'soldier_death' once")
 
 	# Melee: one swing = one 'melee_hit'; a killing swing adds the death.
-	var m: Dictionary = army.spawn("melee", Vector2i(30, 25))
-	var foe2: Dictionary = army.spawn("burrowling", Vector2i(31, 26))
+	var m: Dictionary = army.spawn("melee", Vector2i(30, 45))
+	var foe2: Dictionary = army.spawn("burrowling", Vector2i(31, 46))
 	m.scan = 999.0
 	foe2.scan = 999.0
 	n = sfx.requests.size()
@@ -245,8 +245,8 @@ func test_impact_animations(main: Node) -> void:
 	var fx = main.impacts
 	army.animate = true
 	main.view.animate = true
-	var m: Dictionary = army.spawn("melee", Vector2i(30, 25))
-	var foe: Dictionary = army.spawn("burrowling", Vector2i(31, 25))
+	var m: Dictionary = army.spawn("melee", Vector2i(30, 45))
+	var foe: Dictionary = army.spawn("burrowling", Vector2i(31, 45))
 	m.scan = 999.0
 	foe.scan = 999.0
 	foe.cooldown = 99.0       # doesn't swing back during this test
@@ -305,12 +305,12 @@ func test_impact_animations(main: Node) -> void:
 func test_big_fight(main: Node) -> void:
 	var army = main.army
 	var sfx = main.sfx
-	cam.set_cam(Vector2i(33 * 16 - 128, 25 * 16 - 104))
+	cam.set_cam(Vector2i(33 * 16 - 128, 45 * 16 - 104))
 	var mine: Array = []
-	for t in army.free_tiles_near(Vector2i(31, 25), 16):
+	for t in army.free_tiles_near(Vector2i(31, 45), 16):
 		mine.append(army.spawn("melee" if mine.size() % 3 != 2 else "ranged", t))
 	var foes: Array = []
-	for t in army.free_tiles_near(Vector2i(36, 25), 16):
+	for t in army.free_tiles_near(Vector2i(36, 45), 16):
 		foes.append(army.spawn("burrowling", t))
 	for i in mine.size():
 		army.order_attack([mine[i]], foes[i % foes.size()])
@@ -361,8 +361,8 @@ func test_pause(main: Node) -> void:
 	army.animate = true
 	main.view.animate = true
 	await create_timer(0.3).timeout   # let the fight's shake end
-	var m: Dictionary = army.spawn("melee", Vector2i(30, 25))
-	var foe: Dictionary = army.spawn("burrowling", Vector2i(31, 25))
+	var m: Dictionary = army.spawn("melee", Vector2i(30, 45))
+	var foe: Dictionary = army.spawn("burrowling", Vector2i(31, 45))
 	m.scan = 999.0
 	foe.scan = 999.0
 	foe.cooldown = 99.0

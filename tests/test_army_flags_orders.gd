@@ -51,19 +51,19 @@ func _initialize() -> void:
 		e.resources.caps.erase(r)
 		e.resources.stock[r] = 900.0
 	e.base_population = 60
-	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
-	e.try_place(main.catalog.get_type("barracks"), Vector2i(26, 18))
+	e.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
+	e.try_place(main.catalog.get_type("barracks"), Vector2i(26, 38))
 	# 4 Shieldmen and 4 Archers waiting by the Barracks.
-	var tiles: Array = main.army.free_tiles_near(Vector2i(24, 25), 10, [], null, 900, true)
+	var tiles: Array = main.army.free_tiles_near(Vector2i(24, 45), 10, [], null, 900, true)
 	for i in tiles.size():
 		if i < 4 or i >= 8:
 			main.army.spawn("melee", tiles[i])
 		else:
 			main.army.spawn("ranged", tiles[i])
-	melee_flag = int(a.create("melee", Vector2i(20, 24), 4).id)
-	ranged_flag = int(a.create("ranged", Vector2i(18, 24), 4).id)
+	melee_flag = int(a.create("melee", Vector2i(20, 44), 4).id)
+	ranged_flag = int(a.create("ranged", Vector2i(18, 44), 4).id)
 	check(melee_flag != 0 and ranged_flag != 0, "two armies ready (4 Shieldmen, 4 Archers)")
-	main.camera.set_cam(Vector2i(200, 200))
+	main.camera.set_cam(Vector2i(200, 520))
 	await frames(1)
 
 	await _wall()
@@ -121,7 +121,7 @@ func _dungeon_and_door() -> void:
 	click(MOUSE_BUTTON_RIGHT, tile(cave.tile.x + 1, cave.tile.y + 1))
 	check(main.dungeons.entering.size() == 4, "right click a cleared cave: all 4 head for it (%d)" % main.dungeons.entering.size())
 	check(a.units_in(main.army, melee_flag).all(func(u): return u.order == "move"), "every soldier of the army walks in")
-	for _i in 900:
+	for _i in 1800:
 		main.army.step(1.0 / 30.0)
 		main.dungeons.tick()
 		if main.dungeons.soldiers_inside() >= 4:

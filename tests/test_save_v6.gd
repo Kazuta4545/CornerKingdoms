@@ -87,8 +87,8 @@ func _test_no_village() -> void:
 	print("without village mode")
 	Village.forced = 0
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(18, 18))
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "house", Vector2i(18, 38))
 	var st: Dictionary = main.collect_state()
 	check(not st.has("jobs") and not st.has("impress") and not st.has("desires"), "no village keys in the save")
 	var r := roundtrip(st)
@@ -102,11 +102,11 @@ func _test_no_village() -> void:
 func _test_round_trip() -> void:
 	print("round trip")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(19, 17))
-	place(main, "farm", Vector2i(26, 15))
-	place(main, "quarry", Vector2i(18, 21))
-	place_any(main, "market", [Vector2i(25, 20), Vector2i(26, 21), Vector2i(24, 22), Vector2i(19, 21), Vector2i(26, 18)])
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "house", Vector2i(19, 37))
+	place(main, "farm", Vector2i(26, 35))
+	place(main, "quarry", Vector2i(18, 41))
+	place_any(main, "market", [Vector2i(25, 40), Vector2i(26, 41), Vector2i(24, 42), Vector2i(19, 41), Vector2i(26, 38)])
 	var j: Jobs = main.economy.jobs
 	j.pool = 7
 	j.set_count("farmer", 1)
@@ -152,11 +152,11 @@ func _test_round_trip() -> void:
 func _test_old_saves() -> void:
 	print("old saves load like the old game")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(19, 17))
-	place(main, "farm", Vector2i(26, 15))
-	place(main, "woodcutter", Vector2i(22, 22))
-	place(main, "quarry", Vector2i(18, 21))
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "house", Vector2i(19, 37))
+	place(main, "farm", Vector2i(26, 35))
+	place(main, "woodcutter", Vector2i(22, 42))
+	place(main, "quarry", Vector2i(18, 41))
 	var slots: int = main.economy.jobs.total_slots()
 	main.economy.jobs.pool = slots
 	main.economy.jobs.fill_all()   # = the old economy: every worker slot staffed
@@ -183,7 +183,7 @@ func _test_old_saves() -> void:
 		m.free()
 	# No workplaces yet but a Keep: the start villagers are not lost.
 	var main2: Node = await prep()
-	place(main2, "keep", Vector2i(22, 18))
+	place(main2, "keep", Vector2i(22, 38))
 	var st2: Dictionary = main2.collect_state()
 	for k in ["jobs", "impress", "desires"]:
 		st2.erase(k)
@@ -197,7 +197,7 @@ func _test_old_saves() -> void:
 func _test_refused() -> void:
 	print("broken values are refused")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 38))
 	var st: Dictionary = main.collect_state()
 	main.free()
 	var cases := {
@@ -229,8 +229,8 @@ func _test_refused() -> void:
 func _test_clamped() -> void:
 	print("odd but legal values are made safe")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "farm", Vector2i(26, 15))
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "farm", Vector2i(26, 35))
 	var st: Dictionary = main.collect_state()
 	main.free()
 	st.jobs = {"pool": 3, "assigned": {"farmer": 9, "miner": 4, "ghost": 2}, "arrive": 7.0, "overcrowd": -2.0, "starve": 0.0, "founded": true}

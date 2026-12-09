@@ -6,7 +6,7 @@ extends "res://tests/test_base.gd"
 
 const PATH := "user://test_achievements.cfg"
 const Village := preload("res://scripts/village.gd")
-const KEEP_AT := Vector2i(23, 19)
+const KEEP_AT := Vector2i(23, 39)
 
 var main: Node
 

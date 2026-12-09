@@ -162,7 +162,7 @@ func test_portrait() -> void:
 	check(not deck.info_label.text.is_empty(), "portrait: the info lines show the hint while nothing is picked (%s)" % deck.info_label.text.replace("\n", " | "))
 	check_clean("portrait, no Keep")
 	# place the Keep (the tool is in hand), then look at the idle line
-	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	var why: String = main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
 	check(why == "", "portrait: the Keep is placed (%s)" % why)
 	await frames(3)
 	main._message_left = 0.0
@@ -211,14 +211,14 @@ func test_portrait_train_rows() -> void:
 	# A Barracks, opened by a tap: its train buttons, the queue and the info lines.
 	give_stock()
 	main.toolbar.set_locked({})
-	main.camera.jump_to(Vector2(24 * 16, 20 * 16))
-	for step in [["house", Vector2i(19, 17)], ["house", Vector2i(19, 21)], ["barracks", Vector2i(26, 18)]]:
+	main.camera.jump_to(Vector2(24 * 16, 40 * 16))
+	for step in [["house", Vector2i(19, 37)], ["house", Vector2i(19, 41)], ["barracks", Vector2i(26, 38)]]:
 		main.economy.try_place(main.catalog.get_type(step[0]), step[1])
 	main.toolbar.deselect()
 	await frames(3)
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	check(bid != GridModel.NO_BUILDING, "a Barracks stands")
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))
+	click(MOUSE_BUTTON_LEFT, tile(27, 39))
 	await frames(3)
 	check(main.open_barracks == bid and not main.toolbar.train_open() and not deck.train_mode,
 		"portrait: the Barracks opens with no train row (the flag is the one way)")
