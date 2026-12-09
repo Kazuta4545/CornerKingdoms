@@ -67,11 +67,11 @@ func _initialize() -> void:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.stock[r] = 5000.0
 	main.toolbar.set_locked({})
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "a Keep")
-	for step in [["house", Vector2i(19, 17)], ["house", Vector2i(19, 21)], ["barracks", Vector2i(26, 18)]]:
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 38)) == "", "a Keep")
+	for step in [["house", Vector2i(19, 37)], ["house", Vector2i(19, 41)], ["barracks", Vector2i(26, 38)]]:
 		var why: String = main.economy.try_place(main.catalog.get_type(step[0]), step[1])
 		check(why == "", "place %s (%s)" % [step[0], why])
-	main.camera.jump_to(Vector2(24 * 16, 20 * 16))
+	main.camera.jump_to(Vector2(24 * 16, 40 * 16))
 	main.toolbar.deselect()
 	await frames(3)
 	await test_barracks()
@@ -81,12 +81,12 @@ func _initialize() -> void:
 
 
 func test_barracks() -> void:
-	var bid: int = main.model.building_at(Vector2i(26, 18))
+	var bid: int = main.model.building_at(Vector2i(26, 38))
 	for drift in [Vector2.ZERO, Vector2(1, 1), Vector2(2, -1), Vector2(3, 2), Vector2(4, 0)]:
 		main.close_barracks()
 		main.army.clear_selection()
 		await frames(2)
-		await finger_tap(tile(27, 19), drift)
+		await finger_tap(tile(27, 39), drift)
 		check(main.open_barracks == bid and not deck.train_mode,
 			"a finger tap on the Barracks (thumb moves %s game px) opens it, no train row (open %d, deck train %s, status '%s')" % [
 				drift, main.open_barracks, deck.train_mode, main.toolbar._status.text])
@@ -94,13 +94,13 @@ func test_barracks() -> void:
 	main.close_barracks()
 	main.army.clear_selection()
 	await frames(2)
-	await finger_tap(tile(27, 19), Vector2(10, 0))
+	await finger_tap(tile(27, 39), Vector2(10, 0))
 	check(main.open_barracks != bid, "a 10 game px finger drag is a box select, not a tap on the Barracks")
 	# a MOUSE keeps the old 3 px rule: a 4 px mouse drag is a box, as before
 	main.close_barracks()
 	main.army.clear_selection()
 	await frames(2)
-	var p := tile(27, 19)
+	var p := tile(27, 39)
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
@@ -126,12 +126,12 @@ func test_barracks() -> void:
 
 
 func test_demolish() -> void:
-	var house: int = main.model.building_at(Vector2i(19, 21))
+	var house: int = main.model.building_at(Vector2i(19, 41))
 	check(house != GridModel.NO_BUILDING, "a House to demolish")
 	await finger_tap(deck.demolish_button.get_global_rect().get_center())
 	check(main.toolbar.is_demolish() and main.view.demolish, "a finger tap on the deck's Demolish picks the Demolish tool (toolbar %s, view %s)" % [
 		main.toolbar.is_demolish(), main.view.demolish])
-	await finger_tap(tile(20, 22), Vector2(1, 1))
-	check(main.model.building_at(Vector2i(19, 21)) == GridModel.NO_BUILDING,
+	await finger_tap(tile(20, 42), Vector2(1, 1))
+	check(main.model.building_at(Vector2i(19, 41)) == GridModel.NO_BUILDING,
 		"then a finger tap on the House removes it (status '%s')" % main.toolbar._status.text)
 	check(main.toolbar.is_demolish(), "the Demolish tool stays picked for the next building")
