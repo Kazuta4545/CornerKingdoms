@@ -536,7 +536,7 @@ class GenCaves:
 
 func gen_town() -> GenTown:
 	var t := GenTown.new()
-	t.model = GridModelScript.new(48, 40)
+	t.model = GridModelScript.new(48, 64)
 	t.caves = GenCaves.new()
 	t.caves.caves = [{"center": Vector2(10.0, 10.0), "leash_radius": 7.0, "spawn_radius": 3.0}]
 	return t
@@ -549,7 +549,7 @@ func test_tree_gen() -> void:
 	var a: Array = TreeGen.base_tiles(t1, trees_cfg)
 	var b: Array = TreeGen.base_tiles(t2, trees_cfg)
 	check(a == b, "deterministic (same map, same seed)")
-	check(a.size() >= 30, "about 48 trees on 48x40 (got %d)" % a.size())
+	check(a.size() >= 30, "about 48 trees on 48x64 (got %d)" % a.size())
 	var ok := true
 	for c in a:
 		if t1.model.terrain_at(c) != "":
@@ -563,15 +563,15 @@ func test_tree_gen() -> void:
 			break
 	check(ok, "every tree on free grass, clear of the cave and the start tile")
 	# The band for growth step 1: the model grows first, then the ring gets trees.
-	t1.model.grow_to(Rect2i(-12, -10, 72, 60))
+	t1.model.grow_to(Rect2i(-12, -10, 72, 84))
 	var band: Array = TreeGen.band_tiles(t1, 1, trees_cfg)
 	check(band.size() >= 20, "band 1 has trees (%d)" % band.size())
 	var band_ok := true
 	for c in band:
-		if not Rect2i(-12, -10, 72, 60).has_point(c):
+		if not Rect2i(-12, -10, 72, 84).has_point(c):
 			band_ok = false
 			break
-		if Rect2i(0, 0, 48, 40).grow(3).has_point(c):
+		if Rect2i(0, 0, 48, 64).grow(3).has_point(c):
 			band_ok = false
 			break
 	check(band_ok, "band trees inside the new ring, off the clear strip")
