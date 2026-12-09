@@ -166,10 +166,26 @@ func _tick_faction(delta: float) -> void:
 			faction_state.next_in = _faction_interval()
 
 
+## Walls the settlements have raised make the clan send bigger parties: one
+## more raider per `built_bonus_per` wall sections standing on living camps, up
+## to `built_bonus_max`. Data-driven, so a level that names nothing keeps
+## today's parties and Beginner can feed the war slower than Expert.
+func _built_bonus() -> int:
+	var tune := _tune()
+	var per := int(tune.get("built_bonus_per", 0))
+	var cap := int(tune.get("built_bonus_max", 0))
+	if per <= 0 or cap <= 0:
+		return 0
+	if town == null or town.camps == null:
+		return 0
+	return mini(cap, int(town.camps.wall_count()) / per)
+
+
 func _faction_party_size() -> int:
 	var tune := _tune()
-	return mini(int(tune.get("maximum_party", 6)), int(tune.get("party_size", 2))
-		+ int(faction_state.get("stage", 0)) * int(tune.get("party_step", 1)))
+	var bonus := _built_bonus()
+	return mini(int(tune.get("maximum_party", 6)) + bonus, int(tune.get("party_size", 2))
+		+ int(faction_state.get("stage", 0)) * int(tune.get("party_step", 1)) + bonus)
 
 
 func _faction_interval() -> float:

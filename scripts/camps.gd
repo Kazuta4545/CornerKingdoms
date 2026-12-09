@@ -391,6 +391,20 @@ func guards(c: Dictionary) -> Array:
 	return town.army.units.filter(func(u): return str(u.get("camp", "")) == str(c.id))
 
 
+## Wall sections standing on living (un-won) camps. A won camp hands its land —
+## and the walls on it — to the player, so those stop counting for the clan.
+func wall_count() -> int:
+	var n := 0
+	for c in camps:
+		if bool(c.get("won", false)):
+			continue
+		for b in c.get("built", []):
+			var t := str(b.get("type", ""))
+			if t == "wall" or t == "stone_wall":
+				n += 1
+	return n
+
+
 func won_count() -> int:
 	return camps.filter(func(c): return c.won).size()
 

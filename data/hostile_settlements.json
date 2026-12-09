@@ -16,5 +16,7 @@
   "max_sides": 3,
   "sides_every": 2,
   "sides_growth": 1,
-  "raid_side_distance": 6
+  "raid_side_distance": 6,
+  "built_bonus_per": 3,
+  "built_bonus_max": 2
 }

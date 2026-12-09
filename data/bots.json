@@ -7,6 +7,7 @@
       "first_raid": 600, "interval": 300, "minimum_interval": 150,
       "party_size": 1, "maximum_party": 3, "interval_step": 18,
       "build_every": 240, "max_buildings": 6,
+      "built_bonus_per": 6, "built_bonus_max": 1,
       "max_sides": 2, "sides_every": 4, "sides_growth": 3, "raid_side_distance": 8},
     {"id": "intermediate", "name": "Intermediate", "raids": true, "clan": true},
     {"id": "expert", "name": "Expert", "raids": true, "clan": true,
@@ -14,6 +15,7 @@
       "party_size": 3, "maximum_party": 9, "party_step": 1,
       "interval_step": 6, "progress_every": 180,
       "build_every": 90, "max_buildings": 20,
+      "built_bonus_per": 2, "built_bonus_max": 3,
       "max_sides": 4, "sides_every": 2, "sides_growth": 1, "raid_side_distance": 5}
   ]
 }

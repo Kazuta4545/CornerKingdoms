@@ -4,6 +4,7 @@ extends "res://tests/test_base.gd"
 ##   godot --headless --path . -s res://tests/test_hostiles.gd
 
 const CampsScript := preload("res://scripts/camps.gd")
+const BotsScript := preload("res://scripts/bots.gd")
 const PATH := "user://test_hostiles.cfg"
 
 
@@ -64,9 +65,50 @@ func _initialize() -> void:
 
 	main.raids.faction_state.stage = 1
 	await _test_neutral_camp(main)
+	_test_built_walls(main)
 	main.queue_free()
 	await frames(2)
 	finish("hostile settlement tests")
+
+
+## Stage 4 (docs/SETTLEMENTS_PLAN.md): the walls a settlement raises make its
+## clan send bigger parties — up to a data-driven cap — and a won camp's walls
+## are the player's now, not the clan's.
+func _test_built_walls(main: Node) -> void:
+	var camps: Node2D = main.town.camps
+	var c: Dictionary = camps.camps[0] if not camps.camps.is_empty() else {}
+	check(not c.is_empty(), "a camp exists to count walls on")
+	c.built.clear()
+	check(camps.wall_count() == 0 and main.raids._built_bonus() == 0,
+		"a camp with nothing built adds no raiders (%d walls, bonus %d)" % [camps.wall_count(), main.raids._built_bonus()])
+	var before: int = main.raids._faction_party_size()
+	for i in 3:
+		c.built.append({"type": "wall", "cell": c.origin + Vector2i(2 + i, 0)})
+	check(camps.wall_count() == 3, "three wall sections stand on the camp (%d)" % camps.wall_count())
+	check(main.raids._faction_party_size() == before + 1,
+		"three built walls put one more raider in the party (%d -> %d)" % [before, main.raids._faction_party_size()])
+	c.built.append({"type": "farm", "cell": c.origin + Vector2i(0, 2)})
+	check(camps.wall_count() == 3, "a farm is not a wall (%d)" % camps.wall_count())
+	for i in 33:
+		c.built.append({"type": "wall", "cell": c.origin + Vector2i(i % 6, 6 + i / 6)})
+	check(camps.wall_count() == 36, "thirty-six wall sections (%d)" % camps.wall_count())
+	var tune: Dictionary = main.raids._tune()
+	var bonus_max := int(tune.get("built_bonus_max", 0))
+	check(main.raids._built_bonus() == bonus_max and main.raids._faction_party_size() == before + bonus_max,
+		"the wall bonus stops at its data cap (+%d, party %d -> %d)" % [bonus_max, before, main.raids._faction_party_size()])
+	c.won = true
+	check(camps.wall_count() == 0 and main.raids._built_bonus() == 0,
+		"a won camp's walls are the player's, not the clan's (%d)" % camps.wall_count())
+	c.won = false
+	c.built.clear()
+	check(main.raids._faction_party_size() == before, "clearing the walls puts the party back (%d)" % main.raids._faction_party_size())
+	var beg: Dictionary = BotsScript.tune(main.raids.hostile, "beginner")
+	var exp: Dictionary = BotsScript.tune(main.raids.hostile, "expert")
+	check(int(beg.get("built_bonus_per", 0)) == 6 and int(beg.get("built_bonus_max", 0)) == 1
+		and int(exp.get("built_bonus_per", 0)) == 2 and int(exp.get("built_bonus_max", 0)) == 3,
+		"the wall bonus is level data: beginner +%s per %s, expert +%s per %s" % [
+			beg.get("built_bonus_max"), beg.get("built_bonus_per"),
+			exp.get("built_bonus_max"), exp.get("built_bonus_per")])
 
 
 func _test_neutral_camp(main: Node) -> void:
