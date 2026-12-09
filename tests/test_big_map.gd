@@ -1,10 +1,10 @@
 extends "res://tests/test_base.gd"
-## The fully grown map (growing map chat, step 6): size 5 = 168 x 140 tiles
+## The fully grown map (growing map chat, step 6): size 5 = 168 x 164 tiles
 ## from (-60, -50), reached like in a real game (village mode, the Keep at
-## (22, 18), every cave of the land cleared, the land grows by itself, five
+## (22, 24), every cave of the land cleared, the land grows by itself, five
 ## times). Checked at that size:
 ##   - camera limits (set_cam, held keys, the last row just above the toolbar)
-##   - the minimap: the same box, 3.5 tiles per pixel, every tile in exactly
+##   - the minimap: the same box, 4.1 tiles per pixel, every tile in exactly
 ##     one pixel, priority colours, a partial refresh equal to a full one, the
 ##     view rectangle, clicks and drags (real mouse events)
 ##   - villager, carrier and soldier paths over negative tiles
@@ -26,7 +26,7 @@ const ACH_PATH := "user://test_big_map_achievements.json"   ## own file: test_ac
 const Village := preload("res://scripts/village.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const StoreYardsScript := preload("res://scripts/store_yards.gd")
-const LAND := Rect2i(-60, -50, 168, 140)
+const LAND := Rect2i(-60, -50, 168, 164)
 const DIRS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
 var main: Node
@@ -60,7 +60,7 @@ func _initialize() -> void:
 	finish("big map tests")
 
 
-## A fresh village game grown 5 times like a real one: the Keep at (22, 18),
+## A fresh village game grown 5 times like a real one: the Keep at (22, 24),
 ## then every cave of the land cleared, and the land grows by itself at the
 ## end of that frame (the real trigger), five times.
 func grown_main() -> Node:
@@ -76,7 +76,7 @@ func grown_main() -> Node:
 	m.economy.update_caps()
 	for r in ["food", "wood", "stone", "gold"]:
 		m.economy.resources.stock[r] = 5000.0
-	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18))
+	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 24))
 	m.camera.set_cam(Vector2i(232, 192))
 	for k in 5:
 		var before: Vector2i = m.camera.cam
@@ -91,7 +91,7 @@ func grown_main() -> Node:
 
 func _test_size() -> void:
 	print("five growths by the real trigger")
-	check(main.growth.level == 5 and main.model.bounds == LAND, "level 5, the land is 168 x 140 from (-60, -50): %s" % main.model.bounds)
+	check(main.growth.level == 5 and main.model.bounds == LAND, "level 5, the land is 168 x 164 from (-60, -50): %s" % main.model.bounds)
 	check(main.caves.caves.size() == 24, "3 + 3 + 4 + 4 + 5 + 5 = 24 caves (%d)" % main.caves.caves.size())
 	check(grow_msgs.size() == 5 and grow_msgs[4].contains("The land grows! (5/5)"), "the last growth said (5/5): '%s'" % (grow_msgs[4] if grow_msgs.size() == 5 else ""))
 	check(cam_kept, "the camera stayed where it was through every growth")
@@ -102,11 +102,11 @@ func _test_size() -> void:
 # --- Camera -----------------------------------------------------------------------
 
 func _test_camera() -> void:
-	print("camera limits at 168 x 140")
+	print("camera limits at 168 x 164")
 	var c: Camera2D = main.camera
 	check(c.map_origin == LAND.position * 16 and c.map_size == LAND.size * 16, "map origin %s and size %s in world pixels" % [c.map_origin, c.map_size])
 	check(c.min_cam() == Vector2i(-960, -800), "min cam = the land's top-left corner (%s)" % c.min_cam())
-	check(c.max_cam() == Vector2i(1472, 1232), "max cam (%s)" % c.max_cam())
+	check(c.max_cam() == Vector2i(1472, 1616), "max cam (%s)" % c.max_cam())
 	check(c.max_cam().x + 256 == LAND.end.x * 16 and c.max_cam().y + 208 == LAND.end.y * 16,
 		"at max cam the last column ends at the window's right edge and the last row just above the toolbar")
 	c.set_cam(Vector2i(-100000, -100000))
@@ -138,47 +138,47 @@ func _test_camera() -> void:
 # --- Minimap ----------------------------------------------------------------------
 
 func _test_minimap() -> void:
-	print("minimap at 168 x 140")
+	print("minimap at 168 x 164")
 	var mm: Control = main.hud.minimap
 	await frames(2)
 	check(mm.custom_minimum_size == Vector2(52, 44) and mm.size == Vector2(52, 44), "the minimap keeps its 52 x 44 box")
-	check(is_equal_approx(mm.tiles_per_px, 3.5), "3.5 tiles per pixel (%s)" % mm.tiles_per_px)
-	check(mm._img.get_width() == 48 and mm._img.get_height() == 40 and mm._img_off == Vector2i.ZERO, "a 48 x 40 picture that fills the box")
+	check(is_equal_approx(mm.tiles_per_px, 4.1), "4.1 tiles per pixel (%s)" % mm.tiles_per_px)
+	check(mm._img.get_width() == 41 and mm._img.get_height() == 40 and mm._img_off == Vector2i(3, 0), "a 41 x 40 picture, 3 px in from the left of the box")
 	var per_px := {}
 	var ok := true
 	for y in range(LAND.position.y, LAND.end.y):
 		for x in range(LAND.position.x, LAND.end.x):
 			var t := Vector2i(x, y)
 			var p: Vector2i = mm.tile_px(t)
-			if p.x < 0 or p.y < 0 or p.x >= 48 or p.y >= 40 or not mm._block(p).has_point(t):
+			if p.x < 0 or p.y < 0 or p.x >= 41 or p.y >= 40 or not mm._block(p).has_point(t):
 				ok = false
 			per_px[p] = int(per_px.get(p, 0)) + 1
 	check(ok, "every tile maps to a pixel of the picture whose block holds it")
 	var area := 0
 	for py in 40:
-		for px in 48:
+		for px in 41:
 			var b: Rect2i = mm._block(Vector2i(px, py))
 			area += b.get_area()
 			if not LAND.encloses(b):
 				ok = false
-	check(ok and per_px.size() == 48 * 40 and area == LAND.get_area(), "the 1920 pixel blocks tile the land exactly once (%d of %d tiles)" % [area, LAND.get_area()])
-	check(mm.tile_px(LAND.position) == Vector2i.ZERO and mm.tile_px(LAND.end - Vector2i.ONE) == Vector2i(47, 39), "the land's corners are the picture's corners")
-	check(mm.tile_px(Vector2i(22, 18)) == Vector2i(23, 19), "the Keep's tile is pixel (23, 19)")
+	check(ok and per_px.size() == 41 * 40 and area == LAND.get_area(), "the 1640 pixel blocks tile the land exactly once (%d of %d tiles)" % [area, LAND.get_area()])
+	check(mm.tile_px(LAND.position) == Vector2i.ZERO and mm.tile_px(LAND.end - Vector2i.ONE) == Vector2i(40, 39), "the land's corners are the picture's corners")
+	check(mm.tile_px(Vector2i(22, 24)) == Vector2i(20, 18), "the Keep's tile is pixel (20, 18)")
 	var round_trip := true
 	for py in 40:
-		for px in 48:
-			var w: Vector2 = mm.local_to_world(Vector2(px, py) + Vector2(2.5, 2.5))
+		for px in 41:
+			var w: Vector2 = mm.local_to_world(Vector2(px, py) + Vector2(5.5, 2.5))
 			if mm.tile_px(Vector2i((w / 16.0).floor())) != Vector2i(px, py):
 				round_trip = false
 	check(round_trip, "every pixel -> world point -> back to the same pixel")
 	# Priority colours: the Keep, a building on negative tiles, a new-land cave.
-	check(mm._pixel_color(mm.tile_px(Vector2i(22, 18))) == mm.C_KEEP, "the Keep's pixel shows the Keep")
+	check(mm._pixel_color(mm.tile_px(Vector2i(22, 24))) == mm.C_KEEP, "the Keep's pixel shows the Keep")
 	var far_cave: Dictionary = main.caves.caves[-1]
 	var cave_col: Color = mm._pixel_color(mm.tile_px(far_cave.tile))
 	check(cave_col == mm.C_CAVE or cave_col == mm.C_CAVE_CLEAR, "a cave of the 5th land shows in its pixel (%s at %s)" % [far_cave.id, far_cave.tile])
 	var same := true
 	for py in 40:
-		for px in 48:
+		for px in 41:
 			if not mm._img.get_pixel(px, py).is_equal_approx(mm._pixel_color(Vector2i(px, py))):
 				same = false
 	check(same, "the picture holds those colours")
@@ -197,28 +197,28 @@ func _test_minimap() -> void:
 	# The view rectangle.
 	var c: Camera2D = main.camera
 	c.set_cam(c.min_cam())
-	check(mm.view_rect() == Rect2i(2, 2, 5, 4), "camera at the top-left: view rect %s" % mm.view_rect())
+	check(mm.view_rect() == Rect2i(5, 2, 4, 3), "camera at the top-left: view rect %s" % mm.view_rect())
 	c.set_cam(c.max_cam())
 	var v: Rect2i = mm.view_rect()
-	check(v == Rect2i(45, 38, 5, 4) and Rect2i(2, 2, 48, 40).encloses(v), "camera at the bottom-right: %s, inside the picture" % v)
+	check(v == Rect2i(42, 38, 4, 3) and Rect2i(5, 2, 41, 40).encloses(v), "camera at the bottom-right: %s, inside the picture" % v)
 	# Clicks and a drag with real mouse events.
 	var at: Vector2 = mm.get_global_rect().position
-	click(MOUSE_BUTTON_LEFT, at + Vector2(2.5, 2.5))
+	click(MOUSE_BUTTON_LEFT, at + Vector2(5.5, 2.5))
 	await frames(1)
 	check(c.cam == c.min_cam(), "click on the top-left pixel: the camera goes to the land's corner (%s)" % c.cam)
-	click(MOUSE_BUTTON_LEFT, at + Vector2(2 + 23.5, 2 + 19.5))
+	click(MOUSE_BUTTON_LEFT, at + Vector2(5 + 20.5, 2 + 18.5))
 	await frames(1)
-	check(c.cam == Vector2i(22 * 16 + 8 - 128, 18 * 16 + 8 - 104), "click on the Keep's pixel: the view is centred on the Keep (%s)" % c.cam)
-	click(MOUSE_BUTTON_LEFT, at + Vector2(2 + 47.5, 2 + 39.5))
+	check(c.cam == Vector2i(24 * 16 + 8 - 128, 25 * 16 + 8 - 104), "click on the Keep's pixel: the view is centred on the Keep (%s)" % c.cam)
+	click(MOUSE_BUTTON_LEFT, at + Vector2(5 + 40.5, 2 + 39.5))
 	await frames(1)
 	check(c.cam == c.max_cam(), "click on the bottom-right pixel: the far corner (%s)" % c.cam)
-	button(MOUSE_BUTTON_LEFT, at + Vector2(2 + 10.5, 2 + 10.5), true)
-	drag_to(at + Vector2(2 + 30.5, 2 + 20.5))
-	button(MOUSE_BUTTON_LEFT, at + Vector2(2 + 30.5, 2 + 20.5), false)
+	button(MOUSE_BUTTON_LEFT, at + Vector2(5 + 10.5, 2 + 10.5), true)
+	drag_to(at + Vector2(5 + 30.5, 2 + 20.5))
+	button(MOUSE_BUTTON_LEFT, at + Vector2(5 + 30.5, 2 + 20.5), false)
 	await frames(1)
-	var want: Vector2 = mm.local_to_world(Vector2(2 + 30.5, 2 + 20.5)) - Vector2(128, 104)
+	var want: Vector2 = mm.local_to_world(Vector2(5 + 30.5, 2 + 20.5)) - Vector2(128, 104)
 	check(c.cam == c.clamp_cam(Vector2i(want.round())), "a drag on the minimap takes the camera with it (%s)" % c.cam)
-	check(mm._mark_at(LAND.position) == Vector2(2, 2) and mm._mark_at(LAND.end - Vector2i.ONE) == Vector2(49, 41), "unit marks at the land's corners stay inside the box")
+	check(mm._mark_at(LAND.position) == Vector2(5, 2) and mm._mark_at(LAND.end - Vector2i.ONE) == Vector2(45, 41), "unit marks at the land's corners stay inside the box")
 	motion(Vector2(128, 120))   # away from the edges (no edge scrolling)
 	c.set_cam(Vector2i(232, 192))
 
@@ -234,7 +234,7 @@ func drag_to(p: Vector2) -> void:
 # --- Terrain chunks ---------------------------------------------------------------
 
 func _test_chunks() -> void:
-	print("terrain chunks and water layers at 168 x 140")
+	print("terrain chunks and water layers at 168 x 164")
 	var tv: Node2D = main.view.terrain
 	var cover := {}
 	var fits := true
@@ -246,9 +246,9 @@ func _test_chunks() -> void:
 			for x in range(ch.rect.position.x, ch.rect.end.x):
 				cover[Vector2i(x, y)] = int(cover.get(Vector2i(x, y), 0)) + 1
 	check(fits, "every chunk is its 16 x 16 cell of the chunk grid, cut to the land")
-	check(tv.chunk_count() == 110, "11 x 10 = 110 chunks (%d)" % tv.chunk_count())
+	check(tv.chunk_count() == 132, "11 x 12 = 132 chunks (%d)" % tv.chunk_count())
 	check(cover.size() == LAND.get_area() and cover.values().all(func(n): return n == 1)
-		and cover.keys().all(func(t): return LAND.has_point(t)), "the chunks cover the 23,520 tiles exactly once")
+		and cover.keys().all(func(t): return LAND.has_point(t)), "the chunks cover the 27,552 tiles exactly once")
 	check_water(tv, "after five growths")
 	# A tile of the new land turns to water and back: its chunk's layer follows.
 	var t := Vector2i(-58, -48)
@@ -625,7 +625,7 @@ func _test_auto_jobs() -> void:
 # --- Raids ---------------------------------------------------------------------------
 
 func _test_raids() -> void:
-	print("raids at 168 x 140")
+	print("raids at 168 x 164")
 	main.set_process(false)
 	main.dungeons.set_process(false)
 	# A cave of the 5th land (x2.0): cleared, a run into its dungeon fails.
@@ -702,10 +702,10 @@ func _test_raids() -> void:
 
 # --- Helpers ---------------------------------------------------------------------------
 
-## True when building `id` stands wholly outside the first map (0..47, 0..39).
+## True when building `id` stands wholly outside the first map (0..47, 0..63).
 func new_land(id: int) -> bool:
 	var info: Dictionary = main.model.get_building(id)
-	return not info.is_empty() and not Rect2i(0, 0, 48, 40).intersects(Rect2i(info.origin, info.size))
+	return not info.is_empty() and not Rect2i(0, 0, 48, 64).intersects(Rect2i(info.origin, info.size))
 
 
 ## The open tile nearest `near` (walkable for villagers and soldiers).
