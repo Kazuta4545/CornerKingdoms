@@ -76,6 +76,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		desires.fulfilled.connect(_on_desire_fulfilled)
 	territory = Territory.new(model, catalog)
 	economy.territory = territory
+	if impress != null:
+		impress.foreign = territory.is_foreign   # camp land is not the player's
 	building_hp = BuildingHpScript.new(model, catalog)
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.

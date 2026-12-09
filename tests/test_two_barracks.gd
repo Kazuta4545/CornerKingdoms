@@ -216,26 +216,27 @@ func _test_panel() -> void:
 	main.model.place("archery_range", spot, size)
 	var aid: int = main.model.building_at(spot)
 	main.open_barracks_row(aid)
-	var entries: Array = main.toolbar.train_entries()
-	check(entries.size() == 1 and str(entries[0].label) == "Ranged", "the Archery Range panel has one entry, Ranged")
-	var lines := " | ".join(entries[0].lines) if not entries.is_empty() else ""
-	check(lines.contains("Archer: tap here, then drag its roof flag"),
-		"it offers one Archer, trained by dragging the roof flag (%s)" % lines)
+	check(main.toolbar.train_entries().is_empty() and not main.toolbar.train_open(),
+		"the Archery Range opens no panel at all (no train row, no queue)")
+	check(main.view.armed_building == aid, "it arms the Archery Range's roof flag")
 	var cap_a: int = main.barracks.accept_cap(aid, "ranged")
-	check(cap_a > 0 and lines.contains("Drag up to %d now" % cap_a),
-		"it says how many orders a pull can queue now (%s)" % lines)
-	check(main.barracks.status_text(aid).begins_with("Archery Range:"),
-		"the status line names the Archery Range (%s)" % main.barracks.status_text(aid))
+	var hint_a: String = main.flag_hint(aid, "ranged", cap_a)
+	check(cap_a > 0 and hint_a.contains("Archery Range:") and hint_a.contains("up to %d" % cap_a)
+		and hint_a.contains("Archer"), "the status line says drag the roof flag, up to %d (%s)" % [cap_a, hint_a])
+	check(main.barracks.status_text(aid).begins_with("Archery Range:")
+		and main.barracks.status_text(aid).contains("roof flag"),
+		"and the building's own status line names the flag (%s)" % main.barracks.status_text(aid))
 	var bid: int = main.model.building_at(main.model.get_all_buildings().values().filter(
 		func(x): return x.type == "barracks")[0].origin)
 	main.open_barracks_row(bid)
-	var lines_b := " | ".join(main.toolbar.train_entries()[0].lines)
 	var cap_b: int = main.barracks.accept_cap(bid, "melee")
-	check(lines_b.contains("Shieldman: tap here, then drag its roof flag")
-		and cap_b > 0 and lines_b.contains("Drag up to %d now" % cap_b),
-		"the Barracks panel offers a Shieldman and says what a pull can queue (%s)" % lines_b)
-	check(main.barracks.status_text(bid).begins_with("Barracks:") and main.barracks.status_text(bid).contains("train"),
-		"its status line reports the Barracks' training (%s)" % main.barracks.status_text(bid))
+	var hint_b: String = main.flag_hint(bid, "melee", cap_b)
+	check(main.toolbar.train_entries().is_empty() and hint_b.contains("Barracks:")
+		and hint_b.contains("up to %d" % cap_b) and hint_b.contains("Shieldman"),
+		"the Barracks does the same: no panel, a hint naming the flag (%s)" % hint_b)
+	check(main.barracks.status_text(bid).begins_with("Barracks:")
+		and main.barracks.status_text(bid).contains("roof flag"),
+		"its status line names the flag too (%s)" % main.barracks.status_text(bid))
 	main.barracks.queues.clear()
 	main.economy.reserved = 0
 	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
@@ -264,16 +265,12 @@ func _test_touch_train() -> void:
 	main.open_barracks_row(aid)
 	await frames(3)
 	var tb: Array = deck.train_buttons()
-	check(deck.train_mode and tb.size() == 1, "touching an Archery Range shows one train button (%d)" % tb.size())
-	check(deck.status_label.text.begins_with("Archery Range:"), "the deck's status line names it (%s)" % deck.status_label.text)
-	if tb.is_empty():
-		return
-	click(MOUSE_BUTTON_LEFT, tb[0].get_global_rect().get_center())
-	await frames(3)
-	check(int(main.view.get("armed_building")) == aid, "a tap arms the Archery Range's roof flag")
-	check(main.barracks.queue_of(aid).is_empty(), "a tap queues nothing (the pull is the one way)")
-	check(deck.status_label.text.to_lower().contains("drag the flag"),
-		"the status line says to drag the roof flag (%s)" % deck.status_label.text)
+	check(not deck.train_mode and tb.is_empty(),
+		"touching an Archery Range shows no train button in the deck (%d)" % tb.size())
+	check(main.view.armed_building == aid, "and arms the Archery Range's roof flag")
+	check(main.barracks.queue_of(aid).is_empty(), "nothing is queued (the pull is the one way)")
+	check(deck.status_label.text.to_lower().contains("roof flag"),
+		"the deck's status line says to drag the roof flag (%s)" % deck.status_label.text)
 	main.close_barracks()
 	main.barracks.queues.clear()
 	main.economy.reserved = 0

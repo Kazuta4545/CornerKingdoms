@@ -433,7 +433,7 @@ func _update_pull(world: Vector2) -> void:
 		flags.pull_count = 0
 		return
 	var want: int = armies.size_for_distance(world.distance_to(_pull_origin))
-	var n := clampi(want, 1, _pull_cap)
+	var n := clampi(want, 1, mini(_pull_cap, Armies.MAX_ARMY))
 	flags.pull_kind = _pull_kind
 	flags.pull_count = n
 	if want > _pull_cap and not _cap_said:
@@ -505,7 +505,7 @@ func _finish_pull(world: Vector2, dragged: bool) -> void:
 	if tile == NO_CELL or not army.walkable(tile):
 		action_blocked.emit("Drop the flag on open ground")
 		return
-	var n := clampi(armies.size_for_distance(world.distance_to(origin)), 1, cap)
+	var n := clampi(armies.size_for_distance(world.distance_to(origin)), 1, mini(cap, Armies.MAX_ARMY))
 	var f: Dictionary = armies.create_pending(kind, tile, n)
 	if f.is_empty():
 		action_blocked.emit("At most %d armies" % armies.max_armies)
@@ -644,7 +644,10 @@ func _draw() -> void:
 		if armies != null:
 			var roof := roof_flag_kind(id)
 			if roof != "":
-				_draw_roof_flag(rect, roof, id == armed_building)
+				var avail := 0
+				if barracks != null and roof != "":
+					avail = mini(barracks.accept_cap(id, roof), Armies.MAX_ARMY)
+				_draw_roof_flag(rect, roof, id == armed_building, avail)
 		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
 			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
 			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
@@ -694,7 +697,10 @@ func roof_flag_kind(id: int) -> String:
 
 ## A small flag on a training building's roof: press the building twice and drag
 ## to pull it. While the building is armed the flag stands lifted (ready).
-func _draw_roof_flag(rect: Rect2, kind: String, armed := false) -> void:
+## The roof flag over a military building, with the number of soldiers it can
+## hand over right now (`avail`: the pull's cap), so the flag alone says what
+## the building has. No panel, no queue.
+func _draw_roof_flag(rect: Rect2, kind: String, armed := false, avail := 0) -> void:
 	var base := rect.position + Vector2(rect.size.x - 14, 10)
 	if armed:
 		base += Vector2(0, -3)
@@ -705,6 +711,10 @@ func _draw_roof_flag(rect: Rect2, kind: String, armed := false) -> void:
 	if armed:
 		draw_rect(Rect2(base + Vector2(-2, 0), Vector2(5, 1)), Color(1, 1, 1, 0.9))
 		draw_rect(Rect2(base + Vector2(-1, -10), Vector2(1, 10)), Color(1, 1, 1, 0.5))
+	if avail > 0 and army != null:
+		var text := str(avail)
+		var w: int = army.text_width(text)
+		army._draw_text(text, base + Vector2(-w - 3, -3), self)
 
 
 ## A pixel palisade section: buildings/<id>_<mask>.png from the connected

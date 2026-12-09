@@ -4233,6 +4233,48 @@ with `APPDATA` at a fresh temp folder -> rc 0, `catalog: loaded 18`, map Green M
 -> rc 0. Only the known teardown line ("resources still in use at exit"), no `BUG:` and no
 `SCRIPT ERROR`. The web build was NOT phone-checked this pass (not asked).
 
+## Flag-only recruiting, 20 per army, camp land is not yours (2026-12-09)
+
+Jamie, playing: "the barracks still queue instead of just using the flag so if u use it and
+spawn some in you cant control them, remove the ui for the barracks overall and just have the
+flag and it shows how many soldiers are available, set the limit to 20 soldiers in one single
+army. apply these to both the barracks and the ranged barracks."
+
+- **No train row at all.** `main.open_barracks_row` builds no entries any more: it hides the
+  row, clears the queue text, arms the roof flag and says "<Name>: drag its roof flag to
+  recruit up to N <Shieldman|Archer>" (or the cap's own reason). `main._arm_pull` and
+  `_queue_text` are deleted, the per-frame queue-text refresh is gone, and `drop_one` now
+  closes an open military building, so Esc no longer falls through to the pause menu.
+- **One army holds 20.** `Armies.MAX_ARMY = 20` clamps `create_pending`, `resize` and
+  `max_size_of`; `Barracks.PULL_MAX = 20` lets one drag queue 20 orders while the AI's own
+  `enqueue` still stops at `army.queue_max` (3). The pull is the only path a soldier is
+  created through, and it always carries the flag's army id, so nothing spawns loose.
+- **The roof flag counts.** `grid_view._draw_roof_flag` prints the number of soldiers the
+  building can hand over right now next to the pole (proof shot: `pull_shot.gd` shows 20 on
+  the Barracks, the ghost flag at 5, and no row on the toolbar).
+- **Camp buildings are not the player's.** `territory.sources()` and `impress.standing()` skip
+  any building standing on camp land, and `main._on_building_placed` returns early for them:
+  a settlement's walls/farm/quarry no longer widen the player's influence ring, add Imp, or
+  pop a "+0.05 Imp" float. Before: a 14-piece settlement drawn with three "+0.05 Imp" labels
+  and the player's ring over the camp; after (`settlement_shot`): none. The camp's own tan
+  ring is untouched.
+- Docs: README's controls table and Armies bullet say there is no training panel, the roof
+  flag shows the count and one army holds up to 20.
+- Tests rewritten to the new contract (not deleted): `test_army` 77, `test_army_pull` 50,
+  `test_two_barracks` 53, `test_phone_deck_states` 301, `test_phone_turn` 66,
+  `test_phone_text` 121, `test_phone_touch_taps` 16, `test_sfx` 159, `test_army_flags` 41
+  (the 44-order drag now expects the 20 clamp), `test_army_flags_orders` 30.
+  `test_influence` 48, `test_impress` 104, `test_neutral_camps` 57 and
+  `test_settlement_build` 35 guard the camp-land fix.
+- Full gate (`ck-qa/logs/flag-only-1209b/`): **85 suites, 5550 passed, 1 failed**, no
+  `SCRIPT ERROR`. The one red is `test_sfx`'s "...even with every voice busy (oldest UI sound
+  gives way)": it fills every audio voice and asserts `playing_count() == voices.size()` after
+  one frame, which drops a voice when a frame runs long under the sequential loop. It passes
+  **3/3 in isolation** on the same tree (and passed in the 09:xx gate), so it is a pre-existing
+  load-dependent flake in the audio check, not this change; the `blocked`-sound check that this
+  change did touch passed in every run.
+
+
 
 
 

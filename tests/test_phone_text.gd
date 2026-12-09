@@ -220,8 +220,9 @@ func test_portrait_train_rows() -> void:
 	check(bid != GridModel.NO_BUILDING, "a Barracks stands")
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
 	await frames(3)
-	check(main.toolbar.train_open() and deck.train_mode, "portrait: the Barracks row is open")
-	check_clean("portrait, Barracks row")
+	check(main.open_barracks == bid and not main.toolbar.train_open() and not deck.train_mode,
+		"portrait: the Barracks opens with no train row (the flag is the one way)")
+	check_clean("portrait, Barracks open")
 	# the dungeon's own two buttons ([T] Town view, [L] Leave) lose their key letters
 	main.toolbar.show_train(main.dungeons._dungeon_buttons())
 	await frames(3)

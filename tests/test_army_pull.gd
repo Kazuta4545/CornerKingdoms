@@ -168,16 +168,19 @@ func _tests() -> void:
 	check(near(stock("food"), food1 + 7.0 * left, 0.01),
 		"and their cost is refunded (%dF back)" % int(stock("food") - food1))
 
-	# --- 4. The drag stops at the free queue slots ----------------------------
+	# --- 4. The drag stops at one army's own limit --------------------------
+	# A pull is the only way to recruit, so it ignores the AI's 3-order queue
+	# cap and fills a single army up to Armies.MAX_ARMY.
 	money(5000.0)
 	main.army.queue_max = 3
 	var b2 := place("barracks")
 	var f2: Dictionary = pull(b2, b2.px + Vector2(60, 0))
-	check(not f2.is_empty() and a.pending_of(int(f2.id)) == 3,
-		"a 51-man drag stops at the 3 free queue slots (%s)" % (a.pending_of(int(f2.id)) if not f2.is_empty() else "no flag"))
+	check(not f2.is_empty() and a.pending_of(int(f2.id)) == a.MAX_ARMY,
+		"a 51-man drag stops at one army's %d (%s)" % [a.MAX_ARMY,
+			a.pending_of(int(f2.id)) if not f2.is_empty() else "no flag"])
 	check(blocked.any(func(w): return w.contains("Queue")),
-		"and the status line says the queue is the limit (%s)" % str(blocked))
-	check(queue_at(int(b2.id)).size() == 3, "3 orders were queued, no more")
+		"and the status line says the room is the limit (%s)" % str(blocked))
+	check(queue_at(int(b2.id)).size() == a.MAX_ARMY, "%d orders were queued, no more" % a.MAX_ARMY)
 
 	# --- 5. The drag stops at what the stock pays for -------------------------
 	money(20.0)
@@ -221,7 +224,7 @@ func _tests() -> void:
 	# --- 8. Save carries pending; a v13 flag loads with 0 --------------------
 	var st: Dictionary = a.save_state()
 	var b2_flag: Dictionary = a.flag_of(int(f2.id))
-	check(not b2_flag.is_empty() and int(st.flags.filter(func(x): return int(x.id) == int(f2.id))[0].pending) == 3,
+	check(not b2_flag.is_empty() and int(st.flags.filter(func(x): return int(x.id) == int(f2.id))[0].pending) == a.MAX_ARMY,
 		"the save carries the pending count")
 	var m2: Node = await new_main()
 	m2.set_process(false)

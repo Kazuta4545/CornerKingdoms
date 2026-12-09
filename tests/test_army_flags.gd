@@ -99,7 +99,10 @@ func _tests() -> void:
 	# 1. Click, click, drag: one empty flag with its orders paid for.
 	var drop := spot + Vector2i(size.x + 2, 0)
 	var dist := bar_px.distance_to(Vector2(drop.x * 16 + 8, drop.y * 16 + 8))
-	var want: int = a.size_for_distance(dist)
+	var asked: int = a.size_for_distance(dist)
+	# One pull holds at most Barracks.PULL_MAX orders, however far the drag went.
+	var want: int = mini(asked, mini(Barracks.PULL_MAX, Armies.MAX_ARMY))
+	check(asked > want, "a long drag asks for %d, one pull holds at most %d (%d)" % [asked, want, Barracks.PULL_MAX])
 	var food0 := float(main.economy.resources.stock["food"])
 	var f: Dictionary = pull_to(bar_px, bid, drop)
 	check(not f.is_empty(), "dragging off the Barracks made a flag (%d)" % a.flags.size())

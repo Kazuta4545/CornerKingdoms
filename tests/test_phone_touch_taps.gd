@@ -87,8 +87,8 @@ func test_barracks() -> void:
 		main.army.clear_selection()
 		await frames(2)
 		await finger_tap(tile(27, 19), drift)
-		check(main.open_barracks == bid and deck.train_mode,
-			"a finger tap on the Barracks (thumb moves %s game px) opens its train row (open %d, deck train %s, status '%s')" % [
+		check(main.open_barracks == bid and not deck.train_mode,
+			"a finger tap on the Barracks (thumb moves %s game px) opens it, no train row (open %d, deck train %s, status '%s')" % [
 				drift, main.open_barracks, deck.train_mode, main.toolbar._status.text])
 	# a 10 game px finger drag is still a box (a real drag), not a tap
 	main.close_barracks()

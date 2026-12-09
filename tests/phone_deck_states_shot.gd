@@ -47,16 +47,11 @@ func _initialize() -> void:
 	print("hint: ", main.village.tutorial.text(), " | banner visible: ", main.village.tutorial.banner.visible)
 	_save("phone_hint_497")
 
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))                 # the Barracks
-	await frames(4)
-	var tb: Array[Button] = main.phone_deck.train_buttons()
-	click(MOUSE_BUTTON_LEFT, tb[0].get_global_rect().get_center())
-	await frames(3)
-	click(MOUSE_BUTTON_LEFT, tb[1].get_global_rect().get_center())
-	await frames(12)
+	click(MOUSE_BUTTON_LEFT, tile(27, 19))                 # the Barracks: opens it, arms the roof flag
+	await frames(6)
 	motion(Vector2(30, 120))
 	await frames(4)
-	_save("phone_barracks_497")
+	_save("phone_barracks_497")   # no train row: the deck keeps its building grid
 
 	await set_canvas(Vector2i(1081, 2205), 2.625)         # Pixel 7: 256 x 551
 	main.toolbar.deselect()

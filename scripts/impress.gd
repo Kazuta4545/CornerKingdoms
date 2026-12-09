@@ -31,6 +31,9 @@ var grace := 0.0                  ## seconds left before the bonus starts to dec
 var level := 0
 var _standing := 0.0
 var _dirty := true
+## Optional Cell -> bool: true on settlement (camp) land. A camp's own buildings
+## stand there and must not count as the player's impressiveness.
+var foreign: Callable = Callable()
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog, path := DEFAULT_PATH) -> void:
@@ -62,6 +65,10 @@ func standing() -> float:
 		_dirty = false
 		var counts := {}
 		for info in model.buildings_view().values():
+			if foreign.is_valid():
+				var f: Vector2 = Vector2(info.origin) + Vector2(info.size) / 2.0
+				if foreign.call(Vector2i(floori(f.x), floori(f.y))):
+					continue
 			counts[info.type] = int(counts.get(info.type, 0)) + 1
 		var repeat := float(cfg.get("repeat", 0.8))
 		var total := 0.0

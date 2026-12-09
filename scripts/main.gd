@@ -80,7 +80,7 @@ var hud: VBoxContainer           ## hud.gd (minimap + army buttons)
 var hud_fade: Node               ## hud_fade.gd: panels over the map fade to 50%
 var stock_label: PanelContainer  ## stock_bar.gd; `.text` = economy.stock_text()
 var _selected: Dictionary = {}
-var open_barracks := GridModel.NO_BUILDING   ## Barracks whose train row is shown
+var open_barracks := GridModel.NO_BUILDING   ## military building opened (its roof flag armed)
 ## "" when the toolbar fits its strip; otherwise the startup warning.
 var layout_problem := ""
 var _message_left := 0.0
@@ -427,8 +427,6 @@ func _process(delta: float) -> void:
 		t.tick(delta)
 	if research_panel.is_open() and dungeons.viewing != "":
 		research_panel.close()
-	if open_barracks != GridModel.NO_BUILDING:
-		toolbar.set_queue_text(_queue_text(open_barracks))
 	if _message_left > 0.0:
 		_message_left -= real
 		if _message_left <= 0.0:
@@ -471,6 +469,11 @@ func _on_building_placed(id: int, i = -1) -> void:
 			placed_town.raids.on_building_placed(id)
 		return
 	var type := catalog.get_type(model.get_building(id).type)
+	var info0 := model.get_building(id)
+	var mid := Vector2i(floori(float(info0.origin.x) + float(info0.size.x) / 2.0),
+		floori(float(info0.origin.y) + float(info0.size.y) / 2.0))
+	if town.territory != null and town.territory.is_foreign(mid):
+		return   # a settlement building its own base: not the player's news or Imp
 	if type.get("keep", false):
 		_update_keep_buttons()
 		toolbar.deselect()
@@ -783,54 +786,34 @@ func _on_building_clicked(id: int) -> void:
 		show_message(economy.building_status(id))
 
 
+## A military building has no train row and no queue panel: the roof flag is the
+## one way to get soldiers. Opening the building arms that flag and says how
+## many it can hand over right now; dragging the flag off the roof orders them
+## (up to Armies.MAX_ARMY in one army).
 func open_barracks_row(id: int) -> void:
 	open_barracks = id
-	var entries := []
-	for p in barracks.trainable(id):
-		var icon_path: String = ICON_DIR + str(p.get("icon", p.id)) + ".png"
-		var unit: Dictionary = army.defs.get(p.unit, {})
-		var cap: int = barracks.accept_cap(id, str(p.id))
-		entries.append({
-			"icon": load(icon_path) if ResourceLoader.exists(icon_path) else null,
-			"lines": PackedStringArray([
-				str(unit.get("name", p.unit)) + ": tap here, then drag its roof flag",
-				"Cost: " + economy.amounts_text(p.cost),
-				"Trains in %ds, +1 pop" % int(p.train_seconds),
-				"HP %d  Dmg %d  Range %s" % [int(unit.get("hp", 0)), int(unit.get("damage", 0)), str(unit.get("range", 1))],
-				"Drag up to %d now" % cap if cap > 0 else barracks.cap_reason(id, str(p.id)),
-			]),
-			"on_press": func(): _arm_pull(id, str(p.id)),
-			"label": str(p.id).capitalize(),
-		})
-	toolbar.show_train(entries)
-	toolbar.set_queue_text(_queue_text(id))
-	show_message(barracks.status_text(id), MESSAGE_SECONDS)
-
-
-## A train button is a shortcut for the building's own press: it arms the roof
-## flag so the next drag recruits. There is one way to get soldiers (the flag),
-## the button only starts it.
-func _arm_pull(id: int, party_id: String) -> void:
+	toolbar.hide_train()
+	toolbar.set_queue_text("")
+	var kind := "melee"
+	var trains: Array = catalog.get_type(str(model.get_building(id).type)).get("trains", [])
+	if not trains.is_empty():
+		kind = str(trains[0])
+	var cap: int = barracks.accept_cap(id, kind)
 	if view:
 		view.armed_building = id
 		view.queue_redraw()
-	var cap: int = barracks.accept_cap(id, party_id)
-	if cap > 0:
-		if sfx != null:
-			sfx.play("click")
-		show_message("Now drag the flag off the roof: up to %d soldier%s" % [cap, "" if cap == 1 else "s"], MESSAGE_SECONDS)
-	else:
-		if sfx != null:
-			sfx.play("blocked")   # the old Train button said no the same way
-		show_message(barracks.cap_reason(id, party_id), MESSAGE_SECONDS)
+	if sfx != null:
+		sfx.play("click" if cap > 0 else "blocked")
+	show_message(flag_hint(id, kind, cap), MESSAGE_SECONDS)
 
 
-func _queue_text(id: int) -> String:
-	var q := barracks.queue_of(id)
-	if q.is_empty():
-		return "Queue empty"
-	var queued := barracks.queued_count(id)
-	return "Queue empty" if queued == 0 else "%ds  %d soldiers queued" % [ceili(q[0].left), queued]
+## "<Name>: drag its roof flag to recruit up to N" (or the cap's own reason).
+func flag_hint(id: int, kind: String, cap: int) -> String:
+	if cap <= 0:
+		return barracks.cap_reason(id, kind)
+	var nm: String = str(catalog.get_type(str(model.get_building(id).type)).get("name", "Barracks"))
+	return "%s: drag its roof flag to recruit up to %d %s" % [nm, cap,
+		"Shieldman" if kind == "melee" else "Archer"]
 
 
 func close_barracks() -> void:
@@ -933,8 +916,8 @@ func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 		active_army().clear_selection()
 	elif toolbar.has_selection():
 		toolbar.deselect()
-	elif toolbar.train_open():
-		close_barracks()
+	elif toolbar.train_open() or open_barracks != GridModel.NO_BUILDING:
+		close_barracks()   # a military building has no train row, but it is still open
 	elif with_shop and village and toolbar.shop_open and territory.has_keep():
 		toolbar.close_shop()
 	elif not army.selected_units().is_empty():

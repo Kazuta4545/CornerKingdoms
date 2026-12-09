@@ -89,13 +89,19 @@ func has_keep() -> bool:
 
 
 ## [[centre (tiles, Vector2), radius (tiles)], ...] for every influence source.
+## A settlement's own buildings stand on camp land: they never grow the player's
+## influence, or the ring swallows the camp it is drawn around.
 func sources() -> Array:
 	var out: Array = []
 	var all := model.buildings_view()
 	for id in all:
 		var r := radius_of(catalog.get_type(all[id].type))
-		if r > 0.0:
-			out.append([Vector2(all[id].origin) + Vector2(all[id].size) / 2.0, r + bonus + radius_bonus + impress_bonus])
+		if r <= 0.0:
+			continue
+		var centre: Vector2 = Vector2(all[id].origin) + Vector2(all[id].size) / 2.0
+		if is_foreign(Vector2i(floori(centre.x), floori(centre.y))):
+			continue
+		out.append([centre, r + bonus + radius_bonus + impress_bonus])
 	return out
 
 

@@ -19,6 +19,8 @@ signal changed            ## flags made, resized, removed, or a size changed
 const MAX_ARMIES := 4
 ## Flag cloth colours, one per army, in the order they were made.
 const COLOURS := ["c2493a", "3f6fd8", "4f9c46", "c9a227"]
+## One flag (one army) holds at most this many soldiers, whatever the drag says.
+const MAX_ARMY := 20
 const PLURAL := {"melee": "Shieldmen", "ranged": "Archers"}
 
 var army: Node2D                  ## army.gd: where the soldiers are
@@ -111,7 +113,7 @@ func max_size_of(id: int) -> int:
 	var f := flag_of(id)
 	if f.is_empty():
 		return 0
-	return count_of(id) + pending_of(id) + free_count(str(f.kind))
+	return mini(MAX_ARMY, count_of(id) + pending_of(id) + free_count(str(f.kind)))
 
 
 ## The colour of flag `id` (a name in the flag art and the corner icon).
@@ -163,6 +165,7 @@ func create(kind: String, tile: Vector2i, size := 1) -> Dictionary:
 ## flag fills as each one finishes training. It takes no free soldier. Returns
 ## the flag, or {} at the army cap or with no pending count.
 func create_pending(kind: String, tile: Vector2i, n: int) -> Dictionary:
+	n = mini(n, MAX_ARMY)
 	if flags.size() >= max_armies or n <= 0:
 		return {}
 	var f := {
@@ -232,6 +235,7 @@ func resize(id: int, n: int) -> int:
 		disband(id)
 		return 0
 	var have := units_in(army, id).size()
+	n = mini(n, MAX_ARMY)
 	if n > have:
 		var want := mini(n - have, free_count(str(f.kind)))
 		var pool: Array = free_units(str(f.kind))

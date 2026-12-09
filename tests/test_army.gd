@@ -56,15 +56,15 @@ func test_train_party(main: Node) -> void:
 	var army = main.army
 	var bid := barracks_id(main)
 	click(MOUSE_BUTTON_LEFT, tile(27, 19))
-	check(main.toolbar.train_open() and main.open_barracks == bid, "clicking the Barracks shows its train row")
-	check(main.toolbar.train_buttons().size() == 1, "one training button: Shieldman (the Barracks trains no Archers)")
-	await frames(1)   # let the new row lay out before clicking it
+	check(main.open_barracks == bid and not main.toolbar.train_open(),
+		"clicking the Barracks opens it with no train row at all")
+	check(main.toolbar.train_buttons().is_empty(), "no train buttons exist: the roof flag is the one way to recruit")
+	check(int(main.view.get("armed_building")) == int(bid),
+		"the click arms the roof flag (%s)" % str(main.view.get("armed_building")))
+	await frames(1)
 	var before := e.resources.snapshot()
 	var pop := e.pop_used()
-	click(MOUSE_BUTTON_LEFT, main.toolbar.train_buttons()[0].get_global_rect().get_center())
-	check(int(main.view.get("armed_building")) == int(bid),
-		"tapping the button arms the roof flag for a pull (%s)" % str(main.view.get("armed_building")))
-	check(main.barracks.queue_of(bid).is_empty(), "a tap trains nothing: the flag is the one way to recruit")
+	check(main.barracks.queue_of(bid).is_empty(), "nothing is queued until the flag is pulled")
 	var p: Dictionary = army.party_def("melee")
 	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
 	check(made == 1 and main.barracks.queue_of(bid).size() == 1, "the flag pull queues one Shieldman (%d made)" % made)
@@ -85,7 +85,8 @@ func test_train_party(main: Node) -> void:
 	check(is_equal_approx(e.upkeep_rates().food, 0.05 * e.eaters()) and e.eaters() == e.workers_used() + 1,
 		"soldiers eat Food like workers (%.2f/s)" % e.upkeep_rates().food)
 	key(KEY_ESCAPE)
-	check(not main.toolbar.train_open(), "Esc closes the train row")
+	check(main.open_barracks == GridModel.NO_BUILDING and not main.toolbar.train_open(),
+		"Esc closes the building")
 
 
 func test_population(main: Node) -> void:

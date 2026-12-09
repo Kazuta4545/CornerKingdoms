@@ -1,8 +1,9 @@
 extends "res://tests/test_base.gd"
 ## Portrait phone layout, build-plan step 6: turning the phone and the browser's
 ## bars hiding / showing. The layout is re-made live and nothing is lost: the
-## picked building tool, the open People panel, the Barracks train row, the deck's
-## shop page (iPhone SE), and the camera stays clamped to the map.
+## picked building tool, the open People panel, the open military building (its
+## roof flag armed, no train row), the deck's shop page (iPhone SE), and the
+## camera stays clamped to the map.
 ##   godot --headless --path . -s res://tests/test_phone_turn.gd
 ## Upright = the iPhone 13 page (256 x 497 canvas); sideways = today's 256 x 256;
 ## "bars" = the same upright page 60 css px shorter (the browser's bars taking room).
@@ -67,6 +68,14 @@ func type_index(id: String) -> int:
 
 func click_btn(b: Button) -> void:
 	click(MOUSE_BUTTON_LEFT, b.get_global_rect().get_center())
+
+
+func building_buttons_shown() -> int:
+	var n := 0
+	for t in main.catalog.types:
+		if deck.building_button(str(t.id)).is_visible_in_tree():
+			n += 1
+	return n
 
 
 ## The deck really is laid out for `p`: its size, the camera's margin, every shown
@@ -174,7 +183,7 @@ func place_barracks() -> int:
 
 
 func test_barracks() -> void:
-	print("upright -> sideways -> upright with the Barracks train row open")
+	print("upright -> sideways -> upright with a Barracks open (roof flag armed, no train row)")
 	var bid := place_barracks()
 	check(bid != GridModel.NO_BUILDING, "a Barracks stands")
 	var p := plan_of(IPHONE_13)
@@ -183,42 +192,34 @@ func test_barracks() -> void:
 	main.camera.jump_to(Vector2(24 * 16, 20 * 16))
 	main.toolbar.deselect()
 	await frames(2)
-	click(MOUSE_BUTTON_LEFT, tile(27, 19))    # a tap on the Barracks opens its train row
+	click(MOUSE_BUTTON_LEFT, tile(27, 19))    # a tap on the Barracks opens it and arms its roof flag
 	await frames(3)
-	check(main.toolbar.train_open() and main.open_barracks == bid, "a tap on the Barracks opens its train row")
-	check(deck.train_mode and deck.train_buttons().size() == 1, "the deck shows the Barracks' one train button")
-	# --- sideways: the toolbar's own train row is back
+	check(not main.toolbar.train_open() and main.open_barracks == bid, "a tap on the Barracks opens it, with no train row")
+	check(not deck.train_mode and deck.train_buttons().is_empty(), "the deck stays on the grid, with no train button")
+	check(int(main.view.get("armed_building")) == bid, "the roof flag is armed (%s)" % str(main.view.get("armed_building")))
+	check(deck.status_label.text.contains("drag its roof flag"), "the status line names the roof flag (%s)" % deck.status_label.text)
+	# --- sideways: the toolbar's train row does not exist any more
 	set_canvas(plan_of(SIDEWAYS))
 	await frames(3)
-	check(not deck.visible and main.toolbar.visible and main.toolbar.train_open(),
-		"sideways: the toolbar shows the train row")
-	check(main.open_barracks == bid, "sideways: the same Barracks")
-	# --- upright again: the deck enters the train state again on its own
+	check(not deck.visible and main.toolbar.visible and not main.toolbar.train_open(),
+		"sideways: the toolbar is back, with no train row")
+	check(main.open_barracks == bid and main.toolbar.train_buttons().is_empty(),
+		"sideways: the same Barracks, still no train button")
+	# --- upright again: the deck enters the same state again on its own
 	set_canvas(p)
 	await frames(3)
-	check(deck.train_mode and deck.train_buttons().size() == 1,
-		"upright again: the deck is back in the train state (%d button)" % deck.train_buttons().size())
+	check(not deck.train_mode and deck.train_buttons().is_empty() and building_buttons_shown() >= 10,
+		"upright again: the deck is on the building grid (%d buttons)" % building_buttons_shown())
 	check(main.open_barracks == bid, "upright again: still the same Barracks")
-	var tb: Array[Button] = deck.train_buttons()
-	var inside := true
-	for b in tb:
-		var r := b.get_global_rect()
-		if r.position.y < 256.0 or r.end.y > 256.0 + p.deck:
-			inside = false
-	check(inside, "upright again: the train buttons are inside the deck again")
-	# and recruiting still works after the turn: the tap arms the roof flag (one way
-	# to get soldiers - it queues nothing), then the pull itself is what orders them.
+	check(int(main.view.get("armed_building")) == bid, "upright again: the roof flag is still armed")
+	# and recruiting still works after the turn: the pull is the one way to order soldiers.
 	var before: int = main.barracks.queue_of(bid).size()
-	click_btn(tb[0])
-	await frames(2)
-	check(main.barracks.queue_of(bid).size() == before,
-		"upright again: a tap on Melee arms the flag and queues nothing (%d -> %d)" % [before, main.barracks.queue_of(bid).size()])
-	check(main.view.armed_building == bid, "upright again: the roof flag is armed (%d)" % main.view.armed_building)
 	check(main.barracks.can_train(bid, "melee") == "", "upright again: the Barracks can still train")
 	var made: int = main.barracks.enqueue_pull(bid, "melee", 1, 0)
 	check(made == 1 and main.barracks.queue_of(bid).size() == before + 1,
-		"upright again: pulling the armed flag queues one (%d made, %d queued)" % [made, main.barracks.queue_of(bid).size()])
+		"upright again: pulling the roof flag queues one (%d made, %d queued)" % [made, main.barracks.queue_of(bid).size()])
 	main.barracks.queues.clear()
+	main.economy.reserved = 0
 	main.close_barracks()
 	main.toolbar.deselect()
 	await frames(2)

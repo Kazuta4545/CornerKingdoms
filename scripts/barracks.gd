@@ -21,6 +21,9 @@ var army: Node2D                 ## army.gd
 var armies: Armies               ## optional: flags drop their pending when a queue is cancelled
 var queues: Dictionary = {}      ## building id -> [{"party": unit id, "left": seconds, ...}]
 var speed := 1.0                 ## training speed (Drill Yard tech); 1.0 = as before
+## The pull is the only way to get soldiers, and one flag holds at most this
+## many: a drag of 20 queues 20 orders, where the AI's own queues stay at 3.
+const PULL_MAX := 20
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog, p_economy: Economy, p_army: Node2D) -> void:
@@ -54,7 +57,7 @@ func queue_of(id: int) -> Array:
 ## "" if party `party_id` can be queued at building `id` now, else why not.
 ## A building trains the kinds in its "trains" list only (Barracks: Shieldmen;
 ## Archery Range: Archers), so the panel and the API agree.
-func can_train(id: int, party_id: String) -> String:
+func can_train(id: int, party_id: String, pull := false) -> String:
 	if not is_barracks(id):
 		return "Not a Barracks"
 	var type := catalog.get_type(str(model.get_building(id).type))
@@ -65,8 +68,9 @@ func can_train(id: int, party_id: String) -> String:
 	var p: Dictionary = army.party_def(party_id)
 	if p.is_empty():
 		return "Unknown party"
-	if queue_of(id).size() >= army.queue_max:
-		return "Queue full (%d/%d)" % [queue_of(id).size(), army.queue_max]
+	var qmax: int = PULL_MAX if pull else army.queue_max
+	if queue_of(id).size() >= qmax:
+		return "Queue full (%d/%d)" % [queue_of(id).size(), qmax]
 	var n := int(p.get("count", 1))
 	if economy.pop_used() + n > economy.population_capacity():
 		return "Need a House (pop %d/%d)" % [economy.pop_used(), economy.population_capacity()]
@@ -75,8 +79,8 @@ func can_train(id: int, party_id: String) -> String:
 	return ""
 
 
-func enqueue(id: int, party_id: String, army_id := 0) -> String:
-	var why := can_train(id, party_id)
+func enqueue(id: int, party_id: String, army_id := 0, pull := false) -> String:
+	var why := can_train(id, party_id, pull)
 	if why != "":
 		return why
 	var p: Dictionary = army.party_def(party_id)
@@ -102,7 +106,7 @@ func accept_cap(id: int, party_id: String) -> int:
 	var p: Dictionary = army.party_def(party_id)
 	if p.is_empty():
 		return 0
-	var slots: int = army.queue_max - queue_of(id).size()
+	var slots: int = PULL_MAX - queue_of(id).size()
 	if slots <= 0:
 		return 0
 	var per := maxi(1, int(p.get("count", 1)))
@@ -129,9 +133,9 @@ func cap_reason(id: int, party_id: String) -> String:
 	var p: Dictionary = army.party_def(party_id)
 	if p.is_empty():
 		return "Unknown party"
-	var slots: int = army.queue_max - queue_of(id).size()
+	var slots: int = PULL_MAX - queue_of(id).size()
 	if slots <= 0:
-		return "Queue full (%d/%d)" % [queue_of(id).size(), army.queue_max]
+		return "Queue full (%d/%d)" % [queue_of(id).size(), PULL_MAX]
 	var per := maxi(1, int(p.get("count", 1)))
 	var room := floori(float(economy.population_capacity() - economy.pop_used()) / float(per))
 	if room <= 0:
@@ -145,7 +149,7 @@ func cap_reason(id: int, party_id: String) -> String:
 		return "Need " + economy.amounts_text(economy.resources.missing(p.cost))
 	var cap := mini(slots, mini(room, afford))
 	if slots == cap:
-		return "Queue room: %d more (max %d)" % [cap, army.queue_max]
+		return "Queue room: %d more (max %d)" % [cap, PULL_MAX]
 	if room == cap:
 		return "House room: %d more (pop %d/%d)" % [cap, economy.pop_used(), economy.population_capacity()]
 	return "Stock pays for %d more: %s each" % [cap, economy.amounts_text(p.cost)]
@@ -157,7 +161,7 @@ func cap_reason(id: int, party_id: String) -> String:
 func enqueue_pull(id: int, party_id: String, n: int, army_id: int) -> int:
 	var made := 0
 	for i in n:
-		if enqueue(id, party_id, army_id) != "":
+		if enqueue(id, party_id, army_id, true) != "":
 			break
 		made += 1
 	return made
@@ -238,7 +242,7 @@ func status_text(id: int) -> String:
 		nm = str(catalog.get_type(str(model.get_building(id).type)).get("name", nm))
 	var q := queue_of(id)
 	if q.is_empty():
-		return "%s: train one soldier per order (%d queued max)" % [nm, army.queue_max]
+		return "%s: drag its roof flag to recruit" % nm
 	var p: Dictionary = army.party_def(q[0].party)
 	var queued := queued_count(id)
 	var s := "Training %s %ds (%d soldier%s queued)" % [p.get("name", q[0].party), ceili(q[0].left),
