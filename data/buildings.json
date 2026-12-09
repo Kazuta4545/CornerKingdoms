@@ -1,5 +1,5 @@
 {
-  "grid": { "width": 48, "height": 40, "tile_size": 16 },
+  "grid": { "width": 48, "height": 64, "tile_size": 16 },
   "economy": {
     "resources": [
       { "id": "food",  "name": "Food",  "short": "F" },

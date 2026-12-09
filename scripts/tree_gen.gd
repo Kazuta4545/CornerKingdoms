@@ -6,7 +6,7 @@ extends RefCounted
 ## the clear strip (grown land). About one tree per tiles_per_tree
 ## (data/trees.json). The result is a list of Vector2i tiles.
 
-const BASE := Rect2i(0, 0, 48, 40)
+const BASE := Rect2i(0, 0, 48, 64)
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 
 
@@ -34,8 +34,8 @@ static func band_tiles(town, k: int, cfg: Dictionary) -> Array:
 	var ps_arr: Array = g.get("per_side", [12, 10])
 	var ps := Vector2i(int(ps_arr[0]), int(ps_arr[1]))
 	var strip := int(g.get("clear_strip", 3))
-	var inner := Rect2i(Vector2i(-ps.x * (k - 1), -ps.y * (k - 1)), Vector2i(48, 40) + ps * 2 * (k - 1)).grow(strip)
-	var outer := Rect2i(Vector2i(-ps.x * k, -ps.y * k), Vector2i(48, 40) + ps * 2 * k)
+	var inner := Rect2i(Vector2i(-ps.x * (k - 1), -ps.y * (k - 1)), Vector2i(48, 64) + ps * 2 * (k - 1)).grow(strip)
+	var outer := Rect2i(Vector2i(-ps.x * k, -ps.y * k), Vector2i(48, 64) + ps * 2 * k)
 	return place(town, outer, hash("%s:%d:trees" % [town.map_id, k]),
 		count_for_ring(outer, inner, cfg), cfg, inner, Vector2i(-1, -1))
 

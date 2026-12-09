@@ -146,7 +146,7 @@ func _test_plain() -> void:
 		return
 	var m: Node = await load_fresh(r.state)
 	check(model_list(m.model) == saved_list(r.state.buildings), "every building is back")
-	check(m.growth != null and m.growth.level == 0 and m.model.bounds == Rect2i(0, 0, 48, 40), "the first map, 48 x 40")
+	check(m.growth != null and m.growth.level == 0 and m.model.bounds == Rect2i(0, 0, 48, 64), "the first map, 48 x 64")
 	var st: Dictionary = m.collect_state()
 	check(not st.has("growth"), "a game without village mode writes no growth key")
 	var r2 := roundtrip(st)
@@ -155,7 +155,7 @@ func _test_plain() -> void:
 	# Even with every cave cleared, nothing grows outside village mode.
 	var ra := fixture("v7_village_all_caves")
 	var m2: Node = await load_fresh(ra.state)
-	check(m2.growth.level == 0 and m2.model.bounds == Rect2i(0, 0, 48, 40), "all caves cleared but no village mode: no growth")
+	check(m2.growth.level == 0 and m2.model.bounds == Rect2i(0, 0, 48, 64), "all caves cleared but no village mode: no growth")
 	check(model_list(m2.model) == saved_list(ra.state.buildings), "and every building is back")
 	m2.free()
 
@@ -189,7 +189,7 @@ func _test_basic() -> void:
 	if not r.ok:
 		return
 	var m: Node = await load_fresh(r.state)
-	check(m.growth.level == 0 and m.model.bounds == Rect2i(0, 0, 48, 40), "level 0, the 48 x 40 map")
+	check(m.growth.level == 0 and m.model.bounds == Rect2i(0, 0, 48, 64), "level 0, the 48 x 64 map")
 	check(model_list(m.model) == saved_list(r.state.buildings), "every building is back with its id, type and tile (%d)" % r.state.buildings.size())
 	check(no_overlap(m.model, m.catalog), "nothing overlaps")
 	check(m.towns.size() == 1, "one city")
@@ -206,12 +206,12 @@ func _test_all_caves() -> void:
 	var m: Node = await load_fresh(r.state)
 	var g: Node = m.growth
 	check(g.level == 1, "level 1 after loading (%d)" % g.level)
-	check(m.model.bounds == Rect2i(-12, -10, 72, 60), "the land is 72 x 60 from (-12, -10) (%s)" % m.model.bounds)
+	check(m.model.bounds == Rect2i(-12, -10, 72, 84), "the land is 72 x 84 from (-12, -10) (%s)" % m.model.bounds)
 	check(model_list(m.model) == saved_list(r.state.buildings), "every building is back with its id, type and tile")
 	check(no_overlap(m.model, m.catalog), "nothing overlaps and no building stands on terrain")
 	for t in EDGE_BUILDINGS:
 		check(m.model.building_at(t) != GridModel.NO_BUILDING, "the building at the old edge %s is still there" % t)
-	var old := Rect2i(0, 0, 48, 40)
+	var old := Rect2i(0, 0, 48, 64)
 	var caves: Array = cave_sig(m.caves)
 	check(caves.size() == 6 and caves.slice(0, 3).all(func(c): return c[2]), "the 3 old caves are still cleared, 3 new ones came (%d)" % caves.size())
 	var news := caves.slice(3)
@@ -219,7 +219,7 @@ func _test_all_caves() -> void:
 	check(news.all(func(c): return not old.intersects(Rect2i(c[1], Vector2i(2, 2))) and m.model.bounds.encloses(Rect2i(c[1], Vector2i(2, 2)))),
 		"every new cave is on the new land")
 	var strip_ok := true
-	for y in range(-3, 43):
+	for y in range(-3, 67):
 		for x in range(-3, 51):
 			var c := Vector2i(x, y)
 			if old.has_point(c):
@@ -307,9 +307,9 @@ func road_on_new_land(m: Node, k: int) -> Vector2i:
 func _test_round_trips() -> void:
 	print("version 8 round trips at every size")
 	var m: Node = await prep()
-	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18))
-	m.economy.try_place(m.catalog.get_type("house"), Vector2i(19, 17))
-	var sizes := [Vector2i(48, 40), Vector2i(72, 60), Vector2i(96, 80), Vector2i(120, 100), Vector2i(144, 120), Vector2i(168, 140)]
+	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 24))
+	m.economy.try_place(m.catalog.get_type("house"), Vector2i(18, 24))
+	var sizes := [Vector2i(48, 64), Vector2i(72, 84), Vector2i(96, 104), Vector2i(120, 124), Vector2i(144, 144), Vector2i(168, 164)]
 	var roads: Array = []
 	for k in 6:
 		if k > 0:
@@ -350,7 +350,7 @@ func _test_round_trips() -> void:
 func _test_broken() -> void:
 	print("a broken growth key is refused")
 	var m: Node = await prep()
-	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18))
+	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 24))
 	m.growth.grow_next(false)
 	var good: Dictionary = m.collect_state()
 	m.free()

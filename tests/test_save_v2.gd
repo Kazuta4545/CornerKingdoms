@@ -129,8 +129,8 @@ func collect_equal(a: Dictionary, b: Dictionary) -> bool:
 
 func _test_v1_upgrade() -> void:
 	var main: Node = await prep("meadow")
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(18, 18))
+	place(main, "keep", Vector2i(22, 24))
+	place(main, "house", Vector2i(18, 24))
 	var st: Dictionary = main.collect_state()
 	for k in ["map", "building_hp", "raids", "objects", "research"]:
 		st.erase(k)
@@ -161,7 +161,7 @@ func _test_v1_upgrade() -> void:
 
 func _test_unknown_map() -> void:
 	var main: Node = await prep("meadow")
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 24))
 	var st: Dictionary = main.collect_state()
 	st.map = "no_such_map"
 	SaveGame.write(SaveGame.path_for(SaveGame.MANUAL), st)
@@ -186,8 +186,8 @@ func _test_picker() -> void:
 	check(menu.new_page.visible and not menu.main_page.visible, "New game page opens")
 	check(menu.new_name.text == "Glacier Teeth" and menu.new_count.text == "2/3", "starts on the map being played (%s %s)" % [menu.new_name.text, menu.new_count.text])
 	check(menu.new_info.text == "Tundra, 2 caves", "biome + caves: %s" % menu.new_info.text)
-	check(menu.new_preview.texture != null and menu.new_preview.texture.get_size() == Vector2(48, 40)
-		and menu.new_preview.get_global_rect().size == Vector2(96, 80), "preview 48x40 shown at exactly 2x")
+	check(menu.new_preview.texture != null and menu.new_preview.texture.get_size() == Vector2(48, 64)
+		and menu.new_preview.get_global_rect().size == Vector2(96, 128), "preview 48x64 shown at exactly 2x")
 	check(vp.encloses(menu.panel.get_global_rect()), "New game page fits 256 px (%s)" % str(menu.panel.get_global_rect()))
 	var ids: Array = MapCatalog.ids()
 	var at: int = ids.find(str(menu.selected_map()))

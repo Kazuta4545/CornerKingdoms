@@ -10,10 +10,10 @@ extends RefCounted
 ## water [[x, y, w, h], ...], obstacles [[x, y, w, h], ...],
 ## caves [{id, name, tile, waves, spawn_radius, leash_radius, reward,
 ##         dungeon, dungeon_name}], objects [{type, tile}].
-## Every map is 48 x 40 tiles (the growing map adds land at run time).
+## Every map is 48 x 64 tiles (the growing map adds land at run time).
 
 const W := 48
-const H := 40
+const H := 64
 const DIR := "res://data/maps/"
 const BIOMES := "res://data/biomes.json"
 const DUNGEONS := "res://data/dungeons.json"
@@ -35,7 +35,7 @@ var _redo: Array = []
 
 # --- opening and saving -----------------------------------------------------
 
-## A new, empty 48 x 40 map: no water, no rock, no caves, start in the middle.
+## A new, empty 48 x 64 map: no water, no rock, no caves, start in the middle.
 static func blank(id := "new_map", map_name := "New Map", biome_id := "meadow") -> MapDoc:
 	var d := MapDoc.new()
 	d.data = {

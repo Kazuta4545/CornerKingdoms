@@ -12,7 +12,7 @@ extends "res://tests/test_base.gd"
 
 const PATH := "user://test_map_grow.cfg"
 const Village := preload("res://scripts/village.gd")
-const SIZES := [Vector2i(48, 40), Vector2i(72, 60), Vector2i(96, 80), Vector2i(120, 100), Vector2i(144, 120), Vector2i(168, 140)]
+const SIZES := [Vector2i(48, 64), Vector2i(72, 84), Vector2i(96, 104), Vector2i(120, 124), Vector2i(144, 144), Vector2i(168, 164)]
 
 
 func _initialize() -> void:
@@ -65,12 +65,12 @@ static func building_list(model: GridModel) -> Array:
 ## A small town: Keep, Houses, a Farm, a Barracks, a Road; and a House at the
 ## old north-west corner (the land bonus lets it stand there).
 func small_town(main: Node) -> void:
-	place(main, "keep", Vector2i(22, 18))
-	place(main, "house", Vector2i(19, 17))
-	place(main, "farm", Vector2i(26, 15))
-	place(main, "barracks", Vector2i(26, 21))
+	place(main, "keep", Vector2i(22, 38))
+	place(main, "house", Vector2i(19, 37))
+	place(main, "farm", Vector2i(26, 35))
+	place(main, "barracks", Vector2i(26, 41))
 	for x in range(19, 23):
-		place(main, "road", Vector2i(x, 22))
+		place(main, "road", Vector2i(x, 42))
 	main.territory.bonus = 60.0
 	main.territory._dirty = true
 	place(main, "house", Vector2i(0, 0))
@@ -97,9 +97,9 @@ func _test_keeps_everything() -> void:
 	var objects_before: Array = main.map_objects.objects.map(func(o): return [o.index, o.tile, o.broken])
 	var cam_before: Vector2i = main.camera.cam
 	check(main.growth.grow_next(), "grow once")
-	check(main.model.bounds == Rect2i(-12, -10, 72, 60), "the land is 72 x 60 from (-12, -10)")
+	check(main.model.bounds == Rect2i(-12, -10, 72, 84), "the land is 72 x 84 from (-12, -10)")
 	check(building_list(main.model) == before, "every building keeps its id, type, tile and size")
-	check(main.territory.keep_id() == keep_id and main.model.get_building(keep_id).origin == Vector2i(22, 18), "the Keep stays at (22, 18)")
+	check(main.territory.keep_id() == keep_id and main.model.get_building(keep_id).origin == Vector2i(22, 38), "the Keep stays at (22, 38)")
 	var inside_after: Dictionary = main.territory.cells()
 	check(inside_before.keys().all(func(c): return inside_after.has(c)), "every tile of the land stays inside the influence")
 	check(inside_after.keys().any(func(c): return c.x < 0 or c.y < 0), "the corner House's ring now reaches past the old edge")
@@ -114,16 +114,16 @@ func _test_keeps_everything() -> void:
 	check(main.army.get_unit(soldier.uid).get("pos") == soldier.pos, "a soldier stands where he stood")
 	check(main.camera.cam == cam_before, "the camera stays where it was")
 	check(main.camera.min_cam() == Vector2i(-12, -10) * 16 and main.camera.max_cam() == Vector2i(-12, -10) * 16
-		+ Vector2i(72 * 16 - 256, 60 * 16 - (256 - 48)), "the camera can scroll over the whole land (%s .. %s)" % [main.camera.min_cam(), main.camera.max_cam()])
-	check(main.hud.minimap.custom_minimum_size == Vector2(52, 44) and is_equal_approx(main.hud.minimap.tiles_per_px, 1.5),
-		"the minimap keeps its box and shows 1.5 tiles per pixel")
+		+ Vector2i(72 * 16 - 256, 84 * 16 - (256 - 48)), "the camera can scroll over the whole land (%s .. %s)" % [main.camera.min_cam(), main.camera.max_cam()])
+	check(main.hud.minimap.custom_minimum_size == Vector2(52, 44) and is_equal_approx(main.hud.minimap.tiles_per_px, 2.1),
+		"the minimap keeps its box and shows 2.1 tiles per pixel")
 	main.free()
 
 
 func _test_sizes_and_last() -> void:
 	print("five sizes, then no more")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 38))
 	var caves_at := [main.caves.caves.size()]
 	for k in range(1, 6):
 		check(main.growth.grow_next(false), "growth %d" % k)
@@ -139,7 +139,7 @@ func _test_sizes_and_last() -> void:
 	main.growth.on_cave_cleared()
 	await frames(2)
 	check(main.growth.level == 5 and main.caves.caves.size() == n, "clearing the last land's caves grows nothing more")
-	check(is_equal_approx(main.hud.minimap.tiles_per_px, 3.5), "the minimap shows 3.5 tiles per pixel at 168 x 140")
+	check(is_equal_approx(main.hud.minimap.tiles_per_px, 4.1), "the minimap shows 4.1 tiles per pixel at 168 x 164")
 	main.free()
 
 
@@ -171,7 +171,7 @@ func _test_trigger() -> void:
 func _test_once() -> void:
 	print("nothing happens twice")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 38))
 	for c in main.caves.caves:
 		c.cleared = true
 	main.growth.on_cave_cleared()
@@ -226,8 +226,8 @@ func _test_new_land_rules() -> void:
 func _test_replayed_step() -> void:
 	print("a replayed step (load path) updates every grid by itself")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
-	var step := {"bounds": [-12, -10, 72, 60], "water": [[-10, 20, 3, 2]], "rock": [], "objects": [], "caves": []}
+	place(main, "keep", Vector2i(22, 38))
+	var step := {"bounds": [-12, -10, 72, 84], "water": [[-10, 20, 3, 2]], "rock": [], "objects": [], "caves": []}
 	main.town.apply_land(step, true)
 	check(main.army.astar.region == main.model.bounds and main.army.foe_astar.region == main.model.bounds,
 		"the army's grids cover the new land")
@@ -320,10 +320,10 @@ func _ui_text(n: Node, out: Array) -> void:
 func _test_no_village() -> void:
 	print("without village mode nothing grows")
 	var main: Node = await prep()
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 38))
 	for c in main.caves.caves.map(func(x): return x.id):
 		clear_cave(main, c)
 	await frames(2)
-	check(main.growth.level == 0 and main.model.bounds == Rect2i(0, 0, 48, 40), "every cave cleared, but the map stays 48 x 40")
+	check(main.growth.level == 0 and main.model.bounds == Rect2i(0, 0, 48, 64), "every cave cleared, but the map stays 48 x 64")
 	check(main.towns.size() == 1, "one city")
 	main.free()
