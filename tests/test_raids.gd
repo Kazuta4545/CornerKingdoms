@@ -30,7 +30,7 @@ func prep() -> Node:
 		main.economy.resources.caps.erase(r)
 		main.economy.resources.add(r, 5000)
 	main.economy.base_population = 200
-	place(main, "keep", Vector2i(22, 18))
+	place(main, "keep", Vector2i(22, 36))
 	clear_cave(main, "hollow")
 	main.set_process(false)
 	main.army.animate = false
@@ -66,8 +66,8 @@ func sim(main: Node, seconds: float, dt := 0.1) -> void:
 
 func _test_failed_run() -> void:
 	var main: Node = await prep()
-	var house := place(main, "house", Vector2i(28, 10))   # nearest to Mossy Hollow's mouth
-	var farm := place(main, "farm", Vector2i(16, 26))
+	var house := place(main, "house", Vector2i(18, 20))   # nearest to Mossy Hollow's mouth
+	var farm := place(main, "farm", Vector2i(16, 30))
 	var pair := enter(main, "hollow")
 	var w: Node2D = pair[0]
 	check(w.run_active, "run started")
@@ -123,7 +123,7 @@ func _test_failed_run() -> void:
 
 func _test_left_run_and_success() -> void:
 	var main: Node = await prep()
-	place(main, "house", Vector2i(28, 10))
+	place(main, "house", Vector2i(18, 20))
 	var pair := enter(main, "hollow")
 	var w: Node2D = pair[0]
 	w.leave(w.army.get_unit(pair[1].uid))
@@ -150,7 +150,7 @@ func _test_target_rule() -> void:
 	check(main.raids.pick_target(cave) == keep, "only the Keep left: it is the target")
 	var road := place(main, "road", Vector2i(30, 8))
 	check(main.raids.pick_target(cave) == keep, "Roads are never targets")
-	var far := place(main, "farm", Vector2i(16, 26))
+	var far := place(main, "farm", Vector2i(16, 30))
 	var near := place(main, "storehouse", Vector2i(30, 12))
 	check(main.raids.pick_target(cave) == near, "nearest building to the cave mouth, Keep last")
 	check(road != 0 and far != 0, "(setup)")
@@ -160,7 +160,7 @@ func _test_target_rule() -> void:
 
 func _test_pause() -> void:
 	var main: Node = await prep()
-	place(main, "house", Vector2i(28, 10))
+	place(main, "house", Vector2i(18, 20))
 	main.raids.set_process(true)
 	main.army.animate = true
 	var pair := enter(main, "hollow")
@@ -186,7 +186,7 @@ func _test_pause() -> void:
 
 func _test_difficulty() -> void:
 	var main: Node = await prep()
-	place(main, "house", Vector2i(28, 10))
+	place(main, "house", Vector2i(18, 20))
 	main.set_difficulty(150)
 	var pair := enter(main, "hollow")
 	pair[0].army.kill(pair[0].army.get_unit(pair[1].uid))
@@ -221,7 +221,7 @@ func _test_difficulty() -> void:
 
 func _test_save_state() -> void:
 	var main: Node = await prep()
-	var house := place(main, "house", Vector2i(28, 10))
+	var house := place(main, "house", Vector2i(18, 20))
 	var pair := enter(main, "hollow")
 	pair[0].army.kill(pair[0].army.get_unit(pair[1].uid))
 	main.raids.tick(9.0)
@@ -236,7 +236,7 @@ func _test_save_state() -> void:
 	main.queue_free()
 	await frames(2)
 	var m2: Node = await prep()
-	place(m2, "house", Vector2i(28, 10))
+	place(m2, "house", Vector2i(18, 20))
 	m2.raids.load_state(JSON.to_native(JSON.from_native(rs)))
 	m2.army.load_state(JSON.to_native(JSON.from_native(army_s)))
 	var back: Array = m2.raids.raiders()

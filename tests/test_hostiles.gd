@@ -25,13 +25,13 @@ func _initialize() -> void:
 	check(main.caves.caves.size() == main.map_data.caves.size(),
 		"the raid source does not count as a cave to clear for settlement unlocks")
 
-	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18)) == "", "Keep placed")
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 36)) == "", "Keep placed")
 	var cave: Dictionary = main.caves.caves[0]
-	var nearby: Dictionary = main.army.spawn("burrowling", Vector2i(30, 22), {"cave": cave.id, "home": Vector2i(30, 22)})
+	var nearby: Dictionary = main.army.spawn("burrowling", Vector2i(30, 40), {"cave": cave.id, "home": Vector2i(30, 40)})
 	var distant: Dictionary = main.army.spawn("burrowling", Vector2i(40, 30), {"cave": cave.id, "home": Vector2i(40, 30)})
-	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(29, 20)) == "",
+	check(main.economy.try_place(main.catalog.get_type("storehouse"), Vector2i(29, 38)) == "",
 		"a new building completes near one cave unit")
-	var store_id: int = main.model.building_at(Vector2i(29, 20))
+	var store_id: int = main.model.building_at(Vector2i(29, 38))
 	check(int(nearby.get("raid", 0)) == store_id and nearby.get("raid_from_cave", false),
 		"a cave enemy inside eight tiles targets the newly completed building")
 	check(not distant.has("raid") and main.toolbar._status.text.contains("Nearby hostiles"),

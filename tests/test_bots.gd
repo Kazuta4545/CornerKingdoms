@@ -96,7 +96,7 @@ func town_for_raids(level: String) -> Node:
 	m.economy.resources.stock["stone"] = 9999.0
 	m.settings.bot = level
 	BotsScript.set_level(level)
-	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 18))
+	m.economy.try_place(m.catalog.get_type("keep"), Vector2i(22, 36))
 	# The clock starts at the Keep, so it takes the level's first-raid time now
 	# (faction_state was built in _ready, before the level was known).
 	m.raids.faction_state.next_in = float(BotsScript.tune(m.raids.hostile, level).get("first_raid", 300.0))

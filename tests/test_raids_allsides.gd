@@ -36,7 +36,7 @@ func prep(level := "intermediate") -> Node:
 	main.economy.base_population = 200
 	main.settings.bot = level
 	BotsScript.set_level(level)
-	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 18))
+	main.economy.try_place(main.catalog.get_type("keep"), Vector2i(22, 36))
 	main.raids.faction_state.next_in = 1.0e9
 	main.raids.faction_state.elapsed = 0.0
 	main.raids.faction_state.stage = 0
