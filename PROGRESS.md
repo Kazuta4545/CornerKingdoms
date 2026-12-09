@@ -4308,6 +4308,55 @@ army. apply these to both the barracks and the ranged barracks."
   load-dependent flake in the audio check, not this change; the `blocked`-sound check that this
   change did touch passed in every run.
 
+## The taller map's bill, and the camps feed their clans (2026-12-09, night)
+
+Night session, Jamie asleep: "work for the next 2 hours". Two deliveries and one debt paid.
+
+### Shipped
+- **A camp's walls feed its clan's raids** (stage 4 of `docs/SETTLEMENTS_PLAN.md`, commit
+  `1fa9050`). `camps.wall_count()` counts `wall`/`stone_wall` on un-won camps (a won camp's walls
+  are the player's); `raids._built_bonus()` adds `min(built_bonus_max, walls / built_bonus_per)`
+  raiders to the Northbarrow party and raises its ceiling by the same amount, so the clan's
+  parties grow with what its settlements raise. Data: `hostile_settlements.json` 3 walls per
+  raider up to +2; Beginner +1 per 6 (gentler), Expert +3 per 2 (harsher); a level that names
+  nothing keeps today's numbers, and no camps means bonus 0. Tests, red first ("Nonexistent
+  function `wall_count`"): `test_hostiles` 18 -> **28**, plus `test_bots` 34, `test_raids` 42,
+  `test_settlement_build` 35, `test_raids_allsides` 28, `test_save_v2` 42, `test_army` 77.
+- **Windows zip rebuilt** (the download was still the 08:31 build): exe **110,727,376** sha
+  `d2a21ca1…a7`, zip **38,860,450** sha `ca60e985…efb`, headless smoke on a fresh APPDATA (catalog
+  18, Green Meadow, start screen, rc 0, no SCRIPT ERROR), extracted exe hash identical, and the
+  GitHub raw URL serves that hash. Commit `624dfcc`.
+- **Web redeployed**: pck **1,458,880** sha `06a4387a…ea5d`; site commit `e05efe3`, Vercel
+  success, served `/game/index.pck` hash matches, `/play` boots with 0 console errors.
+
+### The debt: the 48x64 map had left 30 suites red
+`maps-taller` (merged as `d9fdfd6`) put **every cave in the top band (y≈4-5)** and moved the
+start `[24,20]` -> `[24,40]`. The Keep needs `influence 8 + leash 7 + clearance 2 = 17` tiles of
+clearance from a cave, so the old fixture blocks at y≈12-30 became illegal: 30 of 85 suites were
+red, and none of them because the game was wrong. The game itself (and the shipped build) placed
+the Keep on the new start area fine.
+
+**The repair** (proven on `test_army`, 31/20 -> 77/0, then applied by four parallel workers to the
+rest and re-run by hand): move the fixture block **down 20 rows** — every world cell in the old
+build area +20 in y; `cam.set_cam(x, y+320)` so the block keeps its screen place; every
+`tile(x, y)` click that aims at a fixture cell +20 in y; never shift caves, `map_data`, direction
+vectors or footprint sizes; where a check needed a lake in the way, retarget it to a lake that
+still is (west x11-16 y17-21, south x21-26 y32-35) rather than deleting or weakening it.
+
+Repaired (all 0 failed, no `SCRIPT ERROR`, `ab7f221`): achievements 30, army 77,
+army_flags_orders 30, army_group_route 23, auto_jobs 317, building_hp 45, carriers 135,
+desire_banner 113, desires 117, dungeon 155, finish_walls 16, g_key 18, impress 104, influence 48,
+live_production 16, menu 60, neutral_camps 57, people_panel 51, phone_deck 342, phone_deck_states
+301, phone_switch 43, phone_text 121, research 56, save 60, save_v6 50, save_v7 61, scene 38,
+sfx 159, shop 65, soldier_levels 55. `CHECKPOINT.md` (new) carries this state and the recipe.
+
+### Where things stand
+`main` = the five commits above, pushed to `Kazuta4545/CornerKingdoms`. The live web build and the
+downloadable zip both contain the barracks flag-only work, the taller map with caves along the top,
+and stage 4. `CHECKPOINT.md` lists what is next: settlements stage 5 (a won camp hands its
+buildings over), the map editor's window (stage 2 of 6), and the camp's supply buildings still
+being scenery.
+
 
 
 
