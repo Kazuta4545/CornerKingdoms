@@ -137,13 +137,13 @@ func test_click_places_after_zoom() -> void:
 	main.economy.resources.stock["food"] = 400.0
 	main.territory.bonus = 99.0
 	main.territory._dirty = true
-	# 0.5x: the Keep tool in hand, a click at half the pixels puts it on (22, 18).
+	# 0.5x: the Keep tool in hand, a click at half the pixels puts it on the start tile (24, 40).
 	cam.set_zoom_index(index_of(0.5))
-	cam.set_cam(Vector2i.ZERO)
+	cam.set_cam(Vector2i(188, 444))
 	await frames(1)
 	main.toolbar.type_selected.emit(main.catalog.get_type("keep"))
 	await frames(1)
-	var tile_a := Vector2i(22, 18)
+	var tile_a := Vector2i(24, 40)
 	var p := screen_of(Vector2(tile_a * 16) + Vector2(4, 4))
 	motion(p)
 	await frames(1)
@@ -155,11 +155,11 @@ func test_click_places_after_zoom() -> void:
 		"0.5x: a click at window %s builds the Keep on tile %s" % [p, tile_a])
 	# 2x: a House click lands on the tile under the cursor too.
 	cam.set_zoom_index(index_of(2.0))
-	cam.set_cam(Vector2i(232, 200))
+	cam.set_cam(Vector2i(260, 600))
 	await frames(1)
 	main.toolbar.type_selected.emit(main.catalog.get_type("house"))
 	await frames(1)
-	var tile_b := Vector2i(19, 17)
+	var tile_b := Vector2i(18, 40)
 	p = screen_of(Vector2(tile_b * 16) + Vector2(8, 8))
 	check(p.x >= 0 and p.x < 256 and p.y >= 0 and p.y < 208, "2x: the test point %s is on the map" % p)
 	motion(p)
@@ -198,7 +198,7 @@ func test_edges_at_each_zoom() -> void:
 		cam.set_zoom_index(index_of(z))
 		var zf: float = float(z)
 		var vis: Vector2 = Vector2(256, 208) / zf
-		var want := Vector2i(roundi(48 * 16 - vis.x), roundi(40 * 16 - vis.y))
+		var want := Vector2i(roundi(48 * 16 - vis.x), roundi(64 * 16 - vis.y))
 		if cam.max_cam() != want:
 			ok = false
 			print("  %sx: max_cam %s, want %s" % [z, cam.max_cam(), want])
@@ -214,7 +214,7 @@ func test_edges_at_each_zoom() -> void:
 		cam.set_cam(Vector2i(5000, 5000))
 		cam.set_zoom_index(index_of(0.5))
 		var vis2 := Vector2(256, 208) / 0.5
-		if cam.cam != Vector2i(roundi(48 * 16 - vis2.x), roundi(40 * 16 - vis2.y)):
+		if cam.cam != Vector2i(roundi(48 * 16 - vis2.x), roundi(64 * 16 - vis2.y)):
 			ok = false
 			print("  zooming out at the corner left the camera at %s" % cam.cam)
 	check(ok, "the land-edge clamp uses the zoomed visible size at 0.5x / 1x / 2x")
@@ -263,11 +263,11 @@ func test_minimap_rect() -> void:
 	var mm: Control = main.hud.minimap
 	cam.set_zoom_index(index_of(1.0))
 	cam.set_cam(Vector2i(160, 96))
-	check(mm.view_rect().size == Vector2i(16, 13), "minimap view rectangle at 1x is 16 x 13 tiles (%s)" % mm.view_rect())
+	check(mm.view_rect().size == Vector2i(10, 8), "minimap view rectangle at 1x is 10 x 8 tiles (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(0.5), Vector2(128, 128))
-	check(mm.view_rect().size == Vector2i(32, 26), "at 0.5x it shows 32 x 26 tiles (%s)" % mm.view_rect())
+	check(mm.view_rect().size == Vector2i(20, 16), "at 0.5x it shows 20 x 16 tiles (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(2.0), Vector2(128, 128))
-	check(mm.view_rect().size == Vector2i(8, 7), "at 2x it shows 8 x 7 tiles (%s)" % mm.view_rect())
+	check(mm.view_rect().size == Vector2i(5, 4), "at 2x it shows 5 x 4 tiles (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(1.0))
 	cam.set_cam(Vector2i.ZERO)
 
@@ -357,7 +357,7 @@ func test_portrait_half() -> void:
 	await frames(2)
 	cam.set_zoom_index(index_of(0.5))
 	cam.set_cam(Vector2i(5000, 5000))
-	var want := Vector2i(48 * 16 - 512, 40 * 16 - 512)
+	var want := Vector2i(48 * 16 - 512, 64 * 16 - 512)
 	check(main.map_bottom() == 256, "portrait: the map still ends at screen row 256 (%d)" % main.map_bottom())
 	check(cam.cam == want, "portrait at 0.5x: the 256 x 256 map area shows 512 x 512 world px (%s)" % cam.cam)
 	cam.set_cam(Vector2i.ZERO)
@@ -373,7 +373,7 @@ func test_portrait_half() -> void:
 	main.apply_phone_layout(off)
 	cam.set_zoom_index(index_of(1.0))
 	await frames(2)
-	check(main.map_bottom() == 208 and cam.max_cam() == Vector2i(48 * 16 - 256, 40 * 16 - 208),
+	check(main.map_bottom() == 208 and cam.max_cam() == Vector2i(48 * 16 - 256, 64 * 16 - 208),
 		"back on the desktop: the old camera numbers return (%s)" % cam.max_cam())
 
 
