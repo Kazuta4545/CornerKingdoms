@@ -11,5 +11,10 @@
   "maximum_party": 6,
   "party_step": 1,
   "progress_every": 240,
-  "construction_threat_radius": 8
+  "construction_threat_radius": 8,
+  "sides": 1,
+  "max_sides": 3,
+  "sides_every": 2,
+  "sides_growth": 1,
+  "raid_side_distance": 6
 }

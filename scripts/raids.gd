@@ -117,6 +117,11 @@ func _tune() -> Dictionary:
 	return Bots.tune(hostile, Bots.current())
 
 
+## How many raiders the last send_faction_party() actually spawned (tests read
+## this, since the party can grow between a question and the answer).
+var _faction_party_size_sent := 0
+
+
 func _default_faction_state() -> Dictionary:
 	var source: Dictionary = town.caves.raid_source if town and town.caves else {}
 	return {"id": "northbarrow", "name": str(hostile.get("faction", "Northbarrow Clan")),
@@ -173,6 +178,129 @@ func _faction_interval() -> float:
 		- int(faction_state.get("stage", 0)) * float(tune.get("interval_step", 12.0)))
 
 
+const SIDE_NAMES := ["north", "east", "south", "west"]
+
+
+## Land growth level of the home map (0 = the map as it is; 1 = the first
+## expansion). Raids only pick a random side of the town once it has grown.
+func _growth_level() -> int:
+	if town == null:
+		return 0
+	var m = town.get("main")
+	if m == null:
+		return 0
+	var g = m.get("growth")
+	return int(g.level) if g != null else 0
+
+
+## How many directions one raid may come from: 1 before the first expansion,
+## then `sides` + one per `sides_every` stages + `sides_growth` per growth
+## step, capped at `max_sides`. The numbers are the settlement's (data/
+## hostile_settlements.json) with the level's overrides (data/bots.json); the
+## code defaults are today's single side.
+func _faction_sides() -> int:
+	if _growth_level() < 1:
+		return 1
+	var tune := _tune()
+	var base := maxi(1, int(tune.get("sides", 1)))
+	var cap := maxi(base, int(tune.get("max_sides", base)))
+	var every := maxi(1, int(tune.get("sides_every", 2)))
+	var per_growth := maxi(0, int(tune.get("sides_growth", 0)))
+	var more := floori(float(faction_state.get("stage", 0)) / float(every))
+	more += per_growth * maxi(0, _growth_level() - 1)
+	return clampi(base + more, base, cap)
+
+
+## Tiles out from the built area a raid spawns on (data `raid_side_distance`).
+func _side_distance() -> int:
+	return maxi(1, int(_tune().get("raid_side_distance", 6)))
+
+
+## The rectangle the player's buildings cover: "around the town" means around
+## this, not around the whole (grown) map.
+func _built_bounds() -> Rect2i:
+	var all: Dictionary = town.model.get_all_buildings()
+	var out := Rect2i()
+	var first := true
+	for id in all:
+		var info: Dictionary = all[id]
+		var r := Rect2i(Vector2i(info.origin), Vector2i(info.size))
+		out = r if first else out.merge(r)
+		first = false
+	return out if not first else Rect2i(town.model.bounds.get_center(), Vector2i.ONE)
+
+
+## Open ground: in bounds, walkable by the army's rules (water, rock, cave,
+## objects), no terrain and no building on it (a wall is walkable but is still
+## a building).
+func _free_spawn_tile(c: Vector2i) -> bool:
+	return town.model.in_bounds(c) and town.army.walkable(c) \
+		and town.model.terrain_at(c) == "" and town.model.building_at(c) == GridModel.NO_BUILDING
+
+
+## Is `c` on `side` (0 N, 1 E, 2 S, 3 W) of the built area?
+func _on_side(c: Vector2i, side: int, built: Rect2i) -> bool:
+	match side:
+		0: return c.y < built.position.y
+		1: return c.x >= built.end.x
+		2: return c.y >= built.end.y
+		_: return c.x < built.position.x
+
+
+## Up to `n` free walkable tiles on `side` of the built area, `dist` tiles out.
+## Empty when that side is blocked (water, rock, the map edge).
+func side_spawn_tiles(side: int, n: int, dist: int) -> Array[Vector2i]:
+	var built := _built_bounds()
+	var band := Rect2i(built.position.x - dist, built.position.y - dist, built.size.x + dist * 2, dist)
+	match side:
+		1: band = Rect2i(built.end.x, built.position.y - dist, dist, built.size.y + dist * 2)
+		2: band = Rect2i(built.position.x - dist, built.end.y, built.size.x + dist * 2, dist)
+		3: band = Rect2i(built.position.x - dist, built.position.y - dist, dist, built.size.y + dist * 2)
+	band = band.intersection(town.model.bounds)
+	var anchors: Array[Vector2i] = []
+	for y in range(band.position.y, band.end.y):
+		for x in range(band.position.x, band.end.x):
+			var c := Vector2i(x, y)
+			if _free_spawn_tile(c):
+				anchors.append(c)
+	if anchors.is_empty():
+		return []
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var tries := mini(6, anchors.size())
+	for i in tries:
+		var at: Vector2i = anchors[rng.randi_range(0, anchors.size() - 1)]
+		var tiles: Array[Vector2i] = town.army.free_tiles_near(at, n, [], null, 600, true)
+		var out: Array[Vector2i] = []
+		for t in tiles:
+			if _free_spawn_tile(t) and _on_side(t, side, built):
+				out.append(t)
+		if out.size() >= n or (not out.is_empty() and i == tries - 1):
+			return out
+	return []
+
+
+## The sides this raid uses: random, and never last raid's side(s) while
+## another one is free, so consecutive raids come from different directions.
+func _choose_sides(n: int) -> Array:
+	var want := mini(_faction_sides(), maxi(1, n))
+	var last: Array = faction_state.get("last_sides", [])
+	var pool: Array = [0, 1, 2, 3]
+	if want < pool.size():
+		var others := pool.filter(func(s): return not last.has(s))
+		if others.size() >= want:
+			pool = others
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var out: Array = []
+	for i in want:
+		var k := rng.randi_range(0, pool.size() - 1)
+		out.append(pool[k])
+		pool.remove_at(k)
+	out.sort()
+	return out
+
+
 ## Prefer a nearby neutral camp while one still has guards, then target the
 ## player's Keep or Outpost. Other town buildings are a fallback if the
 ## settlement has not placed its centre yet.
@@ -220,24 +348,48 @@ func send_faction_party() -> bool:
 	if target.is_empty():
 		return false
 	var n := _faction_party_size()
-	var tiles: Array[Vector2i] = town.army.free_tiles_near(source.tile, n, [], null, 600, true)
-	if tiles.is_empty():
-		return false
 	var unit_kind := str(hostile.get("unit", "burrowling"))
 	if not town.army.defs.has(unit_kind):
 		return false
+	# From the first land expansion on a raid can come in from any side of the
+	# town instead of always from the northern cave (Jamie, 2026-12-09).
+	var spots: Array = []
+	var sides_used: Array = []
+	if _growth_level() >= 1:
+		var want: Array = _choose_sides(n)
+		var dist := _side_distance()
+		for s in want:
+			var share := maxi(1, ceili(float(n) / float(want.size())))
+			var on_side: Array[Vector2i] = side_spawn_tiles(int(s), share, dist)
+			if on_side.is_empty():
+				continue
+			sides_used.append(int(s))
+			for t in on_side:
+				spots.append({"tile": t, "side": int(s)})
+	if spots.is_empty():
+		var tiles: Array[Vector2i] = town.army.free_tiles_near(source.tile, n, [], null, 600, true)
+		if tiles.is_empty():
+			return false
+		for t in tiles:
+			spots.append({"tile": t, "side": -1})
 	var out: Array = []
-	for i in mini(n, tiles.size()):
+	for i in mini(n, spots.size()):
+		var at: Dictionary = spots[i]
 		var extra := {"raid": int(target.id) if target.kind == "building" else -1,
-			"raid_home": tiles[i], "raid_cave": str(source.id), "raid_state": "march",
+			"raid_home": at.tile, "raid_cave": str(source.id), "raid_state": "march",
 			"raid_stuck": 0.0, "order": "raid"}
+		if int(at.side) >= 0:
+			extra["raid_side"] = int(at.side)
 		if target.kind == "camp":
 			extra["raid_camp"] = str(target.id)
 			extra["raid_pos"] = Vector2i(target.pos)
-		var u: Dictionary = town.army.spawn(unit_kind, tiles[i], extra)
+		var u: Dictionary = town.army.spawn(unit_kind, at.tile, extra)
 		out.append(u)
 	if out.is_empty():
 		return false
+	if not sides_used.is_empty():
+		faction_state["last_sides"] = sides_used
+	_faction_party_size_sent = out.size()
 	faction_state.sent = int(faction_state.get("sent", 0)) + 1
 	started += 1
 	if town.viewed:
@@ -356,7 +508,7 @@ func load_state(s: Dictionary) -> void:
 	raider_defs = Dictionary(s.get("defs", {})).duplicate(true)
 	faction_state = _default_faction_state()
 	var saved_faction: Dictionary = s.get("faction", {})
-	for key in ["id", "name", "source_tile", "elapsed", "next_in", "stage", "sent"]:
+	for key in ["id", "name", "source_tile", "elapsed", "next_in", "stage", "sent", "last_sides"]:
 		if saved_faction.has(key):
 			faction_state[key] = saved_faction[key]
 	faction_state.elapsed = maxf(0.0, float(faction_state.elapsed))
