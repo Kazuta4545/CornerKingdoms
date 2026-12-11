@@ -1,0 +1,70 @@
+# CLAUDE.md — read this first in a cloud / remote session
+
+Corner Kingdoms: a Godot 4.7.2 base-building / defence game (GDScript), single repo.
+Owner: Jamie ("kazuta"; GitHub `Kazuta4545`; in-game map credit "Kazuta").
+
+Everything you need to work on this repo **without access to Jamie's PC** is in this
+repo. Start here, then read the two documents below.
+
+## Read these, in this order
+
+1. `CHECKPOINT.md` — current state of the world: what shipped, the live build hashes,
+   what is red and why, and what is next. It is a snapshot, not a log.
+2. `PROGRESS.md` — the long history, one section per change, stating what was verified
+   and what was not. Grep it for a feature before redoing work.
+3. `docs/SETTLEMENTS_PLAN.md` and `docs/MAP_EDITOR_PLAN.md` — the two active plans.
+
+`CHECKPOINT.md` was written on Jamie's Windows machine and quotes local paths
+(`C:\Users\jamie\...`, `../tools/godot/...`). In a cloud container only the
+**repo-relative** parts apply — substitute the commands in the next section.
+
+## Running the tests in a cloud container (no Godot preinstalled)
+
+The headless suites are the only truth. Fetch Godot **4.7.2, standard (not .NET)**:
+godotengine.org/download → *All downloads* → Linux x86_64, unzip, then from the repo root:
+
+```bash
+./Godot_v4.7.2-stable_linux.x86_64 --version                          # must print 4.7.2.stable
+./Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import       # first run only
+./Godot_v4.7.2-stable_linux.x86_64 --headless --path . -s res://tests/test_army.gd
+```
+
+A suite prints one `N passed, M failed` line. Run the full gate (every
+`tests/test_*.gd` except `test_base`, 87+ suites) before calling the tree good.
+
+If Godot cannot be installed at all, you can still read, review and edit GDScript and
+the JSON under `data/`, but **you may not claim a suite passes** — write "not run".
+
+## Rules that matter here
+
+- Write the failing check first; test data comes from the real JSON in `data/`
+  (`maps/*.json`, `biomes.json`, `dungeons.json`, `objects.json`), never a test-only shortcut.
+- Never delete or weaken a check to get green. A fixture can move; an assertion cannot.
+- A suite printing "0 failed" can still be red: also look for `SCRIPT ERROR` and a
+  non-zero exit code.
+- Commit identity: `user.name="Jamie"`, `user.email="jamiegozz45@gmail.com"`.
+- Docs and green code can go straight to `main`. The website is a separate repo,
+  `corner-kingdoms-site` (Next.js on Vercel, live at
+  https://corner-kingdoms-site.vercel.app/play); it serves `public/game/index.pck`.
+  A deploy only counts when the **served** pck size and sha256 match the local export.
+- Map geometry: the three played maps are **48 x 64** tiles (world 768 x 1024), every
+  cave along the top edge (y ≈ 3-6), player start `[24,40]`. Open grass is y ≈ 36-60;
+  the bottom half is the build area. A Keep must stand more than 17 tiles from a cave
+  centre (`influence 8 + leash 7 + clearance 2`, `scripts/territory.gd`), so fixtures
+  belong in the lower band — ignoring this once turned ~30 suites red.
+
+## What is open (CHECKPOINT.md holds the fresh version)
+
+- A `claude/passover-2026-prompt-*` integration branch may be waiting for Jamie's OK to
+  land on `main`. Do not fast-forward it without his word.
+- Balance on the taller map: `raid_sim`, `map_sim`, `balance_sim`, `impress_sim` and
+  `grow_sim` are red for pacing reasons (the northern cave is ~33 tiles from town, so
+  defenders always win). That is tuning, not test repair.
+- Settlements stage 5 (a won camp hands its buildings to the player) and map-editor
+  stages 2-6 (the window, then terrain paint) are the next planned features.
+
+## Asking Jamie
+
+He plays the web build, so a change is only "done" when it is committed, pushed, and —
+if it changes gameplay — exported and deployed with the served hash verified. Report
+what you ran, what passed, and what you could not run.
