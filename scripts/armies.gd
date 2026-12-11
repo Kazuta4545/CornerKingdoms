@@ -513,3 +513,60 @@ func load_state(s: Dictionary) -> void:
 			"colour": col, "pending": int(f.get("pending", 0))})
 		next_id = maxi(next_id, id + 1)
 	changed.emit()
+	split_oversized()
+
+
+## A save made when one army held more than MAX_ARMY soldiers (a version 14
+## file could hold 20 in one flag) loads as several armies of the same kind,
+## MAX_ARMY each, while there are fewer than max_armies flags; any soldiers
+## left over load free (they defend the town on their own, exactly as released
+## ones do). No soldier is ever lost: only each unit's own "army" id changes
+## and every other field (HP, rank, XP, position) stays. The new flags take the
+## first free colour and a walkable tile next to the old flag. Called at the
+## end of load_state for the town, and again by main.apply_save once the
+## dungeon worlds are loaded (a flag's soldiers can be down there).
+func split_oversized() -> void:
+	var moved := false
+	for f in flags.duplicate():
+		var id := int(f.id)
+		if flag_of(id).is_empty():
+			continue
+		while count_of(id) > MAX_ARMY:
+			var pool: Array = soldiers_of(id)
+			# the soldiers furthest from the flag go to the new army (or free)
+			pool.sort_custom(func(a, b):
+				return a.pos.distance_to(center_of(f.tile)) > b.pos.distance_to(center_of(f.tile)))
+			var spare := pool.size() - MAX_ARMY
+			if flags.size() >= max_armies:
+				for i in spare:
+					pool[i]["army"] = 0
+					pool[i].selected = false
+				moved = true
+				break
+			var nf := {"id": next_id, "kind": str(f.kind), "tile": _free_tile_near(f.tile),
+				"colour": free_colour(), "pending": 0}
+			next_id += 1
+			flags.append(nf)
+			for i in mini(MAX_ARMY, spare):
+				pool[i]["army"] = int(nf.id)
+			moved = true
+	if moved:
+		if selected_id != 0 and count_of(selected_id) == 0:
+			selected_id = 0
+		changed.emit()
+
+
+## A walkable tile as near `t` as the scan finds (a real spot for a flag split
+## out of an old save); `t` itself if the whole ring is solid.
+func _free_tile_near(t: Vector2i) -> Vector2i:
+	if army == null:
+		return t
+	for r in range(1, 7):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := t + Vector2i(dx, dy)
+				if army.walkable(c):
+					return c
+	return t
