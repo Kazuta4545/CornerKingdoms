@@ -78,8 +78,12 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## done, need, paid}] (scripts/construction.gd). A site is NOT in "buildings":
 ## apply_save puts it back from that list, with a new building id, so a load
 ## keeps its progress. A version 14 save has no "construction" and loads with
-## every building complete.
-const VERSION := 15
+## every building complete. Version 16 (stage C2): a site says what it costs and
+## what has been DELIVERED ("cost", "delivered" in place of "paid": a version 15
+## site was paid in full, so it loads fully delivered), and the optional
+## "builder" key holds a load in the builder's hands: {site: [x, y], res, load}
+## (builders.gd). No "builder" = the builder starts its trip again.
+const VERSION := 16
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -241,6 +245,8 @@ static func check_state(state: Dictionary) -> String:
 		return "Save file is broken"
 	if state.has("construction") and not _construction_ok(state.construction):
 		return "Save file is broken"
+	if state.has("builder") and not _builder_ok(state.builder):
+		return "Save file is broken"
 	return ""
 
 
@@ -362,20 +368,36 @@ static func _plant_ok(d) -> bool:
 
 
 ## Version 15: [{"target", "origin", "size", "done", "need", "paid"}], one per
-## building site in progress (scripts/construction.gd).
+## building site in progress (scripts/construction.gd). Version 16 replaces
+## "paid" with "cost" + "delivered" (a version 15 site loads fully delivered).
 static func _construction_ok(list) -> bool:
 	if not list is Array:
 		return false
 	for e in list:
 		if not (e is Dictionary and e.get("target") is String and e.get("origin") is Vector2i
-				and e.get("size") is Vector2i and _num(e.get("done")) and _num(e.get("need"))
-				and e.get("paid", {}) is Dictionary):
+				and e.get("size") is Vector2i and _num(e.get("done")) and _num(e.get("need"))):
 			return false
-		if not e.get("paid", {}).values().all(func(v): return _num(v)):
+		var cost = e.get("cost", e.get("paid", {}))
+		if not (cost is Dictionary and cost.values().all(func(v): return _num(v))):
 			return false
+		if e.has("delivered"):
+			if not (e.delivered is Dictionary and e.delivered.values().all(func(v): return _num(v))):
+				return false
 		if e.has("hp") and not _num(e.hp):
 			return false
 	return true
+
+
+## Version 16: the builder's own state: {} (nothing in its hands) or
+## {"site": [x, y], "res": "wood", "load": 10} (builders.gd).
+static func _builder_ok(d) -> bool:
+	if not d is Dictionary:
+		return false
+	if d.is_empty():
+		return true
+	var at = d.get("site", null)
+	return at is Array and at.size() == 2 and _num(at[0]) and _num(at[1]) \
+		and d.get("res") is String and _num(d.get("load"))
 
 
 ## Checks one level deeper than the keys above: every value apply_save() reads

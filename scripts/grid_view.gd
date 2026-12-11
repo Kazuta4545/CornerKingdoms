@@ -43,6 +43,7 @@ const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a clic
 const CLICK_SLOP_TOUCH := 8.0
 const WalkersScript := preload("res://scripts/walkers.gd")
 const CarriersScript := preload("res://scripts/carriers.gd")
+const BuildersScript := preload("res://scripts/builders.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
 const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
@@ -123,6 +124,7 @@ var hover_cell: Vector2i = NO_CELL
 var terrain: Node2D                 ## terrain_view.gd
 var walkers: Node2D                 ## walkers.gd, drawn above the buildings
 var carriers: Node2D                ## carriers.gd (village mode only: items to the Storehouse)
+var builders: Node2D                ## builders.gd (village mode only: the site builder, stage C2)
 var animate := true:                ## false = freeze smoke, crops, water, walkers
 	set(v):
 		animate = v
@@ -131,6 +133,8 @@ var animate := true:                ## false = freeze smoke, crops, water, walke
 		if carriers:
 			carriers.animate = v
 			carriers.set_process(v and not carriers.carriers.is_empty())
+		if builders:
+			builders.animate = v
 		if terrain:
 			terrain.animate = v
 var anim_time := 0.0
@@ -165,6 +169,9 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, biome := "") -> void:
 		carriers = CarriersScript.new()
 		carriers.setup(walkers, model, catalog)
 		add_child(carriers)   # above the walkers
+		builders = BuildersScript.new()
+		builders.setup(walkers, model, catalog, carriers)   # carriers: its depots() and route_for()
+		add_child(builders)   # above the carriers
 
 
 func _process(delta: float) -> void:

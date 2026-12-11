@@ -246,23 +246,23 @@ func cost_of(type: Dictionary) -> Dictionary:
 
 
 ## Pays and places, or changes nothing. Returns "" on success, else the reason.
-## With construction on, the cost is paid now and a site of the target's size
-## goes down instead of the building (the site makes the building later).
+## With construction on, the cost only has to BE in stock (check_place) and a
+## site of the target's size goes down instead of the building: stage C2 takes
+## nothing yet, the builder takes each load out of the stock as it leaves the
+## depot (construction.gd).
 func try_place(type: Dictionary, origin: Vector2i) -> String:
 	var reason := check_place(type, origin)
 	if reason != "":
 		return reason
 	var cost := cost_of(type)
-	resources.spend(cost)
 	if construction != null and construction.builds(type):
 		if construction.start(type, origin, cost) == GridModel.NO_BUILDING:
-			# The tiles went under us between the two checks: take nothing.
-			for id in cost:
-				resources.stock[id] = float(resources.stock.get(id, 0.0)) + float(cost[id])
-			resources.changed.emit()
-			return "Tiles blocked"
+			return "Tiles blocked"   # the tiles went under us between the two checks
 	else:
+		resources.spend(cost)
 		model.place(type.id, origin, type.size)
+	if jobs != null:
+		jobs.ensure_builder()   # stage C2: a new site takes its builder at once
 	return ""
 
 
@@ -286,8 +286,9 @@ func check_remove(cell: Vector2i) -> String:
 
 ## Removes the building under `cell` and refunds refund_fraction of its cost
 ## (rounded down, up to the storage cap). A building SITE gives back everything
-## that was paid for it (construction: nothing is built yet). "" on success,
-## else the reason.
+## that was delivered to it (stage C2: nothing was paid at placement; the load
+## the builder holds for it is returned by builders.gd). "" on success, else the
+## reason.
 func try_remove(cell: Vector2i) -> String:
 	var reason := check_remove(cell)
 	if reason == "":
@@ -297,7 +298,7 @@ func try_remove(cell: Vector2i) -> String:
 		if construction != null:
 			var rec: Dictionary = construction.record_of(id)
 			if not rec.is_empty():
-				refund = rec.paid.duplicate()   # read before the removal forgets it
+				refund = rec.delivered.duplicate()   # read before the removal forgets it
 		model.remove_at(cell)   # caps drop first (Storehouse), then the refund lands
 		if refund.is_empty():
 			refund = refund_for(type)

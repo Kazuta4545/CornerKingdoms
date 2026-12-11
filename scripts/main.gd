@@ -84,6 +84,9 @@ var open_barracks := GridModel.NO_BUILDING   ## military building opened (its ro
 ## "" when the toolbar fits its strip; otherwise the startup warning.
 var layout_problem := ""
 var _message_left := 0.0
+## Stage C2: the building site the player just tapped (0 = none). The phone
+## layout's info box shows its lines while the message is up (phone_deck.gd).
+var peek_site := 0
 var settings: SettingsStore
 var menu: Control                ## pause_menu.gd
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
@@ -455,6 +458,7 @@ func _refresh_stock() -> void:
 func show_message(text: String, seconds := MESSAGE_SECONDS) -> void:
 	toolbar.set_status(text)
 	_message_left = seconds
+	peek_site = 0   # a tapped site sets it again after this (stage C2)
 
 
 func _on_action_blocked(reason: String) -> void:
@@ -784,6 +788,9 @@ func _on_building_clicked(id: int) -> void:
 	else:
 		close_barracks()
 		show_message(economy.building_status(id))
+		# Stage C2: the phone layout's info box shows a tapped site's lines
+		# (the status line has them joined on one line).
+		peek_site = id if town.construction != null and town.construction.is_site(id) else 0
 
 
 ## A military building has no train row and no queue panel: the roof flag is the
@@ -1237,6 +1244,7 @@ func town_view_hint() -> String:
 func _show_selection_status() -> void:
 	if toolbar == null or _message_left > 0.0:
 		return
+	peek_site = 0   # the tapped site's message is over
 	if dungeons and dungeons.viewing != "":
 		toolbar.set_status(dungeons.status_text())
 		return

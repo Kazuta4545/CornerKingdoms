@@ -21,6 +21,17 @@ extends RefCounted
 ## Stage C2 adds "materials still missing" and "needs a builder": both go into
 ## advance(), the one place that decides how far a site gets each tick.
 ##
+## Stage C2: one villager is the town's builder (scripts/builders.gd). It walks
+## to the nearest Storehouse (route_for: carriers.gd's path code; the Keep when
+## there is no reachable depot), takes one load (builder_load) of the site's
+## most-missing resource the stock has -- the stock drops as the load LEAVES the
+## depot -- carries it to the site and builds while it stands there, only as far
+## as what it has delivered. So a site never pays on placement (check_place
+## still wants the cost in stock, to keep the "can I afford it" feel), a record
+## keeps `cost` and `delivered` (stage C1 called it `paid`: what was spent), and
+## demolishing gives back what was delivered. `advance()` below is still the one
+## place a site moves.
+##
 ## The switch: ON in the real game, OFF when a script runs as the main loop
 ## (`godot -s res://tests/...`), like Village / Trees / PhoneDeck. A suite sets
 ## `Construction.forced = 1` before making a Main; every other suite and sim
@@ -29,6 +40,7 @@ extends RefCounted
 const DEFAULT_PATH := "res://data/construction.json"
 ## The building type a site is (data/buildings.json "construction" group).
 const SITE_TYPE := "site"
+const EPS := 0.0001
 
 ## -1 = automatic (see above), 0 = off, 1 = on.
 static var forced := -1
@@ -44,8 +56,13 @@ static func on() -> bool:
 var model: GridModel
 var catalog: BuildingCatalog
 var cfg: Dictionary = {}
+## builders.gd (the town's one builder), set by the town when village mode is
+## on: it asks `working_at()` (may the site advance?) and tells it when a site
+## is finished or gone. null = no builder can be: sites wait ("Needs a builder").
+var builder = null
 ## site building id -> {"target": String, "origin": Vector2i, "size": Vector2i,
-##   "done": float (game seconds), "need": float, "paid": Dictionary}
+##   "done": float (game seconds), "need": float, "cost": Dictionary,
+##   "delivered": Dictionary}
 var sites: Dictionary = {}
 
 
@@ -100,6 +117,24 @@ func builds(type: Dictionary) -> bool:
 	return on() and not type.is_empty() and not is_instant(type)
 
 
+## Stage C2: how many villagers the builder job takes while a site waits
+## (data "builders": one for now).
+func builder_count() -> int:
+	return maxi(int(cfg.get("builders", 1)), 0)
+
+
+## Stage C2: how much one trip carries at most (data "builder_load": 10).
+func builder_load() -> int:
+	return maxi(int(cfg.get("builder_load", 10)), 1)
+
+
+## Stage C2: the builder job's slots right now: `builders` while any site
+## waits, else 0 (jobs.gd asks this for the job it does not get from a
+## building; with no site the builder goes back to idle).
+func builder_slots() -> int:
+	return builder_count() if not sites.is_empty() else 0
+
+
 ## A site's max HP for a target of `target_id`: the target's hp x
 ## site_hp_fraction, at least site_hp_min (House 40 -> 10, Market 50 -> 13).
 func site_max_hp(target_id: String) -> int:
@@ -119,18 +154,20 @@ func max_hp_for(id: int) -> int:
 
 # --- Placing ----------------------------------------------------------------
 
-## Puts the site down over the target's footprint and starts its clock (the
-## caller has already paid: economy.try_place). Returns the site's building id,
-## GridModel.NO_BUILDING when the tiles were taken. `paid` is what was spent:
-## demolishing the site gives all of it back.
-func start(type: Dictionary, origin: Vector2i, paid: Dictionary) -> int:
+## Puts the site down over the target's footprint and starts its clock. The
+## caller has already checked the cost is in stock (economy.check_place) but
+## takes nothing (stage C2: paid as delivered). `cost` is what the site still
+## needs, in full: the builder delivers it load by load and demolishing gives
+## back what was delivered. Returns the site's building id, GridModel.NO_BUILDING
+## when the tiles were taken.
+func start(type: Dictionary, origin: Vector2i, cost: Dictionary) -> int:
 	if type.is_empty():
 		return GridModel.NO_BUILDING
 	var id := model.next_id()
 	# Registered before the placement: model.place fires building_placed, and
 	# building_hp asks max_hp_for(id) from its handler.
 	sites[id] = {"target": str(type.id), "origin": origin, "size": type.size,
-		"done": 0.0, "need": seconds_for(type), "paid": paid.duplicate()}
+		"done": 0.0, "need": seconds_for(type), "cost": cost.duplicate(), "delivered": {}}
 	if model.place(SITE_TYPE, origin, type.size) == GridModel.NO_BUILDING:
 		sites.erase(id)
 		return GridModel.NO_BUILDING
@@ -187,11 +224,123 @@ func percent(id: int) -> int:
 	return floori(fraction(id) * 100.0)
 
 
-## "<Target name>: building 60%" ("" for anything that is not a site).
-func status_text(id: int) -> String:
+# --- Materials (stage C2: paid as delivered) ---------------------------------
+
+## What the site costs in full: {wood: 15, ...} ({} for anything else).
+func cost_of_site(id: int) -> Dictionary:
+	var rec: Dictionary = sites.get(id, {})
+	return rec.cost if not rec.is_empty() else {}
+
+
+## What the builder has delivered so far: {wood: 10, ...} ({} at the start).
+func delivered_of(id: int) -> Dictionary:
+	var rec: Dictionary = sites.get(id, {})
+	return rec.delivered if not rec.is_empty() else {}
+
+
+## How much of the cost has arrived, 0..1. A site's progress never passes it.
+func delivered_fraction(id: int) -> float:
+	var rec: Dictionary = sites.get(id, {})
+	if rec.is_empty():
+		return 0.0
+	var total := amount_sum(rec.cost)
+	if total <= 0:
+		return 1.0
+	return clampf(float(amount_sum(rec.delivered)) / float(total), 0.0, 1.0)
+
+
+## {wood: 5} = what is still to come (the cost minus what was delivered).
+func missing(id: int) -> Dictionary:
+	var out := {}
+	var rec: Dictionary = sites.get(id, {})
+	if rec.is_empty():
+		return out
+	for r in rec.cost:
+		var left := int(rec.cost[r]) - int(rec.delivered.get(r, 0))
+		if left > 0:
+			out[r] = left
+	return out
+
+
+## A load arrived: `delivered` gains it (never past the cost).
+func deliver(id: int, res: String, amount: float) -> void:
+	var rec: Dictionary = sites.get(id, {})
+	if rec.is_empty() or amount <= 0.0 or not rec.cost.has(res):
+		return
+	var have := int(rec.delivered.get(res, 0)) + roundi(amount)
+	rec.delivered[res] = mini(have, int(rec.cost[res]))
+
+
+## True while the site has something left it can build with what has arrived:
+## progress below the delivered fraction and the time not up.
+func can_build(id: int) -> bool:
+	var rec: Dictionary = sites.get(id, {})
+	if rec.is_empty():
+		return false
+	if float(rec.done) >= float(rec.need) - EPS:
+		return false
+	return fraction(id) < delivered_fraction(id) - EPS
+
+
+## True while the town's builder stands at this site working.
+func builder_here(id: int) -> bool:
+	return builder != null and builder.working_at(id)
+
+
+## True while a villager is the builder at all (nobody -> "Needs a builder").
+func has_builder() -> bool:
+	return builder != null and builder.assigned()
+
+
+## "Wood 10/15" for what has arrived, in the cost's order (nothing before the
+## first load).
+func delivered_text(id: int) -> String:
+	var parts: PackedStringArray = []
+	var rec: Dictionary = sites.get(id, {})
+	for r in rec.get("cost", {}):
+		var got := int(rec.delivered.get(r, 0))
+		if got > 0:
+			parts.append("%s %d/%d" % [str(r).capitalize(), got, int(rec.cost[r])])
+	return "  ".join(parts)
+
+
+## The one reason word beyond the percentage ("" while all is well):
+## "Needs a builder" (nobody can be spared), "Waiting for Wood" (a resource it
+## still needs is out of stock: the first one) or "Builder on the way" (there is
+## a builder, it is not at this site yet).
+func state_text(id: int) -> String:
 	if not sites.has(id):
 		return ""
-	return "%s: building %d%%" % [target_name(id), percent(id)]
+	if not has_builder():
+		return "Needs a builder"
+	if builder != null:
+		for r in missing(id):
+			if builder.stock_of(str(r)) < 1.0:
+				return "Waiting for %s" % str(r).capitalize()
+	if not builder_here(id):
+		return "Builder on the way"
+	return ""
+
+
+## What the site says, one line each (the phone info box shows them so): the
+## percentage, the reason word if there is one, and what has been delivered.
+func status_lines(id: int) -> Array:
+	if not sites.has(id):
+		return []
+	var out: Array = ["%s: building %d%%" % [target_name(id), percent(id)]]
+	var state := state_text(id)
+	if state != "":
+		out.append(state)
+	var got := delivered_text(id)
+	if got != "":
+		out.append(got)
+	return out
+
+
+## "<Target name>: building 60%  Waiting for Wood  Wood 10/15" (the status
+## line; "" for anything that is not a site).
+func status_text(id: int) -> String:
+	return "  ".join(status_lines(id))
 
 
 # --- Every tick -------------------------------------------------------------
@@ -213,17 +362,19 @@ func tick(delta: float) -> Array:
 	return out
 
 
-## The ONE place that decides how far site `id` gets this tick. Stage C1: it
-## always gains the whole delta. C2 makes it stand still while materials are
-## missing or no builder is free (and takes what the carriers delivered),
-## leaving this call as the only place a site can advance. Returns {} while the
-## site goes on, else what _finish() built.
+## The ONE place that decides how far site `id` gets this tick: it gains the
+## delta only while its builder stands at it working (stage C2: nothing builds
+## itself), and never further than what has been delivered. Returns {} while
+## the site goes on, else what _finish() built.
 func advance(id: int, delta: float) -> Dictionary:
 	if not sites.has(id):
 		return {}
 	var rec: Dictionary = sites[id]
-	rec.done = minf(float(rec.done) + delta, float(rec.need))
-	if float(rec.done) < float(rec.need) - 0.0001:
+	if not builder_here(id):
+		return {}   # no builder on it: nothing happens
+	var limit := float(rec.need) * delivered_fraction(id)
+	rec.done = minf(float(rec.done) + delta, minf(float(rec.need), limit))
+	if float(rec.done) < float(rec.need) - EPS:
 		return {}
 	return _finish(id)
 
@@ -235,6 +386,8 @@ func advance(id: int, delta: float) -> Dictionary:
 func _finish(id: int) -> Dictionary:
 	var rec: Dictionary = sites[id]
 	sites.erase(id)   # first: nothing may see a site whose tiles are about to go
+	if builder != null and is_instance_valid(builder):
+		builder.site_finished(id)   # it drops its load / its place at the site
 	var at: Vector2i = rec.origin
 	var size: Vector2i = rec.size
 	model.remove_at(at)
@@ -245,16 +398,24 @@ func _finish(id: int) -> Dictionary:
 	return {"id": new_id, "target": str(rec.target), "origin": at, "size": size}
 
 
+## A site left the grid because something removed it (demolished, or destroyed
+## by raiders): it and its materials are gone. A load the builder holds for it
+## goes back to the stock (it never arrived), by builders.gd.
 func _on_removed(id: int, _info: Dictionary) -> void:
+	if not sites.has(id):
+		return   # a finished site: _finish() already said so
 	sites.erase(id)
+	if builder != null and is_instance_valid(builder):
+		builder.site_gone(id)
 
 
 # --- Saves ------------------------------------------------------------------
 
-## Save version 15: [{"target", "origin", "size", "done", "need", "paid"}].
-## Sites are not in the saved buildings list (town.save_state leaves them out),
-## so a load gives them new building ids: nothing outside this file refers to a
-## site's id, and a mid-build save keeps its progress.
+## Save version 16: [{"target", "origin", "size", "done", "need", "cost",
+## "delivered", "hp"?}]. Sites are not in the saved buildings list
+## (town.save_state leaves them out), so a load gives them new building ids:
+## nothing outside this file refers to a site's id, and a mid-build save keeps
+## its progress and what it was delivered.
 ## `hp_state`: building_hp.gd's state, so a hurt site keeps its HP across a load.
 func save_state(hp_state: Dictionary = {}) -> Array:
 	var out: Array = []
@@ -263,7 +424,8 @@ func save_state(hp_state: Dictionary = {}) -> Array:
 	for id in ids:
 		var r: Dictionary = sites[id]
 		var e := {"target": str(r.target), "origin": r.origin, "size": r.size,
-			"done": float(r.done), "need": float(r.need), "paid": r.paid.duplicate()}
+			"done": float(r.done), "need": float(r.need),
+			"cost": r.cost.duplicate(), "delivered": r.delivered.duplicate()}
 		if hp_state.has(id):
 			e["hp"] = int(hp_state[id].hp)
 		out.append(e)
@@ -281,7 +443,9 @@ func restore_hp(hp: RefCounted) -> void:
 
 
 ## Puts the saved sites back (apply_save calls it once the buildings stand). A
-## version 14 save has none: it loads with every building complete.
+## version 14 save has none: it loads with every building complete. A version 15
+## site (no "delivered") was paid in full: it loads fully delivered, keeping its
+## progress.
 func load_state(list: Array) -> void:
 	sites.clear()
 	for e in list:
@@ -296,11 +460,16 @@ func load_state(list: Array) -> void:
 		elif s is Array and s.size() == 2:
 			size = Vector2i(int(s[0]), int(s[1]))
 		var origin: Vector2i = e.get("origin", Vector2i.ZERO)
-		var paid = e.get("paid", {})
+		var cost = e.get("cost", e.get("paid", {}))
+		if not cost is Dictionary:
+			cost = {}
+		var delivered = e.get("delivered", null)
+		if not delivered is Dictionary:
+			delivered = cost.duplicate()   # version 15: it was paid in full
 		var rec := {"target": target, "origin": origin, "size": size,
 			"done": float(e.get("done", 0.0)),
 			"need": float(e.get("need", seconds_for(catalog.get_type(target)))),
-			"paid": paid.duplicate() if paid is Dictionary else {}}
+			"cost": cost.duplicate(), "delivered": delivered.duplicate()}
 		if e.has("hp"):
 			rec["hp"] = int(e.hp)
 		var id := model.next_id()

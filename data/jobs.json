@@ -1,10 +1,11 @@
 {
-  "info": "Villager jobs (scripts/jobs.gd, village mode only). A building with a \"job\" and \"workers\" offers that many slots of the job; the player decides how many villagers do each job. start_villagers arrive with the Keep / Outpost. immigration.seconds = time for one villager to arrive at speed 1 (needs House room, Food surplus for one more mouth, impressiveness >= welcome). leaving: overcrowd_seconds = one villager leaves per this many seconds while Houses are short; starve_after / starve_seconds = hunger (Food 0 with no surplus); unhappy_below / unhappy_after / unhappy_seconds = a job group whose mood stays below that loses one person after unhappy_after s, then one per unhappy_seconds.",
+  "info": "Villager jobs (scripts/jobs.gd, village mode only). A building with a \"job\" and \"workers\" offers that many slots of the job; the player decides how many villagers do each job. The builder (stage C2) is the one job no building offers: construction.json \"builders\" gives its slots while a building site waits (scripts/construction.gd builder_slots), and the town fills it at once, idle villager first (jobs.gd ensure_builder). Its icon points at job_miner until stage C4 draws job_builder, and it is listed LAST so ties for \"take one from the biggest job\" leave the farmers alone (Jamie 2026-12-11). start_villagers arrive with the Keep / Outpost. immigration.seconds = time for one villager to arrive at speed 1 (needs House room, Food surplus for one more mouth, impressiveness >= welcome). leaving: overcrowd_seconds = one villager leaves per this many seconds while Houses are short; starve_after / starve_seconds = hunger (Food 0 with no surplus); unhappy_below / unhappy_after / unhappy_seconds = a job group whose mood stays below that loses one person after unhappy_after s, then one per unhappy_seconds.",
   "jobs": [
     { "id": "farmer",     "name": "Farmer",     "icon": "job_farmer" },
     { "id": "woodcutter", "name": "Woodcutter", "icon": "job_woodcutter" },
     { "id": "miner",      "name": "Miner",      "icon": "job_miner" },
-    { "id": "trader",     "name": "Trader",     "icon": "job_trader" }
+    { "id": "trader",     "name": "Trader",     "icon": "job_trader" },
+    { "id": "builder",    "name": "Builder",    "icon": "job_miner" }
   ],
   "start_villagers": 2,
   "immigration": { "seconds": 20, "min_food": 10 },

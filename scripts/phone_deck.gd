@@ -640,12 +640,17 @@ func _set_locked(b: Button, locked: bool) -> void:
 		mark.visible = locked
 
 
-## Info lines: the picked building (name, size, cost / what it gives), or the locked one
-## the player tapped (and why), or Demolish. Two lines.
+## Info lines: a building site the player just tapped (stage C2: what it
+## builds, why it waits, what has arrived), else the picked building (name,
+## size, cost / what it gives), or the locked one the player tapped (and why),
+## or Demolish. Two lines.
 func _refresh_info(sel: int) -> void:
 	var text := ""
+	var site_text := _peek_site_text()   # a tapped site wins (stage C2)
 	if train_mode:
 		text = _train_info()
+	elif site_text != "":
+		text = site_text
 	elif toolbar.is_demolish():
 		text = "Demolish  Tap buildings to remove them\nRefund: half the cost"
 	else:
@@ -684,6 +689,24 @@ func _hint_text() -> String:
 	if village == null or village.tutorial == null:
 		return ""
 	return village.tutorial.text()
+
+
+## A building site the player just tapped, one line each (stage C2: what it
+## builds, why it waits, what has arrived), packed into the box's two lines.
+## "" = no site tapped.
+func _peek_site_text() -> String:
+	if main == null or main.town == null or main.town.construction == null or int(main.peek_site) == 0:
+		return ""
+	var lines: Array = main.town.construction.status_lines(int(main.peek_site))
+	if lines.is_empty():
+		return ""
+	var second := ""
+	for i in range(1, lines.size()):
+		var more: String = second + ("  " if second != "" else "") + str(lines[i])
+		if second != "" and not _info_fits(more):
+			break
+		second = more
+	return str(lines[0]) + ("\n" + second if second != "" else "")
 
 
 ## The train entry the info lines talk about: its lines packed into two (name and cost,

@@ -5502,3 +5502,153 @@ Jamie's OK).
 - **Still to do (Claude):** review C2 and D1 when they finish (merge to this branch only, no push
   without Jamie), C4 site sprites + `job_builder` icon, update `03-pacing-measure.md`'s start
   condition, then brief C3 (walls, 6 pieces a trip).
+
+## Construction, stage C2 (2026-12-11)
+
+A building site no longer builds itself: one villager is the town's **builder**, it fetches
+materials from the nearest Storehouse (the Keep when there is none), carries them to the site
+and builds while it stands there. The stock drops as a load leaves the depot and a site can
+only be as far along as what it has delivered. Brief: `C:\Users\jamie\prompts\ck-construction\C2-builders.md`.
+Stage C1 (sites, instant types, site HP, save 15) is the base; C3 batches walls, C4 draws the sites.
+
+### Step 1: baseline gate
+
+Full gate on this worktree's start commit `fa41c2e` (log `ck-qa/logs/c2-step1-baseline`):
+**89 suites, 6002 passed, 0 failed, SCRIPT_ERROR 0, every rc 0** (the brief's 6000 plus
+`test_enemies`' two new checks). Runner: `tools/gate_c2.sh <name>` (the COMMON gate, pointed at
+this worktree instead of the main tree).
+
+### Step 2: the builder job and the always-one-builder rule (design 1-2)
+
+- `data/jobs.json` gains `builder` (Builder), listed **last** (ties for "the biggest job" go to
+  the last listed, so the farmers are the last to be taken from); its icon is `job_miner` until
+  C4 draws `job_builder` (noted in the file's info). `data/construction.json` gains `builders: 1`,
+  `builder_load: 10`, `builder_dust_seconds: 1` and `builder_items` (resource -> the sprite over a
+  carrier's/builder's head).
+- `scripts/jobs.gd`: `slots("builder")` asks the new `builder_slots_fn` hook (a method Callable,
+  so the pool holds nothing back); `ensure_builder()` fills the job as far as its slots go at
+  once, whatever the Always switch says: an idle villager first, else one from the job with the
+  most people (`_biggest_job`, a tie to the last listed). Slots 0 -> the builder goes back to
+  idle. `can_remove("builder")` refuses ("The builder is needed at the site") while a site waits.
+  It runs in `jobs.tick` (before the Always filler, which never picks it: it offers no slot a
+  building works in) and at the end of `economy.try_place`.
+- `scripts/construction.gd`: `builder_count()`, `builder_load()`, `builder_slots()`
+  (`builders` while any site waits, else 0). `town.gd` wires `jobs.builder_slots_fn`.
+- **The People panel has no builder row**: a 6th job row is 23 px and would make the panel 213 px,
+  past the 190 px it may be (`test_auto_jobs` checks it ends above the toolbar). The builder is
+  not the player's to assign anyway (the town fills it at once and the minus is refused), so the
+  panel's status line now counts it: "Pop 8/10  Idle 2  Builder 1".
+- `tests/test_builders.gd` (new, Village mode, 36 checks): the job, the slots, the idle-first
+  pick, the tie (woodcutter) and the clear-biggest pick (farmer), the refused minus, and back to
+  idle with no site. Seen red first (6 failed plus the missing `builder_slots`).
+- Existing checks changed: `test_desires` "a mood for every job group" 5 -> 6 groups (the builder
+  is a job group with a mood like any); `test_auto_jobs` iterates one job row fewer (328 checks
+  instead of 334) and its panel check passes at 189 px.
+
+### Steps 3-4: paid as delivered, the trips, building, and what a site says (design 3-7)
+
+- **Placement takes nothing.** `economy.check_place` still wants the whole cost in stock;
+  `try_place` then only puts the site down (`construction.start(type, origin, cost)`), so the stock
+  may go elsewhere afterwards and the site waits. A site's record keeps `cost` (what it will need)
+  and `delivered` (stage C1's `paid`, now grown a load at a time).
+- **`scripts/builders.gd` (new, village mode only, drawn like a carrier):** the one builder walks
+  to the nearest depot by walking cost (`carriers.route_for`, roads cheaper; the Keep when no depot
+  can be reached), takes one load (data `builder_load` 10, less when the site needs less or the
+  stock has less) of the site's most-missing resource the stock has -- **the stock drops as the load
+  LEAVES the depot** -- walks to the site with the item over its head (`builder_items`: wood is a
+  log), hands it over on arrival and builds while it stands there (`builddust` about once a second,
+  `builder_dust_seconds`). It serves the lowest site id first and skips a site whose missing
+  materials are all out of stock; then it goes to another site that can be served, and with no site
+  at all it is idle. A site whose way in is sealed takes the carriers' route from its other door
+  (a pocket must not stop it).
+- **`construction.advance()`** now gains the delta only while `builder.working_at(id)` (the builder
+  stands there) and never past `need x delivered fraction`: the builder delivers, builds up to what
+  is delivered, fetches again. The seconds stay C1's formula.
+- **What a site says** (`status_lines`, one line each; `status_text` joins them with two spaces):
+  "House: building 40%", then one of "Needs a builder" (nobody in the pool can be spared),
+  "Waiting for Wood" (a missing resource is out of stock: the first one) or "Builder on the way",
+  then "Wood 10/15" for what has arrived. The desktop status line and (new) the phone deck's info
+  box show them: a tap on a site sets `main.peek_site`, the deck's `_refresh_info` packs the lines
+  into the two-line box (`phone_deck._peek_site_text`), and `_show_selection_status` clears it.
+- **Losing a site:** demolished -> `economy.try_remove` refunds `delivered` and builders.gd returns
+  a load in hand to the stock; destroyed by raiders -> `delivered` is lost, the load in hand comes
+  back (it never arrived). The builder then picks the next site or goes idle.
+- **Saves: `VERSION` 15 -> 16.** A site saves `cost` + `delivered` (a version 15 entry's `paid`
+  loads as fully delivered, keeping its progress); the city gains the optional `"builder"` key
+  `{site: [x, y], res, load}` while a load is in the builder's hands (`SaveGame._builder_ok`). On
+  load the builder re-walks the last leg from the depot's door, so nothing is lost or doubled; a
+  site that is gone gives the load back to the stock.
+- `tests/test_builders.gd` now 116 checks (trips and the stock timing, stock at 0, two sites, a
+  site skipped for the next, demolish vs a raid, a save mid-trip, a version 15 site, pool 0, the
+  tap/status/phone lines); `tests/test_construction.gd` 159 (rewritten around the builder).
+
+### Step 6: the look, and how long it takes
+
+- Shots (a real window, meadow, `tests/builders_shot.gd`; the view is the meadow's start area,
+  because the map's top-left is a cave's no-build ring):
+
+```
+C:/Users/jamie/prompts/ck-construction/shots/c2_carrying.png  the builder on its way with a log
+C:/Users/jamie/prompts/ck-construction/shots/c2_working.png   the builder at the site ("House: building
+                                                              13%  Wood 10/15") with the bar at 13%
+C:/Users/jamie/prompts/ck-construction/shots/c2_waiting.png   a second site: "House: building 0%
+                                                              Waiting for Wood"
+```
+
+- Build times with ONE builder, on the meadow, a Storehouse 6 tiles from the site, plain grass
+  (no roads), plenty of stock (`tests/probe_build_times.gd`, game seconds; at x2 half of it in
+  real time):
+
+```
+house     33.7 s  (2 loads, 11.5 s of work + 2 round trips)
+market    91.8 s  (6 loads, 34.0 s of work + 6 round trips)
+monument 297.0 s  (28 loads, 144.0 s of work + 28 round trips)
+```
+
+  A round trip is 12 tiles of walking at 18 px/s (about 10.7 s), which is where the rest goes; a
+  nearer Storehouse, roads (`walk_cost`, `walk_speed`) or more builders would cut it.
+
+### Step 7: the full gate, and every existing check this stage changed
+
+Gate after the stage (log `ck-qa/logs/c2-step7-final`, the last commit of the branch):
+**90 suites, 6142 passed, 0 failed, SCRIPT_ERROR 0, every rc 0** (the run before the last two
+touch-ups, `c2-step7-gate2`, was 90 / 6140 / 0 / 0; `c2-step7-gate`, before the people panel
+row fix, was red on that one check). Before it (`c2-step1-baseline`, this worktree's start commit
+`fa41c2e`): 89 suites, 6002 passed, 0 failed. The first after-run (`c2-step7-gate`) was red on
+one check only, `test_people_panel` "a row per job plus Idle", which the builder row made wrong;
+fixed as listed below.
+
+Existing checks changed, and why:
+
+- `tests/test_construction.gd` (143 -> 159 checks; Village mode ON now, the builder is a villager):
+  "the 15 Wood were paid at once" -> nothing is paid at placement; the two timed lines (52% at
+  6 s, the House at 11.5 s) -> a tick-by-tick watch that progress never passes the delivered
+  fraction and never moves while the builder is away, then "the House stands"; `run(20)` /
+  `run(11.5)` -> `run_until(...)` (the builder has to walk); `e.workers_used() == 0` ->
+  `e.jobs.filled(farm site) == 0` (in village mode the builder is an employed villager); the
+  Storehouse spot `spot(1x1)` -> `spot(storehouse.size)` and "adds 50" -> adds the data's storage
+  (the village Storehouse is 2x2, 200); "the finished Farm produces" now assigns a Farmer first
+  (village mode needs a worker); the site-HP table: the Monument is 30 and the village Storehouse
+  20 (both exist in village mode, they used to be "no hp" types); the `is_active` half of "a
+  Storehouse site does not meet a Woodcutter's needs_adjacent" is gone (village mode gives the
+  Woodcutter no such rule: it wants trees, and trees are off in this suite) while both direct
+  helper checks and a data check stay; the refund test now demolishes after one load arrived and
+  leaves Food out of the exact sums (villagers eat it as the clock runs); the save test: version
+  16, `cost` + `delivered` instead of `paid`, "finishes on time" -> a run-until loop; the x2 rig
+  gets a stub builder (advance() needs one) and a fully delivered site.
+- `tests/test_desires.gd`: "a mood for every job group and Idle" 5 -> 6 groups (the builder has a
+  mood like any job).
+- `tests/test_auto_jobs.gd`: one job row fewer in the panel checks (328 checks instead of 334);
+  the panel stays 189 px.
+- `tests/test_people_panel.gd`: "a row per job plus Idle" -> "a row per job plus Idle (the builder
+  has none)" + "no builder row": a 6th 23 px row makes the panel 213 px, past the 190 px it may be
+  and under the toolbar.
+- `tests/test_armies.gd`, `tests/test_army_pull.gd`, `tests/test_save_v6.gd`, `test_save_v7.gd`,
+  `test_save_v8.gd`: "save version is 15" -> 16.
+
+- One more rule found while reviewing: the builder gives a load in its hands back to the stock
+  when it stops being the builder (a villager leaving the town can take the count to 0 for a
+  tick), so no materials vanish.
+- Not verified: the phone layout in a real window (only `phone_deck._peek_site_text()` in
+  `test_builders`); a real raid destroying a site (only `building_hp.damage`); the web build; the
+  cost of the builder on a big city (one extra tick and a couple of A* searches per trip).
