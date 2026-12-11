@@ -4981,6 +4981,17 @@ the unit flip fix and these notes.
 - Cancel or demolish a site: **everything delivered goes back** to stock.
 - Walls: one trip carries materials for **6 pieces**.
 
+### Jamie's message (2026-12-11)
+
+- Day/night: **10-minute day, ON by default** ("auto activate it"), with a Settings switch.
+- Job filler: **the Always switch starts ON in a new game** (done, `b15610c`: data
+  `auto_jobs.json` `latch_on_new_game`; saves keep their own setting; test scripts start
+  it OFF unless `AutoJobs.forced_start`, like trees and village mode). `test_auto_jobs`
+  324 passed, 0 failed (7 new checks). Not seen in a real new game yet.
+- Tutorials: **planned for later**: arrows pointing at what to do next on a first
+  playthrough, with a "Skip tutorials" option. Listed in
+  `C:\Users\jamie\prompts\ck-armies-raids\00-PLAN.md` (row U) and the passover file.
+
 ### Questions for Jamie
 
 - None open. (Pixelify Sans: kept, pushed with Jamie's OK, which named the 5/S and Z/2 look.)
