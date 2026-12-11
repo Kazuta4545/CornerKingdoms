@@ -41,6 +41,7 @@ func _initialize() -> void:
 			await shot("d1_%s_%s.png" % [id, p[0]])
 		if id == "meadow":
 			await fight(main)
+			await identity(main)
 			await timing(main)
 		main.queue_free()
 		await frames(3)
@@ -109,6 +110,35 @@ func fight(main: Node) -> void:
 	await shot("d1_fight_night.png")
 	print("FIGHT soldier %d/%d, raider %d/%d, %d units on screen" % [soldier.hp, soldier.max_hp,
 		raider.hp, raider.max_hp, main.army.units.size()])
+
+
+## The middle of the day must be pixel-identical to the look off (the shader is
+## a no-op there: min(day, 1) with a white tint). Paused, so no unit animates
+## between the two captures.
+func identity(main: Node) -> void:
+	main.day_night.time = 180.0
+	main.day_night._update_look()
+	main.get_tree().paused = true
+	await frames(3)
+	var a: Image = root.get_texture().get_image()
+	main.set_day_night(false)
+	await frames(3)
+	var b: Image = root.get_texture().get_image()
+	var differ := 0
+	var worst := 0
+	for y in a.get_height():
+		for x in a.get_width():
+			var ca := a.get_pixel(x, y)
+			var cb := b.get_pixel(x, y)
+			var d := maxf(maxf(absf(ca.r - cb.r), absf(ca.g - cb.g)), absf(ca.b - cb.b))
+			if d > 0.008:
+				differ += 1
+				worst = maxi(worst, roundi(d * 255.0))
+	print("DAY vs OFF: %d of %d pixels differ by more than 2/255 (worst %d/255)" %
+		[differ, a.get_width() * a.get_height(), worst])
+	main.set_day_night(true)
+	main.get_tree().paused = false
+	await frames(3)
 
 
 ## Average frame time over 600 frames: night on, then the look off, on meadow.
