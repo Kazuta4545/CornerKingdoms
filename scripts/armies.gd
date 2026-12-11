@@ -2,8 +2,8 @@ extends RefCounted
 class_name Armies
 ## Armies as flags (Black & White 2 style): a player never selects a soldier,
 ## only a flag. A flag is one kind of soldier (Shieldmen or Archers, never
-## mixed), holds up to every free soldier of that kind, and lives in the world
-## (and, from step 5, as a corner button). At most MAX_ARMIES per town.
+## mixed), holds up to MAX_ARMY free soldiers of that kind, and lives in the
+## world (and as a corner button). At most MAX_ARMIES per town.
 ##
 ## The soldiers stay individuals in army.gd: a unit's "army" field is the id of
 ## its flag (0 = free, defending the town on its own as idle soldiers always
