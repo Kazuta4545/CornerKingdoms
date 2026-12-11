@@ -5483,3 +5483,22 @@ Jamie's OK).
 - **C2 builders:** materials come from the **nearest Storehouse that has them (the Keep if
   none)**, and a site builds **only while its builder is working on it** ("Needs a builder"
   otherwise).
+
+
+### Pushed, and C2 launched (2026-12-11)
+
+- `main` merged with this branch (`fa41c2e`, which also carries Hermes's `aef6594` gate runner)
+  and pushed: `129ba31..fa41c2e`.
+- **Construction C2 (builders)** running in Hermes (deepseek-flash): worktree
+  `C:/Users/jamie/Documents/Projects for Deepseek/ck_build2`, branch `construction-c2` from
+  `fa41c2e`, brief `C:\Users\jamie\prompts\ck-construction\C2-builders.md`, terminal tab c2.
+  Claude's calls in the brief (marked there): placing still needs the full cost in stock but takes
+  nothing; with nobody idle the builder comes from the biggest job (farmers last); a load in hand
+  for a destroyed site goes back to the stock; builder load 10; save version 16.
+- **Day/night D1** running in Hermes (deepseek-flash): worktree
+  `C:/Users/jamie/Documents/Projects for Deepseek/ck_daynight`, branch `daynight-d1` from `fa41c2e`,
+  brief `C:\Users\jamie\prompts\ck-daynight\D1-day-night.md`, terminal tab c1. Prototype v2
+  (night lighter than the dungeon, banded light pools): `C:\Users\jamie\prompts\ck-daynight\shots\daynight_proto2.png`.
+- **Still to do (Claude):** review C2 and D1 when they finish (merge to this branch only, no push
+  without Jamie), C4 site sprites + `job_builder` icon, update `03-pacing-measure.md`'s start
+  condition, then brief C3 (walls, 6 pieces a trip).
