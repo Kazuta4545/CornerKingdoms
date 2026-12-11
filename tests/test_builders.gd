@@ -69,18 +69,6 @@ func _prep(city: Node) -> void:
 	city.economy.base_population = 200
 
 
-## True when a builder could walk from the Keep's door to tile `at` (a spot on
-## the far side of a lake is no good for a trip).
-func reachable(at: Vector2i) -> bool:
-	var w = m.view.walkers
-	for id in m.model.get_all_buildings():
-		var info: Dictionary = m.model.get_building(int(id))
-		if m.catalog.get_type(info.type).get("keep", false):
-			var door: Vector2i = w.door_of(int(id), Vector2(at))
-			return door != GridModel.NO_TILE and not w.path_between(door, at).is_empty()
-	return false
-
-
 ## Advance the town by `seconds` of GAME time in 1/60 s steps.
 func run(seconds: float, dt := 1.0 / 60.0) -> void:
 	var t := 0.0
@@ -167,24 +155,6 @@ func load_quiet(state: Dictionary) -> Node:
 	_prep(fresh)
 	fresh.apply_save(state)
 	return fresh
-
-
-## A free spot of `size` at least `gap` tiles (Chebyshev) away from `from`.
-func far_spot(size: Vector2i, from: Vector2i, gap: int, near := KEEP_AT) -> Vector2i:
-	for ring in 30:
-		for dy in range(-ring, ring + 1):
-			for dx in range(-ring, ring + 1):
-				if maxi(absi(dx), absi(dy)) != ring:
-					continue
-				var at := near + Vector2i(dx, dy)
-				if not m.model.can_place(at, size):
-					continue
-				if maxi(absi(at.x - from.x), absi(at.y - from.y)) < gap:
-					continue
-				if not reachable(at):
-					continue
-				return at
-	return Vector2i(-1, -1)
 
 
 ## Places a House site the builder can really work: at least `gap` tiles from

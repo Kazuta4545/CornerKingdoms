@@ -82,7 +82,12 @@ func _test_panel_fit() -> void:
 	check(win.encloses(pr) and pr.end.y <= main.toolbar.get_global_rect().position.y, "panel fits 256 px above the toolbar %s" % str(pr))
 	check(pr.size.y <= 190.0, "panel at most 190 px tall (%d)" % int(pr.size.y))
 	check(pr.size.x <= 212.0 and pr.position.x >= 0.0, "panel 212 px wide, centred")
-	check(panel.rows.size() == main.economy.jobs.ids().size() + 1, "a row per job plus Idle")
+	# A row per job plus Idle. The builder (stage C2) has none on purpose: a 6th
+	# 23 px row would take the panel past the 190 px it may be, the town fills
+	# the job itself (no player to press + or -) and the status line counts it.
+	var job_rows: int = main.economy.jobs.ids().size() - (1 if main.economy.jobs.ids().has(Jobs.BUILDER) else 0)
+	check(panel.rows.size() == job_rows + 1, "a row per job plus Idle (the builder has none)")
+	check(not panel.rows.has(Jobs.BUILDER), "no builder row")
 	var all_in := true
 	for g in panel.rows:
 		var r: Dictionary = panel.rows[g]

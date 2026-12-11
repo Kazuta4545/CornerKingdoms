@@ -93,6 +93,8 @@ func tick(delta: float) -> void:
 	if construction == null or walkers == null or delta <= 0.0:
 		return
 	if not assigned():
+		if load > EPS:
+			_give_back(res, load)   # off the job with a load: it never arrived
 		_reset()
 		return
 	if site != 0 and not construction.is_site(site):

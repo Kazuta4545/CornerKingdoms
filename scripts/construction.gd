@@ -386,7 +386,7 @@ func advance(id: int, delta: float) -> Dictionary:
 func _finish(id: int) -> Dictionary:
 	var rec: Dictionary = sites[id]
 	sites.erase(id)   # first: nothing may see a site whose tiles are about to go
-	if builder != null:
+	if builder != null and is_instance_valid(builder):
 		builder.site_finished(id)   # it drops its load / its place at the site
 	var at: Vector2i = rec.origin
 	var size: Vector2i = rec.size
@@ -405,7 +405,7 @@ func _on_removed(id: int, _info: Dictionary) -> void:
 	if not sites.has(id):
 		return   # a finished site: _finish() already said so
 	sites.erase(id)
-	if builder != null:
+	if builder != null and is_instance_valid(builder):
 		builder.site_gone(id)
 
 
