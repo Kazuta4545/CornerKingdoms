@@ -374,14 +374,20 @@ func send_faction_party() -> bool:
 	if _growth_level() >= 1:
 		var want: Array = _choose_sides(n)
 		var dist := _side_distance()
-		for s in want:
-			var share := maxi(1, ceili(float(n) / float(want.size())))
-			var on_side: Array[Vector2i] = side_spawn_tiles(int(s), share, dist)
+		# Split the party evenly: each side gets n / k and the first n % k sides
+		# one more, so 4 over 3 sides is 2 + 1 + 1. (A ceil share per side
+		# filled the first sides and left the last one empty but recorded.)
+		var k := want.size()
+		for j in k:
+			var share := n / k + (1 if j < n % k else 0)
+			if share <= 0:
+				continue
+			var on_side: Array[Vector2i] = side_spawn_tiles(int(want[j]), share, dist)
 			if on_side.is_empty():
 				continue
-			sides_used.append(int(s))
-			for t in on_side:
-				spots.append({"tile": t, "side": int(s)})
+			sides_used.append(int(want[j]))
+			for t in on_side.slice(0, share):
+				spots.append({"tile": t, "side": int(want[j])})
 	if spots.is_empty():
 		var tiles: Array[Vector2i] = town.army.free_tiles_near(source.tile, n, [], null, 600, true)
 		if tiles.is_empty():

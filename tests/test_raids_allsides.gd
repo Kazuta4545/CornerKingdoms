@@ -16,6 +16,7 @@ func _initialize() -> void:
 	await _test_growth_1_random_side()
 	await _test_consecutive_raids_differ()
 	await _test_curve()
+	await _test_split_fills_every_side()
 	BotsScript.set_level("intermediate")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("all-sides raid tests")
@@ -193,4 +194,40 @@ func _test_curve() -> void:
 	m.queue_free()
 	b.main.queue_free()
 	e.main.queue_free()
+	await frames(2)
+
+
+## (e) A party that does not divide evenly still puts raiders on every side it
+## names: 4 raiders over 3 sides is 2 + 1 + 1, never 2 + 2 + 0 with the empty
+## side remembered in last_sides (intermediate, growth 2, stage 2).
+func _test_split_fills_every_side() -> void:
+	var main: Node = await prep()
+	check(main.growth.grow_next(false) and main.growth.grow_next(false), "the land grows twice")
+	main.raids.faction_state.stage = 2
+	var n: int = main.raids._faction_party_size()
+	var k: int = main.raids._faction_sides()
+	check(n == 4 and k == 3, "intermediate, growth 2, stage 2: %d raiders from %d sides (want 4 from 3)" % [n, k])
+	var filled := true
+	var even := true
+	var all_sent := true
+	for i in 6:
+		for old in main.raids.raiders().duplicate():
+			main.army.remove_unit(old)
+		if not main.raids.send_faction_party():
+			all_sent = false
+			break
+		var sides: Array = main.raids.faction_state.get("last_sides", [])
+		var per := {}
+		for u in main.raids.raiders().filter(func(u): return not u.has("raid_from_cave")):
+			per[int(u.get("raid_side", -1))] = int(per.get(int(u.get("raid_side", -1)), 0)) + 1
+		var counts: Array = per.values()
+		if not sides.all(func(s): return int(per.get(int(s), 0)) >= 1) or per.size() != sides.size():
+			filled = false
+			print("  raid %d: sides %s, raiders per side %s" % [i, str(sides), str(per)])
+		if counts.is_empty() or counts.max() - counts.min() > 1:
+			even = false
+	check(all_sent, "six raids are sent")
+	check(filled, "every side a raid records has at least one raider on it, and no raider is on an unrecorded side")
+	check(even, "the party is split evenly: per-side counts differ by at most one")
+	main.queue_free()
 	await frames(2)
