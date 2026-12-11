@@ -159,20 +159,82 @@ class Canvas:
 
 
 # --------------------------------------------------------------------------
+# Ground texture helpers: soft clumps instead of per-pixel speckle. The noise
+# repeats every 16 px, so a tile wraps onto itself, and its clumps are small
+# enough that any tile can sit next to any other without a visible seam.
+# --------------------------------------------------------------------------
+BAYER4 = ((0, 8, 2, 10), (12, 4, 14, 6), (3, 11, 1, 9), (15, 7, 13, 5))
+
+
+def _noise16(rnd: random.Random, period: int) -> list:
+    """Tileable value noise on 16 x 16: a random lattice every `period` px,
+    wrapped, smoothly interpolated between lattice points."""
+    n = 16 // period
+    lat = [[rnd.random() for _ in range(n)] for _ in range(n)]
+    out = [[0.0] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            gx, gy = x / period, y / period
+            ix, iy = int(gx), int(gy)
+            fx, fy = gx - ix, gy - iy
+            sx, sy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+            x0, y0, x1, y1 = ix % n, iy % n, (ix + 1) % n, (iy + 1) % n
+            top = lat[y0][x0] + (lat[y0][x1] - lat[y0][x0]) * sx
+            bot = lat[y1][x0] + (lat[y1][x1] - lat[y1][x0]) * sx
+            out[y][x] = top + (bot - top) * sy
+    return out
+
+
+def _mottle(cv: Canvas, seed: int, ramp: tuple, shares: tuple, dither: float = 0.12,
+            weights: tuple = (0.2, 0.45, 0.35)):
+    """Fill the whole tile from `ramp` (dark -> light) in soft clumps; colour i
+    covers about shares[i] of the 256 pixels (the last takes the rest). A light
+    ordered dither breaks up the edge between two shades. `weights` mixes noise
+    of 8, 4 and 2 px clumps: the more weight on the small ones, the less a
+    tile's own shape shows when it repeats across the map with its grid line."""
+    rnd = random.Random(seed)
+    a, b, c = _noise16(rnd, 8), _noise16(rnd, 4), _noise16(rnd, 2)
+    wa, wb, wc = weights
+    val = {}
+    for y in range(16):
+        for x in range(16):
+            v = a[y][x] * wa + b[y][x] * wb + c[y][x] * wc
+            val[(x, y)] = v + (BAYER4[y % 4][x % 4] / 15.0 - 0.5) * dither
+    order = sorted(val, key=val.get)
+    i = 0
+    for col, share in zip(ramp, shares):
+        k = round(share * 256)
+        for (x, y) in order[i:i + k]:
+            cv.px(x, y, col)
+        i += k
+    for (x, y) in order[i:]:
+        cv.px(x, y, ramp[-1])
+
+
+def _flecks(cv: Canvas, rnd: random.Random, n: int, c, on=None):
+    """`n` single pixels of colour c, only on pixels of colour `on` if given."""
+    tries = 0
+    while n > 0 and tries < 400:
+        tries += 1
+        x, y = rnd.randrange(16), rnd.randrange(16)
+        if on is None or cv.get(x, y) == C[on]:
+            cv.px(x, y, c)
+            n -= 1
+
+
+# --------------------------------------------------------------------------
 # Terrain: 16 x 16 grass variants, tileable in any mix
 # --------------------------------------------------------------------------
 def grass_base(seed: int) -> Canvas:
     rnd = random.Random(seed)
     cv = Canvas(16, 16)
-    cv.rect(0, 0, 15, 15, "green3")
-    # speckle noise (per pixel, so it wraps cleanly)
-    for y in range(16):
-        for x in range(16):
-            r = rnd.random()
-            if r < 0.10:
-                cv.px(x, y, "green2")
-            elif r < 0.16:
-                cv.px(x, y, "green4")
+    # soft light and dark clumps of grass, a sunlit blade tip or two on the
+    # light clumps and dark roots in the dark ones. Kept sparse: the same tile
+    # repeats all over the map, so bright marks would line up into a lattice.
+    _mottle(cv, seed, ("green2", "green3", "green4"), (0.10, 0.82, 0.08), dither=0.2,
+            weights=(0.0, 0.3, 0.7))
+    _flecks(cv, rnd, 2, "green5", on="green4")
+    _flecks(cv, rnd, 3, "green1", on="green2")
     return cv
 
 
@@ -2032,27 +2094,125 @@ WALL_STYLES = {
 }
 
 
+# Every repeating pattern below has a period of 4 px (16 / 4), so an arm lines
+# up with the next tile's arm. Light comes from the top-left.
+def _wall_arm_ew(cv: Canvas, st: dict, stone: bool):
+    """East-west arm: rows 5..12 across the whole tile (front face below a top)."""
+    cv.rect(0, 13, 15, 14, st["shade"])            # ground shadow under the arm
+    cv.rect(0, 5, 15, 12, st["edge"])
+    for x in range(16):
+        k = x % 4
+        if stone:
+            cv.px(x, 6, st["body"] if k == 3 else st["light"])          # cap stones
+            for y in (7, 8):                                             # upper course
+                cv.px(x, y, st["mid"] if k == 0 else st["body"])
+            cv.px(x, 9, st["mid"])                                       # mortar line
+            cv.px(x, 10, st["mid"] if k == 2 else st["body"])            # lower course,
+            cv.px(x, 11, st["mid"] if k == 2 else st["dark"])            # staggered, in shade
+            if k == 1:
+                cv.px(x, 7, st["light"])                                 # brick highlights
+            if k == 3:
+                cv.px(x, 10, st["light"])
+        else:
+            # sharpened logs, 3 px wide with a 1 px gap; every log's tip pokes up
+            if k == 2:
+                cv.px(x, 4, st["edge"])
+                cv.px(x, 5, st["light"])
+            cv.px(x, 6, st["mid"] if k == 0 else st["light"])
+            for y in range(7, 11):
+                cv.px(x, y, (st["mid"], st["light"], st["body"], st["body"])[k])
+            cv.px(x, 11, st["mid"] if k == 0 else st["dark"])
+    if stone:
+        for x in (5, 13):                                                # weathering
+            cv.px(x, 8, st["dark"])
+        cv.px(11, 11, "green2")                                          # a speck of moss
+    else:
+        for x in (3, 11):                                                # wood grain
+            cv.px(x, 9, st["mid"])
+
+
+def _wall_arm_ns(cv: Canvas, st: dict, stone: bool):
+    """North-south arm: columns 5..12 down the whole tile, seen from above."""
+    cv.rect(13, 0, 13, 15, st["shade"])            # shadow on the east side
+    cv.rect(5, 0, 12, 15, st["edge"])
+    for y in range(16):
+        k = y % 4
+        if k == 0:
+            cv.hline(6, 11, y, st["mid"])          # gap between logs / cap stones
+            continue
+        cv.hline(6, 11, y, st["body"])
+        cv.px(6, y, st["light"])
+        cv.px(11, y, st["dark"])
+        if k == 1:
+            cv.hline(7, 9 if stone else 8, y, st["light"])
+        elif k == 3 and not stone:
+            cv.hline(7, 10, y, st["dark"] if y % 8 == 3 else st["body"])
+    if not stone:
+        for y in (2, 10):                                                # log rings
+            cv.px(9, y, st["mid"])
+
+
+def _wall_post(cv: Canvas, st: dict, stone: bool):
+    """The post or tower block every piece has in its middle."""
+    cv.rect(4, 13, 13, 14, st["shade"])
+    cv.rect(13, 4, 13, 14, st["shade"])
+    cv.rect(3, 3, 12, 13, st["edge"])
+    cv.rect(4, 4, 11, 12, st["body"])
+    if stone:
+        # crenellated top: merlons with gaps, then brick courses
+        for x in range(4, 12):
+            cv.px(x, 4, st["mid"] if x in (6, 9) else st["light"])
+        cv.hline(4, 11, 5, st["mid"])
+        # three courses (rows 6-7, 9, 11) split by mortar rows 8 and 10;
+        # vertical joints every 4 px, staggered course to course
+        for y in (8, 10):
+            cv.hline(4, 11, y, st["mid"])
+        for y, off in ((6, 0), (7, 0), (9, 2), (11, 0)):
+            for x in range(4, 12):
+                if (x + off) % 4 == 0:
+                    cv.px(x, y, st["mid"])
+        for y in (6, 7, 9, 11):
+            cv.px(4, y, st["light"])
+        cv.vline(11, 6, 12, st["dark"])
+        cv.hline(5, 11, 12, st["dark"])
+        cv.px(8, 7, st["light"])
+        cv.px(6, 9, st["light"])
+        cv.px(9, 11, "green2")
+    else:
+        # a thick corner log: a ringed top, then a grained front
+        cv.hline(5, 10, 4, st["light"])
+        cv.hline(4, 11, 5, st["light"])
+        cv.px(4, 4, st["body"])
+        cv.px(11, 4, st["body"])
+        cv.hline(6, 9, 6, st["mid"])                                     # growth ring
+        cv.px(7, 5, st["mid"])
+        cv.px(8, 5, st["body"])
+        for y in range(7, 12):
+            for x in range(4, 12):
+                cv.px(x, y, (st["mid"], st["light"], st["body"], st["body"])[x % 4])
+        cv.vline(11, 7, 12, st["dark"])
+        cv.hline(4, 11, 12, st["dark"])
+        cv.px(6, 9, st["mid"])
+        cv.px(9, 10, st["mid"])
+
+
 def make_walls():
     files = []
     for style_id, st in WALL_STYLES.items():
+        stone = style_id == "stone_wall"
         for mask in range(16):
             cv = Canvas(16, 16)
-            cv.rect(1, 8, 14, 15, st["shade"])
             if mask & (E | W):
-                cv.rect(0, 5, 15, 12, st["edge"])
-                cv.rect(0, 6, 15, 11, st["body"])
+                _wall_arm_ew(cv, st, stone)
             if mask & (N | S):
-                cv.rect(5, 0, 12, 15, st["edge"])
-                cv.rect(6, 0, 11, 15, st["body"])
-            cv.rect(3, 3, 12, 13, st["edge"])
-            cv.rect(4, 4, 11, 11, st["body"])
-            cv.rect(4, 4, 11, 4, st["light"])
-            cv.rect(4, 7, 11, 7, st["mid"])
-            cv.rect(4, 10, 11, 10, st["mid"])
-            cv.rect(5, 12, 10, 12, st["dark"])
+                _wall_arm_ns(cv, st, stone)
+            _wall_post(cv, st, stone)
             if st.get("door"):
-                cv.rect(6, 7, 9, 12, "outline")        # doorway with a gold handle
-                cv.rect(7, 8, 8, 12, "brown0")
+                # doorway: dark planks held by an iron band, gold handle
+                cv.rect(6, 6, 9, 12, "outline")
+                cv.rect(7, 7, 8, 12, "brown0")
+                cv.hline(6, 9, 6, st["light"])
+                cv.hline(7, 8, 9, "grey1")
                 cv.px(8, 10, "gold2")
             files.append(write_png(cv.img, f"buildings/{style_id}_{mask}.png"))
     return files
@@ -2272,12 +2432,111 @@ def _ground_detail(biome: str, v: int, cv: Canvas):
             cv.hline(6, 9, 7, "white")
 
 
+# The played maps' biomes get the richer ground (soft clumps + strokes); the
+# others keep the speckle ground above.
+RICH_GROUND = ("tundra", "volcanic")
+
+
+def _ripple(cv: Canvas, x: int, y: int, n: int, shade="grey4", crest="white"):
+    """A wind ripple in snow: a shallow arc of shadow, its ends one pixel lower,
+    with a lit crest above the middle. Wraps across tile edges."""
+    for i in range(n):
+        end = i == 0 or i == n - 1
+        cv.px(x + i, y + (1 if end else 0), shade, True)
+        if not end:
+            cv.px(x + i, y - 1, crest, True)
+
+
+def _crack(cv: Canvas, rnd: random.Random, x: int, y: int, n: int, dark="outline", lip="grey1"):
+    """A crack in rock: a wandering dark line; light from the top-left catches
+    its far (lower) lip now and then."""
+    dx = rnd.choice((1, -1))
+    for _ in range(n):
+        cv.px(x, y, dark, True)
+        if rnd.random() < 0.45:
+            cv.px(x, y + 1, lip, True)
+        r = rnd.random()
+        if r < 0.55:
+            x += dx
+        elif r < 0.8:
+            y += 1
+        else:
+            x += dx
+            y += 1
+
+
+def _rich_ground(biome: str, v: int) -> Canvas:
+    seed = 1000 + v * 37 + len(biome)
+    rnd = random.Random(seed + 1)
+    cv = Canvas(16, 16)
+    if biome == "tundra":
+        # snow: soft grey hollows, wind ripples, now and then a cold blue shadow
+        # tiles 1-4 are each a quarter of the land, so their marks stay small;
+        # the bold ones are for the rare tile 5 and the decor overlays
+        _mottle(cv, seed, ("grey3", "grey4", "white"), (0.02, 0.17, 0.81), weights=(0.1, 0.4, 0.5))
+        for _ in range(2):
+            _ripple(cv, rnd.randrange(16), rnd.randrange(16), rnd.randint(4, 6))
+        _flecks(cv, rnd, 1, "blue2", on="grey4")
+        if v == 2:      # a glint of ice
+            _put(cv, [(5, 9), (6, 9)], "blue2")
+            _put(cv, [(5, 8)], "white")
+            _put(cv, [(6, 10)], "grey4")
+        elif v == 3:    # a pebble poking out, snow on its top
+            _put(cv, [(10, 6)], "white")
+            _put(cv, [(10, 7)], "grey2")
+            _put(cv, [(11, 7)], "grey1")
+            _put(cv, [(11, 8)], "grey4")
+        elif v == 4:    # dry grass stalks through the snow
+            for (x, y) in ((3, 10), (5, 10), (12, 4)):
+                cv.px(x, y, "brown2")
+                cv.px(x, y + 1, "green1")
+                cv.px(x + 1, y + 2, "grey4")
+        elif v == 5:    # a frozen pond (rare tile)
+            for (x0, x1, y) in ((6, 9, 5), (4, 11, 6), (4, 11, 7), (5, 10, 8)):
+                cv.hline(x0, x1, y, "blue2")
+            _put(cv, [(6, 6), (7, 6), (5, 7), (9, 7)], "white")
+            _put(cv, [(10, 8), (11, 7)], "blue1")
+            cv.hline(5, 10, 9, "grey3")
+    else:
+        # volcanic basalt: dark and lighter patches, cracks with a lit lip,
+        # a little pale ash
+        _mottle(cv, seed, ("shadow", "grey0", "grey1"), (0.18, 0.67, 0.15), weights=(0.1, 0.4, 0.5))
+        _crack(cv, rnd, rnd.randrange(16), rnd.randrange(16), rnd.randint(5, 7))
+        _flecks(cv, rnd, 2, "grey2", on="grey1")
+        if v == 2:      # a crack with one ember deep inside
+            path = [(4, 7), (5, 7), (6, 8), (7, 8), (8, 9)]
+            for (x, y) in path:
+                cv.px(x, y, "outline")
+            _put(cv, [(6, 8)], "red1")
+            _put(cv, [(7, 9)], "grey1")
+        elif v == 3:    # a loose basalt chunk
+            cv.hline(10, 11, 6, "grey1")
+            _put(cv, [(10, 6)], "grey2")
+            cv.hline(10, 12, 7, "outline")
+        elif v == 4:    # a thin ash drift
+            cv.hline(3, 6, 11, "grey1")
+            cv.hline(4, 7, 12, "grey1")
+            _put(cv, [(4, 11)], "grey2")
+        elif v == 5:    # a small lava vent (rare tile)
+            for (x0, x1, y) in ((6, 9, 5), (5, 10, 6), (5, 10, 7), (6, 9, 8)):
+                cv.hline(x0, x1, y, "outline")
+            cv.hline(7, 8, 6, "red2")
+            cv.hline(6, 9, 7, "red1")
+            _put(cv, [(7, 6)], "gold2")
+            _put(cv, [(8, 7)], "red3")
+            cv.hline(6, 9, 9, "shadow")
+    return cv
+
+
 def make_biome_ground(biome: str):
     files = []
     for v in range(1, 6):
-        cv = _ground(biome, 1000 + v * 37 + len(biome))
-        if v > 1:
-            _ground_detail(biome, v, cv)
+        if biome in RICH_GROUND:
+            cv = _rich_ground(biome, v)
+        else:
+            cv = _ground(biome, 1000 + v * 37 + len(biome))
+            if v > 1:
+                _ground_detail(biome, v, cv)
         files.append(cv.save(f"terrain/{biome}/ground_{v}.png"))
     return files
 
@@ -2415,7 +2674,77 @@ def _obstacle(biome: str, v: int) -> Canvas:
     return cv
 
 
+def _cell_map(seed: int, n: int) -> list:
+    """Tileable cells on 16 x 16 (nearest of `n` random points, distances
+    wrapped): id[y][x] says which cell a pixel is in."""
+    rnd = random.Random(seed)
+    pts = [(rnd.uniform(0, 16), rnd.uniform(0, 16)) for _ in range(n)]
+    ids = [[0] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            best = None
+            for i, (px, py) in enumerate(pts):
+                dx = abs(x + 0.5 - px)
+                dy = abs(y + 0.5 - py)
+                d = min(dx, 16 - dx) ** 2 + min(dy, 16 - dy) ** 2
+                if best is None or d < best[0]:
+                    best = (d, i)
+            ids[y][x] = best[1]
+    return ids
+
+
+def _bevel_cells(cv: Canvas, ids: list, border, light, body, dark, alt=None):
+    """Draw cells as raised blocks lit from the top-left: a border line, a lit
+    inner edge on the top and left, a shaded one on the bottom and right.
+    `alt` (optional) is a second body colour for every other cell."""
+    def at(x, y):
+        return ids[y % 16][x % 16]
+    for y in range(16):
+        for x in range(16):
+            i = at(x, y)
+            if at(x + 1, y) != i or at(x, y + 1) != i:
+                c = border
+            elif at(x - 1, y) != i or at(x, y - 1) != i:
+                c = light
+            elif at(x + 2, y) != i or at(x, y + 2) != i:
+                c = dark
+            else:
+                c = alt if (alt and i % 2) else body
+            cv.px(x, y, c)
+
+
+def _rich_obstacle(biome: str, v: int) -> Canvas:
+    """Cliff tiles for the played maps. rock_1 and rock_2 share one cell layout
+    (so any mix of them joins without a seam) and differ only inside."""
+    cv = Canvas(16, 16)
+    ids = _cell_map(4000 + len(biome), 5)
+    if biome == "volcanic":
+        # columnar basalt seen from above
+        _bevel_cells(cv, ids, "outline", "grey2", "grey1", "shadow", alt="grey0")
+        if v == 2:      # heat glowing up one joint, and a fleck of ash
+            for (x, y) in ((6, 6), (7, 7), (8, 7), (9, 8)):
+                if cv.get(x, y) == C["outline"]:
+                    cv.px(x, y, "red1")
+            cv.px(7, 7, "red2")
+            cv.px(11, 4, "grey2")
+        else:
+            cv.px(5, 10, "grey2")
+    else:
+        # frost-covered rock: grey blocks, snow on their lit tops, ice in joints
+        _bevel_cells(cv, ids, "grey1", "white", "grey3", "grey2", alt="grey4")
+        if v == 2:
+            for (x, y) in ((4, 9), (5, 9), (10, 3)):
+                if cv.get(x, y) == C["grey1"]:
+                    cv.px(x, y, "blue2")
+            cv.px(9, 11, "white")
+        else:
+            cv.px(6, 4, "blue2")
+    return cv
+
+
 def make_biome_rocks(biome: str):
+    if biome in RICH_GROUND:
+        return [_rich_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
     return [_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
 
 
