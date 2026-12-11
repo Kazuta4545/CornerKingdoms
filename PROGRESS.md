@@ -4476,3 +4476,24 @@ written today can never carry a 20-man flag):
 Each case checks the flag count, that no army holds more than 10, the kinds, that no two armies
 share a colour, and that the soldier total is the same before and after the load.
 `test_save_v8` 160 -> **187 passed, 0 failed**.
+
+### Step 6: the probe, measured after the change
+
+Same probe, same map, same 80 soldiers, now eight armies of ten:
+
+```
+PROBE armies=8 size=10 soldiers=80 ticks=300 avg_ms=0.949 worst_ms=3.029 worst_tick=0 still_walking=80 map=(96, 104)
+```
+
+| | armies | avg ms | worst ms |
+|---|---|---|---|
+| before | 4 x 20 | 0.993 | 2.105 (tick 135) |
+| after | 8 x 10 | 0.949 | 3.029 (tick 0) |
+
+The worst tick did not double (2.105 -> 3.029, x1.44): it is the first tick of the run, when
+eight armies' worth of A* routes are built, not the steady state - the average actually fell a
+little. Nothing for "Questions for Jamie".
+
+### Questions for Jamie
+
+None so far.
