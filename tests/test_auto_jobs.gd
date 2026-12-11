@@ -52,6 +52,7 @@ func _initialize() -> void:
 	test_latch()
 	test_hold_back()
 	test_latch_save_logic()
+	test_latch_new_game()
 	test_short_line()
 	await test_off_without_village()
 	Village.forced = 1
@@ -655,6 +656,29 @@ func test_latch_save_logic() -> void:
 	e2.jobs.load_default()
 	check(not e2.jobs.auto.latch, "an old save without jobs data (load_default): OFF")
 	check(SaveGame._jobs_ok({"pool": 1, "auto": true}) and SaveGame._jobs_ok({"pool": 1}) and not SaveGame._jobs_ok({"pool": 1, "auto": "yes"}) and not SaveGame._jobs_ok({"pool": 1, "auto": 1}), "save check: auto must be true/false, may be missing")
+
+
+## Jamie (2026-12-11): the job filler (Always) starts ON in a new game. Test
+## scripts start it OFF (the checks above), unless they set forced_start.
+func test_latch_new_game() -> void:
+	print("latch in a new game")
+	check(AutoJobs.starts_on() == false, "a -s script: a new city starts OFF (suites keep today's start)")
+	AutoJobs.forced_start = 1
+	check(AutoJobs.new().latch == true, "the real game's start: a new city's Always switch is ON (data latch_on_new_game)")
+	var e := city(["farm", "storehouse"], 1)
+	check(e.jobs.auto.latch, "...and so is a new city's own switch")
+	var st := e.jobs.save_state()
+	st["auto"] = false
+	e.jobs.load_state(st)
+	check(not e.jobs.auto.latch, "a save made with Always OFF still loads OFF")
+	e.jobs.auto.set_latch(true)
+	e.jobs.load_default()
+	check(not e.jobs.auto.latch, "an old save without jobs data still loads OFF")
+	AutoJobs.forced_start = 0
+	check(AutoJobs.new().latch == false, "forced_start 0: a new city starts OFF")
+	AutoJobs.forced_start = -1
+	var d = JSON.parse_string(FileAccess.get_file_as_string(AutoJobs.DEFAULT_PATH))
+	check(d.get("latch_on_new_game") == true, "data: latch_on_new_game is true")
 
 
 # --- Part 2: the real scene -------------------------------------------------------
