@@ -207,6 +207,11 @@ func _test_job() -> void:
 	check(j.slots("builder") == 1, "jobs.slots(\"builder\") follows it")
 	check(j.count("builder") == 1, "one villager became the builder at once (%d)" % j.count("builder"))
 	check(j.idle() == 1, "the idle one went first (idle %d)" % j.idle())
+	var id: int = m.model.building_at(at)
+	check(construction().state_text(id) == "Builder on the way",
+		"the site says: '%s'" % construction().state_text(id))
+	check(m.economy.building_status(id).find("Builder on the way") >= 0,
+		"the status line: %s" % m.economy.building_status(id))
 	check(m.economy.try_remove(at) == "", "(clean up) the site is demolished")
 	run(0.05)
 	check(j.count("builder") == 0 and j.idle() == 2, "(clean up) the builder is back to idle")

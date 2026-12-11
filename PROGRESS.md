@@ -5589,3 +5589,46 @@ monument 297.0 s  (28 loads, 144.0 s of work + 28 round trips)
 
   A round trip is 12 tiles of walking at 18 px/s (about 10.7 s), which is where the rest goes; a
   nearer Storehouse, roads (`walk_cost`, `walk_speed`) or more builders would cut it.
+
+### Step 7: the full gate, and every existing check this stage changed
+
+Gate after the stage (log `ck-qa/logs/c2-step7-gate2`): **90 suites, 6140 passed, 0 failed,
+SCRIPT_ERROR 0, every rc 0**. Before it (`c2-step1-baseline`, this worktree's start commit
+`fa41c2e`): 89 suites, 6002 passed, 0 failed. The first after-run (`c2-step7-gate`) was red on
+one check only, `test_people_panel` "a row per job plus Idle", which the builder row made wrong;
+fixed as listed below.
+
+Existing checks changed, and why:
+
+- `tests/test_construction.gd` (143 -> 159 checks; Village mode ON now, the builder is a villager):
+  "the 15 Wood were paid at once" -> nothing is paid at placement; the two timed lines (52% at
+  6 s, the House at 11.5 s) -> a tick-by-tick watch that progress never passes the delivered
+  fraction and never moves while the builder is away, then "the House stands"; `run(20)` /
+  `run(11.5)` -> `run_until(...)` (the builder has to walk); `e.workers_used() == 0` ->
+  `e.jobs.filled(farm site) == 0` (in village mode the builder is an employed villager); the
+  Storehouse spot `spot(1x1)` -> `spot(storehouse.size)` and "adds 50" -> adds the data's storage
+  (the village Storehouse is 2x2, 200); "the finished Farm produces" now assigns a Farmer first
+  (village mode needs a worker); the site-HP table: the Monument is 30 and the village Storehouse
+  20 (both exist in village mode, they used to be "no hp" types); the `is_active` half of "a
+  Storehouse site does not meet a Woodcutter's needs_adjacent" is gone (village mode gives the
+  Woodcutter no such rule: it wants trees, and trees are off in this suite) while both direct
+  helper checks and a data check stay; the refund test now demolishes after one load arrived and
+  leaves Food out of the exact sums (villagers eat it as the clock runs); the save test: version
+  16, `cost` + `delivered` instead of `paid`, "finishes on time" -> a run-until loop; the x2 rig
+  gets a stub builder (advance() needs one) and a fully delivered site.
+- `tests/test_desires.gd`: "a mood for every job group and Idle" 5 -> 6 groups (the builder has a
+  mood like any job).
+- `tests/test_auto_jobs.gd`: one job row fewer in the panel checks (328 checks instead of 334);
+  the panel stays 189 px.
+- `tests/test_people_panel.gd`: "a row per job plus Idle" -> "a row per job plus Idle (the builder
+  has none)" + "no builder row": a 6th 23 px row makes the panel 213 px, past the 190 px it may be
+  and under the toolbar.
+- `tests/test_armies.gd`, `tests/test_army_pull.gd`, `tests/test_save_v6.gd`, `test_save_v7.gd`,
+  `test_save_v8.gd`: "save version is 15" -> 16.
+
+- One more rule found while reviewing: the builder gives a load in its hands back to the stock
+  when it stops being the builder (a villager leaving the town can take the count to 0 for a
+  tick), so no materials vanish.
+- Not verified: the phone layout in a real window (only `phone_deck._peek_site_text()` in
+  `test_builders`); a real raid destroying a site (only `building_hp.damage`); the web build; the
+  cost of the builder on a big city (one extra tick and a couple of A* searches per trip).

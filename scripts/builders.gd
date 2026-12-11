@@ -154,20 +154,21 @@ func _wants(id: int) -> bool:
 	return false
 
 
-## At the site: a build dust puff about once a second while it works, then
+## At the site: a build dust puff about once a second WHILE it builds, then
 ## either the work (construction.gd advance moves it) or the next trip.
 func _work(delta: float) -> void:
 	if not construction.is_site(site):
 		_reset()
 		return
-	dust += delta
-	var every: float = float(construction.cfg.get("builder_dust_seconds", 1.0))
-	if every > 0.0 and dust >= every:
-		dust = 0.0
-		if impacts != null and impacts.has_method("spawn"):
-			impacts.spawn("builddust", pos)
 	if construction.can_build(site):
+		dust += delta
+		var every: float = float(construction.cfg.get("builder_dust_seconds", 1.0))
+		if every > 0.0 and dust >= every:
+			dust = 0.0
+			if impacts != null and impacts.has_method("spawn"):
+				impacts.spawn("builddust", pos)
 		return
+	dust = 0.0
 	if _fetch():
 		return
 	# Nothing to fetch and another site could be served: go to that one (this
