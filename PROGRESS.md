@@ -4963,7 +4963,13 @@ the unit flip fix and these notes.
 
 1. When E2 reports: review the diff, rerun its suites and the full gate, then ask Jamie
    before merging.
-2. Construction (step 5): brief C1 from Jamie's answers below.
+2. Construction stage C1 launched (Hermes): brief `C:\Users\jamie\prompts\ck-construction\C1-sites.md`,
+   worktree `C:/Users/jamie/Documents/Projects for Deepseek/ck_build`, branch `construction-c1`
+   from main `129ba31`. C1: placing makes a site (cost still paid at once, the site builds
+   itself over its build time), not working, raiders can destroy it, demolish refunds all
+   paid, save version 15; off in tests unless `Construction.forced`. C2 (builders, paid as
+   delivered) is briefed after C1 is reviewed. Runs alongside E2 (different code; 2.7 GB
+   free with both).
 
 ### Jamie's answers: construction (2026-12-11)
 
