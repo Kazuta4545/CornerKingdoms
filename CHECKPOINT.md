@@ -23,9 +23,13 @@ raids merge. Palette check PASS on all 685 PNGs. The live web build is game `1fa
 1,458,880 B / `06a4387a9bf1e5cf...`, still byte-identical to `build/web/index.pck`, so
 `main` and the live game agree (only docs changed since that export).
 
-**Gate state (honest):** a fresh full gate on `8f28df8` was started 2026-12-09 and cut off
-when Jamie's PC shut down; the first **35 suites were all 0 failed, no `SCRIPT ERROR`**
-(log `<TEMP>/ck_gate_8f28df8.log`). Re-run the full gate before quoting green.
+**Gate state (2026-12-09, full run on `8f28df8` — same code as `main` apart from
+docs): 89 suites, 6,001 passed, 1 failed.** The only red was `test_map_shape`'s
+"meadow loads with no SCRIPT ERROR", caused by a **stale import cache**:
+`res://.godot/imported/zombie_0.png-…ctex` was missing. After
+`--headless --path . --import` the suite is **19/0**, so all 89 suites are green
+(`<TEMP>/ck_gate_8f28df8.log`). Lesson: in a fresh checkout or after new art lands,
+run `--import` before the gate, or the error spy fails a suite that is fine.
 
 ## Where `main` is
 
