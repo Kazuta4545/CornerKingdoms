@@ -4955,3 +4955,24 @@ Import ran clean in the new worktree; the full gate on the untouched tree
 (`ck-qa/logs/enemies-e2-baseline`): **87 suites, 5709 passed, 0 failed,
 SCRIPT_ERROR 0**, every rc 0. The brief's baseline (`9cfca10`: 87 / 5709 / 0)
 reproduced exactly.
+
+### Step 2: an archer raider hits buildings only from `building_range`
+
+- `army.gd building_range_of(u)`: a unit's `building_range` when its data has one,
+  else its `range`. Used where a unit hits a *building*: the in-range test in
+  `_think_raider`, the wall siege (`_siege_wall`), and `building_approach_tile`
+  (so the archer walks up to the wall instead of stopping 4 tiles short of the
+  house behind it). Soldier combat still uses `range`, so an archer raider
+  shoots a man 4.5 tiles away. Every other unit has no `building_range` and is
+  unchanged.
+- `_think_raider`: `dest == NONE` (no free tile to stand on at all, which is what
+  a house inside a closed ring now gives an archer) counts as sealed, so it
+  picks a wall and breaks it after `BREACH_AFTER` instead of walking away.
+  Before this, only a *partly* reachable route was "sealed".
+- `tests/test_enemies.gd` (new): an archer raider outside a closed wall ring
+  never touches the House inside it but damages a wall section, and shoots a
+  soldier 4 tiles away; a target with no walkable route makes it leave after
+  20 s instead of freezing. Seen red first (house 0/40 at the time).
+- Suites: test_enemies 9/0, test_walls 48, test_wall_hold 22,
+  test_wall_archers_safe 20, test_army 77, test_attack_unreachable 8,
+  test_army_route 26, test_hostiles 30, all 0 failed.

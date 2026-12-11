@@ -2060,7 +2060,7 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		u.raid_state = "leave"
 		u.repath = 0.0
 		return
-	var rng := float(d.get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
 			# In range mid-path: stop here only if no one else claims this
@@ -2077,7 +2077,10 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	if u.path.is_empty() or u.repath <= 0.0:
 		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
-		var sealed := walls_enabled and _sealed_off(u, dest)
+		# No reachable tile to stand on at all (an archer's building range is
+		# short, so a house inside a wall ring gives none) counts as sealed:
+		# a walled-in raider breaks a wall rather than walking away.
+		var sealed := walls_enabled and (dest == NONE or _sealed_off(u, dest))
 		if sealed and not u.has("raid_main"):
 			# Walled in: no way to its building. After a moment it picks the
 			# nearest wall or gate it can reach and breaks that first.
@@ -2148,7 +2151,7 @@ func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable
 	var info := model.get_building(id)
 	if info.is_empty():
 		return false
-	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
 			# In range mid-path: stop here only on a free tile (like _engage).
@@ -2262,6 +2265,16 @@ func _retreat_raider(u: Dictionary, delta: float) -> void:
 		raider_left.emit(u)
 
 
+## The range (tiles) `u` hits a building or a wall section from: its own
+## `building_range` when its data has one, else its normal `range` (so every
+## other unit is unchanged). A soldier is still fought at `range`: an orc archer
+## shoots a man 4.5 tiles away but has to walk up to a wall, so a wall keeps the
+## houses behind it safe.
+func building_range_of(u: Dictionary) -> float:
+	var d := def_of(u)
+	return float(d.get("building_range", d.get("range", 1.5)))
+
+
 ## Distance (px) from world point `p` to the nearest edge of a building.
 static func building_distance(p: Vector2, info: Dictionary) -> float:
 	if info.is_empty():
@@ -2270,10 +2283,12 @@ static func building_distance(p: Vector2, info: Dictionary) -> float:
 	return p.distance_to(p.clamp(r.position, r.end))
 
 
-## Free tile from which `u` can hit building `info`, nearest to `u`.
+## Free tile from which `u` can hit building `info`, nearest to `u`: the tiles
+## its building range covers (`building_range_of`), so an archer raider walks up
+## to a wall instead of stopping out of reach of the house behind it.
 func building_approach_tile(u: Dictionary, info: Dictionary) -> Vector2i:
 	var g := _grid_for(u)
-	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	var reach := ceili(rng / TILE)
 	var best := NONE
 	var best_d := INF
