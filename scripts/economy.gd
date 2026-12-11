@@ -74,6 +74,12 @@ var source_revision: Callable = Callable()
 ## for land that is not the player's (a neutral settlement's own wall: camps.gd).
 ## Unset (plain economy tests, older games) = only the rules below apply.
 var remove_guard: Callable = Callable()
+## Optional: construction.gd. Set (the real game, and suites that force it on)
+## a placement pays as before but puts down a BUILDING SITE instead of the
+## building; the site becomes the building when its time is up, and demolishing
+## a site gives back everything paid for it. null = every placement is at once
+## (every older suite and sim).
+var construction = null
 
 ## Real carrying (village mode, data/carry.json; carriers.gd sets `hauler` when
 ## it gets its economy). null = the old flat rule: production goes straight to
@@ -239,12 +245,23 @@ func cost_of(type: Dictionary) -> Dictionary:
 
 
 ## Pays and places, or changes nothing. Returns "" on success, else the reason.
+## With construction on, the cost is paid now and a site of the target's size
+## goes down instead of the building (the site makes the building later).
 func try_place(type: Dictionary, origin: Vector2i) -> String:
 	var reason := check_place(type, origin)
 	if reason != "":
 		return reason
-	resources.spend(cost_of(type))
-	model.place(type.id, origin, type.size)
+	var cost := cost_of(type)
+	resources.spend(cost)
+	if construction != null and construction.builds(type):
+		if construction.start(type, origin, cost) == GridModel.NO_BUILDING:
+			# The tiles went under us between the two checks: take nothing.
+			for id in cost:
+				resources.stock[id] = float(resources.stock.get(id, 0.0)) + float(cost[id])
+			resources.changed.emit()
+			return "Tiles blocked"
+	else:
+		model.place(type.id, origin, type.size)
 	return ""
 
 
@@ -267,15 +284,24 @@ func check_remove(cell: Vector2i) -> String:
 
 
 ## Removes the building under `cell` and refunds refund_fraction of its cost
-## (rounded down, up to the storage cap). "" on success, else the reason.
+## (rounded down, up to the storage cap). A building SITE gives back everything
+## that was paid for it (construction: nothing is built yet). "" on success,
+## else the reason.
 func try_remove(cell: Vector2i) -> String:
 	var reason := check_remove(cell)
 	if reason == "":
-		var type := catalog.get_type(model.get_building(model.building_at(cell)).type)
+		var id := model.building_at(cell)
+		var type := catalog.get_type(model.get_building(id).type)
+		var refund := {}
+		if construction != null:
+			var rec: Dictionary = construction.record_of(id)
+			if not rec.is_empty():
+				refund = rec.paid.duplicate()   # read before the removal forgets it
 		model.remove_at(cell)   # caps drop first (Storehouse), then the refund lands
-		var refund := refund_for(type)
-		for id in refund:
-			resources.add(id, refund[id])
+		if refund.is_empty():
+			refund = refund_for(type)
+		for res in refund:
+			resources.add(res, refund[res])
 	return reason
 
 
@@ -546,9 +572,14 @@ func carry_note(id: int) -> String:
 	return "Waiting for a carrier" if buffer_full(id) else ""
 
 
-## What clicking a placed building says: the carry problem if it has one, else its summary.
+## What clicking a placed building says: the carry problem if it has one, else
+## its summary. A building site says "<Target name>: building 60%".
 func building_status(id: int) -> String:
 	var type := catalog.get_type(model.get_building(id).type)
+	if construction != null:
+		var site: String = construction.status_text(id)
+		if site != "":
+			return site
 	var note := carry_note(id)
 	return "%s: %s" % [type.name, note] if note != "" else type_summary(type)
 

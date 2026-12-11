@@ -73,8 +73,13 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## "army" field says which flag holds it. A version 12 save has no "flags" and
 ## no unit "army" field, so every soldier loads free. Version 14: each flag also
 ## carries "pending" (men still training for it); a version 13 flag has none and
-## loads with pending 0.
-const VERSION := 14
+## loads with pending 0. Version 15: construction (stage C1) adds the optional
+## "construction" key, the building sites in progress: [{target, origin, size,
+## done, need, paid}] (scripts/construction.gd). A site is NOT in "buildings":
+## apply_save puts it back from that list, with a new building id, so a load
+## keeps its progress. A version 14 save has no "construction" and loads with
+## every building complete.
+const VERSION := 15
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -234,6 +239,8 @@ static func check_state(state: Dictionary) -> String:
 		return "Save file is broken"
 	if state.has("tree_plant") and not _plant_ok(state.tree_plant):
 		return "Save file is broken"
+	if state.has("construction") and not _construction_ok(state.construction):
+		return "Save file is broken"
 	return ""
 
 
@@ -351,6 +358,21 @@ static func _plant_ok(d) -> bool:
 		for key in ["t", "n", "r"]:
 			if e.has(key) and not _num(e[key]):
 				return false
+	return true
+
+
+## Version 15: [{"target", "origin", "size", "done", "need", "paid"}], one per
+## building site in progress (scripts/construction.gd).
+static func _construction_ok(list) -> bool:
+	if not list is Array:
+		return false
+	for e in list:
+		if not (e is Dictionary and e.get("target") is String and e.get("origin") is Vector2i
+				and e.get("size") is Vector2i and _num(e.get("done")) and _num(e.get("need"))
+				and e.get("paid", {}) is Dictionary):
+			return false
+		if not e.get("paid", {}).values().all(func(v): return _num(v)):
+			return false
 	return true
 
 
