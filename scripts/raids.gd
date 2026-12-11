@@ -548,7 +548,10 @@ func load_state(s: Dictionary) -> void:
 	raider_defs = Dictionary(s.get("defs", {})).duplicate(true)
 	faction_state = _default_faction_state()
 	var saved_faction: Dictionary = s.get("faction", {})
-	for key in ["id", "name", "source_tile", "elapsed", "next_in", "stage", "sent", "last_sides"]:
+	# The name is not restored: it is the settlement data's ("Ironjaw Clan"), so
+	# a save written when the clan was called something else shows the new name,
+	# while its id, source and clock carry on.
+	for key in ["id", "source_tile", "elapsed", "next_in", "stage", "sent", "last_sides"]:
 		if saved_faction.has(key):
 			faction_state[key] = saved_faction[key]
 	faction_state.elapsed = maxf(0.0, float(faction_state.elapsed))

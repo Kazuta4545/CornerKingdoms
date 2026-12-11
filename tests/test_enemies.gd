@@ -36,6 +36,8 @@ func _initialize() -> void:
 	await _test_archer_no_route()
 	await _test_raid_mix()
 	await _test_live_cave_and_camp()
+	_test_fixture_loads()
+	_test_legacy_kind()
 	BotsScript.set_level("intermediate")
 	finish("enemy overhaul tests")
 
@@ -56,6 +58,19 @@ func rig(walls := true) -> void:
 	var camp_units: Dictionary = village_data.camps.units
 	for id in camp_units:
 		army.defs[str(id)] = Dictionary(camp_units[id]).duplicate(true)
+
+
+## Map objects are their own defs in the game (map_objects.gd); a rig needs them
+## so a whole save loads without "unknown type" warnings.
+func register_objects() -> void:
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/objects.json"))
+	if not d is Dictionary:
+		return
+	for type in d.get("objects", {}):
+		var o: Dictionary = d.objects[type]
+		army.defs["obj_" + str(type)] = {"name": str(o.get("name", type)), "side": "neutral",
+			"hp": int(o.get("hp", 10)), "damage": 0, "range": 0, "cooldown": 1, "speed": 0,
+			"aggro": 0, "static": true, "sprite": ""}
 
 
 func walk(seconds: float) -> int:
@@ -250,10 +265,78 @@ func _test_raid_mix() -> void:
 	check(main.raids.faction_party_kinds(2) == ["zombie", "zombie"],
 		"a settlement that names only `unit` still sends that kind (%s)" % str(main.raids.faction_party_kinds(2)))
 	main.raids.hostile = saved
+	# An old save: the clan's name in the file is the one it had then, the id is
+	# still `northbarrow`. Loading shows the new name and keeps the clock.
+	var st: Dictionary = main.raids.save_state()
+	st.faction.name = "Northbarrow Clan"
+	st.faction.stage = 2
+	main.raids.load_state(st)
+	check(main.raids.faction_state.name == "Ironjaw Clan",
+		"an old save's clan name comes back as the Ironjaw Clan (%s)" % main.raids.faction_state.name)
+	check(str(main.raids.faction_state.id) == "northbarrow" and int(main.raids.faction_state.stage) == 2,
+		"while its internal id and clock carry on (%s, stage %d)"
+		% [str(main.raids.faction_state.id), int(main.raids.faction_state.stage)])
 	BotsScript.set_level("intermediate")
 	main.free()
 	Village.forced = -1
 	await frames(2)
+
+
+# --- old saves ----------------------------------------------------------------------
+
+## Every real save in tests/fixtures/ that holds a Burrowling: after a load no
+## unit has that kind, and each cave guard came back as a Zombie where it stood.
+func _test_fixture_loads() -> void:
+	var checked := 0
+	for f in DirAccess.get_files_at(FIX):
+		var name := str(f)
+		if not name.ends_with(".json"):
+			continue
+		var r := SaveGame.read(FIX + name)
+		if not r.get("ok", false):
+			continue
+		var saved: Array = Array(r.state.get("army", {}).get("units", []))
+		var old: Array = saved.filter(func(u): return str(u.get("kind", "")) == "burrowling")
+		if old.is_empty():
+			continue
+		checked += 1
+		rig()
+		register_objects()
+		army.load_state(r.state.army)
+		check(army.units.all(func(u): return str(u.kind) != "burrowling"),
+			"%s: no unit of kind burrowling after a load" % name)
+		var wrong: Array = []
+		for o in old:
+			var u: Dictionary = army.get_unit(int(o.uid))
+			var want := "zombie" if str(o.get("cave", "")) != "" else "orc"
+			if u.is_empty() or str(u.kind) != want or u.pos != o.pos:
+				wrong.append("%s->%s" % [o.uid, str(u.get("kind", "gone"))])
+		check(wrong.is_empty(), "%s: all %d Burrowlings guard their cave as a Zombie in place (%s)"
+			% [name, old.size(), str(wrong)])
+	check(checked >= 3, "three or more fixtures with a Burrowling were loaded (%d)" % checked)
+
+
+## A Burrowling that was not guarding a cave (no cave field) was a raider, and
+## becomes the Orc Warrior that raids now.
+func _test_legacy_kind() -> void:
+	rig()
+	var state := {"units": [
+		{"uid": 1, "kind": "burrowling", "side": "enemy", "hp": 10, "max_hp": 10,
+			"pos": Vector2(152, 152), "cave": "", "home": Vector2i(9, 9), "order": "idle",
+			"path": [], "waypoints": []},
+		{"uid": 2, "kind": "burrowling", "side": "enemy", "hp": 5, "max_hp": 10,
+			"pos": Vector2(40, 40), "cave": "hollow", "home": Vector2i(2, 2), "order": "idle",
+			"path": [], "waypoints": []}], "projectiles": [], "next_uid": 3, "next_party": 1, "time": 0.0}
+	army.load_state(state)
+	var raider: Dictionary = army.get_unit(1)
+	var guard: Dictionary = army.get_unit(2)
+	check(str(raider.get("kind", "")) == "orc" and raider.pos == Vector2(152, 152),
+		"a saved Burrowling with no cave comes back as an Orc Warrior where it stood (%s)" % str(raider.get("kind", "")))
+	check(int(raider.hp) == 12 and int(raider.max_hp) == 12, "at the Orc Warrior's 12/12 HP (%d/%d)" % [raider.hp, raider.max_hp])
+	check(str(guard.get("kind", "")) == "zombie" and guard.pos == Vector2(40, 40) and str(guard.cave) == "hollow",
+		"a saved Burrowling guarding a cave comes back as a Zombie there (%s)" % str(guard.get("kind", "")))
+	check(int(guard.hp) == 9 and int(guard.max_hp) == 18,
+		"keeping its share of HP: 5/10 -> %d/%d" % [guard.hp, guard.max_hp])
 
 
 # --- the live game ------------------------------------------------------------------

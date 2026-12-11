@@ -5033,3 +5033,24 @@ reproduced exactly.
   test_research 56, test_auto_defend 11, test_soldier_levels 55, test_maps 32,
   test_big_map 123, test_review 46, test_hostiles 30, test_tech_tree 125,
   test_wall_hold 22, test_impress 104, test_raids 42, all 0 failed.
+
+### Step 5: old saves come back as the units that do those jobs now
+
+- `army.gd LEGACY_KINDS` + `_migrate_legacy_unit`: a loaded unit of kind
+  `burrowling` becomes `zombie` when its `cave` is not empty (a cave guard) and
+  `orc` otherwise (a raider). Position, orders, path and waypoints are kept; its
+  share of HP is kept on the new unit's max (5/10 -> 9/18), and `base_hp` /
+  `max_hp` come from the new def x the difficulty (and the land's `mult`), as a
+  fresh spawn would. No save version bump: `SaveGame.VERSION` stays 14 and the
+  old fixtures load as before.
+- `raids.gd load_state` no longer restores the faction `name` from the file (it
+  is the data's "Ironjaw Clan"), so a save written as the Northbarrow Clan shows
+  the new name; the id `northbarrow`, the source tile and the clock still load.
+- `tests/test_enemies.gd`: every fixture in `tests/fixtures/` that holds a
+  burrowling (phone_portrait, v7_plain, v7_village_basic) loads with no unit of
+  that kind and each cave guard back as a Zombie in place; a synthetic save
+  covers the "no cave -> Orc Warrior" branch (12/12 HP); an old clan name loads
+  as the Ironjaw Clan with its id and stage. 112 checks.
+- Suites: test_enemies 112/0, test_save 60, test_save_v2 42, test_save_v6 50,
+  test_save_v7 61, test_save_v8 187, test_new_land 36, test_hostiles 30,
+  test_raids 42 and all 10 phone suites, 0 failed.

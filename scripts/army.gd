@@ -1173,6 +1173,32 @@ func save_state() -> Dictionary:
 		"next_uid": _next_uid, "next_party": _next_party, "time": time}
 
 
+## Old saves: before stage E2 of the enemy overhaul every cave guard and every
+## raider was the same `burrowling`. That kind is no longer spawned, so a saved
+## one comes back as the unit that does its job now: the Zombie when it guards a
+## cave (`cave` set), the Orc Warrior otherwise.
+const LEGACY_KINDS := {"burrowling": ["zombie", "orc"]}
+
+
+## Replace a saved unit's old kind with the one that stands in for it today,
+## keeping its place, its share of HP and every order it carries.
+func _migrate_legacy_unit(d: Dictionary) -> void:
+	var rule: Array = LEGACY_KINDS.get(str(d.get("kind", "")), [])
+	if rule.is_empty():
+		return
+	var new_kind := str(rule[0]) if str(d.get("cave", "")) != "" else str(rule[1])
+	if not defs.has(new_kind):
+		return
+	var hp_def := int(defs[new_kind].get("hp", 10))
+	var old_max := maxf(float(d.get("max_hp", hp_def)), 1.0)
+	var ratio := clampf(float(d.get("hp", hp_def)) / old_max, 0.0, 1.0)
+	var new_max := scaled(hp_def, enemy_scale * float(d.get("mult", 1.0)))
+	d["kind"] = new_kind
+	d["base_hp"] = hp_def
+	d["max_hp"] = new_max
+	d["hp"] = clampi(roundi(ratio * new_max), 1, new_max)
+
+
 ## Replace every unit and projectile with the ones in `s` (from save_state).
 func load_state(s: Dictionary) -> void:
 	units.clear()
@@ -1181,6 +1207,7 @@ func load_state(s: Dictionary) -> void:
 	hover_uid = 0
 	for u in s.get("units", []):
 		var d: Dictionary = u
+		_migrate_legacy_unit(d)
 		if not defs.has(str(d.kind)):
 			# Unknown type (edited file, a unit type that no longer exists): leave
 			# it out rather than run it with made-up default stats.
