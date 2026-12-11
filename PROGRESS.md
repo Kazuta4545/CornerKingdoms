@@ -4366,8 +4366,46 @@ and stage 4. `CHECKPOINT.md` lists what is next: settlements stage 5 (a won camp
 buildings over), the map editor's window (stage 2 of 6), and the camp's supply buildings still
 being scenery.
 
+## Raids from four sides (2026-12-11, branch `raids-4sides`)
 
+### Stage 2: every level reaches four sides (in progress)
 
+**Baseline** (`ck-qa/logs/raids-4sides-base/`, tree = `735f890` plus this branch's
+test file): **87 suites, 5615 passed, 0 failed, no `SCRIPT_ERROR`, every rc 0.**
+The gate ran while the new checks were being written, so its
+`test_raids_allsides` line reads 43 passed / 9 failed: that red is exactly the new
+checks below (the intended RED), and the same suite at `735f890` alone is
+**33 passed, 0 failed** (`test_raids_allsides_pristine.log`).
 
+#### Before: sides by level and growth, today's data
 
+`stage 0` / `stage at 90 min` = `min(5400 / progress_every, stage cap)`.
+Stage cap = `min(maximum_party - party_size, ceil((interval - minimum_interval) / interval_step))`:
+Beginner 2, Intermediate 4, Expert 6.
+
+```
+level        growth   stage 0   stage at 90 min
+beginner     0        1         1
+beginner     1        1         1
+beginner     2        2         2
+beginner     3        2         2
+beginner     4        2         2
+beginner     5        2         2
+intermediate 0        1         1
+intermediate 1        1         3
+intermediate 2        2         3
+intermediate 3        3         3
+intermediate 4        3         3
+intermediate 5        3         3
+expert       0        1         1
+expert       1        1         4
+expert       2        2         4
+expert       3        3         4
+expert       4        4         4
+expert       5        4         4
+```
+
+Read: Beginner can never pass 2 sides (`max_sides 2`, `maximum_party 3`), Intermediate
+stops at 3 and so never reaches four, and Expert's fourth side comes from the clock
+(stage 6, ~18 min after the Keep) at growth 1 — the land does not decide it.
 
