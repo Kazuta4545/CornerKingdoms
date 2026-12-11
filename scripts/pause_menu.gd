@@ -31,7 +31,9 @@ const TEXT_COLOR := Color("f4efe2")   # palette white
 const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
 const TITLE_COLOR := Color("e6bf3e")  # palette gold2
 const DIM := Color(0.06, 0.04, 0.08, 0.55)
-const BUTTON_W := 72
+## 84 holds the widest button text in Pixelify Sans 10 ("Click to confirm" 78 px plus
+## the 2 px margins); it was 72 for the old 8 px font. The start screen matches it.
+const BUTTON_W := 84
 const SLIDER_STEP := 5
 
 var settings: SettingsStore
@@ -368,7 +370,7 @@ func press_load(slot: String) -> void:
 		refresh_saves()
 		_armed = slot
 		(load_auto_button if slot == SaveGame.AUTO else load_button).text = "Click to confirm"
-		set_message("Click again to load (this game is lost)")
+		set_message("Click again: this game is lost")   # two lines in Pixelify Sans 10
 		return
 	_armed = ""
 	refresh_saves()

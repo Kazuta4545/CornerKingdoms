@@ -16,7 +16,9 @@ signal start_pressed(id: String)
 const UiKit := preload("res://scripts/ui_kit.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const UI_DIR := "res://assets/sprites/ui/"
-const WIDTH := 212
+## 236 (was 212): the widest locked row, "Needs Better Farms + Lookouts", is 156 px in
+## Pixelify Sans 10 and the text column is WIDTH - 80.
+const WIDTH := 236
 const ROW_H := 18
 const RIGHT_W := 50
 const COL_BAR_BG := Color("1a1420")

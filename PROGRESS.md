@@ -4802,20 +4802,71 @@ buildings are drawn in id order, not by position) and the same in `trees.gd`, an
 semi-transparent pixels, so a baked translucent shadow is not an option. To confirm in
 game on all three maps.
 
+### Jamie's answers (2026-12-11)
+
+- Merge and push: done. `main` fast-forwarded to `da8e88f` and pushed.
+- Download Pixelify Sans: yes (done, step 2 below).
+- In-place wall upgrade: **queued** as a Hermes job after construction (both touch
+  building placement). Listed in `C:\Users\jamie\prompts\ck-armies-raids\00-PLAN.md` (row W)
+  and the passover file.
+- Expert sides: **smooth it**, 1-2-3-4 like Intermediate (done, `0484e62`).
+
+### Expert sides smoothed (`0484e62`)
+
+`data/bots.json` Expert `sides` 3 -> 2: Expert now gains one side per growth, four at growth
+3, exactly like Intermediate; Expert stays harder through its parties (9 raiders every 54 s
+at 5000 s, against Intermediate's 6 every 102 s). `test_raids_allsides`, on purpose:
+`FOUR_SIDES_AT` expert 2 -> 3; "expert overwhelms" asks for at least Intermediate's sides
+(they are equal at growth 1 by design) and a new check pins Expert's two sides there.
+56 passed, 0 failed; `test_bots` 34/0, `test_raids` 42/0, `test_hostiles` 30/0,
+`test_settlement_build` 35/0.
+
+### Step 2: Pixelify Sans (`cb0aa55`)
+
+- Files: `assets/fonts/pixelify_sans/PixelifySans-Variable.ttf` (79,160 bytes, from
+  `github.com/google/fonts` `ofl/pixelifysans/PixelifySans[wght].ttf`) and its `OFL.txt`
+  (4,488 bytes). Credited in README, which now says the font is the one non-CC0 file.
+- Import: antialiasing off, hinting normal, subpixel positioning off.
+  `project.godot` `gui/theme/custom_font` = `pixelify_ui.tres`, a FontVariation with
+  `spacing_top = -1`. That sets `ThemeDB.fallback_font` too, so `grid_view` and
+  `float_text`, which draw text themselves, use it without a code change.
+- Size: the font is drawn on a grid of about 91 units per 1000 (1/11 em), so 10 and 11
+  put every stroke on whole pixels (7 px capitals); 8 and 9 lose strokes (e reads as o,
+  B as G). 10 is the narrower: `UiKit.FONT_SIZE = 10`, and every other size constant
+  (pause menu, start screen, toolbar, float text, grid labels, HUD, people and research
+  panels) now reads it. The portrait start screen uses 11 (was 12, which is off the grid).
+- Height: the font is 13 px tall at 10 px; the trim makes it 12, exactly what Open Sans 8
+  was, so the phone deck's 2-line status (25 px) and info (24 px) boxes still hold two lines.
+- Width: about a quarter wider than Open Sans 8. What had to move, each on purpose:
+  - quest `wood` title "Storehouse + Woodcutter" -> "Chop and store wood": the old title
+    with "10/10" was 153 px in a 134 px line. `test_tutorial_quests` checks follow it.
+  - people panel: the Auto skin 22 -> 28 px and Always 48 -> 58 px ("Always OFF" is 53 px);
+    the Always tooltips lost a word to fit the 204 px info line. `test_auto_jobs`'s
+    "drawn as before" sizes follow.
+  - `test_phone_deck`'s stand-in two-line hint is one phrase shorter (three lines in the
+    wider font). The real touch hints are checked by `test_phone_text`, which passed as is.
+  - `test_start_screen`'s desktop look reads `UiKit.FONT_SIZE` instead of 8.
+  - Found by the full gate (`passover-1211-font`: 5705 passed, 4 failed), fixed in the
+    next commit: the desire panel 200 -> 224 px (`data/desire_banner.json`, it was 108 px
+    tall, over its 100); pause menu and start screen buttons 72 -> 84 px ("Click to
+    confirm" widened the menu between the two Load clicks) and the confirm message is
+    now "Click again: this game is lost" (two lines); the research panel 212 -> 236 px
+    ("Needs Better Farms + Lookouts" is 156 px). `test_start_screen` 72 x 13 -> 84 x 13.
+- Tried and dropped: a 1 px narrower space. Words ran together ("noslots:builda Farm").
+- Desktop status line: it is one clipped line, as before; the start hint "Place your Keep
+  (free). Arrows/WASD scroll." now loses its last character to the toolbar icons.
+- Before and after screenshots (real window): `C:\Users\jamie\prompts\ck-armies-raids\font-shots\`
+  (`before/`, `after/`, `cmp_*.png`). The repo's own screenshots were left as they were.
+- **For Jamie:** in Pixelify Sans, 5 looks like S ("256" reads "2S6"), Z like 2, and B is
+  rounded on the left. Google's own preview draws them the same, so it is the design.
+
 ### Next
 
-1. Jamie's OK to fast-forward `main` to this branch and push.
-2. Font: Pixelify Sans from `github.com/google/fonts`, `ofl/pixelifysans/`:
-   `PixelifySans[wght].ttf` (79,160 bytes) and `OFL.txt` (4,488 bytes). Download needs
-   Jamie's OK.
-3. Highlights and shadows, buildings first.
+1. Jamie's OK to push `0484e62` (Expert) and `cb0aa55` (font) to `main`.
+2. Step 3, highlights and shadows: buildings first. Runtime shadow pass (see "Shadow fix,
+   first look" above), then lit top-left edges, shaded bottom-right sides.
 
 ### Questions for Jamie
 
-- Merge to `main` and push?
-- Download Pixelify Sans (the two files above)?
-- Add an in-place wall upgrade (wood -> stone, keep the tile and its damage, pay the
-  difference) to the queue? Today it is demolish (2 wood back) and rebuild.
-- Expert now jumps from 1 side to 3 at the first expansion: the brief's "one extra side
-  per growth" could not hold with "Expert 4 at growth 2", since growth 0 is always one
-  side. Fine as is?
+- Push the Expert change and the font to `main`?
+- Keep Pixelify Sans with its 5/S and Z/2 look-alikes?

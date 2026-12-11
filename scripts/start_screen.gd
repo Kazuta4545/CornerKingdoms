@@ -31,7 +31,7 @@ const Layout := preload("res://scripts/phone_layout.gd")
 const FONT_SIZE := UiKit.FONT_SIZE
 const TITLE_COLOR := Color("e6bf3e")   # palette gold2
 const DIM := Color(0.06, 0.04, 0.08, 0.85)
-const BUTTON_W := 72
+const BUTTON_W := 84               ## the pause menu's width (see pause_menu.gd)
 const BUTTON_H := 13
 const PORTRAIT_W := 152               ## content width in the portrait layout
 ## game px (readable on the 4 test phones). Pixelify Sans: 11 is its exact 1:1 pixel
