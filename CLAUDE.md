@@ -8,11 +8,13 @@ repo. Start here, then read the two documents below.
 
 ## Read these, in this order
 
-1. `CHECKPOINT.md` — current state of the world: what shipped, the live build hashes,
+1. `PASSOVER.md` — the mid-progress prompt: what is in flight, what is red on
+   purpose, the exact gate loop, and the order of work. Written to be read cold.
+2. `CHECKPOINT.md` — current state of the world: what shipped, the live build hashes,
    what is red and why, and what is next. It is a snapshot, not a log.
-2. `PROGRESS.md` — the long history, one section per change, stating what was verified
+3. `PROGRESS.md` — the long history, one section per change, stating what was verified
    and what was not. Grep it for a feature before redoing work.
-3. `docs/SETTLEMENTS_PLAN.md` and `docs/MAP_EDITOR_PLAN.md` — the two active plans.
+4. `docs/SETTLEMENTS_PLAN.md` and `docs/MAP_EDITOR_PLAN.md` — the two active plans.
 
 `CHECKPOINT.md` was written on Jamie's Windows machine and quotes local paths
 (`C:\Users\jamie\...`, `../tools/godot/...`). In a cloud container only the
