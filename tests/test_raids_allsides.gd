@@ -305,6 +305,31 @@ func _test_four_sides_schedule() -> void:
 					if int(row[st]) < int(prev[st]):
 						rising = false
 			prev = row
+			# (g) At the design growth, a party of four or more fills all four sides.
+			if g == want:
+				var st4 := -1
+				for st in range(0, at90 + 1):
+					if int(row[st]) >= 4:
+						main.raids.faction_state.stage = st
+						if main.raids._faction_party_size() >= 4:
+							st4 = st
+							break
+				check(st4 >= 0, "%s: growth %d reaches four sides with a party of four by minute 90 (%s)"
+					% [level, want, "no such stage" if st4 < 0 else "stage %d" % st4])
+				if st4 >= 0:
+					main.raids.faction_state.stage = st4
+					var n4: int = main.raids._faction_party_size()
+					for old in main.raids.raiders().duplicate():
+						main.army.remove_unit(old)
+					var sent: bool = main.raids.send_faction_party()
+					var sides: Array = main.raids.faction_state.get("last_sides", [])
+					var per := {}
+					for u in main.raids.raiders().filter(func(u): return not u.has("raid_from_cave")):
+						var k := int(u.get("raid_side", -1))
+						per[k] = int(per.get(k, 0)) + 1
+					check(sent and sides.size() == 4 and per.size() == 4 and int(per.values().min()) >= 1,
+						"%s growth %d, stage %d: %d raiders put at least one on every one of the four sides %s"
+						% [level, want, st4, n4, str(per)])
 		check(first4 == want, "%s: four sides are first possible at growth %d (design), got %d"
 			% [level, want, first4])
 		check(at0_at_4 == 4, "%s: at growth %d the land alone gives four sides (stage 0: %d)"
@@ -312,28 +337,5 @@ func _test_four_sides_schedule() -> void:
 		check(early, "%s: no stage brings four sides before growth %d" % [level, want])
 		check(rising, "%s: sides never drop as the land grows" % level)
 		check(fair, "%s: no raid asks for more sides than it has raiders, and every side is distinct" % level)
-		# (g) A party of four or more fills all four sides, at the design growth.
-		var st4 := -1
-		for st in range(0, at90 + 1):
-			main.raids.faction_state.stage = st
-			if main.raids._faction_sides() >= 4 and main.raids._faction_party_size() >= 4:
-				st4 = st
-				break
-		check(st4 >= 0, "%s: growth %d reaches four sides with a party of four by minute 90 (%s)"
-			% [level, want, "no such stage" if st4 < 0 else "stage %d" % st4])
-		if st4 >= 0:
-			main.raids.faction_state.stage = st4
-			var n4: int = main.raids._faction_party_size()
-			for old in main.raids.raiders().duplicate():
-				main.army.remove_unit(old)
-			var sent: bool = main.raids.send_faction_party()
-			var sides: Array = main.raids.faction_state.get("last_sides", [])
-			var per := {}
-			for u in main.raids.raiders().filter(func(u): return not u.has("raid_from_cave")):
-				var k := int(u.get("raid_side", -1))
-				per[k] = int(per.get(k, 0)) + 1
-			check(sent and sides.size() == 4 and per.size() == 4 and int(per.values().min()) >= 1,
-				"%s: %d raiders put at least one on every one of the four sides %s"
-				% [level, n4, str(per)])
 		main.queue_free()
 		await frames(2)

@@ -4368,7 +4368,7 @@ being scenery.
 
 ## Raids from four sides (2026-12-11, branch `raids-4sides`)
 
-### Stage 2: every level reaches four sides (in progress)
+### Stage 2: every level reaches four sides (done, `ab177c0` + `fd3aa60`)
 
 **Baseline** (`ck-qa/logs/raids-4sides-base/`, tree = `735f890` plus this branch's
 test file): **87 suites, 5615 passed, 0 failed, no `SCRIPT_ERROR`, every rc 0.**
@@ -4455,9 +4455,12 @@ Intermediate 2-3-4, Expert 3-4) and never drops.
 | | `sides_growth` | 3 | 1 |
 | `data/bots.json` Expert | `sides` | (inherited 1) | 3 |
 | | `sides_every` | 2 | 7 |
-| `sides_growth` (base, Expert) | | 1 | 1 (unchanged) |
-| `sides_every` (Beginner), `max_sides` (Expert), party sizes other than
-Beginner's ceiling, `raid_side_distance`, `progress_every`, intervals | | unchanged | |
+
+Plain `sides_growth` is 1 on every level (Expert's and the base's 1 is unchanged,
+Beginner's 3 drops to 1). Nothing else in either file moved: `sides_every` on Beginner
+(4), `max_sides` on Expert (4), every party size except Beginner's ceiling, every
+interval, `progress_every`, `raid_side_distance` and the built-wall bonus keys are as
+they were.
 
 Beginner's `maximum_party` 3 -> 4 is the smallest ceiling that lets a party of four
 fill four sides (a raid never uses more sides than it has raiders).
@@ -4492,3 +4495,59 @@ so no stage reachable by minute 90 adds a side at any growth level.
   asks for more sides than it has raiders. **New (g)**: at that growth a party of four
   puts at least one raider on each of the four sides.
 
+#### Full gate after the change
+
+`ck-qa/logs/raids-4sides-final2/` (re-run after the last test edit; the earlier
+`raids-4sides-final/` gave the same totals): **87 suites, 5637 passed, 0 failed, no
+`SCRIPT_ERROR`, every rc 0.** Against the baseline's **87 suites, 5615 passed, 0
+failed** (the baseline run's own 9 red lines were the new checks before the data
+moved, and `test_raids_allsides` grew 33 -> 55 checks).
+
+Not verified here: a played game by hand, the export/zip/web build (not rebuilt, as
+the stage says), and a bare wood-only town at growth 4-5 - the side spawn tiles come
+from `raids.side_spawn_tiles()`, and a side whose whole band is walled (a wall is a
+building, so never a free spawn tile) is skipped and simply not recorded in
+`last_sides` rather than failing the raid. Worth watching when walls start covering a
+whole side.
+
+
+#### Sim check (not suites, run once each)
+
+- `tests/north_raid_sim.gd`: **PASS** - raids at 300.1, 438.2, 576.3 and 702.4 s,
+  3/3/4/4 raiders, Keep 150 HP, lowest 148, buildings 10 -> 10. Unchanged by this
+  stage: the sim never grows the land, so it stays at growth 0 (one side, out of
+  the cave), where the old and new data read the same.
+- `tests/raid_sim.gd`: **FAIL**, the known taller-map fixture failure and not this
+  change: the 3 cave raiders are killed 32.5 s after they reach the town with
+  "damage to the target: 0 HP" (the 6 soldiers reach them first). The same run
+  with the two data files checked out at `ab177c0` prints the identical line. Left
+  alone, as the stage says.
+
+### Questions for Jamie
+
+**Can a wooden `wall` be upgraded to `stone_wall` in place? No - the player must
+demolish it and build again.** Nothing in the tree converts a placed building:
+`grep upgrade scripts/` only finds the Storehouse *save-format* migration
+(`scripts/storehouse_upgrade.gd`, `main.gd` on load), which is not a player action.
+
+- Placing on the wall's tile is refused while it stands: `Economy.try_place`
+  (`scripts/economy.gd:242`) -> `check_place` -> `GridModel.can_place`
+  (`scripts/grid_model.gd:75`), which needs every footprint cell `is_free()`, so a
+  stone wall on top of a wooden one returns "Tiles blocked".
+- The only way through is `Economy.try_remove` (`scripts/economy.gd:271`): a wall is
+  removable (`check_remove`, `economy.gd:252` - the type sets no `removable: false`),
+  `GridModel.remove_at` (`grid_model.gd:168`) frees the tile and drops its HP, and
+  `refund_for` gives back `floor(cost x refund_fraction)` = floor(5 wood x 0.5) =
+  **2 wood** (`data/buildings.json` economy.refund_fraction 0.5). The stone wall then
+  costs 2 stone and needs the `stone_walls` tech (`data/techs.json`, tier 2, 30 wood +
+  50 stone, 60 s; until then `Research.building_lock`,
+  `scripts/research.gd:83`, shows "Research Stone Walls").
+- The rebuilt wall comes back at full HP (70), not at the wooden wall's damaged HP:
+  HP is per new building id (`scripts/building_hp.gd`), so every rebuild is also a
+  free repair.
+
+So "keep upgrading walls on every side" **needs a new feature** if Jamie wants the
+tile to keep its place, its damage and its identity: an in-place upgrade (pay the
+difference in cost, keep the cell, optionally keep the HP fraction). Today it is a
+demolish + rebuild click on every segment, and the town loses 3 of each wall's 5
+wood. Report only - nothing changed here.
