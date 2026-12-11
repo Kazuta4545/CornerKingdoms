@@ -71,11 +71,11 @@ func test_values() -> void:
 func test_default(main: Node) -> void:
 	main.caves.tick(0.0)
 	var foes: Array = main.army.enemies()
-	var bh := int(units_data.units.burrowling.hp)
+	var bh := int(units_data.units.zombie.hp)
 	check(foes.size() > 0 and foes.all(func(u): return u.hp == bh and u.max_hp == bh and u.base_hp == bh),
-		"100 %%: Burrowlings have the data's %d HP" % bh)
+		"100 %%: Zombies have the data's %d HP" % bh)
 	check(main.army.enemy_scale == 1.0, "100 %: scale 1.0")
-	check(main.army.damage_of(foes[0]) == int(units_data.units.burrowling.damage), "100 %: Burrowling damage from data")
+	check(main.army.damage_of(foes[0]) == int(units_data.units.zombie.damage), "100 %: Zombie damage from data")
 	var sold: Array = main.army.spawn_party("melee", 3, Vector2i(24, 20))
 	check(sold.all(func(u): return u.max_hp == int(units_data.units.melee.hp) and not u.has("base_hp")),
 		"soldiers untouched (no base_hp, data HP)")
@@ -88,42 +88,42 @@ func test_live_change(main: Node) -> void:
 	var a: Dictionary = foes[0]
 	var b: Dictionary = foes[1]
 	var c: Dictionary = foes[2]
-	army.damage(a, 3)    # 7/10
-	army.damage(c, 9)    # 1/10
+	army.damage(a, 6)     # 12/18
+	army.damage(c, 14)    # 4/18
 	main.set_difficulty(150)
-	check(a.max_hp == 15 and a.hp == 11, "150 %%: hurt 7/10 -> %d/%d (keeps its share, rounded)" % [a.hp, a.max_hp])
-	check(b.max_hp == 15 and b.hp == 15, "150 %%: full 10/10 -> %d/%d" % [b.hp, b.max_hp])
-	check(c.hp == 2 and c.max_hp == 15, "150 %%: 1/10 -> %d/%d" % [c.hp, c.max_hp])
+	check(a.max_hp == 27 and a.hp == 18, "150 %%: hurt 12/18 -> %d/%d (keeps its share, rounded)" % [a.hp, a.max_hp])
+	check(b.max_hp == 27 and b.hp == 27, "150 %%: full 18/18 -> %d/%d" % [b.hp, b.max_hp])
+	check(c.hp == 6 and c.max_hp == 27, "150 %%: 4/18 -> %d/%d" % [c.hp, c.max_hp])
 	check(army.enemies().all(whole), "every enemy: whole numbers, 1 <= hp <= max")
-	check(army.hp_text(a) == "11/15", "cur/max text '%s'" % army.hp_text(a))
-	check(army.damage_of(a) == 3, "150 %%: Burrowling hits for 3 (%d)" % army.damage_of(a))
+	check(army.hp_text(a) == "18/27", "cur/max text '%s'" % army.hp_text(a))
+	check(army.damage_of(a) == 3, "150 %%: Zombie hits for 3 (%d)" % army.damage_of(a))
 	var s: Dictionary = army.soldiers()[0]
 	check(s.max_hp == 12 and s.hp == 12 and army.damage_of(s) == 3, "soldiers unchanged at 150 %")
 	# A real hit at 150 %.
 	var hp0: int = s.hp
 	army._attack(a, s)
-	check(s.hp == hp0 - 3, "a Burrowling hit really takes 3 HP at 150 %% (%d -> %d)" % [hp0, s.hp])
+	check(s.hp == hp0 - 3, "a Zombie hit really takes 3 HP at 150 %% (%d -> %d)" % [hp0, s.hp])
 	# Down to 50 %.
 	main.set_difficulty(50)
-	check(a.max_hp == 5 and a.hp == 4, "50 %%: 11/15 -> %d/%d" % [a.hp, a.max_hp])
-	check(c.max_hp == 5 and c.hp == 1, "50 %%: 2/15 -> %d/%d (never below 1)" % [c.hp, c.max_hp])
-	check(army.damage_of(a) == 1, "50 %%: Burrowling hits for 1 (%d)" % army.damage_of(a))
+	check(a.max_hp == 9 and a.hp == 6, "50 %%: 18/27 -> %d/%d" % [a.hp, a.max_hp])
+	check(c.max_hp == 9 and c.hp == 2, "50 %%: 6/27 -> %d/%d" % [c.hp, c.max_hp])
+	check(army.damage_of(a) == 1, "50 %%: Zombie hits for 1 (%d)" % army.damage_of(a))
 	check(army.enemies().all(whole), "50 %: every enemy whole, 1 <= hp <= max")
 	main.set_difficulty(75)
-	check(army.damage_of(a) == 2 and a.max_hp == 8, "75 %%: damage %d, max %d" % [army.damage_of(a), a.max_hp])
+	check(army.damage_of(a) == 2 and a.max_hp == 14, "75 %%: damage %d, max %d" % [army.damage_of(a), a.max_hp])
 	# Back to 100 %: the data's max again.
 	main.set_difficulty(100)
-	check(army.enemies().all(func(u): return u.max_hp == 10 and whole(u)), "back at 100 %: max 10 for all")
-	check(b.hp == 10, "a full enemy is full again (%d)" % b.hp)
-	# New wave at 200 %: spawns with 20 HP.
+	check(army.enemies().all(func(u): return u.max_hp == 18 and whole(u)), "back at 100 %: max 18 for all")
+	check(b.hp == 18, "a full enemy is full again (%d)" % b.hp)
+	# New wave at 200 %: spawns with 36 HP.
 	main.set_difficulty(200)
 	var den: Dictionary = main.caves.get_cave("den")
 	for u in army.enemies().filter(func(x): return x.cave == "den"):
 		army.kill(u)
 	main.caves.tick(10.0)
 	var fresh: Array = army.enemies().filter(func(x): return x.cave == "den")
-	check(den.wave == 2 and fresh.size() == 4 and fresh.all(func(u): return u.max_hp == 20 and u.hp == 20 and u.base_hp == 10),
-		"a new wave at 200 %% spawns with 20/20 HP (%d foes)" % fresh.size())
+	check(den.wave == 2 and fresh.size() == 4 and fresh.all(func(u): return u.max_hp == 36 and u.hp == 36 and u.base_hp == 18),
+		"a new wave at 200 %% spawns with 36/36 HP (%d foes)" % fresh.size())
 	check(fresh.size() == int(den.waves[1]), "enemy count not changed by difficulty")
 	main.set_difficulty(100)
 
@@ -199,7 +199,7 @@ func test_save_at_other_difficulty(main: Node) -> void:
 	for u in r.state.army.units:
 		if u.uid == foe.uid:
 			saved_hp = u.hp
-	check(saved_hp == foe.hp and foe.max_hp == 10, "the save holds the enemy at %d/10" % saved_hp)
+	check(saved_hp == foe.hp and foe.max_hp == 18, "the save holds the enemy at %d/18" % saved_hp)
 	main.settings.difficulty = 150
 	main.settings.save()
 	main.process_mode = Node.PROCESS_MODE_DISABLED
@@ -208,8 +208,8 @@ func test_save_at_other_difficulty(main: Node) -> void:
 	root.add_child(nm)
 	var f2: Dictionary = nm.army.get_unit(foe.uid)
 	check(nm.settings.difficulty == 150 and nm.army.enemy_scale == 1.5, "loaded game uses today's slider (150 %)")
-	check(f2.max_hp == 15 and f2.hp == clampi(roundi(saved_hp / 10.0 * 15.0), 1, 15),
-		"a %d/10 enemy from the save is %d/%d at 150 %%" % [saved_hp, f2.hp, f2.max_hp])
+	check(f2.max_hp == 27 and f2.hp == clampi(roundi(saved_hp / 18.0 * 27.0), 1, 27),
+		"a %d/18 enemy from the save is %d/%d at 150 %%" % [saved_hp, f2.hp, f2.max_hp])
 	check(nm.army.enemies().all(whole), "all loaded enemies whole numbers")
 	nm.queue_free()
 	await frames(2)

@@ -357,7 +357,7 @@ func test_stats(main: Node) -> void:
 	var door: Dictionary = w.army.get_unit(w.door_uid)
 	check(door.max_hp == int(data.units.door.hp) and door.get("static", false), "door HP %d from data, it never moves" % door.max_hp)
 	check(w.army.hp_text(boss) == "%d/%d" % [boss.max_hp, boss.max_hp], "HP text 'cur/max' like every unit")
-	check(int(data.units.skeleton.hp) >= 8 and int(data.units.skeleton.hp) <= 12, "skeleton HP in 8-12")
+	check(int(data.units.skeleton.hp) >= 6 and int(data.units.skeleton.hp) <= 12, "skeleton HP in 6-12")
 
 
 func test_light(main: Node) -> void:

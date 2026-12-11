@@ -4995,3 +4995,304 @@ the unit flip fix and these notes.
 ### Questions for Jamie
 
 - None open. (Pixelify Sans: kept, pushed with Jamie's OK, which named the 5/S and Z/2 look.)
+
+
+## Enemy overhaul, stage E2: orcs raid, zombies guard the caves, skeletons get faster
+
+Branch `enemies-e2` (from `456a7f9` = main `129ba31` + the E1 sprites). The
+brief: `C:\Users\jamie\prompts\ck-enemies\E2-orcs-zombies.md`.
+
+### Step 1: baseline gate
+
+Import ran clean in the new worktree; the full gate on the untouched tree
+(`ck-qa/logs/enemies-e2-baseline`): **87 suites, 5709 passed, 0 failed,
+SCRIPT_ERROR 0**, every rc 0. The brief's baseline (`9cfca10`: 87 / 5709 / 0)
+reproduced exactly.
+
+### Step 2: an archer raider hits buildings only from `building_range`
+
+- `army.gd building_range_of(u)`: a unit's `building_range` when its data has one,
+  else its `range`. Used where a unit hits a *building*: the in-range test in
+  `_think_raider`, the wall siege (`_siege_wall`), and `building_approach_tile`
+  (so the archer walks up to the wall instead of stopping 4 tiles short of the
+  house behind it). Soldier combat still uses `range`, so an archer raider
+  shoots a man 4.5 tiles away. Every other unit has no `building_range` and is
+  unchanged.
+- `_think_raider`: `dest == NONE` (no free tile to stand on at all, which is what
+  a house inside a closed ring now gives an archer) counts as sealed, so it
+  picks a wall and breaks it after `BREACH_AFTER` instead of walking away.
+  Before this, only a *partly* reachable route was "sealed".
+- `tests/test_enemies.gd` (new): an archer raider outside a closed wall ring
+  never touches the House inside it but damages a wall section, and shoots a
+  soldier 4 tiles away; a target with no walkable route makes it leave after
+  20 s instead of freezing. Seen red first (house 0/40 at the time).
+- Suites: test_enemies 9/0, test_walls 48, test_wall_hold 22,
+  test_wall_archers_safe 20, test_army 77, test_attack_unreachable 8,
+  test_army_route 26, test_hostiles 30, all 0 failed.
+
+### Step 3: the new unit types and the orc raid mix
+
+- `data/units.json`: `orc` "Orc Warrior" 12 HP / 4 damage / range 1.5 /
+  1.4 s / speed 18 / aggro 4.0 / sprite `orc`; `orc_archer` "Orc Archer" 8 / 3 /
+  4.5 / 1.8 s / 18 / aggro 5.5 / sprite `orc_archer`, arrow at speed 100,
+  `building_range` 1.5; `zombie` "Zombie" 18 / 2 / 1.5 / 1.4 s / 12 / aggro 4.0 /
+  sprite `zombie`. The `burrowling` def stays with a `_note` (no longer spawned;
+  the suites use it as a stand-in).
+- `data/hostile_settlements.json`: faction "Northbarrow Clan" -> "Ironjaw Clan",
+  `"unit": "burrowling"` -> `"units": ["orc", "orc", "orc_archer"]`.
+- `raids.gd faction_party_kinds(n)`: raider `i` is `units[i % size]`; a party of
+  3 is two warriors and an archer, a party of 1 a warrior. The older single
+  `unit` key is still read when `units` is missing (`data/bots.json` names no
+  unit, so no level overrides the mix), and its code fallback is now `orc`.
+- Suites: test_enemies 53/0, test_hostiles 30, test_raids 42,
+  test_raids_allsides 56, test_bots 34, test_big_map 123, test_finish_walls 16,
+  test_neutral_camps 57, test_tech_tree 125, test_impress 104, test_review 46,
+  test_wall_hold 22, test_maps 32, all 0 failed.
+
+### Step 4: zombies guard the caves, orcs hold the camps, skeletons are quick
+
+- `data/caves.json`: `"enemy"` burrowling -> zombie; `raid_source.name`
+  "North Burrow" -> "Black Crag" (id `north_burrow` kept: saves use it).
+  `caves.gd`'s code fallbacks follow (zombie, "Black Crag").
+- `data/village.json` camps (ids kept: saves use them): `camp_melee`
+  "Camp Spear" 3 dmg / 1.1 s / speed 16 / sprite `camp_melee` -> "Orc Guard"
+  4 dmg / 1.4 s / speed 18 / sprite `orc` (HP 12, range 1.5, aggro 4.0, side
+  neutral unchanged); `camp_ranged` "Camp Slinger" 2 dmg / 1.5 s / speed 16 /
+  sprite `camp_ranged` -> "Orc Lookout" 3 dmg / 1.8 s / speed 18 / sprite
+  `orc_archer` (HP 8, range 4.5, aggro 5.5, arrow at 100, side neutral
+  unchanged).
+- `data/dungeons.json`: Skeleton 10 HP / 1.2 s / speed 20 -> 7 / 1.0 / 26;
+  Bone Caller 8 / 1.8 / 18 -> 6 / 1.6 / 22. Damage, range, min_range, aggro
+  unchanged; the per-level scaling is untouched.
+- `tests/test_difficulty.gd` follows the cave guard now being a Zombie: the
+  whole suite was written around a 10 HP / 2 damage enemy, so the numbers
+  became 18 HP / 2 damage (100 %), 27/36 HP at 150 %/200 %, 9 HP at 50 %,
+  14 at 75 %, and the hurt values were chosen even so the shares stay whole
+  (12/18 -> 18/27, 4/18 -> 6/27). No rule changed, only the unit's numbers.
+- `tests/test_neutral_camps.gd _test_scaling`: the old check
+  `damage_of(g) == roundi(3 * 1.5) or g.kind == "camp_ranged"` pinned the
+  Spear's 3 damage (and passed on the ranged branch by luck). It now pins an
+  Orc Guard: 4 damage at 100 %, 4 x 1.5 = 6 at 150 %.
+- `tests/test_dungeon.gd`: the sanity range "skeleton HP in 8-12" -> "6-12"
+  (the design makes the Skeleton 7 HP).
+- `tests/test_army.gd`: the sanity range "small whole-number HP (6-15)" ->
+  "(6-20)" (the Zombie is 18 HP).
+- `tests/test_enemies.gd`: the camp guards' data and numbers, the skeleton and
+  Bone Caller numbers, the Black Crag name, and the live game (a fresh cave's
+  wave is Zombies; a camp's 3 + 3 guards are orcs / orc archers at 12 and
+  8 HP). 99 checks.
+- Suites: test_enemies 99/0, test_difficulty 49, test_neutral_camps 58,
+  test_dungeon 155, test_new_land 36, test_sfx 159, test_army 77,
+  test_research 56, test_auto_defend 11, test_soldier_levels 55, test_maps 32,
+  test_big_map 123, test_review 46, test_hostiles 30, test_tech_tree 125,
+  test_wall_hold 22, test_impress 104, test_raids 42, all 0 failed.
+
+### Step 5: old saves come back as the units that do those jobs now
+
+- `army.gd LEGACY_KINDS` + `_migrate_legacy_unit`: a loaded unit of kind
+  `burrowling` becomes `zombie` when its `cave` is not empty (a cave guard) and
+  `orc` otherwise (a raider). Position, orders, path and waypoints are kept; its
+  share of HP is kept on the new unit's max (5/10 -> 9/18), and `base_hp` /
+  `max_hp` come from the new def x the difficulty (and the land's `mult`), as a
+  fresh spawn would. No save version bump: `SaveGame.VERSION` stays 14 and the
+  old fixtures load as before.
+- `raids.gd load_state` no longer restores the faction `name` from the file (it
+  is the data's "Ironjaw Clan"), so a save written as the Northbarrow Clan shows
+  the new name; the id `northbarrow`, the source tile and the clock still load.
+- `tests/test_enemies.gd`: every fixture in `tests/fixtures/` that holds a
+  burrowling (phone_portrait, v7_plain, v7_village_basic) loads with no unit of
+  that kind and each cave guard back as a Zombie in place; a synthetic save
+  covers the "no cave -> Orc Warrior" branch (12/12 HP); an old clan name loads
+  as the Ironjaw Clan with its id and stage. 112 checks.
+- Suites: test_enemies 112/0, test_save 60, test_save_v2 42, test_save_v6 50,
+  test_save_v7 61, test_save_v8 187, test_new_land 36, test_hostiles 30,
+  test_raids 42 and all 10 phone suites, 0 failed.
+
+### Step 6: every name the player reads
+
+- `README.md`: "North raids / the Northbarrow Clan lives in the North Burrow" is
+  now two lines: **Enemies** (Zombies guard the caves, Skeletons and Bone
+  Callers hold the dungeons) and **Orc raids** (the **Ironjaw Clan** in the
+  **Black Crag**, parties of **Orc Warriors** and **Orc Archers** that shoot a
+  man from 4.5 tiles but must walk up to a wall, and the neutral camps held by
+  their **Orc Guard** and **Orc Lookout**). "Clear every cave of the land (the
+  North Burrow doesn't count)" -> "(the Black Crag doesn't count)".
+- No player-facing old name is left in `data/*.json` (raids faction, cave
+  `raid_source.name`, camp names, README); the ids `north_burrow`,
+  `northbarrow` and the unit ids `burrowling`/`camp_melee`/`camp_ranged` are
+  unchanged because saves use them.
+- Tests whose *labels* named the old clan follow: test_big_map (2 checks and a
+  header comment), test_finish_walls (a print), test_live_production (a
+  comment). No check changed its rule.
+- `tests/test_enemies.gd _test_old_names`: every `data/*.json` is parsed and
+  every string value is searched for "burrowling", "northbarrow" and
+  "north burrow" (case-insensitive). Keys (ids) and `_note` keys are skipped —
+  the legacy `burrowling` def keeps its own name, which is why the walk stops
+  at that key. Proved not vacuous by renaming the Black Crag back to "North
+  Burrow" for one run: the check failed, then the data was restored.
+- `tests/test_enemies.gd` is 138 checks; test_big_map 123, test_finish_walls 16,
+  test_live_production 16, all 0 failed.
+
+### Step 7: the two sims, before and after
+
+Both still run (not suites: no PASS rule of their own beyond their banner).
+"Before" = the same sims on the pre-E2 tree: `git archive 456a7f9` into
+`%TEMP%/e2base` and imported there, so the worktree never changed branch.
+
+- `tests/raid_sim.gd` (a party wiped in Hollow Crypt, 3 skeletons out):
+  **before: FAIL** - the 3 raiders (2 skeletons, 1 bone caller at level 1) were
+  killed before they touched the House (0 of 40 HP, over at 32.5 s).
+  **after: PASS** - first hit at 26.7 s, the House's lowest is 32/40 (8 HP, 20 %),
+  all 3 raiders killed, 0 soldiers lost, over at 51.8 s. The quicker skeleton
+  (26 speed, 1.0 s swing) reaches the wall of soldiers and lands hits where the
+  old one died first.
+- `tests/burrow_sim.gd` (the clan's raids, one row per land size, 3 raids each):
+  **after: 13 rows, "burrow sim: done"**. Every row is still 3/3 raids survived
+  with 0 buildings lost; the only building lost is the 18-raider **stress row**
+  (Keep destroyed, 6 soldiers lost), exactly as before. What changed is the
+  soldiers the town loses - Orc Warriors hit for 4 every 1.4 s and the archers
+  shoot from 4.5 tiles, where a Burrowling hit for 2:
+
+  | Land (as today / raid on town) | soldiers lost before -> after |
+  |---|---|
+  | 0 | 0 / 0 -> 1 / 1 |
+  | 1 | 1 / 0 -> 1 / 1 |
+  | 2 | 0 / 0 -> 2 / 1 |
+  | 3 | 0 / 0 -> 0 / 3 |
+  | 4 | 0 / 0 -> 0 / 0 |
+  | 5 | 0 / 0 -> 0 / 2 |
+
+  Keep HP lands within 12 of the before run in every row (e.g. land 5 "as today"
+  146 -> 138), and a rules tick with raiders alive is the same cost (244 -> 260
+  us at land 0, 984 -> 991 us in the stress row). Party sizes and timing are
+  unchanged (3, 3, 4 raiders; raids over after ~312/450/590 s).
+- For Jamie: the raid_sim's PASS line now fires because the skeletons are
+  quicker; the balance of the clan's parties moved in the soldiers-lost column
+  only, which is the pacing stage's to tune.
+
+### Step 8: full gate, green
+
+`ck-qa/logs/enemies-e2-final2`: **88 suites, 5848 passed, 0 failed,
+SCRIPT_ERROR 0**, every rc 0. Baseline (step 1): 87 suites, 5709 passed, 0
+failed. The 139 new checks are `test_enemies` (138) plus one in
+`test_neutral_camps` (57 -> 58).
+
+The first final run (`enemies-e2-final`) was red in `test_map_grow`: its scan of
+every data string for the Settlement flow's wording caught the word
+"hostile_settlements.json" inside the `burrowling` `_note`. The note was
+reworded (`60b0694`); the check is untouched.
+
+
+## Report: enemy overhaul, stage E2
+
+### Commits (branch `enemies-e2`, from `456a7f9`)
+
+- `146d464` docs: PROGRESS for the E2 baseline gate
+- `6e4e44e` feat(army): raiders hit buildings only from their building range
+- `59ca856` feat(data): orc warrior, orc archer and zombie, and the Ironjaw
+  Clan's mixed parties
+- `383a615` feat(data): zombies guard the caves, orcs hold the camps, quicker
+  skeletons
+- `c133ac4` feat(army): old saves map a burrowling to the zombie or orc that
+  replaced it
+- `40f86ca` docs: the Ironjaw Clan, Black Crag and the orc, zombie and skeleton
+  names
+- `a2996c8` docs: the E2 sims, before and after
+- `60b0694` fix(data): keep the word Settlement out of the burrowling note
+
+### Gate
+
+| | suites | passed | failed | SCRIPT_ERROR |
+|---|---|---|---|---|
+| before (`enemies-e2-baseline`) | 87 | 5709 | 0 | 0 |
+| after (`enemies-e2-final2`) | 88 | 5848 | 0 | 0 |
+
+### Numbers changed (old -> new)
+
+| where | old | new |
+|---|---|---|
+| `orc` (new) | - | "Orc Warrior", enemy, 12 HP, 4 dmg, 1.5 range, 1.4 s, speed 18, aggro 4.0, sprite `orc` |
+| `orc_archer` (new) | - | "Orc Archer", enemy, 8 HP, 3 dmg, 4.5 range, 1.8 s, speed 18, aggro 5.5, sprite `orc_archer`, arrow 100, `building_range` 1.5 |
+| `zombie` (new) | - | "Zombie", enemy, 18 HP, 2 dmg, 1.5 range, 1.4 s, speed 12, aggro 4.0, sprite `zombie` |
+| `burrowling` | spawned as cave guard and raider | kept as a def with a `_note`; nothing spawns it |
+| raid party | `unit: burrowling` | `units: [orc, orc, orc_archer]`, raider i = units[i % 3] |
+| cave guard (`caves.json enemy`) | burrowling | zombie |
+| `camp_melee` | Camp Spear 3 dmg / 1.1 s / speed 16 / `camp_melee` | Orc Guard 4 dmg / 1.4 s / speed 18 / `orc` (12 HP, 1.5, aggro 4.0 unchanged) |
+| `camp_ranged` | Camp Slinger 2 dmg / 1.5 s / speed 16 / `camp_ranged` | Orc Lookout 3 dmg / 1.8 s / speed 18 / `orc_archer` (8 HP, 4.5, aggro 5.5 unchanged) |
+| `skeleton` | 10 HP, 1.2 s, speed 20 | 7 HP, 1.0 s, speed 26 |
+| `skeleton_mage` | 8 HP, 1.8 s, speed 18 | 6 HP, 1.6 s, speed 22 |
+
+No other number changed: party sizes, timings, rewards, per-level scaling,
+difficulty maths and building HP are as they were.
+
+### Texts renamed (file: old -> new)
+
+- `data/hostile_settlements.json`: "Northbarrow Clan" -> "Ironjaw Clan" (id
+  `northbarrow` kept).
+- `data/caves.json`: `raid_source.name` "North Burrow" -> "Black Crag" (id
+  `north_burrow` kept).
+- `data/village.json`: "Camp Spear" -> "Orc Guard", "Camp Slinger" ->
+  "Orc Lookout" (ids kept).
+- `scripts/caves.gd`, `scripts/raids.gd`: the code fallbacks for those names
+  (used only when the data is missing) follow.
+- `README.md`: "North raids ... the Northbarrow Clan lives in the North Burrow"
+  -> an **Enemies** line (Zombies, Skeletons, Bone Callers) and an **Orc raids**
+  line (Ironjaw Clan, Black Crag, Orc Warriors/Archers with their 4.5-tile
+  soldier range and 1.5-tile building range, Orc Guard/Orc Lookout camps);
+  "the North Burrow doesn't count" -> "the Black Crag doesn't count".
+- `tests/test_big_map.gd` (2 labels + header), `tests/test_finish_walls.gd` (a
+  print), `tests/test_live_production.gd` (a comment): the old clan name in
+  test text only.
+- Kept on purpose: the cave place-name list in `data/growth.json` ("Burrow",
+  "Warren"), the ids `north_burrow` / `northbarrow` / `burrowling` /
+  `camp_melee` / `camp_ranged`, the `enemy_*` and `camp_*` sprites.
+
+### Existing checks changed, and why
+
+- `test_difficulty` (most of the suite): written around cave guards having 10 HP
+  and 2 damage; cave guards are now Zombies (18 HP). Numbers and labels only:
+  27/36 max at 150 %/200 %, 9 at 50 %, 14 at 75 %, hurt values 12/18 and 4/18
+  chosen so the shares stay whole.
+- `test_neutral_camps _test_scaling`: pinned the Camp Spear's 3 damage (it also
+  passed by luck on its `or camp_ranged` escape). Now pins an Orc Guard: 4 at
+  100 %, 6 at 150 %. One check added (`test_neutral_camps` 57 -> 58).
+- `test_dungeon`: sanity range "skeleton HP in 8-12" -> "6-12" (the Skeleton is
+  7 HP now).
+- `test_army`: sanity range "small whole-number HP (6-15)" -> "(6-20)" (the
+  Zombie is 18 HP).
+- `test_big_map`, `test_finish_walls`, `test_live_production`: labels/comments
+  that named the old clan. No rule changed.
+- No check was deleted or weakened. `test_map_grow` was **not** changed: it
+  caught my own `_note` wording, which was fixed instead.
+
+### Sims
+
+- `raid_sim`: before FAIL (0 damage to the House), after PASS (first hit 26.7 s,
+  32/40 lowest, 3 raiders killed, 0 soldiers lost).
+- `burrow_sim`: 13 rows, 3/3 raids survived everywhere, 0 buildings lost except
+  the 18-raider stress row (Keep destroyed, as before). Soldiers lost went up in
+  4 of 12 rows (orcs hit for 4 every 1.4 s and archers add 4.5-tile reach), Keep
+  HP lands within 12 in every row, a rules tick is unchanged. Party sizes and
+  timing are unchanged.
+- Both sims were run on the pre-E2 tree too (`git archive 456a7f9` into
+  `%TEMP%/e2base`, imported there); the worktree never changed branch.
+
+### What I did NOT verify
+
+- No real window: no screenshots of the orcs, zombies or the orc camps in game.
+  The sprites' presence (frames 0-2 + `_w`) is checked, not how they look.
+- The web build and the phone build were not rebuilt or run.
+- `tests/burrow_sim.gd` prints its own table but has no PASS rule; its stress row
+  still spawns Burrowlings (it reads the old `unit` key, which the data no longer
+  has, so it takes the code fallback). Left as is: the brief says the sims are
+  not to be fixed.
+- `tests/north_raid_sim.gd` (the clan sim with its own town) was not run.
+
+### Questions for Jamie
+
+- The new `test_enemies` string scan skips the legacy `burrowling` def, because
+  design 9 keeps that def and its display name. Every other string in
+  `data/*.json` is checked. Say if you would rather the def's `name` change too.
+- The opening Intermediate party is 2 raiders, and with `units = [orc, orc,
+  orc_archer]` that is two Orc Warriors: the first Orc Archer only arrives with
+  the third raider. Change the mix order if the archer should show up sooner.

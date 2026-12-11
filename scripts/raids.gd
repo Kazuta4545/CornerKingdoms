@@ -124,7 +124,7 @@ var _faction_party_size_sent := 0
 
 func _default_faction_state() -> Dictionary:
 	var source: Dictionary = town.caves.raid_source if town and town.caves else {}
-	return {"id": "northbarrow", "name": str(hostile.get("faction", "Northbarrow Clan")),
+	return {"id": "northbarrow", "name": str(hostile.get("faction", "Ironjaw Clan")),
 		"source_tile": source.get("tile", Vector2i(-1, -1)), "elapsed": 0.0,
 		"next_in": float(_tune().get("first_raid", 75.0)), "stage": 0, "sent": 0}
 
@@ -352,6 +352,23 @@ func pick_faction_target() -> Dictionary:
 	return candidates[0]
 
 
+## The unit kinds a party of `n` raiders is made of, in order: raider `i` is
+## `units[i % size]` of the settlement's data (`["orc", "orc", "orc_archer"]`,
+## so 3 is two warriors and an archer and 1 is a warrior). A settlement that
+## names only the older single `unit` key sends that kind for every raider.
+func faction_party_kinds(n: int) -> Array:
+	var out: Array = []
+	var mix: Array = hostile.get("units", [])
+	if mix is Array and not mix.is_empty():
+		for i in n:
+			out.append(str(mix[i % mix.size()]))
+		return out
+	var single := str(hostile.get("unit", "orc"))
+	for i in n:
+		out.append(single)
+	return out
+
+
 ## Send one hostile party from the northern cave. Failed or blocked routes are
 ## handled by army.gd and make a unit retreat rather than remain stuck.
 func send_faction_party() -> bool:
@@ -364,9 +381,10 @@ func send_faction_party() -> bool:
 	if target.is_empty():
 		return false
 	var n := _faction_party_size()
-	var unit_kind := str(hostile.get("unit", "burrowling"))
-	if not town.army.defs.has(unit_kind):
-		return false
+	var kinds := faction_party_kinds(n)
+	for kind in kinds:
+		if not town.army.defs.has(str(kind)):
+			return false
 	# From the first land expansion on a raid can come in from any side of the
 	# town instead of always from the northern cave (Jamie, 2026-12-09).
 	var spots: Array = []
@@ -405,7 +423,7 @@ func send_faction_party() -> bool:
 		if target.kind == "camp":
 			extra["raid_camp"] = str(target.id)
 			extra["raid_pos"] = Vector2i(target.pos)
-		var u: Dictionary = town.army.spawn(unit_kind, at.tile, extra)
+		var u: Dictionary = town.army.spawn(str(kinds[i]), at.tile, extra)
 		out.append(u)
 	if out.is_empty():
 		return false
@@ -530,7 +548,10 @@ func load_state(s: Dictionary) -> void:
 	raider_defs = Dictionary(s.get("defs", {})).duplicate(true)
 	faction_state = _default_faction_state()
 	var saved_faction: Dictionary = s.get("faction", {})
-	for key in ["id", "name", "source_tile", "elapsed", "next_in", "stage", "sent", "last_sides"]:
+	# The name is not restored: it is the settlement data's ("Ironjaw Clan"), so
+	# a save written when the clan was called something else shows the new name,
+	# while its id, source and clock carry on.
+	for key in ["id", "source_tile", "elapsed", "next_in", "stage", "sent", "last_sides"]:
 		if saved_faction.has(key):
 			faction_state[key] = saved_faction[key]
 	faction_state.elapsed = maxf(0.0, float(faction_state.elapsed))

@@ -1173,6 +1173,32 @@ func save_state() -> Dictionary:
 		"next_uid": _next_uid, "next_party": _next_party, "time": time}
 
 
+## Old saves: before stage E2 of the enemy overhaul every cave guard and every
+## raider was the same `burrowling`. That kind is no longer spawned, so a saved
+## one comes back as the unit that does its job now: the Zombie when it guards a
+## cave (`cave` set), the Orc Warrior otherwise.
+const LEGACY_KINDS := {"burrowling": ["zombie", "orc"]}
+
+
+## Replace a saved unit's old kind with the one that stands in for it today,
+## keeping its place, its share of HP and every order it carries.
+func _migrate_legacy_unit(d: Dictionary) -> void:
+	var rule: Array = LEGACY_KINDS.get(str(d.get("kind", "")), [])
+	if rule.is_empty():
+		return
+	var new_kind := str(rule[0]) if str(d.get("cave", "")) != "" else str(rule[1])
+	if not defs.has(new_kind):
+		return
+	var hp_def := int(defs[new_kind].get("hp", 10))
+	var old_max := maxf(float(d.get("max_hp", hp_def)), 1.0)
+	var ratio := clampf(float(d.get("hp", hp_def)) / old_max, 0.0, 1.0)
+	var new_max := scaled(hp_def, enemy_scale * float(d.get("mult", 1.0)))
+	d["kind"] = new_kind
+	d["base_hp"] = hp_def
+	d["max_hp"] = new_max
+	d["hp"] = clampi(roundi(ratio * new_max), 1, new_max)
+
+
 ## Replace every unit and projectile with the ones in `s` (from save_state).
 func load_state(s: Dictionary) -> void:
 	units.clear()
@@ -1181,6 +1207,7 @@ func load_state(s: Dictionary) -> void:
 	hover_uid = 0
 	for u in s.get("units", []):
 		var d: Dictionary = u
+		_migrate_legacy_unit(d)
 		if not defs.has(str(d.kind)):
 			# Unknown type (edited file, a unit type that no longer exists): leave
 			# it out rather than run it with made-up default stats.
@@ -2060,7 +2087,7 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		u.raid_state = "leave"
 		u.repath = 0.0
 		return
-	var rng := float(d.get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
 			# In range mid-path: stop here only if no one else claims this
@@ -2077,7 +2104,10 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	if u.path.is_empty() or u.repath <= 0.0:
 		u.repath = REPATH
 		var dest := building_approach_tile(u, info)
-		var sealed := walls_enabled and _sealed_off(u, dest)
+		# No reachable tile to stand on at all (an archer's building range is
+		# short, so a house inside a wall ring gives none) counts as sealed:
+		# a walled-in raider breaks a wall rather than walking away.
+		var sealed := walls_enabled and (dest == NONE or _sealed_off(u, dest))
 		if sealed and not u.has("raid_main"):
 			# Walled in: no way to its building. After a moment it picks the
 			# nearest wall or gate it can reach and breaks that first.
@@ -2148,7 +2178,7 @@ func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable
 	var info := model.get_building(id)
 	if info.is_empty():
 		return false
-	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
 			# In range mid-path: stop here only on a free tile (like _engage).
@@ -2262,6 +2292,16 @@ func _retreat_raider(u: Dictionary, delta: float) -> void:
 		raider_left.emit(u)
 
 
+## The range (tiles) `u` hits a building or a wall section from: its own
+## `building_range` when its data has one, else its normal `range` (so every
+## other unit is unchanged). A soldier is still fought at `range`: an orc archer
+## shoots a man 4.5 tiles away but has to walk up to a wall, so a wall keeps the
+## houses behind it safe.
+func building_range_of(u: Dictionary) -> float:
+	var d := def_of(u)
+	return float(d.get("building_range", d.get("range", 1.5)))
+
+
 ## Distance (px) from world point `p` to the nearest edge of a building.
 static func building_distance(p: Vector2, info: Dictionary) -> float:
 	if info.is_empty():
@@ -2270,10 +2310,12 @@ static func building_distance(p: Vector2, info: Dictionary) -> float:
 	return p.distance_to(p.clamp(r.position, r.end))
 
 
-## Free tile from which `u` can hit building `info`, nearest to `u`.
+## Free tile from which `u` can hit building `info`, nearest to `u`: the tiles
+## its building range covers (`building_range_of`), so an archer raider walks up
+## to a wall instead of stopping out of reach of the house behind it.
 func building_approach_tile(u: Dictionary, info: Dictionary) -> Vector2i:
 	var g := _grid_for(u)
-	var rng := float(def_of(u).get("range", 1.5)) * TILE
+	var rng := building_range_of(u) * TILE
 	var reach := ceili(rng / TILE)
 	var best := NONE
 	var best_d := INF
