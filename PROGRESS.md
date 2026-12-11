@@ -5054,3 +5054,28 @@ reproduced exactly.
 - Suites: test_enemies 112/0, test_save 60, test_save_v2 42, test_save_v6 50,
   test_save_v7 61, test_save_v8 187, test_new_land 36, test_hostiles 30,
   test_raids 42 and all 10 phone suites, 0 failed.
+
+### Step 6: every name the player reads
+
+- `README.md`: "North raids / the Northbarrow Clan lives in the North Burrow" is
+  now two lines: **Enemies** (Zombies guard the caves, Skeletons and Bone
+  Callers hold the dungeons) and **Orc raids** (the **Ironjaw Clan** in the
+  **Black Crag**, parties of **Orc Warriors** and **Orc Archers** that shoot a
+  man from 4.5 tiles but must walk up to a wall, and the neutral camps held by
+  their **Orc Guard** and **Orc Lookout**). "Clear every cave of the land (the
+  North Burrow doesn't count)" -> "(the Black Crag doesn't count)".
+- No player-facing old name is left in `data/*.json` (raids faction, cave
+  `raid_source.name`, camp names, README); the ids `north_burrow`,
+  `northbarrow` and the unit ids `burrowling`/`camp_melee`/`camp_ranged` are
+  unchanged because saves use them.
+- Tests whose *labels* named the old clan follow: test_big_map (2 checks and a
+  header comment), test_finish_walls (a print), test_live_production (a
+  comment). No check changed its rule.
+- `tests/test_enemies.gd _test_old_names`: every `data/*.json` is parsed and
+  every string value is searched for "burrowling", "northbarrow" and
+  "north burrow" (case-insensitive). Keys (ids) and `_note` keys are skipped —
+  the legacy `burrowling` def keeps its own name, which is why the walk stops
+  at that key. Proved not vacuous by renaming the Black Crag back to "North
+  Burrow" for one run: the check failed, then the data was restored.
+- `tests/test_enemies.gd` is 138 checks; test_big_map 123, test_finish_walls 16,
+  test_live_production 16, all 0 failed.

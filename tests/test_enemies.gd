@@ -36,6 +36,7 @@ func _initialize() -> void:
 	await _test_archer_no_route()
 	await _test_raid_mix()
 	await _test_live_cave_and_camp()
+	_test_old_names()
 	_test_fixture_loads()
 	_test_legacy_kind()
 	BotsScript.set_level("intermediate")
@@ -280,6 +281,50 @@ func _test_raid_mix() -> void:
 	main.free()
 	Village.forced = -1
 	await frames(2)
+
+
+# --- the text the player sees ---------------------------------------------------------
+
+## Every string a player can be shown in data/*.json says the new names. Keys
+## (unit and cave ids: "north_burrow", "burrowling") are not shown, and neither
+## is a `_note`, so they are not asked. The legacy `burrowling` def keeps its own
+## name on purpose: the game no longer spawns it (see its _note).
+func _old_names_in(v, key: String) -> Array:
+	var out: Array = []
+	match typeof(v):
+		TYPE_DICTIONARY:
+			if key == "burrowling":
+				return out
+			for k in v:
+				if str(k).begins_with("_"):
+					continue
+				out.append_array(_old_names_in(v[k], str(k)))
+		TYPE_ARRAY:
+			for item in v:
+				out.append_array(_old_names_in(item, key))
+		TYPE_STRING:
+			var s := str(v).to_lower()
+			for old in OLD_NAMES:
+				if s.contains(old):
+					out.append(str(v))
+					break
+	return out
+
+
+func _test_old_names() -> void:
+	var files := DirAccess.get_files_at("res://data/")
+	var scanned := 0
+	for f in files:
+		var name := str(f)
+		if not name.ends_with(".json"):
+			continue
+		var parsed = JSON.parse_string(FileAccess.get_file_as_string("res://data/" + name))
+		if not parsed is Dictionary:
+			continue
+		scanned += 1
+		var hits := _old_names_in(parsed, "")
+		check(hits.is_empty(), "data/%s shows no old enemy name (%s)" % [name, str(hits).substr(0, 160)])
+	check(scanned > 5, "the data folder was scanned (%d files)" % scanned)
 
 
 # --- old saves ----------------------------------------------------------------------

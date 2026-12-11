@@ -36,7 +36,7 @@ func _initialize() -> void:
 	check(is_equal_approx(Engine.time_scale, 1.0), "game speed pinned to x1 for a real-second run")
 
 	# A normal opening from the real starting stockpile, then a richer town.
-	# The Keep comes first (free), south of the North Burrow's keep-free zone. Influence rules are tested in
+	# The Keep comes first (free), south of the Black Crag's keep-free zone. Influence rules are tested in
 	# test_influence.gd; here the whole map counts as inside so the old layout works.
 	check(e.try_place(cat.get_type("keep"), Vector2i(10, 34)) == "", "Keep placed")
 	main.territory.bonus = 99.0
