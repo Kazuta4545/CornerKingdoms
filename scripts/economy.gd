@@ -263,6 +263,8 @@ func try_place(type: Dictionary, origin: Vector2i) -> String:
 			return "Tiles blocked"
 	else:
 		model.place(type.id, origin, type.size)
+	if jobs != null:
+		jobs.ensure_builder()   # stage C2: a new site takes its builder at once
 	return ""
 
 

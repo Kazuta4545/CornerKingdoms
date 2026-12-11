@@ -88,6 +88,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		construction.setup(model, catalog)
 		economy.construction = construction
 		building_hp.max_hook = construction.max_hp_for   # a site's HP is its target's, scaled
+		if economy.jobs != null:   # stage C2: the builder job's slots come from construction
+			economy.jobs.builder_slots_fn = construction.builder_slots
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.
 	army = ArmyScript.new()

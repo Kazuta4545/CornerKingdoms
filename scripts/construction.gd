@@ -100,6 +100,24 @@ func builds(type: Dictionary) -> bool:
 	return on() and not type.is_empty() and not is_instant(type)
 
 
+## Stage C2: how many villagers the builder job takes while a site waits
+## (data "builders": one for now).
+func builder_count() -> int:
+	return maxi(int(cfg.get("builders", 1)), 0)
+
+
+## Stage C2: how much one trip carries at most (data "builder_load": 10).
+func builder_load() -> int:
+	return maxi(int(cfg.get("builder_load", 10)), 1)
+
+
+## Stage C2: the builder job's slots right now: `builders` while any site
+## waits, else 0 (jobs.gd asks this for the job it does not get from a
+## building; with no site the builder goes back to idle).
+func builder_slots() -> int:
+	return builder_count() if not sites.is_empty() else 0
+
+
 ## A site's max HP for a target of `target_id`: the target's hp x
 ## site_hp_fraction, at least site_hp_min (House 40 -> 10, Market 50 -> 13).
 func site_max_hp(target_id: String) -> int:

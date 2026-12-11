@@ -5499,3 +5499,30 @@ Full gate on this worktree's start commit `fa41c2e` (log `ck-qa/logs/c2-step1-ba
 **89 suites, 6002 passed, 0 failed, SCRIPT_ERROR 0, every rc 0** (the brief's 6000 plus
 `test_enemies`' two new checks). Runner: `tools/gate_c2.sh <name>` (the COMMON gate, pointed at
 this worktree instead of the main tree).
+
+### Step 2: the builder job and the always-one-builder rule (design 1-2)
+
+- `data/jobs.json` gains `builder` (Builder), listed **last** (ties for "the biggest job" go to
+  the last listed, so the farmers are the last to be taken from); its icon is `job_miner` until
+  C4 draws `job_builder` (noted in the file's info). `data/construction.json` gains `builders: 1`,
+  `builder_load: 10`, `builder_dust_seconds: 1` and `builder_items` (resource -> the sprite over a
+  carrier's/builder's head).
+- `scripts/jobs.gd`: `slots("builder")` asks the new `builder_slots_fn` hook (a method Callable,
+  so the pool holds nothing back); `ensure_builder()` fills the job as far as its slots go at
+  once, whatever the Always switch says: an idle villager first, else one from the job with the
+  most people (`_biggest_job`, a tie to the last listed). Slots 0 -> the builder goes back to
+  idle. `can_remove("builder")` refuses ("The builder is needed at the site") while a site waits.
+  It runs in `jobs.tick` (before the Always filler, which never picks it: it offers no slot a
+  building works in) and at the end of `economy.try_place`.
+- `scripts/construction.gd`: `builder_count()`, `builder_load()`, `builder_slots()`
+  (`builders` while any site waits, else 0). `town.gd` wires `jobs.builder_slots_fn`.
+- **The People panel has no builder row**: a 6th job row is 23 px and would make the panel 213 px,
+  past the 190 px it may be (`test_auto_jobs` checks it ends above the toolbar). The builder is
+  not the player's to assign anyway (the town fills it at once and the minus is refused), so the
+  panel's status line now counts it: "Pop 8/10  Idle 2  Builder 1".
+- `tests/test_builders.gd` (new, Village mode, 36 checks): the job, the slots, the idle-first
+  pick, the tie (woodcutter) and the clear-biggest pick (farmer), the refused minus, and back to
+  idle with no site. Seen red first (6 failed plus the missing `builder_slots`).
+- Existing checks changed: `test_desires` "a mood for every job group" 5 -> 6 groups (the builder
+  is a job group with a mood like any); `test_auto_jobs` iterates one job row fewer (328 checks
+  instead of 334) and its panel check passes at 189 px.

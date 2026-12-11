@@ -114,7 +114,9 @@ func test_data() -> void:
 		check(ResourceLoader.exists("res://assets/sprites/ui/%s.png" % ic) or ResourceLoader.exists("res://assets/sprites/icons/%s.png" % ic),
 			"desire '%s': icon '%s' exists" % [id, ic])
 		check(str(d.def_of(id).hint) != "" and str(d.def_of(id).name) != "", "desire '%s' has a name and a hint" % id)
-	check(d.group_ids.size() == 5 and d.group_ids.has("idle"), "a mood for every job group and Idle")
+	# Six since stage C2: the builder is a job group too (it has a mood like any).
+	check(d.group_ids.size() == 6 and d.group_ids.has("idle") and d.group_ids.has("builder"),
+		"a mood for every job group and Idle (%s)" % str(d.group_ids))
 	for g in d.group_ids:
 		check(near(d.mood[g], 100.0), "%s starts content (100)" % g)
 	check(near(d.weight("farmer", "food"), 40.0) and near(d.weight("farmer", "rest"), 15.0), "farmers: food 40, rest 10 x 1.5")

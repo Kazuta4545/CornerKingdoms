@@ -26,6 +26,8 @@ signal auto_assigned(result: Dictionary)   ## the Always switch gave idle villag
 
 const DEFAULT_PATH := "res://data/jobs.json"
 const IDLE := "idle"
+## Stage C2: the one job no building offers (construction.gd gives its slots).
+const BUILDER := "builder"
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -44,6 +46,11 @@ var active_fn: Callable             ## func(building id) -> bool (economy.is_act
 ## func() -> int (economy._source_rev): moves when a building's source (the
 ## trees of a Woodcutter) may have changed, which changes who really works.
 var source_rev_fn: Callable
+## Stage C2: func() -> int, the builder slots going right now (construction.gd
+## builder_slots: data/construction.json "builders" while a building site
+## waits, else 0). A method Callable, not a reference, so the pool holds
+## nothing back. Unset (Construction off): the builder job has no slots.
+var builder_slots_fn: Callable
 var pool := 0
 var assigned: Dictionary = {}
 var founded := false                ## the start villagers came already
@@ -117,6 +124,8 @@ func job_of(type: Dictionary) -> String:
 
 
 func slots(job: String) -> int:
+	if job == BUILDER and builder_slots_fn.is_valid():
+		return int(builder_slots_fn.call())   # stage C2: construction's own count
 	var n := 0
 	for info in model.buildings_view().values():
 		var t := catalog.get_type(info.type)
@@ -159,7 +168,11 @@ func can_add(job: String) -> String:
 
 
 func can_remove(job: String) -> String:
-	return "" if count(job) > 0 else "Nobody is a %s" % job_name(job).to_lower()
+	if count(job) <= 0:
+		return "Nobody is a %s" % job_name(job).to_lower()
+	if job == BUILDER and slots(BUILDER) > 0:
+		return "The builder is needed at the site"   # stage C2: one stays while a site waits
+	return ""
 
 
 func add(job: String) -> bool:
@@ -193,6 +206,50 @@ func fill_all() -> void:
 	for j in ids():
 		assigned[j] = mini(slots(j), pool - employed())
 	_touch()
+
+
+# --- The builder (stage C2) --------------------------------------------------
+
+## Fills the builder job as far as its slots go, at once and whatever the
+## Always switch says (Jamie: like the farms, one villager is always ready
+## while a building waits). An idle villager goes first; with nobody idle the
+## job with the most people gives one up, a tie going to the job listed LAST in
+## data/jobs.json (so the farmers are the last to be taken from). When the
+## slots drop to 0 (no site waits) the builder goes back to idle, where the
+## Always filler may hand it a job as it does for anyone. True when anybody moved.
+func ensure_builder() -> bool:
+	var want := slots(BUILDER)
+	var moved := false
+	if count(BUILDER) > want:
+		assigned[BUILDER] = want
+		moved = true
+	while count(BUILDER) < want:
+		if idle() > 0:
+			assigned[BUILDER] = count(BUILDER) + 1
+		else:
+			var from := _biggest_job()
+			if from == "":
+				break   # nobody at all: the site says "Needs a builder"
+			assigned[from] = count(from) - 1
+			assigned[BUILDER] = count(BUILDER) + 1
+		moved = true
+	if moved:
+		_touch()
+	return moved
+
+
+## The job with the most people (the builder itself aside), a tie going to the
+## LAST listed job (data/jobs.json). "" when nobody works.
+func _biggest_job() -> String:
+	var best := ""
+	var most := 0
+	for j in ids():
+		if j == BUILDER:
+			continue
+		if count(j) > 0 and count(j) >= most:
+			most = count(j)
+			best = j
+	return best
 
 
 func _touch() -> void:
@@ -306,6 +363,7 @@ func tick(e: Economy, delta: float) -> void:
 	_tick_food(e, delta)
 	_tick_arrive(e, delta)
 	_tick_leave(e, delta)
+	ensure_builder()   # stage C2: a waiting site always keeps its one builder
 	var res := auto.tick(e, delta)
 	if not res.is_empty():
 		auto_assigned.emit(res)

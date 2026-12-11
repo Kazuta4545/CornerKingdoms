@@ -122,6 +122,10 @@ func build(p_main: Node, top: float) -> void:
 	list.add_theme_constant_override("separation", 1)
 	v.add_child(list)
 	var ids: Array = jobs.ids() if jobs else ["farmer", "woodcutter", "miner", "trader"]
+	# The builder (stage C2) has no row: a 6th 23 px row would take the panel
+	# past the 190 px it may be and under the toolbar. It is not the player's
+	# to assign either (the town fills it at once); the status line counts it.
+	ids = ids.filter(func(g): return str(g) != Jobs.BUILDER)
 	for j in ids:
 		list.add_child(_row(str(j), true))
 	list.add_child(_row("idle", false))
@@ -410,7 +414,8 @@ func refresh() -> void:
 	if jobs == null or main == null:
 		return
 	var e: Economy = main.economy
-	status.text = "Pop %d/%d  Idle %d%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
+	status.text = "Pop %d/%d  Idle %d%s%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
+		"  Builder %d" % jobs.count(Jobs.BUILDER) if jobs.count(Jobs.BUILDER) > 0 else "",
 		"  Hungry!" if e.is_hungry() else ""]
 	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
 	_refresh_arrival(jobs, e)

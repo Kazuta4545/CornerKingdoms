@@ -1,9 +1,13 @@
 {
-  "info": "A placed building first stands as a building site (scripts/construction.gd) and becomes the building when its build time has passed: seconds = base_seconds + per_resource x the sum of its cost. Types in \"instant\", and types with no cost, place at once. Site max HP = max(site_hp_min, the target's hp x site_hp_fraction); raiders can hit a site, and a destroyed site refunds nothing. Demolishing a site gives back everything paid for it (stage C1 pays on placement). wall_batch is for stage C3 (walls laid down in one go); nothing reads it yet.",
+  "info": "A placed building first stands as a building site (scripts/construction.gd) and becomes the building when its builder has delivered everything it costs and worked the build time. Seconds to BUILD = base_seconds + per_resource x the sum of the cost; the carrying on top of it is the trips (builders, builder_load). Types in \"instant\", and types with no cost, are paid and place at once. Site max HP = max(site_hp_min, the target's hp x site_hp_fraction); raiders can hit a site, and a destroyed site keeps nothing of what it was delivered. Demolishing a site gives back everything delivered to it, plus a load the builder holds for it. Stage C2: builders = how many villagers the builder job takes while a site waits (one for now), builder_load = how much one trip carries (less when the site needs less or the stock has less), builder_dust_seconds = one build dust puff this often while it works, builder_items = the sprite over its head per resource. The pieces walk like the carriers (scripts/carriers.gd route_for, WALK_SPEED). wall_batch is for stage C3 (walls laid down in one go); nothing reads it yet.",
   "base_seconds": 4,
   "per_resource": 0.5,
   "instant": ["keep", "road", "pond", "wall", "stone_wall", "gate"],
   "site_hp_fraction": 0.25,
   "site_hp_min": 10,
+  "builders": 1,
+  "builder_load": 10,
+  "builder_dust_seconds": 1,
+  "builder_items": { "wood": "log", "stone": "stone", "food": "sack", "gold": "coin" },
   "wall_batch": 6
 }
