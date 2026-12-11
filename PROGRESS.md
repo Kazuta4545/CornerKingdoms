@@ -4371,3 +4371,31 @@ being scenery.
 
 
 
+
+
+## 8 armies of 10 (2026-12-11, Hermes/DeepSeek)
+
+Jamie's stage 1 of the armies/raids work: "The player can have up to 8 armies (today 4),
+each holding up to 10 soldiers (today 20)... The most soldiers all armies can hold
+together stays 80 (8 x 10 = 4 x 20)." Armies are flags; a flag pulled off a Barracks roof
+is still the only way to recruit. Housing and population limits are not part of this stage.
+Branch `armies-8x10`, from main `735f890`.
+
+### Step 1: baseline (this worktree, before any change)
+
+- Fresh worktree: one `--headless --path . --import` (rc 0), no crash.
+- Full gate, `ck-qa/logs/armies8x10-baseline/`: **87 suites, 5615 passed, 0 failed, no
+  `SCRIPT ERROR`, every rc 0.** (CHECKPOINT.md's 5608 was the night before two more commits.)
+
+### Step 2: the probe, measured before the change
+
+`tests/probe_armies_perf.gd` (not `test_*`, so the gate skips it). It grows the map twice
+(96 x 104), spawns 80 Shieldmen in the middle, packs them into as many armies of
+`Armies.MAX_ARMY` as they fill, gives every army one move order to the far side of the map
+and times `army.step(1/30)` over 300 ticks. Village mode and trees are on.
+
+Before, on the untouched tree:
+
+```
+PROBE armies=4 size=20 soldiers=80 ticks=300 avg_ms=0.993 worst_ms=2.105 worst_tick=135 still_walking=80 map=(96, 104)
+```
