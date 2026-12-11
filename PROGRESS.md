@@ -4942,3 +4942,16 @@ SCRIPT_ERROR 0.
 
 - Push the Expert change, the font, the shading and the unit flip fix to `main`?
 - Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
+
+
+## Enemy overhaul, stage E2: orcs raid, zombies guard the caves, skeletons get faster
+
+Branch `enemies-e2` (from `456a7f9` = main `129ba31` + the E1 sprites). The
+brief: `C:\Users\jamie\prompts\ck-enemies\E2-orcs-zombies.md`.
+
+### Step 1: baseline gate
+
+Import ran clean in the new worktree; the full gate on the untouched tree
+(`ck-qa/logs/enemies-e2-baseline`): **87 suites, 5709 passed, 0 failed,
+SCRIPT_ERROR 0**, every rc 0. The brief's baseline (`9cfca10`: 87 / 5709 / 0)
+reproduced exactly.
