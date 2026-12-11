@@ -770,9 +770,15 @@ func chunk_count() -> int:
 ## hop (a few pixels up, easing back) still applies; a missing texture (an
 ## unimported clone) falls back to a flat palette mark so trees stay visible.
 ## Called from each chunk's _draw, for that chunk's trees.
+## Every shadow of the chunk goes down first (a tree's shadow falls on the
+## ground, never on the tree below it); the shadow stays put while a tree hops.
 func draw_chunk(ch: CanvasItem) -> void:
 	var hop_sec := maxf(float(cfg.get("hop_seconds", 0.15)), 0.001)
 	var hop_px := float(cfg.get("hop_px", 2))
+	for t in ch.list:
+		var st: Texture2D = Tex.tex(ART_DIR + _art(t))
+		if st != null:
+			Tex.draw_shadow(ch, st, Rect2(Vector2(t.tile * TILE), st.get_size()))
 	for t in ch.list:
 		var at := Vector2(t.tile * TILE)
 		if t.hop > 0.0:

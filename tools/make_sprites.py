@@ -58,6 +58,13 @@ def _hand_edited() -> set[str]:
 _HASH_DB: dict[str, str] = json.loads(HASHES.read_text(encoding="utf-8")) if HASHES.exists() else {}
 
 
+def finish(cv: "Canvas"):
+    """A building's last step: rim light, then an outline lit on the top-left.
+    No baked ground shadow: the game draws it (see tex_cache.gd draw_shadow)."""
+    cv.light()
+    cv.outline(lit=True)
+
+
 def write_png(img: Image.Image, rel: str) -> Path:
     """Save a sprite unless that would wipe a hand edit (see the module notes)."""
     out = SPR / rel
@@ -96,6 +103,32 @@ PALETTE = [
 C = {n: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,) for n, h in PALETTE}
 CLEAR = (0, 0, 0, 0)
 
+# Light ramps, darkest first: one step up a ramp is "lit", one step down "shaded".
+# Used by Canvas.light() and the lit-side outline (light comes from the top-left).
+# A colour on several ramps takes its steps from the first one listed: grey comes
+# before brown so white shades to cool grey4, not tan.
+RAMPS = [
+    ["outline", "shadow", "green0", "green1", "green2", "green3", "green4", "green5"],
+    ["outline", "grey0", "grey1", "grey2", "grey3", "grey4", "white"],
+    ["outline", "brown0", "brown1", "brown2", "brown3", "brown4", "brown5", "white"],
+    ["outline", "red0", "red1", "red2", "red3", "brown5"],
+    ["brown0", "gold0", "gold1", "gold2", "gold3", "white"],
+    ["outline", "blue0", "blue1", "blue2", "white"],
+    ["outline", "purple", "red2"],
+]
+LIGHTER: dict = {}
+DARKER: dict = {}
+RAMP_STEP: dict = {}     # a colour's place on its (first) ramp
+for _r in RAMPS:
+    for _i, _n in enumerate(_r):
+        LIGHTER.setdefault(_n, _r[min(_i + 1, len(_r) - 1)])
+        DARKER.setdefault(_n, _r[max(_i - 1, 0)])
+        RAMP_STEP.setdefault(_n, _i)
+# The sunlit outline is never lighter than this step of its ramp, so a pale edge
+# (a white stone lip) still has a mid-dark rim against dark ground.
+LIT_EDGE_MAX = 2
+NAME_OF = {v: k for k, v in C.items()}
+
 
 # --------------------------------------------------------------------------
 # Tiny drawing helpers (all coordinates inclusive)
@@ -132,8 +165,12 @@ class Canvas:
         self.rect(x0, y0, x1, y1, edge)
         self.rect(x0 + 1, y0 + 1, x1 - 1, y1 - 1, fill)
 
-    def outline(self, c="outline"):
-        """Add a 1 px outline around every opaque shape (4-neighbour)."""
+    def outline(self, c="outline", lit=False):
+        """Add a 1 px outline around every opaque shape (4-neighbour).
+
+        lit=True: where the outline faces the light (the shape is to its right or
+        below it, nothing on its other side), it takes a dark shade of the colour
+        it borders instead of black, so the top-left edges read as sunlit."""
         src = self.img.copy().load()
         for y in range(self.h):
             for x in range(self.w):
@@ -144,9 +181,50 @@ class Canvas:
                     if 0 <= nx < self.w and 0 <= ny < self.h and src[nx, ny][3]:
                         self.p[x, y] = C[c]
                         break
+        if not lit:
+            return
+        src = self.img.copy().load()
+        for y in range(self.h):
+            for x in range(self.w):
+                if src[x, y] != C[c]:
+                    continue
+                for dx, dy in ((1, 0), (0, 1)):
+                    nx, ny, ox, oy = x + dx, y + dy, x - dx, y - dy
+                    inner = 0 <= nx < self.w and 0 <= ny < self.h and src[nx, ny][3] and src[nx, ny] != C[c]
+                    open_side = not (0 <= ox < self.w and 0 <= oy < self.h) or src[ox, oy][3] == 0
+                    if inner and open_side:
+                        n = NAME_OF.get(src[nx, ny])
+                        edge = DARKER.get(DARKER.get(n, c), c)
+                        while RAMP_STEP.get(edge, 0) > LIT_EDGE_MAX:
+                            edge = DARKER[edge]
+                        self.p[x, y] = C[edge]
+                        break
+
+    def light(self):
+        """Rim light and shade from the silhouette: every edge pixel facing the
+        top or the left goes one step up its ramp, every edge pixel facing the
+        bottom or the right one step down. Run before outline()."""
+        src = self.img.copy().load()
+
+        def solid(x, y):
+            return 0 <= x < self.w and 0 <= y < self.h and src[x, y][3] > 0
+
+        for y in range(self.h):
+            for x in range(self.w):
+                if not solid(x, y):
+                    continue
+                n = NAME_OF.get(src[x, y])
+                if n is None or n == "outline":
+                    continue
+                if not solid(x, y - 1) or not solid(x - 1, y):
+                    self.p[x, y] = C[LIGHTER.get(n, n)]
+                elif not solid(x, y + 1) or not solid(x + 1, y):
+                    self.p[x, y] = C[DARKER.get(n, n)]
 
     def shadow(self, dx=1, dy=1, c="green1"):
-        """Ground shadow down-right of the sprite (sprites always sit on grass)."""
+        """Ground shadow down-right of the sprite, baked in `c`. Buildings and trees
+        no longer use it: their shadow is drawn at runtime (grid_view.gd, trees.gd)
+        as a see-through silhouette, which works on every ground."""
         src = self.img.copy().load()
         for y in range(self.h):
             for x in range(self.w):
@@ -355,8 +433,7 @@ def make_farm(frame: int = 0):
     cv.px(23, 11, "brown5")
     cv.hline(22, 24, 10, "brown0")
     cv.px(23, 9, "brown0")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/farm.png" if frame == 0 else f"buildings/farm_{frame}.png")
 
 
@@ -431,8 +508,7 @@ def make_house():
     # flower box under left window
     cv.px(5, 26, "red3")
     cv.px(7, 26, "white")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/house.png")
 
 
@@ -462,8 +538,7 @@ def make_storehouse():
     cv.px(11, 11, "brown5")
     cv.px(13, 13, "brown2")
     cv.px(12, 12, "brown2")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/storehouse.png")
 
 
@@ -486,8 +561,7 @@ def make_watchtower():
         "..hhhhhhhhhh....",
         "................",
         "................"], {"b": "brown3", "a": "brown1", "g": "grey2", "G": "grey1", "d": "outline", "B": "brown1", "h": "grey1"})
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/watchtower.png")
 
 
@@ -517,8 +591,7 @@ def make_woodcutter():
     cv.vline(12, 8, 10, "brown3")       # axe handle
     cv.rect(13, 8, 14, 9, "grey3")      # axe head
     cv.px(14, 9, "grey2")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/woodcutter.png")
 
 
@@ -557,8 +630,7 @@ def make_quarry():
     cv.rect(4, 21, 7, 21, "grey3")       # rocks in cart
     cv.px(4, 25, "outline")
     cv.px(7, 25, "outline")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/quarry.png")
 
 
@@ -600,8 +672,7 @@ def make_market():
     cv.px(23, 20, "gold3")
     cv.px(25, 20, "gold2")
     cv.px(24, 22, "gold2")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/market.png")
 
 
@@ -831,8 +902,7 @@ def make_manor():
     for bx in (11, 19):
         cv.rect(bx, 17, bx, 23, "purple")
         cv.px(bx, 20, "gold2")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/manor.png")
 
 
@@ -1045,7 +1115,7 @@ def make_keep():
     cv.px(27, 2, "gold2")
     cv.px(27, 3, "gold2")
     cv.px(29, 4, CLEAR)
-    cv.outline()
+    finish(cv)
     return cv.save("buildings/keep.png")
 
 
@@ -1082,8 +1152,7 @@ def make_barracks():
     for x in (21, 23, 25):
         cv.vline(x, 23, 26, "grey4")
         cv.px(x, 26, "gold1")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/barracks.png")
 
 
@@ -1123,8 +1192,7 @@ def make_archery_range():
     # a white arrow on the gable (no banner: the roof flag means free soldiers)
     for x, y in ((14, 11), (15, 10), (16, 9), (17, 8), (16, 8), (17, 9), (13, 11), (14, 12)):
         cv.px(x, y, "white")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     return cv.save("buildings/archery_range.png")
 
 
@@ -2938,8 +3006,7 @@ def make_trees():
     cv.vline(8, 10, 13, "brown1")
     cv.px(6, 13, "brown2")
     cv.px(9, 13, "brown1")
-    cv.outline()
-    cv.shadow()
+    finish(cv)
     files.append(cv.save("objects/tree_standing.png"))
     files.append(flash_of(16, 16, cv.get).save("objects/tree_standing_w.png"))
     # --- young: the same tree at roughly half the canopy, a shorter trunk -----
@@ -2964,8 +3031,7 @@ def make_trees():
     yg.vline(8, 11, 13, "brown1")
     yg.px(6, 13, "brown2")
     yg.px(9, 13, "brown1")
-    yg.outline()
-    yg.shadow()
+    finish(yg)
     files.append(yg.save("objects/tree_young.png"))
     files.append(flash_of(16, 16, yg.get).save("objects/tree_young_w.png"))
     # --- sapling: a two-leaf sprout on a thin stem ---------------------------
@@ -2980,8 +3046,7 @@ def make_trees():
     sp.px(9, 7, "green4")
     sp.px(10, 8, "green2")
     sp.px(8, 9, "green5")
-    sp.outline()
-    sp.shadow()
+    finish(sp)
     files.append(sp.save("objects/tree_sapling.png"))
     files.append(flash_of(16, 16, sp.get).save("objects/tree_sapling_w.png"))
     # --- stump: a sawn trunk whose pale end-grain reads as a cut tree --------
@@ -3007,8 +3072,7 @@ def make_trees():
     st.px(7, 9, "brown2")                        # pith
     st.px(8, 9, "brown3")
     st.px(6, 8, "brown2")
-    st.outline()
-    st.shadow()
+    finish(st)
     files.append(st.save("objects/tree_stump.png"))
     files.append(flash_of(16, 16, st.get).save("objects/tree_stump_w.png"))
     return files
@@ -3052,7 +3116,7 @@ def make_research():
     cv.px(10, 22, "purple")
     cv.px(11, 18, "white")
     cv.rect(4, 30, 27, 30, "grey1")
-    cv.outline()
+    finish(cv)
     files = [cv.save("buildings/research.png")]
     files.append(flash_of(32, 32, cv.get).save("buildings/research_w.png"))
     return files
@@ -3100,7 +3164,7 @@ def make_monument():
         cv.rect(bx, 26, bx + 3, 28, "red3")
         cv.rect(bx + 1, 24, bx + 2, 26, "gold2")
         cv.px(bx + 1, 23, "gold3")
-    cv.outline()
+    finish(cv)
     files = [cv.save("buildings/monument.png")]
     files.append(flash_of(48, 48, cv.get).save("buildings/monument_w.png"))
     return files
@@ -3270,7 +3334,7 @@ def make_storehouse_yard():
     cv.rect(15, 17, 16, 19, "brown0")                 # a door on the south
     cv.vline(15, 17, 19, "brown2")
 
-    cv.outline()
+    finish(cv)
     return cv.save("buildings/storehouse_yard.png")
 
 
@@ -3450,7 +3514,7 @@ def _camp_hall(banner: str) -> Canvas:
     cv.hline(16, 20, 1, banner[1])
     cv.px(20, 3, CLEAR)
     cv.rect(4, 31, 27, 31, "brown1")
-    cv.outline()
+    finish(cv)
     return cv
 
 

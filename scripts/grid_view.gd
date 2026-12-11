@@ -601,56 +601,17 @@ func _draw() -> void:
 		return
 	var buildings := model.buildings_view()
 	var overlays: Array = []   # [texture, position] drawn after every building
+	# Ground-level pieces first (roads, ponds), then every shadow, then the
+	# standing buildings: a shadow falls across a road but never over a roof
+	# (buildings are drawn in id order, not top to bottom).
 	for id in buildings:
-		var info: Dictionary = buildings[id]
-		var type := catalog.get_type(info.type)
-		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
-		if type.get("wall", false):
-			_draw_wall_section(info)
-			if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-				draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
-			continue
-		var working: bool = economy == null or economy.is_working(id)
-		if type.has("underlay"):
-			var u := Tex.tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
-			if u:
-				draw_texture_rect(u, rect, true)
-		var tex: Texture2D = null
-		if type.get("autotile", false):
-			tex = Tex.tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
-		else:
-			var frames := _frames_for(str(info.type))
-			if not frames.is_empty():
-				var f := _frame(frames.size(), float(type.get("anim_fps", 0)) if working else 0.0, id * 0.37)
-				tex = frames[f]
-		if type.has("fx") and type.fx is Dictionary:
-			var fx: Dictionary = type.fx
-			var n := int(fx.get("frames", 1))
-			var ftex := Tex.tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
-			var off: Array = fx.get("offset", [0, 0])
-			if ftex:
-				overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
-		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-			var w := Tex.tex(BUILDING_DIR + "%s_w.png" % catalog.sprite_of(str(info.type)))
-			if w:
-				tex = w
-		if tex:
-			draw_texture_rect(tex, rect, false)
-		else:
-			var color: Color = type.get("color", Color.MAGENTA)
-			draw_rect(rect.grow(-1), color)
-			draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
-			_draw_label(rect, str(type.get("name", info.type)), color)
-		if armies != null:
-			var roof := roof_flag_kind(id)
-			if roof != "":
-				var avail := 0
-				if barracks != null and roof != "":
-					avail = mini(barracks.accept_cap(id, roof), Armies.MAX_ARMY)
-				_draw_roof_flag(rect, roof, id == armed_building, avail)
-		if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
-			var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
-			draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
+		if is_flat(buildings[id]):
+			_draw_building(id, buildings[id], overlays)
+	for id in buildings:
+		_draw_building_shadow(id, buildings[id])
+	for id in buildings:
+		if not is_flat(buildings[id]):
+			_draw_building(id, buildings[id], overlays)
 	for o in overlays:
 		draw_texture(o[0], o[1])
 	for p in yard_piles():
@@ -683,6 +644,83 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+
+
+## A piece that lies on the ground (road, pond: autotiled, not a wall). It casts
+## no shadow, and shadows of the buildings beside it fall across it.
+func is_flat(info: Dictionary) -> bool:
+	var type := catalog.get_type(info.type)
+	return type.get("autotile", false) and not type.get("wall", false)
+
+
+## The sprite building `id` shows this frame (animation frame, autotile piece or
+## its white hit flash); null when the art is missing.
+func building_texture(id: int, info: Dictionary, working := true) -> Texture2D:
+	var type := catalog.get_type(info.type)
+	var tex: Texture2D = null
+	if type.get("autotile", false):
+		tex = Tex.tex(BUILDING_DIR + "%s_%d.png" % [info.type, neighbour_mask(info)])
+	else:
+		var frames := _frames_for(str(info.type))
+		if not frames.is_empty():
+			var f := _frame(frames.size(), float(type.get("anim_fps", 0)) if working else 0.0, id * 0.37)
+			tex = frames[f]
+	if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
+		var w := Tex.tex(BUILDING_DIR + "%s_w.png" % catalog.sprite_of(str(info.type)))
+		if w:
+			tex = w
+	return tex
+
+
+## The see-through shadow of a standing building (walls keep their own baked
+## shade; flat pieces cast none).
+func _draw_building_shadow(id: int, info: Dictionary) -> void:
+	if is_flat(info) or catalog.get_type(info.type).get("wall", false):
+		return
+	var working: bool = economy == null or economy.is_working(id)
+	var tex := building_texture(id, info, working)
+	if tex:
+		Tex.draw_shadow(self, tex, Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE)))
+
+
+func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
+	var type := catalog.get_type(info.type)
+	var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+	if type.get("wall", false):
+		_draw_wall_section(info)
+		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
+			draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+		return
+	var working: bool = economy == null or economy.is_working(id)
+	if type.has("underlay"):
+		var u := Tex.tex(TERRAIN_DIR + "%s_%d.png" % [type.underlay, _frame(2, WATER_FPS)])
+		if u:
+			draw_texture_rect(u, rect, true)
+	var tex := building_texture(id, info, working)
+	if type.has("fx") and type.fx is Dictionary:
+		var fx: Dictionary = type.fx
+		var n := int(fx.get("frames", 1))
+		var ftex := Tex.tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
+		var off: Array = fx.get("offset", [0, 0])
+		if ftex:
+			overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
+	if tex:
+		draw_texture_rect(tex, rect, false)
+	else:
+		var color: Color = type.get("color", Color.MAGENTA)
+		draw_rect(rect.grow(-1), color)
+		draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
+		_draw_label(rect, str(type.get("name", info.type)), color)
+	if armies != null:
+		var roof := roof_flag_kind(id)
+		if roof != "":
+			var avail := 0
+			if barracks != null and roof != "":
+				avail = mini(barracks.accept_cap(id, roof), Armies.MAX_ARMY)
+			_draw_roof_flag(rect, roof, id == armed_building, avail)
+	if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
+		var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
+		draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 
 
 ## The kind of flag building `id` shows on its roof ("" = none: it is not a

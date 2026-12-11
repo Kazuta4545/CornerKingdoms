@@ -24,6 +24,7 @@ signal camp_hostile_changed(camp: Dictionary)
 const TILE := 16
 const CHECK_EVERY := 0.25
 const BUILDING_DIR := "res://assets/sprites/buildings/"
+const Tex := preload("res://scripts/tex_cache.gd")
 const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
 const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
 const COL_SHADE := Color("1a1420")
@@ -641,7 +642,9 @@ func _draw() -> void:
 			continue
 		var at := Vector2(c.origin * TILE)
 		if _tex:
-			draw_texture(_tex, at + Vector2(0, 32 - _tex.get_height()))
+			var hall := Rect2(at + Vector2(0, 32 - _tex.get_height()), _tex.get_size())
+			Tex.draw_shadow(self, _tex, hall)
+			draw_texture(_tex, hall.position)
 		else:
 			draw_rect(Rect2(at, Vector2(32, 32)), Color("7e522d"))
 		_draw_ring(c)
