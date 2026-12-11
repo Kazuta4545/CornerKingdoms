@@ -18,9 +18,12 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
   working tree was clean. The passover integration branch is **already merged**.
 - Live web build: game `1fa9050`, pck **1,458,880 B**, sha256 `06a4387a9bf1e5cf…`, served
   by `corner-kingdoms-site` and byte-identical to the local export.
-- Last full gate on `main` (code as of `8f28df8`): **89 suites, 6,001 passed, 0 failed**
-  once `--import` had been run — the single red was a stale import cache, not code.
-  `construction-c2` reports **90 suites / 6,142 passed / 0 failed** on its own branch.
+- `construction-c2` (builders) and `daynight-d1` (the ten-minute cycle) are **MERGED into
+  `main`** at `6e1aee9`, and the web build carrying both is live (pck 1,557,024 B /
+  `A9056665416A80D9`).
+- Full gate on that merged tree: **91 suites, 6,273 passed, 0 failed**, every rc 0, no
+  `SCRIPT ERROR`. Run `--headless --path . --import` before the gate in a fresh checkout —
+  a stale import cache once failed `test_map_shape` on a tree that was fine.
 
 ## In flight — two branches, both cut from `fa41c2e` (an ancestor of `main`)
 
