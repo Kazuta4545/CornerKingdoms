@@ -4452,3 +4452,27 @@ Green after the change: `test_armies` 67, `test_army_flags` 43, `test_army_pull`
   iPhone 13 deck, six flags a row), with `_3x.png` copies. The old `hud_shot.gd` and
   `phone_deck_shot.gd` still run (they re-shot the same pictures; those were left as they were).
   Both were looked at: every flag has its own colour and a readable "10".
+
+### Step 5: old saves (commit `2a8b82f`)
+
+`Armies.split_oversized()`: after the flags load (and again from `main.apply_save` once the
+dungeon worlds are in, since a flag's soldiers can be down there) a flag holding more than
+`MAX_ARMY` gives up its furthest soldiers to a new flag of the same kind, `MAX_ARMY` at a time,
+while there are fewer than 8 armies. Once the cap is reached the rest are set free (they defend
+the town, as released soldiers always have). Every other field of a soldier (HP, rank, XP, tile)
+is untouched and no unit is created or deleted: **no soldier is lost on load**. The split flags
+take the first free colour and a walkable tile beside the old flag. The save format did not
+change, so `VERSION` stays 14.
+
+New checks in `test_save_v8` (three hand-made states on top of a real save, because a file
+written today can never carry a 20-man flag):
+
+| save | loads as | free |
+|---|---|---|
+| 1 army of 20 | 2 armies of 10 | 0 |
+| 4 armies of 20 | 8 armies of 10 | 0 |
+| 5 armies of 20 | 8 armies of 10 | 20 |
+
+Each case checks the flag count, that no army holds more than 10, the kinds, that no two armies
+share a colour, and that the soldier total is the same before and after the load.
+`test_save_v8` 160 -> **187 passed, 0 failed**.
