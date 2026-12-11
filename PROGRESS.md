@@ -4538,3 +4538,189 @@ docs, `6afc834` colours and corner, `f402c0a` docs, `2a8b82f` old saves, `cd45f5
   any more); no real pre-change player save with a 20-man army was loaded.
 - The two new scripts' `--import` was run once on this worktree (rc 0); their `.uid` files are
   committed.
+
+## Raids from four sides (2026-12-11, branch `raids-4sides`)
+
+### Stage 2: every level reaches four sides (done, `ab177c0` + `fd3aa60`)
+
+**Baseline** (`ck-qa/logs/raids-4sides-base/`, tree = `735f890` plus this branch's
+test file): **87 suites, 5615 passed, 0 failed, no `SCRIPT_ERROR`, every rc 0.**
+The gate ran while the new checks were being written, so its
+`test_raids_allsides` line reads 43 passed / 9 failed: that red is exactly the new
+checks below (the intended RED), and the same suite at `735f890` alone is
+**33 passed, 0 failed** (`test_raids_allsides_pristine.log`).
+
+#### Before: sides by level and growth, today's data
+
+`stage 0` / `stage at 90 min` = `min(5400 / progress_every, stage cap)`.
+Stage cap = `min(maximum_party - party_size, ceil((interval - minimum_interval) / interval_step))`:
+Beginner 2, Intermediate 4, Expert 6.
+
+```
+level        growth   stage 0   stage at 90 min
+beginner     0        1         1
+beginner     1        1         1
+beginner     2        2         2
+beginner     3        2         2
+beginner     4        2         2
+beginner     5        2         2
+intermediate 0        1         1
+intermediate 1        1         3
+intermediate 2        2         3
+intermediate 3        3         3
+intermediate 4        3         3
+intermediate 5        3         3
+expert       0        1         1
+expert       1        1         4
+expert       2        2         4
+expert       3        3         4
+expert       4        4         4
+expert       5        4         4
+```
+
+Read: Beginner can never pass 2 sides (`max_sides 2`, `maximum_party 3`), Intermediate
+stops at 3 and so never reaches four, and Expert's fourth side comes from the clock
+(stage 6, ~18 min after the Keep) at growth 1 — the land does not decide it.
+
+#### After: the same table with the new data
+
+```
+level        growth   stage 0   stage at 90 min
+beginner     0        1         1
+beginner     1        1         1
+beginner     2        2         2
+beginner     3        3         3
+beginner     4        4         4
+beginner     5        4         4
+intermediate 0        1         1
+intermediate 1        2         2
+intermediate 2        3         3
+intermediate 3        4         4
+intermediate 4        4         4
+intermediate 5        4         4
+expert       0        1         1
+expert       1        3         3
+expert       2        4         4
+expert       3        4         4
+expert       4        4         4
+expert       5        4         4
+```
+
+The column reads the same at stage 0 and at 90 minutes on every level: the clock
+stops naming sides. Four sides first: Expert growth 2, Intermediate 3, Beginner 4;
+each level goes up by exactly one side per growth step (Beginner 1-2-3-4,
+Intermediate 2-3-4, Expert 3-4) and never drops.
+
+#### The data change (no code change)
+
+`scripts/raids.gd` `_faction_sides()` already expresses this schedule
+(`sides + floor(stage / sides_every) + sides_growth x (growth - 1)`, capped at
+`max_sides`), so only data moved:
+
+| file | key | old | new |
+| --- | --- | --- | --- |
+| `data/hostile_settlements.json` (Intermediate base) | `sides` | 1 | 2 |
+| | `max_sides` | 3 | 4 |
+| | `sides_every` | 2 | 5 |
+| `data/bots.json` Beginner | `sides` | (inherited 1) | 1 (named) |
+| | `maximum_party` | 3 | 4 |
+| | `max_sides` | 2 | 4 |
+| | `sides_growth` | 3 | 1 |
+| `data/bots.json` Expert | `sides` | (inherited 1) | 3 |
+| | `sides_every` | 2 | 7 |
+
+Plain `sides_growth` is 1 on every level (Expert's and the base's 1 is unchanged,
+Beginner's 3 drops to 1). Nothing else in either file moved: `sides_every` on Beginner
+(4), `max_sides` on Expert (4), every party size except Beginner's ceiling, every
+interval, `progress_every`, `raid_side_distance` and the built-wall bonus keys are as
+they were.
+
+Beginner's `maximum_party` 3 -> 4 is the smallest ceiling that lets a party of four
+fill four sides (a raid never uses more sides than it has raiders).
+The three `sides_every` values are the smallest that keep the clock out of it:
+Beginner 4 against a stage cap of 3, Intermediate 5 against 4, Expert 7 against 6,
+so no stage reachable by minute 90 adds a side at any growth level.
+
+#### Checks changed in `tests/test_raids_allsides.gd` (on purpose)
+
+- **(b)** "growth 1, stage 0: one side" -> **two sides**: Intermediate's first
+  expansion is two sides now, so the party is split one per side. The band and memo
+  checks now use each raider's own `raid_side` (stronger: they used to assume every
+  raider stood on `sides[0]`), and a new check asserts one raider on every side the
+  raid names.
+- **(c)** reworked for two-side raids: every raid records two distinct sides, 8 raids
+  use all four, and consecutive raids share no side (with 2 of 4 sides the pool rule
+  makes each raid the complement of the one before; the old check asked for >= 3
+  sides used and >= 6 of 7 single-side changes).
+- **(d)** "intermediate: the clan has learned to come from 3 sides" -> **2 sides at
+  growth 1** (a third side needs growth 2 now). The ladder check compares
+  `maximum_party` (4 < 9) and base `sides` (1 < 3) instead of `sides_growth`, which is
+  1 on every level now.
+- **(d), late raid**: this check was measuring the wrong level all along - `Bots`
+  holds one global level and `_test_curve` ends on Expert, so the "intermediate" raid
+  ran Expert's schedule (it passed before only because both happened to read 3
+  sides). It now sets Intermediate back first and expects 2 sides.
+- **(e)** unchanged (Intermediate growth 2, stage 2: 4 raiders over 3 sides) and
+  still passes.
+- **New (f)**: for every level and growth 0-5, at every stage up to the one reached by
+  minute 90, four sides first appear at the design growth, the land alone gives four
+  sides there (stage 0), no stage brings four early, sides never drop, and no raid
+  asks for more sides than it has raiders. **New (g)**: at that growth a party of four
+  puts at least one raider on each of the four sides.
+
+#### Full gate after the change
+
+`ck-qa/logs/raids-4sides-final2/` (re-run after the last test edit; the earlier
+`raids-4sides-final/` gave the same totals): **87 suites, 5637 passed, 0 failed, no
+`SCRIPT_ERROR`, every rc 0.** Against the baseline's **87 suites, 5615 passed, 0
+failed** (the baseline run's own 9 red lines were the new checks before the data
+moved, and `test_raids_allsides` grew 33 -> 55 checks).
+
+Not verified here: a played game by hand, the export/zip/web build (not rebuilt, as
+the stage says), and a bare wood-only town at growth 4-5 - the side spawn tiles come
+from `raids.side_spawn_tiles()`, and a side whose whole band is walled (a wall is a
+building, so never a free spawn tile) is skipped and simply not recorded in
+`last_sides` rather than failing the raid. Worth watching when walls start covering a
+whole side.
+
+
+#### Sim check (not suites, run once each)
+
+- `tests/north_raid_sim.gd`: **PASS** - raids at 300.1, 438.2, 576.3 and 702.4 s,
+  3/3/4/4 raiders, Keep 150 HP, lowest 148, buildings 10 -> 10. Unchanged by this
+  stage: the sim never grows the land, so it stays at growth 0 (one side, out of
+  the cave), where the old and new data read the same.
+- `tests/raid_sim.gd`: **FAIL**, the known taller-map fixture failure and not this
+  change: the 3 cave raiders are killed 32.5 s after they reach the town with
+  "damage to the target: 0 HP" (the 6 soldiers reach them first). The same run
+  with the two data files checked out at `ab177c0` prints the identical line. Left
+  alone, as the stage says.
+
+### Questions for Jamie
+
+**Can a wooden `wall` be upgraded to `stone_wall` in place? No - the player must
+demolish it and build again.** Nothing in the tree converts a placed building:
+`grep upgrade scripts/` only finds the Storehouse *save-format* migration
+(`scripts/storehouse_upgrade.gd`, `main.gd` on load), which is not a player action.
+
+- Placing on the wall's tile is refused while it stands: `Economy.try_place`
+  (`scripts/economy.gd:242`) -> `check_place` -> `GridModel.can_place`
+  (`scripts/grid_model.gd:75`), which needs every footprint cell `is_free()`, so a
+  stone wall on top of a wooden one returns "Tiles blocked".
+- The only way through is `Economy.try_remove` (`scripts/economy.gd:271`): a wall is
+  removable (`check_remove`, `economy.gd:252` - the type sets no `removable: false`),
+  `GridModel.remove_at` (`grid_model.gd:168`) frees the tile and drops its HP, and
+  `refund_for` gives back `floor(cost x refund_fraction)` = floor(5 wood x 0.5) =
+  **2 wood** (`data/buildings.json` economy.refund_fraction 0.5). The stone wall then
+  costs 2 stone and needs the `stone_walls` tech (`data/techs.json`, tier 2, 30 wood +
+  50 stone, 60 s; until then `Research.building_lock`,
+  `scripts/research.gd:83`, shows "Research Stone Walls").
+- The rebuilt wall comes back at full HP (70), not at the wooden wall's damaged HP:
+  HP is per new building id (`scripts/building_hp.gd`), so every rebuild is also a
+  free repair.
+
+So "keep upgrading walls on every side" **needs a new feature** if Jamie wants the
+tile to keep its place, its damage and its identity: an in-place upgrade (pay the
+difference in cost, keep the cell, optionally keep the HP fraction). Today it is a
+demolish + rebuild click on every segment, and the town loses 3 of each wall's 5
+wood. Report only - nothing changed here.

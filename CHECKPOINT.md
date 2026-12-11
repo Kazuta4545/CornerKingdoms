@@ -2,6 +2,20 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Branch in flight: `raids-4sides` (2026-12-11, commits `ab177c0` + `fd3aa60`)
+
+**Not on `main`; not merged, not pushed, not built.** Worktree:
+`C:\Users\jamie\Documents\Projects for Deepseek\ck_sides4`, made from `735f890`.
+Stage 2 of `C:\Users\jamie\prompts\ck-armies-raids\` ("raids reach all four sides on
+every level"): data only, in `data/hostile_settlements.json` and `data/bots.json` —
+`sides 2 / max_sides 4 / sides_every 5 / sides_growth 1` on the Intermediate base,
+Beginner `sides 1, max_sides 4, sides_every 4, sides_growth 1, maximum_party 3 -> 4`,
+Expert `sides 3, sides_every 7`. Four sides first possible at growth 2 (Expert), 3
+(Intermediate), 4 (Beginner); the clock can no longer add one. Gate on the branch:
+**87 suites, 5637 passed, 0 failed, no `SCRIPT_ERROR`**. Full detail, the before/after
+sides tables and the wall-upgrade answer are in PROGRESS.md under "Raids from four
+sides". Nothing here changes the numbers below, which describe `main`.
+
 ## Where `main` is
 
 - Repo: `C:\Users\jamie\Documents\Projects for Deepseek\CornerKingdoms` (Godot 4.7.2).
