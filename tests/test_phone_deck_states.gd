@@ -30,6 +30,7 @@ func _initialize() -> void:
 	deck = main.phone_deck
 	await test_hud_buttons()
 	await test_deck_flags()
+	await test_deck_eight_flags()
 	await test_hint_in_the_deck()
 	await test_barracks_state()
 	await test_barracks_other_phones()
@@ -140,6 +141,66 @@ func test_deck_flags() -> void:
 	main.army.kill(u)
 	await frames(3)
 	check(not deck.action_button("flag0").is_visible_in_tree(), "disbanded: the button goes")
+
+
+# --- Eight armies in the deck ----------------------------------------------------------------
+
+## Eight flags in the action row: every one a deck button inside the deck, none
+## overlapping, each at least the plan's own button size (today's tap area), and
+## the eighth still selects its army. Then they are disbanded again.
+func test_deck_eight_flags() -> void:
+	var p := plan_of(IPHONE_13)
+	set_canvas(p)
+	await frames(3)
+	give_stock()
+	var tiles: Array = main.army.free_tiles_near(Vector2i(6, 26), 10, [], null, 900, true)
+	var made: Array = []
+	for t in tiles:
+		if main.armies.flags.size() >= 8:
+			break
+		var u: Dictionary = main.army.spawn("melee", t)
+		var f: Dictionary = main.armies.create("melee", t + Vector2i(1, 0), 1)
+		if f.is_empty():
+			main.army.kill(u)
+			continue
+		made.append([int(f.id), u])
+	main.armies.clear_selection()
+	await frames(4)
+	check(deck.flags_shown().size() == 8, "the town has eight armies (%d)" % deck.flags_shown().size())
+	var deck_rect: Rect2 = deck.get_global_rect()
+	var inside := 0
+	var small := 0
+	var clash := 0
+	var rects: Array[Rect2] = []
+	for i in 8:
+		var b: Button = deck.action_button("flag%d" % i)
+		if not b.is_visible_in_tree():
+			continue
+		var r: Rect2 = b.get_global_rect()
+		rects.append(r)
+		if deck_rect.encloses(r):
+			inside += 1
+		if r.size.x < float(p.button) or r.size.y < float(p.button):
+			small += 1
+		for j in rects.size() - 1:
+			if r.intersects(rects[j]):
+				clash += 1
+	check(rects.size() == 8, "eight flag buttons show in the deck (%d)" % rects.size())
+	check(inside == rects.size(), "every deck flag lies fully inside the deck (%d of %d)" % [inside, rects.size()])
+	check(clash == 0, "no two deck flags overlap (%d pairs)" % clash)
+	check(small == 0, "each deck flag is at least the plan's %d x %d game px tap area" % [p.button, p.button])
+	check(not deck.info_label.get_global_rect().intersects(deck.action_button("flag0").get_global_rect()),
+		"the info lines stay clear of the flag row (%s)" % deck.info_label.get_global_rect())
+	var last: Button = deck.action_button("flag7")
+	click_btn(last)
+	await frames(3)
+	check(main.armies.selected_id == int(last.get_meta("id")), "the eighth deck flag selects its army too")
+	main.armies.clear_selection()
+	for pair in made:
+		main.armies.disband(int(pair[0]))
+		main.army.kill(pair[1])
+	await frames(3)
+	check(deck.flags_shown().is_empty(), "disbanded: the deck's flags are gone (%d)" % deck.flags_shown().size())
 
 
 # --- The tutorial hint --------------------------------------------------------------------

@@ -37,7 +37,7 @@ const INFO_INSET := 2
 ## follow. The old Melee / Ranged buttons are gone: soldiers are only ever
 ## ordered as an army, selected from its flag.
 const ACTIONS := ["people", "quests", "cancel", "menu"]
-const MAX_FLAGS := 4                       ## Armies.MAX_ARMIES: one deck button each
+const MAX_FLAGS := 8                       ## Armies.MAX_ARMIES: one deck button each
 const FLAG_ICON := "flag_icon.png"
 const UI_DIR := "res://assets/sprites/ui/"
 const GOLD := Color8(230, 191, 62)         # palette gold2

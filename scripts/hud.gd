@@ -33,16 +33,23 @@ func build(top: float, p_on_flag: Callable) -> void:
 	on_flag = p_on_flag
 	minimap = MinimapScript.new()
 	add_child(minimap)
-	flag_row = HBoxContainer.new()
+	flag_row = GridContainer.new()
+	flag_row.columns = FLAG_COLUMNS
 	flag_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	flag_row.add_theme_constant_override("separation", 1)
+	flag_row.add_theme_constant_override("h_separation", 1)
+	flag_row.add_theme_constant_override("v_separation", 1)
 	add_child(flag_row)
 	position = Vector2(0, top)
 	_place.call_deferred()
 
 
-## The row the flag buttons sit in (hidden while there is no army).
-var flag_row: HBoxContainer
+## The row the flag buttons sit in (hidden while there is no army): a grid of
+## FLAG_COLUMNS, so eight armies make two rows of four under the minimap and
+## every flag keeps the same 40 x 8 px button it always had.
+var flag_row: GridContainer
+## Flags per row. Four 40 px buttons fill the minimap's corner nicely; eight
+## would run 327 px across a 256 px screen, so they wrap.
+const FLAG_COLUMNS := 4
 
 
 ## Keep the whole HUD flush with the right edge of the 256 px view.
@@ -200,7 +207,7 @@ func blockers() -> Array[Control]:
 	return out
 
 
-func _army_button(icon: String, on_press: Callable, row: HBoxContainer) -> Button:
+func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
 	if ResourceLoader.exists(UI_DIR + icon):

@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_resize_and_limits()
 	await _test_deaths_and_selection()
 	await _test_orders_go_to_the_whole_army()
+	await _test_colours()
 	await _test_save_and_load()
 	_cleanup()
 	finish("army tests")
@@ -192,7 +193,37 @@ func center_of(c: Vector2i) -> Vector2:
 	return Vector2(c * 16) + Vector2(8, 8)
 
 
-# --- 5. saving ---------------------------------------------------------------------
+# --- 5. colours: one each, and a new flag takes the first free one -----------------
+
+func _test_colours() -> void:
+	main = await prep()
+	var a: Armies = main.armies
+	spawn_n("melee", 12)
+	check(a.COLOURS.size() == 8, "eight flag colours (%d)" % a.COLOURS.size())
+	var made: Array = []
+	for k in 8:
+		var f: Dictionary = a.create("melee", spot(2 + k * 2), 1)
+		made.append(str(f.get("colour", "")))
+	check(made.size() == 8 and made.all(func(c): return c != ""), "eight armies were made (%d)" % made.size())
+	var uniq := {}
+	for c in made:
+		uniq[c] = true
+	check(uniq.size() == 8, "no two living armies share a colour (%d of 8)" % uniq.size())
+	check(made.slice(0, 4) == a.COLOURS.slice(0, 4),
+		"armies 1-4 keep today's colours (%s)" % str(made))
+	# Disband the third: the next flag takes the first colour no living flag uses.
+	var third: String = made[2]
+	a.resize(int(a.flags[2].id), 0)
+	var again: Dictionary = a.create("melee", spot(30), 1)
+	check(str(again.get("colour", "")) == third,
+		"a new flag takes the freed colour (%s)" % again.get("colour", ""))
+	check(str(a.flag_of(int(a.flags[0].id)).colour) == str(made[0]),
+		"and the other armies keep theirs (%s)" % a.flag_of(int(a.flags[0].id)).colour)
+	main.queue_free()
+	await frames(2)
+
+
+# --- 6. saving ---------------------------------------------------------------------
 func _test_save_and_load() -> void:
 	main = await prep()
 	var a: Armies = main.armies

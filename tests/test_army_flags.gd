@@ -199,6 +199,41 @@ func _tests() -> void:
 	check(first != 0 and second != 0 and first != second, "Q/E step through Shieldman armies (%d then %d)" % [first, second])
 	check(a.cycle("ranged") == 0, "with no Archer army, E selects none")
 
+	# 7b. Eight corner flags under the minimap: all inside the screen, none
+	# overlapping, each the same 40 x 14 px button it always was, one colour
+	# each, and each still selects its army.
+	var grid: Array[Vector2i] = main.army.free_tiles_near(Vector2i(main.camera.cam / 16.0), 12, [], null, 900, true)
+	for t in grid:
+		if a.flags.size() >= a.max_armies:
+			break
+		a.create_pending("melee", t, 1)
+	await frames(3)
+	var eight: Array = main.hud.flag_buttons.filter(func(e): return e.button.visible)
+	check(eight.size() == 8, "eight corner flags under the minimap (%d)" % eight.size())
+	var screen := Rect2(Vector2.ZERO, Vector2(256, 256))
+	var inside := 0
+	var smallest := Vector2(1.0e9, 1.0e9)
+	var clashes := 0
+	for i in eight.size():
+		var r: Rect2 = eight[i].button.get_global_rect()
+		if screen.encloses(r):
+			inside += 1
+		smallest = Vector2(minf(smallest.x, r.size.x), minf(smallest.y, r.size.y))
+		for j in range(i + 1, eight.size()):
+			if r.intersects(eight[j].button.get_global_rect()):
+				clashes += 1
+	check(inside == 8, "every corner flag lies fully inside the 256 x 256 screen (%d of 8)" % inside)
+	check(clashes == 0, "no two corner flags overlap (%d pairs)" % clashes)
+	check(smallest.x >= 40.0 and smallest.y >= 14.0,
+		"each tap area is at least today's 40 x 14 game px (%s)" % smallest)
+	var colours := {}
+	for fl in a.flags:
+		colours[str(fl.colour)] = int(colours.get(str(fl.colour), 0)) + 1
+	check(colours.size() == a.flags.size(), "the eight armies have eight different colours (%d)" % colours.size())
+	a.clear_selection()
+	click(MOUSE_BUTTON_LEFT, eight[7].button.get_global_rect().get_center())
+	check(a.selected_id == int(eight[7].id), "the eighth corner flag selects its army too")
+
 	# 8. Its flag and corner icon work in the dungeon view too.
 	var id3: int = a.cycle("melee")
 	a.resize(id3, 2)
