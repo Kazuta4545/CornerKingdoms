@@ -5426,3 +5426,43 @@ instant (0 s): keep, road, pond, wall, stone_wall, gate — and any type with an
   checks the optional `"hp"` is a number. No version change: v15 is new on this branch.
 - `tests/test_construction.gd`: 4 new checks, **143 passed, 0 failed**. `test_save` 60/0,
   `test_save_v8` 187/0, `test_building_hp` 45/0.
+
+
+## Claude's review: E2 and C1 merged into the passover branch (2026-12-11)
+
+Both are merged into `claude/passover-2026-prompt-7825dc`, **not into `main`** (that waits for
+Jamie's OK).
+
+- **E2 (`enemies-e2`, 10 commits `146d464..497d307`)**: read the whole code/data diff. Raiders
+  hit buildings from `building_range_of()` (an orc archer shoots men at 4.5 but walks up to a
+  wall at 1.5); a raider with no reachable tile at all now counts as walled in and breaks a wall;
+  old saves map `burrowling` to zombie (cave) / orc (raider) keeping its share of HP; the clan
+  name follows the data. Old checks changed only to the new numbers (HP range 6-20 for the
+  zombie's 18, skeleton 6-12 for its 7, zombie instead of burrowling in the difficulty sums,
+  the Orc Guard's 4 damage). Reran in its worktree, all 0 failed / 0 script errors:
+  test_enemies 138, test_raids 42, test_raids_allsides 56, test_hostiles 30,
+  test_neutral_camps 58, test_dungeon 155, test_difficulty 49, test_army 77, test_walls 48,
+  test_wall_hold 22, test_caves 29, test_save 60, test_save_v7 61, test_attack_unreachable 8,
+  test_army_route 26. Seen in a real window (meadow): an orc camp (3 Orc Guards, 3 Orc
+  Lookouts), 7 zombies at a cave, a 3-raider party (2 warriors + 1 archer):
+  `C:\Users\jamie\prompts\ck-enemies\shots\e2_ingame.png`.
+- **Gate after merging E2** (log `passover-1211-e2merge`): **88 suites, 5855 passed, 0 failed,
+  SCRIPT_ERROR 0** (E2's 5848 + the job filler's 7).
+- **C1 (`construction-c1`, `54a9bf7..0e4f77a` + Claude's `a45bb64`)**: read the whole diff.
+  Sites live in one place (`construction.gd`, `advance()` is C2's hook); every rule that counts
+  buildings sees a site as its own type `site`, so it gives nothing until finished; save v15.
+  Claude fixed the two things C1 left as questions (a unique type counts its site; a site's HP
+  is saved), see "C1 review fixes" above. C1's shots: `C:\Users\jamie\prompts\ck-construction\shots\`.
+- **Gate after merging C1 too** (log `passover-1211-c1merge`): **89 suites, 6000 passed, 0 failed,
+  SCRIPT_ERROR 0, every rc 0.**
+- **Day/night look prototype** (Claude, not in the game): a screen shader over the world only
+  (multiply tint + saturation + brightness cap), warm window glows drawn after it, the HUD
+  untinted. Phases: day 1/1/1 sat 1; dusk 1.04/0.88/0.76 sat 0.85 cap 0.95; night
+  0.52/0.60/0.92 sat 0.30 cap 0.62; dawn 0.98/0.92/1.02 sat 0.85 cap 0.97. Shots:
+  `C:\Users\jamie\prompts\ck-daynight\shots\daynight_proto.png`; script
+  `C:\Users\jamie\prompts\ck-daynight\proto_daynight_shot.gd`. Notes for the brief: the night
+  layer must sit just above the world and under every UI panel (the quest box got tinted in the
+  prototype); Ashfall at night is the darkest map, so check it stays readable.
+- **Not verified:** E2 and C1 on the phone layout and on the web build; a real raid walking to
+  a building site in a real window; north_raid_sim after E2; the job filler starting ON in a
+  real new game (the suite checks it, no window run).
