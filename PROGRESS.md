@@ -4963,7 +4963,17 @@ the unit flip fix and these notes.
 
 1. When E2 reports: review the diff, rerun its suites and the full gate, then ask Jamie
    before merging.
-2. Construction (step 5): Jamie's answers first, then brief C1.
+2. Construction (step 5): brief C1 from Jamie's answers below.
+
+### Jamie's answers: construction (2026-12-11)
+
+- Build time: **from cost**, 4 s + 0.5 s per resource unit once the materials are there
+  (house 12 s, farm 9 s, market 34 s, monument 144 s, a wall piece 2 s). The Keep and roads
+  stay instant.
+- Raiders **can** attack a site (low HP); a site they destroy is lost with what was
+  delivered.
+- Cancel or demolish a site: **everything delivered goes back** to stock.
+- Walls: one trip carries materials for **6 pieces**.
 
 ### Questions for Jamie
 
