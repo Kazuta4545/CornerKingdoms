@@ -18,9 +18,9 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
   working tree was clean. The passover integration branch is **already merged**.
 - Live web build: game `1fa9050`, pck **1,458,880 B**, sha256 `06a4387a9bf1e5cf…`, served
   by `corner-kingdoms-site` and byte-identical to the local export.
-- Last full gate completed was **90 suites / 6,142 passed / 0 failed** on `construction-c2`
-  (see that branch's `PROGRESS.md`). A gate on `main` at `8f28df8` was **cut off after 35
-  suites, all 0 failed** — do not quote that as a pass; re-run it.
+- Last full gate on `main` (code as of `8f28df8`): **89 suites, 6,001 passed, 0 failed**
+  once `--import` had been run — the single red was a stale import cache, not code.
+  `construction-c2` reports **90 suites / 6,142 passed / 0 failed** on its own branch.
 
 ## In flight — two branches, both cut from `fa41c2e` (an ancestor of `main`)
 
