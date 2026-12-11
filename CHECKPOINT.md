@@ -2,19 +2,22 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
-## Branch in flight: `raids-4sides` (2026-12-11, commits `ab177c0` + `fd3aa60`)
+## Integration branch: `claude/passover-2026-prompt-7825dc` (2026-12-11, Claude)
 
-**Not on `main`; not merged, not pushed, not built.** Worktree:
-`C:\Users\jamie\Documents\Projects for Deepseek\ck_sides4`, made from `735f890`.
-Stage 2 of `C:\Users\jamie\prompts\ck-armies-raids\` ("raids reach all four sides on
-every level"): data only, in `data/hostile_settlements.json` and `data/bots.json` —
-`sides 2 / max_sides 4 / sides_every 5 / sides_growth 1` on the Intermediate base,
-Beginner `sides 1, max_sides 4, sides_every 4, sides_growth 1, maximum_party 3 -> 4`,
-Expert `sides 3, sides_every 7`. Four sides first possible at growth 2 (Expert), 3
-(Intermediate), 4 (Beginner); the clock can no longer add one. Gate on the branch:
-**87 suites, 5637 passed, 0 failed, no `SCRIPT_ERROR`**. Full detail, the before/after
-sides tables and the wall-upgrade answer are in PROGRESS.md under "Raids from four
-sides". Nothing here changes the numbers below, which describe `main`.
+**Not on `main` yet; waiting for Jamie's OK to fast-forward and push.** It merges, in
+order, from `735f890`:
+1. `armies-8x10` (Hermes stage 1, ends `94d0a3a`): 8 armies of 10, eight colours, a 4 x 2
+   corner grid, the phone deck carries eight, old 20-man armies split on load (save
+   version stays 14).
+2. `raids-4sides` (Hermes stage 2, ends `b459619`): data only; four sides first at
+   growth 2 (Expert), 3 (Intermediate), 4 (Beginner); the clock no longer adds sides.
+3. `claude/game-dev-hermes-sync-7a0a47` (`712eee0`): texture pass stage 1 (ground of
+   the three played maps, tundra/volcanic cliffs, wood/stone/gate walls).
+
+Gates rerun by Claude after each merge (`ck-qa/logs/passover-1211-*`): armies **87
+suites, 5686 passed, 0 failed**; + raids **5708 / 0**; + textures **5708 / 0**; no
+`SCRIPT ERROR`, every rc 0. `test_raids_allsides` 8 runs out of 8 green (55/0) after the
+raids merge. Palette check PASS on all 685 PNGs. The numbers below still describe `main`.
 
 ## Where `main` is
 

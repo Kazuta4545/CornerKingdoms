@@ -4758,3 +4758,64 @@ change.
 
 Next (if Jamie likes the direction): buildings (roof tiles, wood grain, stone courses, coloured
 edges instead of black on the lit side), then units.
+
+## Passover session: the two Hermes jobs and the texture pass merged (2026-12-11, Claude)
+
+Brief: `C:\Users\jamie\prompts\ck-passover-2026-12-11.md`. Branch
+`claude/passover-2026-prompt-7825dc`, from main `735f890`.
+
+### Step 1: state check, review, merges (done, on this branch only)
+
+- Both Hermes sessions had ended (`ws_orphan_reap`, the terminal tabs closed) after their
+  final commits; neither was cut off mid-step. Armies: 12 commits ending `94d0a3a`.
+  Raids: 3 commits ending `b459619`.
+- Review of the armies diff (`armies.gd`, `barracks.gd`, `hud.gd`, `main.gd`,
+  `phone_deck.gd`): no problems found. `Barracks.PULL_MAX` follows `Armies.MAX_ARMY`;
+  `free_colour()` keeps colours unique; `split_oversized()` only changes each soldier's
+  `army` id, so no soldier is lost. A soldier split out while inside a dungeon stays
+  there under the new flag, which is how flags already behave. The flags show through
+  the corner buttons in the screenshot because the HUD buttons are translucent (the
+  HUD is a CanvasLayer, so world flags cannot draw over it); that was already so with
+  four flags.
+- Review of the raids diff: data only, as briefed. Beginner `maximum_party` 3 -> 4 is
+  the one balance number outside the sides keys, and it is needed (a raid never uses
+  more sides than it has raiders).
+- Merged in the brief's order: armies, raids, textures. Each merge had one conflict,
+  `PROGRESS.md` (every branch appended a section); resolved by keeping all three
+  sections in merge order.
+- Gates (`ck-qa/logs/`): `passover-1211-armies` **87 suites, 5686 passed, 0 failed**;
+  `passover-1211-raids` **5708 / 0**; `passover-1211-textures` **5708 / 0**. No
+  `SCRIPT ERROR`, every rc 0. The flake Hermes saw once (`test_raids_allsides` "8 raids
+  used 2 different sides") did not come back: 8 runs out of 8 green, 55/0 each.
+- Palette check on the merged tree: 685 PNGs, PASS.
+
+### Shadow fix, first look (for step 3)
+
+A contact sheet of ten buildings on grass, snow and basalt, with four shadow options:
+the baked `green1` shadow of today, the palette `shadow` colour baked, and a runtime
+black silhouette at 30% (offset 1,1) and 35% (offset 2,2). The green halo is plain on
+snow and basalt; the palette colour reads as a heavy outline on snow; the runtime
+silhouette reads as a shadow on all three. Leaning to the runtime one: it needs a
+shadow pass in `grid_view._draw` (all shadows first, then all buildings, because
+buildings are drawn in id order, not by position) and the same in `trees.gd`, and the
+`cv.shadow()` calls come out of `tools/make_sprites.py`. The palette check forbids
+semi-transparent pixels, so a baked translucent shadow is not an option. To confirm in
+game on all three maps.
+
+### Next
+
+1. Jamie's OK to fast-forward `main` to this branch and push.
+2. Font: Pixelify Sans from `github.com/google/fonts`, `ofl/pixelifysans/`:
+   `PixelifySans[wght].ttf` (79,160 bytes) and `OFL.txt` (4,488 bytes). Download needs
+   Jamie's OK.
+3. Highlights and shadows, buildings first.
+
+### Questions for Jamie
+
+- Merge to `main` and push?
+- Download Pixelify Sans (the two files above)?
+- Add an in-place wall upgrade (wood -> stone, keep the tile and its damage, pay the
+  difference) to the queue? Today it is demolish (2 wood back) and rebuild.
+- Expert now jumps from 1 side to 3 at the first expansion: the brief's "one extra side
+  per growth" could not hold with "Expert 4 at growth 2", since growth 0 is always one
+  side. Fine as is?
