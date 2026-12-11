@@ -145,7 +145,6 @@ func free_colour() -> String:
 	return COLOURS[flags.size() % COLOURS.size()]
 
 
-
 ## "", if a flag of `kind` can be made now, else why not.
 func can_create(kind: String) -> String:
 	if flags.size() >= max_armies:

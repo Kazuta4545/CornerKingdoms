@@ -45,7 +45,7 @@ func build(top: float, p_on_flag: Callable) -> void:
 
 ## The row the flag buttons sit in (hidden while there is no army): a grid of
 ## FLAG_COLUMNS, so eight armies make two rows of four under the minimap and
-## every flag keeps the same 40 x 8 px button it always had.
+## every flag keeps the same 40 x 14 px button it always had.
 var flag_row: GridContainer
 ## Flags per row. Four 40 px buttons fill the minimap's corner nicely; eight
 ## would run 327 px across a 256 px screen, so they wrap.

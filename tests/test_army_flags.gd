@@ -233,6 +233,14 @@ func _tests() -> void:
 	a.clear_selection()
 	click(MOUSE_BUTTON_LEFT, eight[7].button.get_global_rect().get_center())
 	check(a.selected_id == int(eight[7].id), "the eighth corner flag selects its army too")
+	# Q / E reach all eight, not just the first four.
+	var visited := {}
+	var back := 0
+	for i in 8:
+		back = a.cycle("melee")
+		visited[back] = true
+	check(visited.size() == 8, "Q cycles through all eight Shieldman armies (%d)" % visited.size())
+	check(back != 0 and a.selected_id == back, "and wraps round to a real, selected army (%d)" % back)
 
 	# 8. Its flag and corner icon work in the dungeon view too.
 	var id3: int = a.cycle("melee")
