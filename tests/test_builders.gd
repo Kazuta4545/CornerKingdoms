@@ -9,6 +9,7 @@ const Village := preload("res://scripts/village.gd")
 const CatalogScript := preload("res://scripts/building_catalog.gd")
 
 const PATH := "user://test_builders.cfg"
+const FILE := "user://test_builders_save.json"
 const KEEP_AT := Vector2i(22, 38)
 
 ## The main the helpers work on.
@@ -28,6 +29,14 @@ func _initialize() -> void:
 	await _test_always_one()
 	_test_refuse_remove()
 	_test_back_to_idle()
+	await _test_trip()
+	await _test_stock_out()
+	await _test_two_sites()
+	await _test_losing_a_site()
+	await _test_save_mid_trip()
+	await _test_v15_site()
+	await _test_no_builder()
+	await _test_off_by_default()
 	m.queue_free()
 	await frames(2)
 	ConstructionScript.forced = -1
@@ -37,6 +46,7 @@ func _initialize() -> void:
 
 func _cleanup() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	for slot in [SaveGame.MANUAL, SaveGame.AUTO]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveGame.path_for(slot)))
 
@@ -50,10 +60,25 @@ func _prep(city: Node) -> void:
 	city.research.set_process(false)
 	city.dungeons.set_process(false)
 	city.territory.bonus = 60.0
+	# No storage cap: every refund lands exactly (the cap would clamp a large
+	# stock and hide what the builder gave back).
+	city.economy.base_storage = -1.0
 	for r in city.economy.resources.ids:
 		city.economy.resources.caps.erase(r)
 		city.economy.resources.stock[r] = 5000.0
 	city.economy.base_population = 200
+
+
+## True when a builder could walk from the Keep's door to tile `at` (a spot on
+## the far side of a lake is no good for a trip).
+func reachable(at: Vector2i) -> bool:
+	var w = m.view.walkers
+	for id in m.model.get_all_buildings():
+		var info: Dictionary = m.model.get_building(int(id))
+		if m.catalog.get_type(info.type).get("keep", false):
+			var door: Vector2i = w.door_of(int(id), Vector2(at))
+			return door != GridModel.NO_TILE and not w.path_between(door, at).is_empty()
+	return false
 
 
 ## Advance the town by `seconds` of GAME time in 1/60 s steps.
@@ -63,6 +88,36 @@ func run(seconds: float, dt := 1.0 / 60.0) -> void:
 		var d := minf(dt, seconds - t)
 		m.town.tick(d)
 		t += d
+
+
+## Advance the town until `cond` holds (true) or `limit` game seconds pass.
+func run_until(cond: Callable, limit := 120.0) -> bool:
+	var t := 0.0
+	while t < limit - 0.000001:
+		m.town.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+		if bool(cond.call()):
+			return true
+	return false
+
+
+## A fresh Main with its Keep down (so the villager pool exists) and the pool at
+## 0 (each part sets it). Returns the Main it replaces.
+func new_town() -> Node:
+	var city: Node = await new_main()
+	_prep(city)
+	var old := m
+	m = city
+	check(place("keep", KEEP_AT) == "", "Keep placed (on a fresh town)")
+	jobs().pool = 0
+	return old
+
+
+## Drops the Main it replaced, once this part is done with it.
+func drop(old: Node) -> void:
+	if old != null and old != m:
+		old.queue_free()
+	await frames(2)
 
 
 func jobs() -> Jobs:
@@ -103,6 +158,65 @@ func build(type_id: String, at: Vector2i) -> int:
 func is_site(cell: Vector2i) -> bool:
 	var id: int = m.model.building_at(cell)
 	return id != 0 and str(m.model.get_building(id).type) == "site"
+
+
+## A fresh Main with `state` applied at once, with no frame running in between,
+## so the clocks (and a site's progress) stay exactly where the save left them.
+func load_quiet(state: Dictionary) -> Node:
+	var fresh: Node = await new_main()
+	_prep(fresh)
+	fresh.apply_save(state)
+	return fresh
+
+
+## A free spot of `size` at least `gap` tiles (Chebyshev) away from `from`.
+func far_spot(size: Vector2i, from: Vector2i, gap: int, near := KEEP_AT) -> Vector2i:
+	for ring in 30:
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var at := near + Vector2i(dx, dy)
+				if not m.model.can_place(at, size):
+					continue
+				if maxi(absi(at.x - from.x), absi(at.y - from.y)) < gap:
+					continue
+				if not reachable(at):
+					continue
+				return at
+	return Vector2i(-1, -1)
+
+
+## Places a House site the builder can really work: at least `gap` tiles from
+## depot `depot`, with a walkable way from it to the site (a site can seal the
+## only way in). Other candidates are tried when one cannot be reached; -1 when
+## none can. Returns the origin.
+func place_far_site(depot: int, gap := 3) -> Vector2i:
+	var size: Vector2i = m.catalog.get_type("house").size
+	var depot_at: Vector2i = m.model.get_building(depot).origin
+	for ring in 30:
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var cand := KEEP_AT + Vector2i(dx, dy)
+				if not m.model.can_place(cand, size):
+					continue
+				if maxi(absi(cand.x - depot_at.x), absi(cand.y - depot_at.y)) < gap:
+					continue
+				if place("house", cand) != "":
+					continue
+				var id: int = m.model.building_at(cand)
+				var one: Array[int] = [depot]
+				if not m.view.carriers.route_for(id, one).is_empty():
+					return cand
+				m.economy.try_remove(cand)   # no way in: try another spot
+	return Vector2i(-1, -1)
+
+
+## The builder in the world (builders.gd).
+func builder() -> Node2D:
+	return m.view.builders
 
 
 # --- Part 1: the job (design 1) ----------------------------------------------
@@ -199,3 +313,284 @@ func _test_back_to_idle() -> void:
 	run(0.05)
 	check(j.count("builder") == 0, "the builder is off the job")
 	check(j.idle() == idle_before + 1, "it went back to idle (idle %d, was %d)" % [j.idle(), idle_before])
+
+
+# --- Part 5: a trip (design 3-4) ---------------------------------------------
+
+func _test_trip() -> void:
+	print("a trip: the stock drops at the depot, the site gets it on arrival")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	var st_at := spot(Vector2i(2, 2))
+	var st_id := build("storehouse", st_at)
+	check(st_id != 0, "a Storehouse stands")
+	var at := place_far_site(st_id, 4)
+	check(at != Vector2i(-1, -1), "a House site 4+ tiles off, with a way to it")
+	check(is_site(at), "(a site)")
+	var wood0: float = m.economy.resources.get_amount("wood")
+	j.pool = 2
+	run(0.05)
+	var b := builder()
+	check(b.site != 0 and j.count("builder") == 1, "it has its builder")
+	var id: int = m.model.building_at(at)
+	var early := false
+	var saw := false
+	var drop := -1.0
+	var prev: String = str(b.state)
+	var t := 0.0
+	while t < 60.0 and drop < 0.0:
+		m.town.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+		if b.state == "to_depot":
+			saw = true
+			if b.load > 0.0 or absf(m.economy.resources.get_amount("wood") - wood0) > 0.001:
+				early = true
+		elif prev == "to_depot" and b.state == "to_site":
+			drop = wood0 - m.economy.resources.get_amount("wood")
+		prev = b.state
+	check(saw, "it walked out to the depot (%.1f s)" % t)
+	check(not early, "nothing is taken while it walks out")
+	check(absf(drop - 10.0) < 0.001, "the stock drops by the one load as it leaves (%.1f)" % drop)
+	check(absf(b.load - 10.0) < 0.001 and c.delivered_of(id).is_empty(),
+		"it carries the load; the site has nothing yet")
+	var carried := 0.0
+	while carried < 60.0 and b.state != "at_site":
+		m.town.tick(1.0 / 60.0)
+		carried += 1.0 / 60.0
+	check(int(c.delivered_of(id).get("wood", 0)) == 10, "on arrival the site has the 10 Wood")
+	check(float(c.record_of(id).done) < 0.05, "and next to no work yet (%.3f s: it just arrived)"
+		% float(c.record_of(id).done))
+	check(run_until(func(): return str(m.model.get_building(m.model.building_at(at)).type) == "house", 120.0),
+		"it finishes the trips and the work")
+	check(absf(m.economy.resources.get_amount("wood") - (wood0 - 15.0)) < 0.001,
+		"in all its 15 Wood were paid (%.1f)" % (wood0 - m.economy.resources.get_amount("wood")))
+	await drop(old)
+
+
+# --- Part 6: stock at 0 (design 4, 6) ----------------------------------------
+
+func _test_stock_out() -> void:
+	print("stock at 0: Waiting for Wood, then the trips start again")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 2
+	var at := spot(Vector2i(2, 2))
+	check(place("house", at) == "", "House site placed while the Wood is in the store")
+	var id: int = m.model.building_at(at)
+	m.economy.resources.stock["wood"] = 0.0
+	run(8.0)
+	check(c.delivered_of(id).is_empty(), "nothing arrived")
+	check(absf(c.fraction(id)) < 0.001, "and nothing was built")
+	check(c.state_text(id) == "Waiting for Wood", "the site says: '%s'" % c.state_text(id))
+	check(m.economy.building_status(id).find("Waiting for Wood") >= 0,
+		"the status line says it too: %s" % m.economy.building_status(id))
+	# A tap: one line each in the phone's info box (stage C2, design 6).
+	m._on_building_clicked(id)
+	check(m.peek_site == id, "a tap on the site remembers it for the phone box")
+	check(m.toolbar.status_text().find("Waiting for Wood") >= 0,
+		"the status line: %s" % m.toolbar.status_text())
+	if m.phone_deck != null:
+		var box: String = str(m.phone_deck._peek_site_text())
+		check(box.begins_with("House: building") and box.find("Waiting for Wood") >= 0,
+			"the phone info box says the same: %s" % box.replace("\n", " / "))
+	check(builder().site == id, "the builder stays at it")
+	check(j.can_remove("builder") != "", "and cannot be taken off")
+	m.economy.resources.stock["wood"] = 20.0
+	check(run_until(func(): return float(c.record_of(id).done) > 0.5, 60.0),
+		"with Wood back it fetches and builds again")
+	await drop(old)
+
+
+# --- Part 7: two sites (design 4) -------------------------------------------
+
+func _test_two_sites() -> void:
+	print("two sites: the older first, a site out of materials skipped")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 2
+	var a_at := spot(Vector2i(2, 2))
+	check(place("house", a_at) == "" and is_site(a_at), "the older House site")
+	var a_id: int = m.model.building_at(a_at)
+	var b_at := spot(Vector2i(2, 2))
+	check(place("house", b_at) == "" and is_site(b_at), "the younger House site")
+	var b_id: int = m.model.building_at(b_at)
+	check(b_id > a_id, "(set-up) the second has the higher id (%d > %d)" % [b_id, a_id])
+	run(0.05)
+	check(builder().site == a_id, "the builder serves the older one first")
+	# The older one's material is out; the younger one is already delivered: it
+	# is skipped for the next one.
+	m.economy.resources.stock["wood"] = 0.0
+	c.deliver(b_id, "wood", 15)
+	check(run_until(func(): return int(builder().site) == b_id, 10.0),
+		"a site out of materials is skipped for the next (%d)" % builder().site)
+	check(run_until(func(): return str(m.model.get_building(m.model.building_at(b_at)).type) == "house", 60.0),
+		"the younger one goes up")
+	run(0.1)
+	check(c.count() == 1 and builder().site == a_id, "then the builder goes back to wait at the older one")
+	check(c.state_text(a_id) == "Waiting for Wood", "which says: '%s'" % c.state_text(a_id))
+	m.economy.resources.stock["wood"] = 30.0
+	check(run_until(func(): return c.count() == 0, 120.0), "with Wood back, the older one goes up too")
+	await drop(old)
+
+
+# --- Part 8: losing a site (design 7) ---------------------------------------
+
+## True while the builder holds a load for site `id`.
+func b_carrying(id: int) -> bool:
+	return int(builder().site) == id and builder().carrying()
+
+
+func _test_losing_a_site() -> void:
+	print("demolish gives delivered + the load in hand; a raid only the load")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 2
+	var at := spot(Vector2i(2, 2))
+	var wood0: float = m.economy.resources.get_amount("wood")
+	check(place("house", at) == "", "House site placed")
+	var id: int = m.model.building_at(at)
+	check(run_until(func(): return b_carrying(id), 60.0), "(set-up) the builder is on its way with a load")
+	check(absf(m.economy.resources.get_amount("wood") - (wood0 - 10.0)) < 0.001, "(set-up) one load paid")
+	check(m.model.building_at(at) != 0, "(set-up) still a site")
+	check(m.economy.try_remove(at) == "", "demolished mid-trip")
+	check(absf(m.economy.resources.get_amount("wood") - wood0) < 0.001,
+		"the load in its hands came back (%.1f)" % m.economy.resources.get_amount("wood"))
+	# Destroyed: what was delivered is lost, only the load in hand comes back.
+	var at2 := spot(Vector2i(2, 2))
+	wood0 = m.economy.resources.get_amount("wood")
+	check(place("house", at2) == "", "another House site placed")
+	var id2: int = m.model.building_at(at2)
+	check(run_until(func(): return int(c.delivered_of(id2).get("wood", 0)) >= 10, 60.0),
+		"(set-up) one load delivered")
+	check(run_until(func(): return b_carrying(id2), 60.0), "(set-up) and it is out for the last 5")
+	var stock_now: float = m.economy.resources.get_amount("wood")
+	check(absf(stock_now - (wood0 - 15.0)) < 0.001,
+		"(set-up) all 15 paid by now (%.1f)" % (wood0 - stock_now))
+	check(m.building_hp.damage(id2, 999), "a big raider's hit destroys the site")
+	check(m.model.building_at(at2) == 0, "the site is gone")
+	check(absf(m.economy.resources.get_amount("wood") - (stock_now + 5.0)) < 0.001,
+		"the 10 it was delivered are lost; the 5 in hand came back (%.1f)"
+		% m.economy.resources.get_amount("wood"))
+	await drop(old)
+
+
+# --- Part 9: a save mid-trip (design 9) -------------------------------------
+
+func _test_save_mid_trip() -> void:
+	print("a save mid-trip loses and doubles nothing")
+	var old := await new_town()
+	var j := jobs()
+	j.pool = 2
+	var st_at := spot(Vector2i(2, 2))
+	var st_id := build("storehouse", st_at)
+	var at := place_far_site(st_id, 4)
+	check(at != Vector2i(-1, -1), "a House site 4+ tiles off, with a way to it")
+	var wood0: float = m.economy.resources.get_amount("wood")
+	check(run_until(func(): return builder().carrying(), 60.0), "(set-up) it is carrying a load")
+	var state: Dictionary = m.collect_state()
+	check(state.has("builder") and int(state.builder.get("load", 0)) == 10,
+		"the save has the load in its hands (%s)" % str(state.builder))
+	check(absf(wood0 - m.economy.resources.get_amount("wood") - 10.0) < 0.001,
+		"(set-up) the stock paid for that load once")
+	var fresh := await load_quiet(state)
+	check(fresh.view.builders.carrying() and absf(float(fresh.view.builders.load) - 10.0) < 0.001,
+		"after the load it still carries the 10")
+	check(absf(fresh.economy.resources.get_amount("wood") - (wood0 - 10.0)) < 0.001,
+		"and the stock was not charged again (%s)" % fresh.economy.resources.get_amount("wood"))
+	var t := 0.0
+	var done := false
+	while t < 120.0 and not done:
+		fresh.town.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+		var bid: int = fresh.model.building_at(at)
+		done = bid != 0 and str(fresh.model.get_building(bid).type) == "house"
+	check(done, "it finishes after the load (%.1f s)" % t)
+	check(absf(fresh.economy.resources.get_amount("wood") - (wood0 - 15.0)) < 0.001,
+		"in all the site cost its 15 Wood, nothing lost or doubled (%.1f paid)"
+		% (wood0 - fresh.economy.resources.get_amount("wood")))
+	fresh.queue_free()
+	await frames(2)
+	await drop(old)
+
+
+# --- Part 10: a version 15 site was paid in full (design 9) -----------------
+
+func _test_v15_site() -> void:
+	print("a version 15 site loads fully delivered")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 2
+	var at := spot(Vector2i(2, 2))
+	var old_entry := {"target": "house", "origin": at, "size": Vector2i(2, 2),
+		"done": 4.0, "need": 11.5, "paid": {"wood": 15}}
+	c.load_state([old_entry])
+	var id: int = m.model.building_at(at)
+	check(id != 0 and str(m.model.get_building(id).type) == "site", "the version 15 site is back")
+	check(c.delivered_of(id) == {"wood": 15} and c.cost_of_site(id) == {"wood": 15},
+		"it loads fully delivered (%s of %s)" % [str(c.delivered_of(id)), str(c.cost_of_site(id))])
+	check(absf(c.fraction(id) - 4.0 / 11.5) < 0.001, "with its 4 s of work (%.3f)" % c.fraction(id))
+	check(c.missing(id).is_empty(), "nothing is missing")
+	run(0.1)
+	check(run_until(func(): return c.count() == 0, 60.0),
+		"so it only has to be worked to the end (no trips)")
+	# And such an entry still passes the save checker (a real read converts it
+	# back: JSON.to_native, as SaveGame.read does).
+	var state: Dictionary = m.collect_state()
+	state["construction"] = [JSON.to_native(JSON.from_native(old_entry))]
+	check(SaveGame.check_state(state) == "", "a version 15 site entry is a valid save: %s"
+		% SaveGame.check_state(state))
+	await drop(old)
+
+
+# --- Part 11: nobody can be the builder (design 2, 6) -----------------------
+
+func _test_no_builder() -> void:
+	print("pool at 0: Needs a builder")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 0
+	var at := spot(Vector2i(2, 2))
+	check(place("house", at) == "", "House site placed with nobody in the town")
+	var id: int = m.model.building_at(at)
+	check(j.count("builder") == 0, "nobody is the builder")
+	check(c.state_text(id) == "Needs a builder", "the site says: '%s'" % c.state_text(id))
+	run(5.0)
+	check(absf(c.fraction(id)) < 0.001, "and makes no progress")
+	j.pool = 1
+	run(0.05)
+	check(j.count("builder") == 1, "a villager arriving becomes the builder")
+	check(c.state_text(id) != "Needs a builder", "the site stops saying it (%s)" % c.state_text(id))
+	check(run_until(func(): return float(c.record_of(id).done) > 0.5, 60.0), "and the work starts")
+	await drop(old)
+
+
+# --- Part 12: forced -1 in a -s script (design 11) --------------------------
+
+func _test_off_by_default() -> void:
+	print("forced -1 in a -s script: as before C1")
+	ConstructionScript.forced = -1
+	Village.forced = -1
+	check(not ConstructionScript.on(), "construction is off in a -s script")
+	check(not Village.on(), "(village mode too)")
+	var city: Node = await new_main()
+	_prep(city)
+	var old := m
+	m = city
+	check(city.town.construction == null and city.view.builders == null, "no construction and no builder")
+	check(place("keep", KEEP_AT) == "", "Keep placed")
+	var at := spot(Vector2i(2, 2))
+	var wood0: float = m.economy.resources.get_amount("wood")
+	check(place("house", at) == "", "a House is placed")
+	check(str(m.model.get_building(m.model.building_at(at)).type) == "house", "and stands at once")
+	check(absf(m.economy.resources.get_amount("wood") - (wood0 - 15.0)) < 0.001, "paid at once, as always")
+	city.queue_free()
+	await frames(2)
+	m = old
+	ConstructionScript.forced = 1
+	Village.forced = 1

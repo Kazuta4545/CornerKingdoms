@@ -5526,3 +5526,40 @@ this worktree instead of the main tree).
 - Existing checks changed: `test_desires` "a mood for every job group" 5 -> 6 groups (the builder
   is a job group with a mood like any); `test_auto_jobs` iterates one job row fewer (328 checks
   instead of 334) and its panel check passes at 189 px.
+
+### Steps 3-4: paid as delivered, the trips, building, and what a site says (design 3-7)
+
+- **Placement takes nothing.** `economy.check_place` still wants the whole cost in stock;
+  `try_place` then only puts the site down (`construction.start(type, origin, cost)`), so the stock
+  may go elsewhere afterwards and the site waits. A site's record keeps `cost` (what it will need)
+  and `delivered` (stage C1's `paid`, now grown a load at a time).
+- **`scripts/builders.gd` (new, village mode only, drawn like a carrier):** the one builder walks
+  to the nearest depot by walking cost (`carriers.route_for`, roads cheaper; the Keep when no depot
+  can be reached), takes one load (data `builder_load` 10, less when the site needs less or the
+  stock has less) of the site's most-missing resource the stock has -- **the stock drops as the load
+  LEAVES the depot** -- walks to the site with the item over its head (`builder_items`: wood is a
+  log), hands it over on arrival and builds while it stands there (`builddust` about once a second,
+  `builder_dust_seconds`). It serves the lowest site id first and skips a site whose missing
+  materials are all out of stock; then it goes to another site that can be served, and with no site
+  at all it is idle. A site whose way in is sealed takes the carriers' route from its other door
+  (a pocket must not stop it).
+- **`construction.advance()`** now gains the delta only while `builder.working_at(id)` (the builder
+  stands there) and never past `need x delivered fraction`: the builder delivers, builds up to what
+  is delivered, fetches again. The seconds stay C1's formula.
+- **What a site says** (`status_lines`, one line each; `status_text` joins them with two spaces):
+  "House: building 40%", then one of "Needs a builder" (nobody in the pool can be spared),
+  "Waiting for Wood" (a missing resource is out of stock: the first one) or "Builder on the way",
+  then "Wood 10/15" for what has arrived. The desktop status line and (new) the phone deck's info
+  box show them: a tap on a site sets `main.peek_site`, the deck's `_refresh_info` packs the lines
+  into the two-line box (`phone_deck._peek_site_text`), and `_show_selection_status` clears it.
+- **Losing a site:** demolished -> `economy.try_remove` refunds `delivered` and builders.gd returns
+  a load in hand to the stock; destroyed by raiders -> `delivered` is lost, the load in hand comes
+  back (it never arrived). The builder then picks the next site or goes idle.
+- **Saves: `VERSION` 15 -> 16.** A site saves `cost` + `delivered` (a version 15 entry's `paid`
+  loads as fully delivered, keeping its progress); the city gains the optional `"builder"` key
+  `{site: [x, y], res, load}` while a load is in the builder's hands (`SaveGame._builder_ok`). On
+  load the builder re-walks the last leg from the depot's door, so nothing is lost or doubled; a
+  site that is gone gives the load back to the stock.
+- `tests/test_builders.gd` now 116 checks (trips and the stock timing, stock at 0, two sites, a
+  site skipped for the next, demolish vs a raid, a save mid-trip, a version 15 site, pool 0, the
+  tap/status/phone lines); `tests/test_construction.gd` 159 (rewritten around the builder).

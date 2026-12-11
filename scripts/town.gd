@@ -150,6 +150,11 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		economy.jobs.changed.connect(view.walkers.replan)
 	if view.carriers:   # village mode: items on the way to the Storehouse
 		view.carriers.economy = economy
+	if view.builders != null:   # stage C2: the builder carries the sites' materials
+		view.builders.economy = economy
+		view.builders.construction = construction   # null when construction is off
+		if construction != null:
+			construction.builder = view.builders
 	parent.add_child(view)
 	parent.add_child(army)
 	# The flags draw above the soldiers (the count above a flag must stay
@@ -163,6 +168,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	impacts = ImpactsScript.new()
 	parent.add_child(impacts)     # drawn above the units
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
+	if view.builders != null:
+		view.builders.impacts = impacts   # the builder's build dust
 	building_hp.damaged.connect(impacts.on_building_hit)
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
 
@@ -252,7 +259,9 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
-	if construction != null:   # stage C1: sites build themselves up (one place: advance())
+	if view.builders != null:   # stage C2: the builder walks, delivers and works
+		view.builders.tick(delta)
+	if construction != null:   # stage C1: sites build up (one place: advance())
 		for built in construction.tick(delta):
 			_on_site_finished(built)
 	if view.carriers:   # real carrying: after the economy filled the buffers
@@ -352,6 +361,8 @@ func _village_state() -> Dictionary:
 		out["tree_plant"] = trees.save_planting()   # version 11: the planting timers
 	if view.carriers != null:   # save version 10: producer buffers and the carriers on their way
 		out["carry"] = view.carriers.save_state()
+	if view.builders != null:   # save version 16: a load the builder holds
+		out["builder"] = view.builders.save_state()
 	return out
 
 
@@ -376,3 +387,5 @@ func load_village(s: Dictionary) -> void:
 			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))
 	if view.carriers != null:   # last: its routes need the trees' blocked tiles; no "carry" (a version 9 save) = empty buffers
 		view.carriers.load_state(s.get("carry", {}))
+	if view.builders != null:   # save version 16: a load in the builder's hands
+		view.builders.load_state(s.get("builder", {}))
