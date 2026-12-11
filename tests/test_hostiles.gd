@@ -78,6 +78,10 @@ func _test_built_walls(main: Node) -> void:
 	var camps: Node2D = main.town.camps
 	var c: Dictionary = camps.camps[0] if not camps.camps.is_empty() else {}
 	check(not c.is_empty(), "a camp exists to count walls on")
+	# _test_neutral_camp overran this camp on purpose (c.lost); stage 4 is about
+	# a living settlement's walls, so stand it back up for these checks.
+	c.lost = false
+	check(not c.won and not c.lost, "the camp is a living one (not won, not overrun)")
 	c.built.clear()
 	check(camps.wall_count() == 0 and main.raids._built_bonus() == 0,
 		"a camp with nothing built adds no raiders (%d walls, bonus %d)" % [camps.wall_count(), main.raids._built_bonus()])
@@ -100,6 +104,13 @@ func _test_built_walls(main: Node) -> void:
 	check(camps.wall_count() == 0 and main.raids._built_bonus() == 0,
 		"a won camp's walls are the player's, not the clan's (%d)" % camps.wall_count())
 	c.won = false
+	# An overrun camp (camps._overrun: the clan beat its garrison, hall and
+	# guards gone) is no living settlement either, and nothing prunes its built
+	# list any more, so its walls must stop feeding the clan too.
+	c.lost = true
+	check(camps.wall_count() == 0 and main.raids._built_bonus() == 0,
+		"an overrun camp's walls feed no raiders (%d)" % camps.wall_count())
+	c.lost = false
 	c.built.clear()
 	check(main.raids._faction_party_size() == before, "clearing the walls puts the party back (%d)" % main.raids._faction_party_size())
 	var beg: Dictionary = BotsScript.tune(main.raids.hostile, "beginner")
