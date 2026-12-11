@@ -9,6 +9,8 @@ extends RefCounted
 ##                                          bottom-right corner; desktop only)
 ##             phone_layout = "auto"/"off"  (the portrait phone layout; missing = "auto",
 ##                                          so old settings files keep working)
+##             day_night = true/false       (the day / night look, stage D1; missing =
+##                                          true, so the game starts with it on)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ##             bot = none / beginner / intermediate / expert
 ##                                         (the enemy bot's skill, chosen on the start
@@ -46,6 +48,8 @@ const ZOOM_MAX := 4.0
 ## (phone_layout.gd), "off" = today's 256 x 256 square on every screen.
 const DEFAULT_PHONE_LAYOUT := "auto"
 const PHONE_LAYOUTS := ["auto", "off"]
+## Day and night (stage D1): the 10-minute look. ON by default.
+const DEFAULT_DAY_NIGHT := true
 
 static var default_path := "user://settings.cfg"
 
@@ -60,6 +64,7 @@ var bot := DEFAULT_BOT                   ## none / beginner / intermediate / exp
 var speed := DEFAULT_SPEED               ## 1..3: game speed (Engine.time_scale)
 var zoom := DEFAULT_ZOOM                 ## the camera zoom step (data/camera.json)
 var phone_layout := DEFAULT_PHONE_LAYOUT  ## "auto" / "off": the portrait phone layout
+var day_night := DEFAULT_DAY_NIGHT        ## the day / night look (stage D1)
 var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
 var hints_done: Array = []             ## tutorial hint ids (village mode)
 
@@ -86,6 +91,8 @@ func load_file() -> bool:
 	speed = clean_speed(cfg.get_value("game", "speed", DEFAULT_SPEED))
 	zoom = clean_zoom(cfg.get_value("game", "zoom", DEFAULT_ZOOM))
 	phone_layout = clean_phone_layout(cfg.get_value("display", "phone_layout", DEFAULT_PHONE_LAYOUT))
+	var dn = cfg.get_value("display", "day_night", DEFAULT_DAY_NIGHT)
+	day_night = dn if dn is bool else DEFAULT_DAY_NIGHT
 	var wp = cfg.get_value("display", "window_pos") if cfg.has_section_key("display", "window_pos") else null
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	var hd = cfg.get_value("tutorial", "done", [])
@@ -107,6 +114,7 @@ func save() -> Error:
 	cfg.set_value("game", "speed", speed)
 	cfg.set_value("game", "zoom", zoom)
 	cfg.set_value("display", "phone_layout", phone_layout)
+	cfg.set_value("display", "day_night", day_night)
 	if not hints_done.is_empty():
 		cfg.set_value("tutorial", "done", hints_done)
 	return cfg.save(path)

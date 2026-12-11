@@ -1,0 +1,25 @@
+{
+  "cycle": 600,
+  "phases": [
+    {"id": "day", "seconds": 360,
+     "tint": [1.0, 1.0, 1.0], "sat": 1.0, "glow": 0.0, "cap": 1.0, "pool": 0.0},
+    {"id": "dusk", "seconds": 60,
+     "tint": [1.04, 0.88, 0.76], "sat": 0.85, "glow": 0.55, "cap": 0.96, "pool": 0.5},
+    {"id": "night", "seconds": 120,
+     "tint": [0.64, 0.72, 1.0], "sat": 0.45, "glow": 1.0, "cap": 0.82, "pool": 1.0},
+    {"id": "dawn", "seconds": 60,
+     "tint": [0.98, 0.92, 1.02], "sat": 0.85, "glow": 0.3, "cap": 0.98, "pool": 0.3}
+  ],
+  "lights": {
+    "keep": {"radius": 30, "down": 8},
+    "house": {"radius": 14, "down": 10},
+    "manor": {"radius": 18, "down": 10},
+    "watchtower": {"radius": 24, "down": 10},
+    "barracks": {"radius": 16, "down": 10},
+    "archery_range": {"radius": 16, "down": 10}
+  },
+  "windows": {
+    "house": [[5, 21, 3, 4], [23, 21, 3, 4]]
+  },
+  "max_lights": 64
+}

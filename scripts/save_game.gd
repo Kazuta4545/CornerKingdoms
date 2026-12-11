@@ -83,6 +83,8 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## site was paid in full, so it loads fully delivered), and the optional
 ## "builder" key holds a load in the builder's hands: {site: [x, y], res, load}
 ## (builders.gd). No "builder" = the builder starts its trip again.
+## Stage D1 adds the optional top-level "day_time" (seconds into the day/night
+## cycle) with no version bump: a save without it starts at the beginning of the day.
 const VERSION := 16
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
@@ -246,6 +248,11 @@ static func check_state(state: Dictionary) -> String:
 	if state.has("construction") and not _construction_ok(state.construction):
 		return "Save file is broken"
 	if state.has("builder") and not _builder_ok(state.builder):
+		return "Save file is broken"
+	# Day and night (stage D1): the time of day is optional and does NOT change
+	# the version. A number of seconds into the cycle; a save without it starts
+	# at the beginning of the day.
+	if state.has("day_time") and not _num(state.day_time):
 		return "Save file is broken"
 	return ""
 

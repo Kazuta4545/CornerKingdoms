@@ -5652,3 +5652,66 @@ Existing checks changed, and why:
 - Not verified: the phone layout in a real window (only `phone_deck._peek_site_text()` in
   `test_builders`); a real raid destroying a site (only `building_hp.damage`); the web build; the
   cost of the builder on a big city (one extra tick and a couple of A* searches per trip).
+
+## Day and night, stage D1 (2026-12-11, branch `daynight-d1`, from main `fa41c2e`)
+
+The town's 10-minute day. Looks only: no rule, timer or number reads the clock.
+`scripts/day_night.gd` (one per game, the `forced` / `on()` pattern of village.gd),
+`assets/shaders/day_night.gdshader`, numbers in `data/day_night.json`.
+
+- **The clock**: 600 s of game time (day 360, dusk 60, night 120, dawn 60). Each phase's
+  values are reached at the middle of its span and blend linearly into the next phase's
+  middle (day 180, dusk 390, night 480, dawn 570), so nothing jumps; the cycle wraps both
+  ways. It follows `Engine.time_scale` (delta is already scaled) and stops while paused.
+  A new game starts at 0 s, which is 30 s past the dawn's middle: the first minutes carry a
+  slight dawn afterglow (pool 0.26 vs the dawn's 0.30) and the day is exactly untinted from
+  180 s on.
+- **The look**: a full-screen ColorRect on **CanvasLayer 1** over the world canvas (0) with
+  `hint_screen_texture`: grey-shift x sat, multiply by the phase tint, cap at `lift`; up to
+  `max_lights` (64) warm light pools in the dungeon's two stepped bands (inside 0.55 r: 0.8,
+  inside r: 0.4), bringing the day colour back warmed. Lights: keep 30 px (centre + 8 px
+  down), house 14 (+10), manor 18, watchtower 24, barracks 16, archery_range 16 — the four
+  with no offset in the brief use the house's +10 (Claude's choice); culled to the screen,
+  settled in whole screen pixels, only finished buildings (a site's type is `site` and has
+  no entry). Warm house windows (sprite x 5-7 / 23-25, y 21-24) are drawn on
+  **CanvasLayer 2** (`follow_viewport_enabled`), alpha x glow.
+- **No UI is tinted**: every UI Control moved to **`main.UI_LAYER` = 3** (`main.ui_layer`);
+  the start screen (9), pause menu (10) and phone band (50) stay above. The prototype's
+  tinted quest box came from two CanvasLayers with the same number drawing in creation
+  order; explicit numbers fix it for good.
+- **HP bars**: while the look is on the town army is `bars_in_draw = false` and its bars are
+  drawn by the layer-2 overlay (the dungeon's own pattern). Off puts them back in the army.
+- **On/off**: `DayNight.forced` (-1 = on in the real game, off in every `-s` script) times
+  Settings > Day and night (`display/day_night` in settings.cfg, ON by default). Off = no
+  layer at all. Hidden while `main.dungeons.viewing != ""`.
+- **Save**: optional top-level `"day_time"` (seconds into the cycle), a number or
+  `SaveGame.check_state` refuses the file. `SaveGame.VERSION` stays **15** (another stage
+  owns the bump). Written only while the look is on, so every old save and fixture is
+  unchanged; a file without the key loads at 0 s.
+- **Gate**: before, on the pristine tree (log `daynight-d1-step1-baseline`): **89 suites,
+  6002 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. After (log `daynight-d1-step7b`):
+  **90 suites, 6133 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. `test_day_night` 130
+  (the step7 run before the last two fixes: 90 suites, 6132, `test_day_night` 129).
+  `test_enemies` counts 141 or 142 depending on its own branches (142 on the pristine tree
+  too); no check changed or weakened anywhere.
+- **Frame time** (meadow, 600 frames each, vsync off, GTX 1050 Ti): night **1.233 ms/frame**,
+  look off **1.120 ms/frame** (+0.11 ms, ~10%). Four runs: +0.11 / +0.14 / +0.19 / +0.24 ms.
+- **Day at its middle is pixel-identical to the look off**: 0 of 65536 pixels differ by more
+  than 2/255 (`DAY vs OFF` line in the shot run), so the shader is an exact no-op by day.
+- **Shots** (`C:\Users\jamie\prompts\ck-daynight\shots\`, HUD visible, made by
+  `tests/day_night_shot.gd`): `d1_meadow_day/dusk/night/dawn.png`,
+  `d1_glacier_teeth_*`, `d1_ashfall_caldera_*`, `d1_fight_night.png` (soldier 9/12 vs raider
+  8/12, both bars over the darkness). Mean world luminance of the night shots vs the
+  prototype's `dn2_*`: meadow 85.9 vs 83.5, glacier 141.6 vs 141.1, ashfall 59.0 vs 56.7;
+  day/dusk/dawn match as closely. The night keeps ~77% of the day's brightness on meadow
+  (5th percentile 45.3 vs 61.6), far above the dungeon's 0.86-alpha darkness.
+- **Not verified**: the portrait phone layout and the web build (no rebuild of either, per
+  COMMON); a full 10-minute cycle watched end to end in a window (the clock itself is
+  tested, the shots set it); a town with more than 64 lights on screen (the cap is tested by
+  lowering `max_lights`); the look on an iPhone.
+
+### Questions for Jamie
+
+- Nothing blocking. One consequence to look at when you play: starting at the beginning of
+  the day means the first ~3 minutes still carry a faint dawn warmth; say if you would
+  rather t = 0 be plain day.

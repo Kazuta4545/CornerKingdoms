@@ -55,12 +55,16 @@ const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
+const DayNightScript := preload("res://scripts/day_night.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
 const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
 const STRIP := 48             ## toolbar strip at the bottom of a desktop / landscape canvas; the map ends above it
+## Every UI Control lives on CanvasLayer UI_LAYER: above the day/night layer
+## (scripts/day_night.gd LAYER = 1 and OVERLAY_LAYER = 2), never tinted.
+const UI_LAYER := 3
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -116,6 +120,9 @@ var town: RefCounted                  ## town.gd
 var village: Node
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
+## day_night.gd (stage D1): the 10-minute look; `layer` is null while it is off.
+var day_night: Node
+var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
 var map_margin := STRIP
@@ -182,7 +189,9 @@ func _ready() -> void:
 	impacts.settings = settings
 
 	var ui := CanvasLayer.new()
+	ui.layer = UI_LAYER          # above the day/night look, never tinted
 	add_child(ui)
+	ui_layer = ui
 	var view_h := view_size.y
 	deck_shield = Control.new()   # before the toolbar: the toolbar stays on top of it
 	deck_shield.name = "DeckShield"
@@ -280,6 +289,7 @@ func _ready() -> void:
 	menu.on_difficulty_changed = set_difficulty
 	menu.on_speed_changed = set_speed
 	menu.on_phone_layout_changed = set_phone_layout
+	menu.on_day_night_changed = set_day_night
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
@@ -300,6 +310,12 @@ func _ready() -> void:
 		toolbar.select_id(territory.keep_type().get("id", "keep"))
 	else:
 		_on_type_selected({})
+
+	# Day and night (stage D1): the look only. Built before apply_save() so a
+	# load can put its time of day back; off (no layer) in every -s script.
+	day_night = DayNightScript.new()
+	add_child(day_night)
+	day_night.setup(self)
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -994,6 +1010,17 @@ func set_phone_layout(mode: String) -> void:
 		phone_canvas.refresh()
 
 
+# --- Day and night ---------------------------------------------------------------
+
+## Settings > Day and night: show or hide the look at once (day_night.gd hides
+## its layer and puts the town's HP bars back). Nothing is saved here (the menu
+## does that) and the clock is not part of the settings file (the save holds it).
+func set_day_night(on: bool) -> void:
+	settings.day_night = on
+	if day_night != null:
+		day_night.set_enabled(on)
+
+
 # --- Save / Load ----------------------------------------------------------------
 
 ## Everything needed to continue this game (see save_game.gd for the file).
@@ -1008,6 +1035,8 @@ func collect_state() -> Dictionary:
 		s["growth"] = growth.save_state()   # save version 8
 	if village:
 		s["quests"] = village.quests.save_state()
+	if day_night != null and day_night.enabled:
+		s["day_time"] = day_night.time   # stage D1: seconds into the cycle (optional key)
 	return s
 
 
@@ -1127,6 +1156,8 @@ func apply_save(s: Dictionary) -> void:
 	toolbar_shown = bool(s.get("toolbar_visible", true))
 	sync_toolbar()
 	play_time = float(s.get("play_time", 0.0))
+	if day_night != null:
+		day_night.load_time(s.get("day_time", 0.0))   # stage D1: a save without it starts at the day's beginning
 	_autosave_left = SaveGame.AUTOSAVE_SECONDS
 	toolbar.deselect()
 	_update_keep_buttons()
