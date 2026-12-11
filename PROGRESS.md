@@ -4424,3 +4424,31 @@ Green after the change: `test_armies` 67, `test_army_flags` 43, `test_army_pull`
 `test_phone_deck_states` 301, plus `test_army` 77, `test_army_flags_orders` 30,
 `test_two_barracks` 53, `test_army_group_route` 23, `test_army_route` 26, `test_phone_deck` 342,
 `test_phone_turn` 66, `test_phone_text` 121, all 0 failed.
+
+### Step 4: eight colours and the corner (commit `6afc834`)
+
+- **The eight colours**, in order: `c2493a` red, `3f6fd8` blue, `4f9c46` green, `c9a227` gold
+  (today's four, unchanged for armies 1-4), then `28b7c4` cyan, `d9558f` pink, `b07fe0` violet,
+  `9ccc3c` lime. None is the raiders' / camp soldiers' purple (`6a3f74`), the HP bars' orange
+  (`d9714a`) or the terrain greens/browns.
+- **No two living armies share a colour.** `Armies.free_colour()` returns the first colour no
+  living flag is using; `create`, `create_pending` and a hand-edited save with no colour all take
+  it, so a disbanded army's colour comes back to the next flag.
+- **The corner is a 4 x 2 grid.** `hud.flag_row` became a `GridContainer` with four columns: eight
+  40 x 14 px buttons under the minimap, measured at x 93..256 and y 59..88 on the 256 x 256 screen
+  (four in a row would be 327 px wide). The button, the 8 px font and the count are exactly what
+  they were; the HUD is still flush with the right edge. The minimap is stretched to the row's
+  163 px width, exactly as it already was with four flags (its picture stays 48 x 40 at the left).
+- **The portrait deck carries all eight** (`phone_deck.MAX_FLAGS = 8`). With 8 flags and 4 fixed
+  actions, `PhoneDeck.compute` makes two action rows of six and gives one grid row back, so the
+  status and info lines still fit (checked on the iPhone 13 / SE / Pixel 7 plans).
+- Tests: `test_armies` 73 (was 67: eight distinct colours, 1-4 unchanged, a freed colour reused);
+  `test_army_flags` 49 (was 43: eight corner flags all inside the 256 x 256 screen, none
+  overlapping, each tap area at least today's 40 x 14, the eighth still selects its army);
+  `test_phone_deck_states` 309 (was 301: eight deck flags inside the deck, none overlapping, each
+  at least the plan's button size, the info lines clear of them, the eighth selects).
+- Shots (real window, `tests/armies8_shot.gd`, 8 armies of 10): `screenshots/armies8_corner.png`
+  (256 x 256, two rows of four corner flags) and `screenshots/armies8_phone.png` (256 x 497
+  iPhone 13 deck, six flags a row), with `_3x.png` copies. The old `hud_shot.gd` and
+  `phone_deck_shot.gd` still run (they re-shot the same pictures; those were left as they were).
+  Both were looked at: every flag has its own colour and a readable "10".
