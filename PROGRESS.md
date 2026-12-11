@@ -5296,3 +5296,133 @@ difficulty maths and building HP are as they were.
 - The opening Intermediate party is 2 raiders, and with `units = [orc, orc,
   orc_archer]` that is two Orc Warriors: the first Orc Archer only arrives with
   the third raider. Change the mix order if the archer should show up sooner.
+
+
+### Construction, stage C1 (2026-12-11)
+
+A building the player places first stands as a **building site** and becomes the building when
+its build time has passed. The cost is still paid on placement and the site builds itself, so
+the game stays playable; C2 replaces that with villagers carrying materials (paid as delivered)
+and a reserved builder, C3 batches walls, C4 draws the site sprites.
+
+- **Where it lives:** `data/construction.json` (all numbers), `data/buildings.json` (a new
+  `"construction"` group with the type `site`, a non-menu group like `camps`; `building_catalog.gd`
+  reads it into `extra_types`, so it never gets a toolbar button) and `scripts/construction.gd`
+  (one per city, made by `town.gd`, with the `forced`/`on()` switch: ON in the real game, OFF in
+  every `-s` script unless a suite sets `Construction.forced = 1`, exactly like Village / Trees /
+  PhoneDeck).
+- **Placement:** `economy.try_place` still runs `check_place` and pays `cost_of(type)`, then asks
+  `construction.start(type, origin, paid)`: a site of the target's size goes down (its own type),
+  or, for the instant types and the free types, the building itself. `start()` registers the site
+  in `sites` **before** `model.place` (building_hp asks `max_hook` from its `building_placed`
+  handler).
+- **Completion:** `construction.tick(delta)` (called from `town.tick`, `delta` already x
+  `Engine.time_scale`, pause stops it) calls `advance(id, delta)` — the ONE place that decides how
+  far a site gets, which is where C2 adds "materials still missing" and "needs a builder". Done:
+  the site leaves the grid (`model.remove_at`, its own `building_removed` fires) and the target is
+  placed at the same origin **with a new building id**, so every normal placement signal fires and
+  caps, jobs, walkers, influence, impress and the drawing all follow. `town.gd`
+  `_on_site_finished` adds `impacts.spawn("builddust", ...)` and "House built!".
+
+Build times (`base_seconds` 4 + `per_resource` 0.5 x the sum of the cost; tested for every type):
+
+```
+house 11.5   farm 9.0    storehouse 9.0   woodcutter 11.5   quarry 21.5   market 34.0
+manor 31.5   watchtower 24.0   barracks 24.0   archery_range 24.0   research 34.0   monument 144.0
+instant (0 s): keep, road, pond, wall, stone_wall, gate — and any type with an empty cost
+```
+
+- **Rules that only see finished buildings.** A site is a *different type*, and every rule reads
+  the type of a building, so a site answers 0/no everywhere. Checked one by one in the suite:
+  - `economy.gd` `population_capacity()`, `workers_used()`, `storage_capacity()`,
+    `production_rates()`, `job_rates()`, `is_working()` — a site has no population, workers,
+    storage or produces.
+  - `economy.gd` `_touches_type()` / `_near_type()` (needs_adjacent, needs_near) — a Storehouse
+    *site* is not a `storehouse`. Checked through `is_active()`: a finished Woodcutter beside a
+    Storehouse site is idle.
+  - `economy.gd` `check_place()` — the `unique` count is `model.count_by_type(type.id)`, so a
+    Research site does not block a second Research **and** does not count as one when it stands.
+  - `building_catalog.gd` `count_built()` — the counter behind the quests
+    (`quests.gd` `_goal`/`_count`), the shop goals (`shop.gd`), the tutorial hints
+    (`tutorial.gd` `_count`) and the achievements (`achievements.gd` -> `quests.goal_met`).
+  - `research.gd` `has_building()` / `building_lock()` — a Research site neither allows studying
+    nor unlocks techs.
+  - `impress.gd` `standing()` and `territory.gd` `sources()` / `radius_of()` — a site has no
+    `impress` and no `influence` (and no `hp` key, so `radius_of` cannot fall back to the
+    default radius).
+- **Site HP:** `building_hp.max_hook` (new: `func(id) -> int`, 0 = the type's own hp) asks
+  `construction.max_hp_for`: `max(site_hp_min 10, round(target hp x 0.25))` — house 40 -> **10**,
+  market 50 -> 13, manor 70 -> 18, quarry 50 -> 13, keep 150 -> 38, monument 120 -> 30 (a type
+  with no hp at all gets the 10 minimum). `hp_mult` (Masonry) applies on top. Raiders pick any
+  building with HP (`raids.pick_target`), so a site is a target: a destroyed site is gone with
+  what was paid and its tiles are walkable again; `building_hp.damage` needs no change.
+- **Demolish:** `economy.try_remove` asks `construction.record_of(id)` first and refunds
+  `paid` in full (not `refund_fraction`); a finished building keeps the old half refund. Refunds
+  still stop at the storage cap, as for any building.
+- **Look** (temporary; C4 brings sprites): `grid_view._draw_site` draws a dirt pad
+  (`brown2`) with a 1 px `brown1` frame, a 2 x 2 `brown3` post in each corner and a 2 px build bar
+  along the bottom (`gold2` on `outline`), whole pixels, palette colours only. `is_flat()` returns
+  true for a site, so it casts no shadow and roads/other shadows draw over it. A hit flashes a
+  white frame like a wall.
+- **Info:** `economy.building_status` returns `construction.status_text(id)` = "House: building
+  60%" for a site, so the desktop status line and (the same text, mirrored) the phone deck's
+  status line say it on a tap. The phone deck's *info box* still describes the picked build
+  button: a tapped building has never had an info box of its own.
+- **Saves:** `VERSION` 14 -> 15. The state gains the optional `"construction"` list
+  (`[{target, origin, size, done, need, paid}]`, `save_game.gd._construction_ok` checks it). Sites
+  are NOT in `"buildings"` (`town.save_state` skips the `site` type): `apply_save` puts them back
+  from that list once the buildings stand, with new ids. A v14 save (and every fixture) has no
+  `"construction"` and loads with no sites and every building complete.
+- **Known, on purpose:** a site's own HP is not saved (a site saved at 4/10 loads at 10/10 — its
+  progress and its paid cost are kept). And because the build limits only see finished buildings,
+  two Research *sites* can stand at once and both finish (the design's wording, point 4).
+  **Both changed in Claude's review (2026-12-11), see below.**
+- **Tests:** `tests/test_construction.gd`, **139 passed, 0 failed**: the data and every build time;
+  a House site (2x2, 15W paid at once, no population, still a site at 11.0 s, the House and its 4
+  places at 11.5 s, the normal `building_placed`, build dust, 40 HP after); keep/road/pond/wall/
+  stone_wall/gate instant; each rule above; site HP and `raids.pick_target`; destroyed = nothing
+  back and free tiles, demolished = everything back (half once built); a mid-build save (5 s) that
+  loads with its progress, its target and its HP, and finishes on time; every fixture loads with no
+  sites and every saved building back; x2 in half the real time (hand-fed deltas *and* real frames
+  with `Engine.time_scale = 2`), no progress while paused; `forced = 0` places at once.
+- **Shots** (real window, meadow, `tests/construction_shot.gd`): a House site at 0% and one at 60%
+  next to a finished House — `C:/Users/jamie/prompts/ck-construction/shots/site_1x.png`,
+  `site_2x.png` (and `zoom_sites.png`, a 6x nearest-neighbour crop of the two sites).
+- Commits: `54a9bf7` (feature), `45273fc` (the suite + the shot script), `0e4f77a` (impress 0) and this
+  docs commit.
+- Suites I re-ran by hand: test_construction 139/0, test_save_v8 187/0, test_armies 73/0,
+  test_army_pull 60/0 (all SCRIPT_ERROR 0).
+- **Not verified:** the site drawing on the phone layout and on snow / ash maps (only meadow, 1x
+  and 2x, desktop); a real raid walking to a site and breaking it (only `damage()` and
+  `pick_target` were exercised); the cost of a site on a big city (the per-frame loops are the
+  same ones, every rule reads one more type).
+- Full gate before (pristine `129ba31`, `construction-c1-baseline2`): 87 suites, 5709 passed,
+  0 failed, SCRIPT_ERROR 0. After (`0e4f77a`, `construction-c1-final2`): 88 suites, 5849 passed,
+  0 failed, SCRIPT_ERROR 0 (every rc 0). The first after-run (`construction-c1-final`) went red on
+  one check only — `test_impress` "site has an impress value" — fixed by `0e4f77a` (`impress: 0`).
+
+### Next
+
+1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font), `ce04507` +
+   `6561d5c` (shading), `9cfca10` (unit flip fix) and construction C1 (`54a9bf7`, `45273fc`).
+2. Stage C2: villagers carry the materials (paid as delivered) and a builder is reserved — both
+   go into `construction.gd` `advance()`, which is the only place a site advances today.
+3. Stage C4 (Claude): the site sprites (dirt pad, posts, the bar) replacing `grid_view._draw_site`.
+
+### C1's questions
+
+- (Answered in Claude's review: a unique type's site now counts for "Only one ...", and a site's
+  HP is saved. See "C1 review fixes" below.)
+
+
+## Construction C1: Claude's review fixes (2026-12-11)
+
+- **A unique type counts its site.** `economy.check_place()`: "Only one Research" now also when a
+  Research *site* is going up (`construction.count_target(id)`). Before, two Research sites could
+  both be placed and both finish, a second Research hall, which the game never allows.
+- **A site's HP is saved.** `construction.save_state(building_hp.state)` writes `"hp"` per site;
+  `main.apply_save` calls `construction.restore_hp(building_hp)` after `building_hp.load_state`
+  (a site gets a new id on load, so building_hp's own save can't find it). `_construction_ok`
+  checks the optional `"hp"` is a number. No version change: v15 is new on this branch.
+- `tests/test_construction.gd`: 4 new checks, **143 passed, 0 failed**. `test_save` 60/0,
+  `test_save_v8` 187/0, `test_building_hp` 45/0.

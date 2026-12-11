@@ -21,6 +21,10 @@ var regen_amount := 1
 var hp_mult := 1.0
 var regen_mult := 1.0
 var time := 0.0
+## Optional: func(building id) -> int, a max HP that is not the type's own
+## (construction.gd: a building site has its target's HP scaled down). 0 = no
+## override, use the type's "hp". hp_mult applies to it too.
+var max_hook: Callable = Callable()
 ## id -> {"hp": int, "max": int, "last_hit": float, "regen_t": float, "flash": int}
 var state: Dictionary = {}
 
@@ -46,8 +50,21 @@ func max_for(type_id: String) -> int:
 	return base if hp_mult == 1.0 else maxi(1, roundi(base * hp_mult))
 
 
+## Max HP of building `id` with today's techs (0 = indestructible): the
+## max_hook's answer when it has one (a building site), else its type's hp.
+func max_of_building(id: int) -> int:
+	var base := 0
+	if max_hook.is_valid():
+		base = int(max_hook.call(id))
+	if base <= 0:
+		base = int(catalog.get_type(str(model.get_building(id).get("type", ""))).get("hp", 0))
+	if base <= 0:
+		return 0
+	return base if hp_mult == 1.0 else maxi(1, roundi(base * hp_mult))
+
+
 func _on_placed(id: int) -> void:
-	var m := max_for(str(model.get_building(id).get("type", "")))
+	var m := max_of_building(id)
 	if m > 0:
 		state[id] = {"hp": m, "max": m, "last_hit": -999.0, "regen_t": 0.0, "flash": 0}
 
@@ -120,7 +137,7 @@ func set_hp_mult(k: float) -> void:
 	hp_mult = k
 	for id in state:
 		var s: Dictionary = state[id]
-		var m := max_for(str(model.get_building(id).type))
+		var m := max_of_building(id)
 		s.hp = clampi(int(s.hp) + (m - int(s.max)), 1, m)
 		s.max = m
 

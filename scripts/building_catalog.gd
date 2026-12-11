@@ -43,7 +43,8 @@ static func load_from(path: String) -> BuildingCatalog:
 		var g = data.get("grid", {})
 		if g is Dictionary and g.has("width") and g.has("height"):
 			catalog.grid_size = Vector2i(int(g.width), int(g.height))
-		for key in ["camps", "legacy"]:   # camps: the Camp Hall (village mode); legacy: old saves
+		for key in ["camps", "legacy", "construction"]:   # camps: the Camp Hall (village mode); legacy: old saves;
+			# construction: the building site (scripts/construction.gd). None get a toolbar button.
 			var extra = data.get(key, [])
 			if extra is Array:
 				for i in extra.size():

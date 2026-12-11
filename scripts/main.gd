@@ -1089,9 +1089,13 @@ func apply_save(s: Dictionary) -> void:
 			push_warning("save: could not place %s at %s" % [b.type, b.origin])
 			no_room.append(str(t.get("name", b.type)))
 	model.set_next_id(int(s.next_building))
+	if town.construction != null:   # save version 15: the building sites (after the buildings)
+		town.construction.load_state(s.get("construction", []))
 	impacts.loading = false
 	research.load_state(s.get("research", {}))      # tech effects first (building max HP)
 	building_hp.load_state(s.get("building_hp", {}))
+	if town.construction != null:   # a hurt site keeps its HP (it has a new id now)
+		town.construction.restore_hp(building_hp)
 	for id in s.stock:
 		if economy.resources.stock.has(id):
 			economy.resources.stock[id] = float(s.stock[id])

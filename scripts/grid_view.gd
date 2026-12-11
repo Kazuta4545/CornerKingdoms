@@ -55,6 +55,13 @@ const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the r
 const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
 const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
 const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
+## A building site (stage C1), palette colours only until C4's sprites: the
+## ground pad, its frame, the corner posts and the build-progress bar.
+const COLOR_SITE_DIRT := Color("7e522d")     ## palette brown2
+const COLOR_SITE_FRAME := Color("5b3822")    ## palette brown1
+const COLOR_SITE_POST := Color("a5703c")     ## palette brown3
+const COLOR_SITE_BAR := Color("e6bf3e")      ## palette gold2
+const COLOR_SITE_BAR_BG := Color("1a1420")   ## palette outline
 
 enum Drag { NONE, PLACE, REMOVE, FLAG_PULL, FLAG_MOVE }
 
@@ -94,6 +101,9 @@ var flag_pressed: Callable = Callable()
 ## Optional: building_hp.gd. Hurt buildings get an HP bar along their top
 ## edge; a hit shows the white flash sprite buildings/<id>_w.png for 2 frames.
 var building_hp: RefCounted
+## Optional: construction.gd (stage C1). A building site is drawn as a dirt pad
+## with a progress bar instead of a sprite (`draw_site`), flat on the ground.
+var construction = null
 var selected_type: Dictionary = {}  ## empty = no building tool
 ## Optional: func(cell) -> bool, asked on a right click / long press with no
 ## tool in hand, BEFORE the click becomes a move/attack order. True = it
@@ -646,9 +656,12 @@ func _draw() -> void:
 	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
 
 
-## A piece that lies on the ground (road, pond: autotiled, not a wall). It casts
-## no shadow, and shadows of the buildings beside it fall across it.
+## A piece that lies on the ground (road, pond: autotiled, not a wall; a
+## building site). It casts no shadow, and shadows of the buildings beside it
+## fall across it.
 func is_flat(info: Dictionary) -> bool:
+	if construction != null and construction.is_site_type(str(info.type)):
+		return true
 	var type := catalog.get_type(info.type)
 	return type.get("autotile", false) and not type.get("wall", false)
 
@@ -686,6 +699,9 @@ func _draw_building_shadow(id: int, info: Dictionary) -> void:
 func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 	var type := catalog.get_type(info.type)
 	var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+	if construction != null and construction.is_site(id):
+		_draw_site(id, rect)   # stage C1: a dirt pad with a build-progress bar
+		return
 	if type.get("wall", false):
 		_draw_wall_section(info)
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
@@ -765,6 +781,29 @@ func _draw_wall_section(info: Dictionary) -> void:
 		draw_texture(tex, at)
 	else:
 		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
+
+
+## A building site (stage C1; C4 brings its sprites): a dirt pad that fills the
+## footprint, a 1 px frame, a 2 x 2 post at each corner and a 2 px progress bar
+## along the bottom (gold on outline). Palette colours only, whole pixels, and
+## flat on the ground: it casts no shadow, like a road or a pond.
+func _draw_site(id: int, rect: Rect2) -> void:
+	draw_rect(rect, COLOR_SITE_DIRT)
+	draw_rect(rect.grow(-0.5), COLOR_SITE_FRAME, false, 1.0)
+	var x0 := int(rect.position.x)
+	var y0 := int(rect.position.y)
+	var x1 := int(rect.end.x) - 1
+	var y1 := int(rect.end.y) - 1
+	for p in [Vector2i(x0 + 1, y0 + 1), Vector2i(x1 - 2, y0 + 1),
+			Vector2i(x0 + 1, y1 - 2), Vector2i(x1 - 2, y1 - 2)]:
+		draw_rect(Rect2(Vector2(p), Vector2(2, 2)), COLOR_SITE_POST)
+	var bar := Rect2(Vector2(x0 + 2, y1 - 2), Vector2(x1 - x0 - 3, 2))
+	draw_rect(bar, COLOR_SITE_BAR_BG)
+	var fill := floori(bar.size.x * construction.fraction(id))
+	if fill > 0:
+		draw_rect(Rect2(bar.position, Vector2(fill, 2)), COLOR_SITE_BAR)
+	if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
+		draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
 
 
 ## HP bar (2 px, 1 px frame) along the top of every hurt building.
