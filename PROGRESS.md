@@ -4399,3 +4399,28 @@ Before, on the untouched tree:
 ```
 PROBE armies=4 size=20 soldiers=80 ticks=300 avg_ms=0.993 worst_ms=2.105 worst_tick=135 still_walking=80 map=(96, 104)
 ```
+
+### Step 3: the limits (commit `846abec`)
+
+`Armies.MAX_ARMIES` 4 -> **8**, `Armies.MAX_ARMY` 20 -> **10**, and
+`Barracks.PULL_MAX := Armies.MAX_ARMY` (the constant, not a second 20), so one roof-flag drag
+queues one army's worth. The 9th flag is refused with "At most 8 armies" (grid_view's own
+message) and `resize` can never take a flag past 10.
+
+Existing checks changed on purpose (none deleted, none weakened):
+
+| check | suite | why |
+|---|---|---|
+| "four armies exist", "a fifth army is refused" | `test_armies` | the cap is 8 now: seven more armies are made, the 9th is refused with "At most 8 armies" |
+| "dragging past every free soldier stops at 12", "12 in the army" | `test_armies` | one army stops at 10, not at the 12 free soldiers: now 10 in the army and 2 free |
+| "dragging in to 4 lets 8 go", "its 4 soldiers are free again (9 free)" | `test_armies` | the free counts move with the smaller army: 6 go, 5 free at the end |
+| "40 px asks for 18 men" -> "one pull holds at most 10" | `test_army_pull` | the count curve is untouched; `want` is now `mini(size_for_distance(40), MAX_ARMY)` and every 18 in the labels became `want` |
+| "an 25 pull stops at 20" | `test_phone_deck_states` | `Barracks.PULL_MAX` is 10; the check reads the constant |
+
+New checks: the 9th flag refused through the real click-and-drag with "At most 8 armies" on the
+status line (`test_army_pull`), no flag grows past 10 (`test_army_pull` resize 99 -> 10,
+`test_armies` ring test), `Barracks.PULL_MAX == Armies.MAX_ARMY` and 8 x 10 (`test_army_flags`).
+Green after the change: `test_armies` 67, `test_army_flags` 43, `test_army_pull` 60,
+`test_phone_deck_states` 301, plus `test_army` 77, `test_army_flags_orders` 30,
+`test_two_barracks` 53, `test_army_group_route` 23, `test_army_route` 26, `test_phone_deck` 342,
+`test_phone_turn` 66, `test_phone_text` 121, all 0 failed.
