@@ -5483,3 +5483,19 @@ Jamie's OK).
 - **C2 builders:** materials come from the **nearest Storehouse that has them (the Keep if
   none)**, and a site builds **only while its builder is working on it** ("Needs a builder"
   otherwise).
+
+
+## Construction, stage C2 (2026-12-11)
+
+A building site no longer builds itself: one villager is the town's **builder**, it fetches
+materials from the nearest Storehouse (the Keep when there is none), carries them to the site
+and builds while it stands there. The stock drops as a load leaves the depot and a site can
+only be as far along as what it has delivered. Brief: `C:\Users\jamie\prompts\ck-construction\C2-builders.md`.
+Stage C1 (sites, instant types, site HP, save 15) is the base; C3 batches walls, C4 draws the sites.
+
+### Step 1: baseline gate
+
+Full gate on this worktree's start commit `fa41c2e` (log `ck-qa/logs/c2-step1-baseline`):
+**89 suites, 6002 passed, 0 failed, SCRIPT_ERROR 0, every rc 0** (the brief's 6000 plus
+`test_enemies`' two new checks). Runner: `tools/gate_c2.sh <name>` (the COMMON gate, pointed at
+this worktree instead of the main tree).
