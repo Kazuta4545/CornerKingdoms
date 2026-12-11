@@ -4976,3 +4976,22 @@ reproduced exactly.
 - Suites: test_enemies 9/0, test_walls 48, test_wall_hold 22,
   test_wall_archers_safe 20, test_army 77, test_attack_unreachable 8,
   test_army_route 26, test_hostiles 30, all 0 failed.
+
+### Step 3: the new unit types and the orc raid mix
+
+- `data/units.json`: `orc` "Orc Warrior" 12 HP / 4 damage / range 1.5 /
+  1.4 s / speed 18 / aggro 4.0 / sprite `orc`; `orc_archer` "Orc Archer" 8 / 3 /
+  4.5 / 1.8 s / 18 / aggro 5.5 / sprite `orc_archer`, arrow at speed 100,
+  `building_range` 1.5; `zombie` "Zombie" 18 / 2 / 1.5 / 1.4 s / 12 / aggro 4.0 /
+  sprite `zombie`. The `burrowling` def stays with a `_note` (no longer spawned;
+  the suites use it as a stand-in).
+- `data/hostile_settlements.json`: faction "Northbarrow Clan" -> "Ironjaw Clan",
+  `"unit": "burrowling"` -> `"units": ["orc", "orc", "orc_archer"]`.
+- `raids.gd faction_party_kinds(n)`: raider `i` is `units[i % size]`; a party of
+  3 is two warriors and an archer, a party of 1 a warrior. The older single
+  `unit` key is still read when `units` is missing (`data/bots.json` names no
+  unit, so no level overrides the mix), and its code fallback is now `orc`.
+- Suites: test_enemies 53/0, test_hostiles 30, test_raids 42,
+  test_raids_allsides 56, test_bots 34, test_big_map 123, test_finish_walls 16,
+  test_neutral_camps 57, test_tech_tree 125, test_impress 104, test_review 46,
+  test_wall_hold 22, test_maps 32, all 0 failed.
