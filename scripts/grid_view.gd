@@ -774,7 +774,7 @@ func _draw_ring() -> void:
 
 func _draw_label(rect: Rect2, text: String, bg: Color) -> void:
 	var font := ThemeDB.fallback_font
-	var font_size := 8
+	var font_size := UiKit.FONT_SIZE
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > rect.size.x - 4:
 		text = text.substr(0, 1)
 	var fg := Color.BLACK if bg.get_luminance() > 0.5 else Color.WHITE

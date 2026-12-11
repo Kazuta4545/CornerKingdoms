@@ -170,7 +170,7 @@ func _small_button(text: String) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, Color("f4efe2"))
 	b.add_theme_color_override("font_disabled_color", COL_DIM)

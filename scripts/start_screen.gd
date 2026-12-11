@@ -24,17 +24,19 @@ extends Control
 ## Look: the pause menu's frame, fonts and buttons (pause_menu.make_button,
 ## UiKit), so the two pages match. In the portrait phone layout the buttons
 ## grow to the deck's size (PhoneLayout.plan: at least 48 css px) and the text
-## is 12 game px.
+## is PORTRAIT_FONT game px.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
 const Layout := preload("res://scripts/phone_layout.gd")
-const FONT_SIZE := 8
+const FONT_SIZE := UiKit.FONT_SIZE
 const TITLE_COLOR := Color("e6bf3e")   # palette gold2
 const DIM := Color(0.06, 0.04, 0.08, 0.85)
 const BUTTON_W := 72
 const BUTTON_H := 13
 const PORTRAIT_W := 152               ## content width in the portrait layout
-const PORTRAIT_FONT := 12             ## game px (readable on the 4 test phones)
+## game px (readable on the 4 test phones). Pixelify Sans: 11 is its exact 1:1 pixel
+## size (10 and 11 land on whole pixels; 12 does not), one step up from the desktop 10.
+const PORTRAIT_FONT := 11
 ## True once a game has been started or loaded this run: the Main that the
 ## reload makes must not show the start screen again.
 static var started_session := false
@@ -241,7 +243,7 @@ func press_exit() -> void:
 
 
 ## The portrait phone layout changed (PhoneLayout.plan): the buttons grow to at
-## least the deck's 48 css px and the text to 12 game px, so a phone can tap and
+## least the deck's 48 css px and the text to PORTRAIT_FONT game px, so a phone can tap and
 ## read them. Off / {}: the pause menu's 72 x 13 look.
 func apply_plan(plan: Dictionary) -> void:
 	phone_plan = plan

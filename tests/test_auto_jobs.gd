@@ -767,7 +767,9 @@ func test_touch_targets() -> void:
 				overlap.append("%s/%s" % [btns[a][0], btns[b][0]])
 	check(overlap.is_empty(), "no two hit areas overlap (%s)" % ", ".join(PackedStringArray(overlap)))
 	# Desktop look: the drawn button keeps its old size inside the bigger hit area.
-	var want := {"Auto": Vector2(22, 12), "Always": Vector2(48, 12), "x": Vector2(12, 12), "-": Vector2(14, 12), "+": Vector2(14, 12)}
+	# Auto and Always grew (22 -> 28, 48 -> 58) on purpose with the Pixelify Sans font:
+	# their words no longer fit the old skins. The rest are unchanged.
+	var want := {"Auto": Vector2(28, 12), "Always": Vector2(58, 12), "x": Vector2(12, 12), "-": Vector2(14, 12), "+": Vector2(14, 12)}
 	for it in btns:
 		var kind: String = it[0] if want.has(it[0]) else str(it[0]).right(1)
 		var skin = it[1].get_theme_stylebox("normal").get("skin")

@@ -117,7 +117,7 @@
     },
     {
       "id": "wood",
-      "title": "Storehouse + Woodcutter",
+      "title": "Chop and store wood",
       "goal": {
         "all": [
           {

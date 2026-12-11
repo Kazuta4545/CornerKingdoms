@@ -32,7 +32,7 @@ const ICON_DIR := "res://assets/sprites/icons/"
 const BUTTON_SIZE := Vector2i(20, 20)
 const ARROW_WIDTH := 10
 const GAP := 2
-const FONT_SIZE := 8
+const FONT_SIZE := UiKit.FONT_SIZE
 const TEXT_COLOR := Color("f4efe2")
 
 var _buttons: Array[Button] = []

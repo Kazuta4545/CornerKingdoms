@@ -314,7 +314,9 @@ func test_actions() -> void:
 
 
 func test_status_two_lines() -> void:
-	var hint := "Tap build  Hold order  2-finger hold queues  2-finger drag pans. Tap build  Hold order  2-finger hold queues"
+	# A stand-in long enough for two lines but not three. It was one phrase longer
+	# with the old 8 px font; Pixelify Sans 10 is about a quarter wider.
+	var hint := "Tap build  Hold order  2-finger hold queues  2-finger drag pans. Tap build  Hold order"
 	main.show_message(hint, 5.0)
 	await frames(3)
 	var st: Label = deck.status_label

@@ -65,4 +65,11 @@ Soldiers are only ever commanded as armies: a soldier can't be selected or order
 4. Art and sounds are generated: `python tools/make_sprites.py` (needs Pillow) and `python tools/make_sfx.py`.
 
 ## License
-CC0 1.0 (public domain), see [LICENSE](LICENSE). All art, sounds and code are original.
+CC0 1.0 (public domain), see [LICENSE](LICENSE). All art, sounds and code are original,
+except the font.
+
+## Credits
+- Font: [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans) by Stefie Justprince, from
+  [Google Fonts](https://fonts.google.com/specimen/Pixelify+Sans). Licensed under the SIL Open Font
+  License 1.1, not CC0: see `assets/fonts/pixelify_sans/OFL.txt`. The game uses it unmodified, with
+  1 px less space above the capitals (`assets/fonts/pixelify_sans/pixelify_ui.tres`).

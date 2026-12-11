@@ -26,7 +26,7 @@ signal slider_moved(which: String)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
-const FONT_SIZE := 8
+const FONT_SIZE := UiKit.FONT_SIZE
 const TEXT_COLOR := Color("f4efe2")   # palette white
 const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
 const TITLE_COLOR := Color("e6bf3e")  # palette gold2

@@ -215,7 +215,8 @@ func _test_portrait() -> void:
 	s.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	await frames(1)
 	check(s.start_button.custom_minimum_size == Vector2(72, 13) and
-		s.start_button.get_theme_font_size("font_size") == 8, "the desktop buttons keep the pause menu's 72 x 13 look")
+		s.start_button.get_theme_font_size("font_size") == preload("res://scripts/ui_kit.gd").FONT_SIZE,
+		"the desktop buttons keep the pause menu's 72 x 13 look (and its text size: 8 before Pixelify Sans, UiKit.FONT_SIZE now)")
 
 
 ## In a browser there is no window to quit: no Exit button (the page still

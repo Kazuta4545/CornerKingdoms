@@ -213,7 +213,7 @@ func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 	if ResourceLoader.exists(UI_DIR + icon):
 		b.icon = load(UI_DIR + icon)
 	b.text = "0"
-	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
 	b.add_theme_constant_override("h_separation", 2)
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, TEXT_COLOR)

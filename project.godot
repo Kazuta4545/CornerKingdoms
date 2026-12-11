@@ -26,6 +26,7 @@ window/stretch/scale_mode="integer"
 
 [gui]
 
+theme/custom_font="res://assets/fonts/pixelify_sans/pixelify_ui.tres"
 theme/default_font_antialiasing=0
 theme/default_font_subpixel_positioning=0
 

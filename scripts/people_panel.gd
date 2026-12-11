@@ -22,10 +22,12 @@ const WIDTH := 212
 const ROW_H := 18
 ## Touch: each button is drawn at its old size (SKIN) inside a bigger invisible
 ## hit area (HIT, at least 16 x 16 px = 21-24 css px on a phone).
-const AUTO_SKIN := Vector2(22, 12)
-const AUTO_HIT := Vector2(26, 16)
-const LATCH_SKIN := Vector2(48, 12)   ## fixed: "Always ON" must not reflow the row
-const LATCH_HIT := Vector2(52, 16)
+## Skins hold their text in Pixelify Sans 10 with the 2 px side margins: "Auto" is
+## 23 px, "Always OFF" 53 px (they were 22 and 48 for the old 8 px font).
+const AUTO_SKIN := Vector2(28, 12)
+const AUTO_HIT := Vector2(32, 16)
+const LATCH_SKIN := Vector2(58, 12)   ## fixed: "Always ON" must not reflow the row
+const LATCH_HIT := Vector2(62, 16)
 const CLOSE_SKIN := Vector2(12, 12)
 const CLOSE_HIT := Vector2(16, 16)
 const PM_SKIN := Vector2(14, 12)      ## - and +
@@ -34,8 +36,9 @@ const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
 const FLASH_SECONDS := 3.0
 const AUTO_TIP := "Auto (G): Food first, then what you lack"
-const LATCH_TIP_OFF := "Always: new villagers and slots get jobs too"
-const LATCH_TIP_ON := "Always ON: new villagers and slots get jobs"
+## (Shortened for Pixelify Sans: each must fit the 204 px info line.)
+const LATCH_TIP_OFF := "Always: new villagers and slots get jobs"
+const LATCH_TIP_ON := "Always ON: new villagers, slots get jobs"
 const CLOSE_TIP := "Close (V or Esc)"
 const DEFAULT_TIP := "Tap or hover a job. Hold + / - to repeat."
 ## The panel is 212 px wide; a reason that does not fit is said in short here
@@ -220,7 +223,7 @@ func small_button(text: String, skin := Vector2.ZERO, hit := Vector2.ZERO) -> Bu
 	var b := Button.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 8)
+	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
 		b.add_theme_color_override(k, Color("f4efe2"))
 	b.add_theme_color_override("font_disabled_color", COL_DIM)

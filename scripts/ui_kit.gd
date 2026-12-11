@@ -1,11 +1,14 @@
 extends RefCounted
 ## Shared look for the UI built in code (toolbar, pause menu, HUD, stock bar):
-## 9-slice boxes cut from the pixel-art UI sprites and 8 px palette-white
-## labels, plus the "is the mouse over the UI?" test both map views use.
+## 9-slice boxes cut from the pixel-art UI sprites and palette-white labels in
+## the project font (Pixelify Sans, project.godot gui/theme/custom_font), plus the "is the mouse over the UI?" test both map views use.
 ##   const UiKit := preload("res://scripts/ui_kit.gd")
 
 const UI_DIR := "res://assets/sprites/ui/"
-const FONT_SIZE := 8
+## The one UI text size. Pixelify Sans is drawn on a grid of about 1/11 em, so
+## 10 and 11 land every glyph on whole pixels (7 px capitals) with smoothing off;
+## 8 and 9 lose strokes (e reads as o). 10 is the narrower of the two.
+const FONT_SIZE := 10
 const TEXT_COLOR := Color("f4efe2")   # palette white
 
 
@@ -21,7 +24,7 @@ static func tex_box(file: String, edge: int, pad_x: int, pad_y: int) -> StyleBox
 	return s
 
 
-## 8 px palette-white label that lets mouse clicks through.
+## Palette-white label in the UI text size that lets mouse clicks through.
 static func label(text: String = "", min_w: int = 0) -> Label:
 	var l := Label.new()
 	l.text = text
