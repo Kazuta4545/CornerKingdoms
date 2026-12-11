@@ -86,7 +86,7 @@
       "info": "A neutral camp that joined you" }
   ],
   "construction": [
-    { "id": "site", "name": "Building site", "size": [1, 1], "color": "#7e522d",
+    { "id": "site", "name": "Building site", "size": [1, 1], "color": "#7e522d", "impress": 0,
       "info": "A building going up (scripts/construction.gd)" }
   ]
 }
