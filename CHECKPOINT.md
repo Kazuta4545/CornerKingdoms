@@ -4,7 +4,9 @@ Read this first; it is the state of the world, not a log. The long history is PR
 
 ## Integration branch: `claude/passover-2026-prompt-7825dc` (2026-12-11, Claude)
 
-**Not on `main` yet; waiting for Jamie's OK to fast-forward and push.** It merges, in
+**LANDED and pushed 2026-12-09: `main` = `8f28df8`.** The branch's last two commits were
+`PROGRESS.md` only; the integration itself had already merged earlier in `fa41c2e`.
+A `CLAUDE.md` catch-up for cloud sessions went in at `6054fc5`. It merged, in
 order, from `735f890`:
 1. `armies-8x10` (Hermes stage 1, ends `94d0a3a`): 8 armies of 10, eight colours, a 4 x 2
    corner grid, the phone deck carries eight, old 20-man armies split on load (save
@@ -17,7 +19,13 @@ order, from `735f890`:
 Gates rerun by Claude after each merge (`ck-qa/logs/passover-1211-*`): armies **87
 suites, 5686 passed, 0 failed**; + raids **5708 / 0**; + textures **5708 / 0**; no
 `SCRIPT ERROR`, every rc 0. `test_raids_allsides` 8 runs out of 8 green (55/0) after the
-raids merge. Palette check PASS on all 685 PNGs. The numbers below still describe `main`.
+raids merge. Palette check PASS on all 685 PNGs. The live web build is game `1fa9050`, pck
+1,458,880 B / `06a4387a9bf1e5cf...`, still byte-identical to `build/web/index.pck`, so
+`main` and the live game agree (only docs changed since that export).
+
+**Gate state (honest):** a fresh full gate on `8f28df8` was started 2026-12-09 and cut off
+when Jamie's PC shut down; the first **35 suites were all 0 failed, no `SCRIPT ERROR`**
+(log `<TEMP>/ck_gate_8f28df8.log`). Re-run the full gate before quoting green.
 
 ## Where `main` is
 
