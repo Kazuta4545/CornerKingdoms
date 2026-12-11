@@ -89,8 +89,9 @@ func _test_growth_0_is_today() -> void:
 	await frames(2)
 
 
-## (b) At growth 1 the party spawns on a random side of the built area, on
-## open walkable ground and never inside a building.
+## (b) At growth 1 the party spawns on random sides of the built area, on
+## open walkable ground and never inside a building. Intermediate comes from
+## two sides at the first expansion (the land, not the clock, names them).
 func _test_growth_1_random_side() -> void:
 	var main: Node = await prep()
 	check(main.growth.grow_next(false), "the land grows once (the first expansion)")
@@ -100,25 +101,28 @@ func _test_growth_1_random_side() -> void:
 	var dist := int(BotsScript.tune(main.raids.hostile, "intermediate").get("raid_side_distance", 6))
 	check(main.raids.send_faction_party(), "a raid is sent after the expansion")
 	var sides: Array = main.raids.faction_state.get("last_sides", [])
-	check(sides.size() == 1, "growth 1, stage 0: one side (%s)" % str(sides))
+	check(sides.size() == 2 and sides[0] != sides[1], "growth 1, stage 0: two sides (%s)" % str(sides))
 	var raiders: Array = main.raids.raiders().filter(func(u): return not u.has("raid_from_cave"))
 	check(raiders.size() == 2, "2 raiders (%d)" % raiders.size())
-	var side := int(sides[0]) if not sides.is_empty() else -99
-	check(side >= 0 and side <= 3, "the side is one of N/E/S/W (%d)" % side)
 	var ok_walk := true
 	var ok_free := true
 	var ok_band := true
 	var ok_memo := true
+	var used := {}
 	for u in raiders:
 		var t: Vector2i = main.army.tile_of(u)
+		var side := int(u.get("raid_side", -99))
+		used[side] = true
 		ok_walk = ok_walk and main.army.walkable(t) and main.model.terrain_at(t) == ""
 		ok_free = ok_free and main.model.building_at(t) == GridModel.NO_BUILDING
-		ok_band = ok_band and main.raids._on_side(t, side, built)
-		ok_memo = ok_memo and int(u.get("raid_side", -99)) == side and Vector2i(u.raid_home) == t
+		ok_band = ok_band and side >= 0 and side <= 3 and main.raids._on_side(t, side, built)
+		ok_memo = ok_memo and Vector2i(u.raid_home) == t
 	check(ok_walk, "the party stands on walkable ground, never on water")
 	check(ok_free, "never inside a player building")
-	check(ok_band, "the party is off the %s side of the built area" % main.raids.SIDE_NAMES[side])
-	check(ok_memo, "every raider remembers the side and tile it walks in from")
+	check(ok_band, "every raider stands off the side of the built area it names %s" % str(sides))
+	check(ok_memo, "every raider remembers the tile it walks in from")
+	check(used.size() == sides.size() and sides.all(func(s): return used.has(int(s))),
+		"one raider on every side the raid names (%s)" % str(sides))
 	var around := true
 	for t in raid_tiles(main):
 		around = around and dist_to_rect(t, built) >= 1 and dist_to_rect(t, built) <= dist + 4
@@ -127,28 +131,33 @@ func _test_growth_1_random_side() -> void:
 	await frames(2)
 
 
-## (c) Consecutive raids can come from different directions.
+## (c) Consecutive raids come from different directions: the intermediate clan
+## uses two sides at growth 1 and the next raid takes the other two.
 func _test_consecutive_raids_differ() -> void:
 	var main: Node = await prep()
 	main.growth.grow_next(false)
 	var seen := {}
-	var prev := -1
-	var changed := 0
+	var prev: Array = []
+	var shared := 0
+	var all_two := true
 	for i in 8:
 		main.raids.send_faction_party()
 		var sides: Array = main.raids.faction_state.get("last_sides", [])
-		if sides.size() != 1:
-			check(false, "raid %d: one side recorded (%s)" % [i, str(sides)])
-			break
-		var s := int(sides[0])
-		seen[s] = true
-		if prev >= 0 and s != prev:
-			changed += 1
-		prev = s
+		var uniq := {}
+		for s in sides:
+			uniq[int(s)] = true
+			seen[int(s)] = true
+		if sides.size() != 2 or uniq.size() != 2:
+			all_two = false
+		for s in sides:
+			if prev.has(int(s)):
+				shared += 1
+		prev = sides.duplicate()
 		for u in main.raids.raiders():
 			main.army.remove_unit(u)
-	check(seen.size() >= 3, "8 raids used %d different sides %s" % [seen.size(), str(seen.keys())])
-	check(changed >= 6, "consecutive raids do not repeat the last side (%d of 7)" % changed)
+	check(all_two, "every raid records two distinct sides")
+	check(seen.size() == 4, "8 raids used %d different sides %s" % [seen.size(), str(seen.keys())])
+	check(shared == 0, "consecutive raids never reuse a side (%d shared of 2 x 7)" % shared)
 	main.queue_free()
 	await frames(2)
 
@@ -174,16 +183,22 @@ func _test_curve() -> void:
 		b.size, int(b.interval), b.sides, i.size, int(i.interval), i.sides, e.size, int(e.interval), e.sides])
 	check(int(i.stage) == 4 and int(i.size) == 6 and is_equal_approx(float(i.interval), 102.0),
 		"intermediate at 5000 s: 6 raiders every 102 s")
-	check(int(i.sides) == 3, "intermediate: the clan has learned to come from 3 sides")
+	check(int(i.sides) == 2, "intermediate at growth 1: two sides (a third needs growth 2)")
 	check(int(b.size) < int(i.size) and float(b.interval) > float(i.interval) and int(b.sides) < int(i.sides),
 		"beginner stays gentler: %d raiders every %d s from %d side(s)" % [b.size, int(b.interval), b.sides])
 	check(int(e.size) > int(i.size) and float(e.interval) < float(i.interval) and int(e.sides) > int(i.sides),
 		"expert overwhelms: %d raiders every %d s from %d sides" % [e.size, int(e.interval), e.sides])
 	var beg := BotsScript.tune(b.main.raids.hostile, "beginner")
 	var exp := BotsScript.tune(e.main.raids.hostile, "expert")
-	check(int(beg.maximum_party) < int(exp.maximum_party) and int(beg.sides_growth) > int(exp.sides_growth),
-		"the ladder lives in data/bots.json (max party %s < %s)" % [beg.maximum_party, exp.maximum_party])
+	check(int(beg.maximum_party) < int(exp.maximum_party) and int(beg.sides) < int(exp.sides),
+		"the ladder lives in data/bots.json (max party %d < %d, sides at the first expansion %d < %d)"
+		% [int(beg.maximum_party), int(exp.maximum_party), int(beg.sides), int(exp.sides)])
 	var m: Node = i.main
+	# The three mains were built in turn, so Bots holds the last level's numbers:
+	# put intermediate back, or this check measures expert's schedule on an
+	# intermediate town (it did, and got away with it while both read 3).
+	m.settings.bot = "intermediate"
+	BotsScript.set_level("intermediate")
 	# The 0.1 s tick above may already have sent its own party: clear the field so
 	# this check measures exactly the raid the next call creates.
 	for old in m.raids.raiders().duplicate():
@@ -195,7 +210,7 @@ func _test_curve() -> void:
 		uniq[s] = true
 	var raiders: Array = m.raids.raiders().filter(func(u): return not u.has("raid_from_cave"))
 	var want: int = m.raids._faction_party_size_sent
-	check(sides.size() == 3 and uniq.size() == 3 and raiders.size() == want,
+	check(sides.size() == 2 and uniq.size() == 2 and raiders.size() == want,
 		"a late raid: %d raiders from %d distinct sides %s" % [raiders.size(), uniq.size(), str(sides)])
 	m.queue_free()
 	b.main.queue_free()

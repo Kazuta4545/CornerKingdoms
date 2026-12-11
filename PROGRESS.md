@@ -4409,3 +4409,86 @@ Read: Beginner can never pass 2 sides (`max_sides 2`, `maximum_party 3`), Interm
 stops at 3 and so never reaches four, and Expert's fourth side comes from the clock
 (stage 6, ~18 min after the Keep) at growth 1 — the land does not decide it.
 
+#### After: the same table with the new data
+
+```
+level        growth   stage 0   stage at 90 min
+beginner     0        1         1
+beginner     1        1         1
+beginner     2        2         2
+beginner     3        3         3
+beginner     4        4         4
+beginner     5        4         4
+intermediate 0        1         1
+intermediate 1        2         2
+intermediate 2        3         3
+intermediate 3        4         4
+intermediate 4        4         4
+intermediate 5        4         4
+expert       0        1         1
+expert       1        3         3
+expert       2        4         4
+expert       3        4         4
+expert       4        4         4
+expert       5        4         4
+```
+
+The column reads the same at stage 0 and at 90 minutes on every level: the clock
+stops naming sides. Four sides first: Expert growth 2, Intermediate 3, Beginner 4;
+each level goes up by exactly one side per growth step (Beginner 1-2-3-4,
+Intermediate 2-3-4, Expert 3-4) and never drops.
+
+#### The data change (no code change)
+
+`scripts/raids.gd` `_faction_sides()` already expresses this schedule
+(`sides + floor(stage / sides_every) + sides_growth x (growth - 1)`, capped at
+`max_sides`), so only data moved:
+
+| file | key | old | new |
+| --- | --- | --- | --- |
+| `data/hostile_settlements.json` (Intermediate base) | `sides` | 1 | 2 |
+| | `max_sides` | 3 | 4 |
+| | `sides_every` | 2 | 5 |
+| `data/bots.json` Beginner | `sides` | (inherited 1) | 1 (named) |
+| | `maximum_party` | 3 | 4 |
+| | `max_sides` | 2 | 4 |
+| | `sides_growth` | 3 | 1 |
+| `data/bots.json` Expert | `sides` | (inherited 1) | 3 |
+| | `sides_every` | 2 | 7 |
+| `sides_growth` (base, Expert) | | 1 | 1 (unchanged) |
+| `sides_every` (Beginner), `max_sides` (Expert), party sizes other than
+Beginner's ceiling, `raid_side_distance`, `progress_every`, intervals | | unchanged | |
+
+Beginner's `maximum_party` 3 -> 4 is the smallest ceiling that lets a party of four
+fill four sides (a raid never uses more sides than it has raiders).
+The three `sides_every` values are the smallest that keep the clock out of it:
+Beginner 4 against a stage cap of 3, Intermediate 5 against 4, Expert 7 against 6,
+so no stage reachable by minute 90 adds a side at any growth level.
+
+#### Checks changed in `tests/test_raids_allsides.gd` (on purpose)
+
+- **(b)** "growth 1, stage 0: one side" -> **two sides**: Intermediate's first
+  expansion is two sides now, so the party is split one per side. The band and memo
+  checks now use each raider's own `raid_side` (stronger: they used to assume every
+  raider stood on `sides[0]`), and a new check asserts one raider on every side the
+  raid names.
+- **(c)** reworked for two-side raids: every raid records two distinct sides, 8 raids
+  use all four, and consecutive raids share no side (with 2 of 4 sides the pool rule
+  makes each raid the complement of the one before; the old check asked for >= 3
+  sides used and >= 6 of 7 single-side changes).
+- **(d)** "intermediate: the clan has learned to come from 3 sides" -> **2 sides at
+  growth 1** (a third side needs growth 2 now). The ladder check compares
+  `maximum_party` (4 < 9) and base `sides` (1 < 3) instead of `sides_growth`, which is
+  1 on every level now.
+- **(d), late raid**: this check was measuring the wrong level all along - `Bots`
+  holds one global level and `_test_curve` ends on Expert, so the "intermediate" raid
+  ran Expert's schedule (it passed before only because both happened to read 3
+  sides). It now sets Intermediate back first and expects 2 sides.
+- **(e)** unchanged (Intermediate growth 2, stage 2: 4 raiders over 3 sides) and
+  still passes.
+- **New (f)**: for every level and growth 0-5, at every stage up to the one reached by
+  minute 90, four sides first appear at the design growth, the land alone gives four
+  sides there (stage 0), no stage brings four early, sides never drop, and no raid
+  asks for more sides than it has raiders. **New (g)**: at that growth a party of four
+  puts at least one raider on each of the four sides.
+
