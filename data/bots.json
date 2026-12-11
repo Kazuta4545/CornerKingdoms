@@ -16,6 +16,6 @@
       "interval_step": 6, "progress_every": 180,
       "build_every": 90, "max_buildings": 20,
       "built_bonus_per": 2, "built_bonus_max": 3,
-      "sides": 3, "max_sides": 4, "sides_every": 7, "sides_growth": 1, "raid_side_distance": 5}
+      "sides": 2, "max_sides": 4, "sides_every": 7, "sides_growth": 1, "raid_side_distance": 5}
   ]
 }

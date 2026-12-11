@@ -9,8 +9,10 @@ const BotsScript := preload("res://scripts/bots.gd")
 const PATH := "user://test_raids_allsides.cfg"
 
 ## The land growth at which a raid can first come from all four sides, per bot
-## level (stage 2 design, 2026-12-11): Expert first, Beginner last.
-const FOUR_SIDES_AT := {"beginner": 4, "intermediate": 3, "expert": 2}
+## level (stage 2 design, 2026-12-11; Jamie smoothed Expert the same day to one
+## more side per growth, 1-2-3-4, so Expert and Intermediate both reach four at
+## growth 3; Expert stays harder through bigger, more frequent parties).
+const FOUR_SIDES_AT := {"beginner": 4, "intermediate": 3, "expert": 3}
 const LEVELS := ["beginner", "intermediate", "expert"]
 
 
@@ -186,8 +188,12 @@ func _test_curve() -> void:
 	check(int(i.sides) == 2, "intermediate at growth 1: two sides (a third needs growth 2)")
 	check(int(b.size) < int(i.size) and float(b.interval) > float(i.interval) and int(b.sides) < int(i.sides),
 		"beginner stays gentler: %d raiders every %d s from %d side(s)" % [b.size, int(b.interval), b.sides])
-	check(int(e.size) > int(i.size) and float(e.interval) < float(i.interval) and int(e.sides) > int(i.sides),
+	# Expert used to bring more sides than Intermediate at growth 1 (3 vs 2). Jamie
+	# chose 1-2-3-4 for Expert too (2026-12-11), so the sides are now equal there and
+	# Expert's edge is the party size and the interval; it must never bring fewer.
+	check(int(e.size) > int(i.size) and float(e.interval) < float(i.interval) and int(e.sides) >= int(i.sides),
 		"expert overwhelms: %d raiders every %d s from %d sides" % [e.size, int(e.interval), e.sides])
+	check(int(e.sides) == 2, "expert at growth 1: two sides (one more side per growth, like intermediate)")
 	var beg := BotsScript.tune(b.main.raids.hostile, "beginner")
 	var exp := BotsScript.tune(e.main.raids.hostile, "expert")
 	check(int(beg.maximum_party) < int(exp.maximum_party) and int(beg.sides) < int(exp.sides),
@@ -262,7 +268,7 @@ func stage_at_90(main: Node) -> int:
 
 
 ## (f) Four sides on every level, and only once the land has grown far enough:
-## Expert growth 2, Intermediate growth 3, Beginner growth 4. Checked at every
+## Expert and Intermediate growth 3, Beginner growth 4. Checked at every
 ## stage up to the one reached by minute 90, so the clock alone can never bring
 ## four sides early. Also (g): with four sides and a party of four or more,
 ## every side gets at least one raider.
