@@ -4914,14 +4914,31 @@ SCRIPT_ERROR 0.
   test_walkers 14, test_carriers 135, test_village_walking 27, test_dungeon 155,
   test_soldier_levels 55, test_hostiles 30, test_wall_archers_safe 20, test_wall_hold 22,
   test_neutral_camps 57, test_caves 29, all 0 failed.
+- Full gate on `9cfca10` (`passover-1211-units`): 87 suites, 5709 passed, 0 failed,
+  SCRIPT_ERROR 0.
+
+### Jamie's answers: enemy overhaul (2026-12-11)
+
+- Stats: **the proposal**. Orc warrior HP 12, damage 4, swing 1.4 s, speed 18. Orc archer
+  HP 8, damage 3, range 4.5, shot 1.8 s, speed 18. Zombie HP 18, damage 2, swing 1.4 s,
+  speed 12. Skeleton HP 7, damage 2, swing 1.0 s, speed 26. Bone Caller HP 6, damage 2,
+  range 4.5, 1.6 s, speed 22. (Today: Burrowling 10/2/1.2 s/20, Skeleton 10/2/1.2 s/20,
+  Bone Caller 8/2/1.8 s/18.) The pacing tune rebalances afterwards.
+- Orc archers: **yes**. Raids and orc camps mix warriors and archers.
+- Names: **Ironjaw Clan, from the Black Crag** (replaces the Northbarrow Clan and the
+  North Burrow).
+- A won orc camp: **same as today** (its land, walls and hall become the player's, plus
+  the reward).
 
 ### Next
 
-1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font) and the shading.
-2. Step 4, enemy overhaul: questions for Jamie first (stage E1 sprites by Claude, E2 code
-   by Hermes).
+1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font), `ce04507` +
+   `6561d5c` (shading) and `9cfca10` (unit flip fix).
+2. Stage E1 (Claude): orc warrior, orc archer and zombie sprites, frames 0-2 plus flash,
+   in the new light style; skeleton touch-ups if needed. Then the E2 brief for Hermes
+   (data, code, renames, tests).
 
 ### Questions for Jamie
 
-- Push the Expert change and the font to `main`?
+- Push the Expert change, the font, the shading and the unit flip fix to `main`?
 - Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
