@@ -395,7 +395,9 @@ func _test_save() -> void:
 	check(r.ok, "read back: %s" % r.get("error", ""))
 	check(absf(float(r.state.get("day_time", -1.0)) - 123.0) < 0.001,
 		"the save holds 123 s (%.2f)" % float(r.state.get("day_time", -1.0)))
-	check(SaveGame.VERSION == 15, "SaveGame.VERSION is unchanged (15)")
+	# D1 itself adds no version bump; the version is whatever the latest stage owns.
+	# With construction C2 merged that is 16, and a D1-only save still loads.
+	check(SaveGame.VERSION == 16, "SaveGame.VERSION is 16 (C2's bump), day_time needs none")
 	# The key is optional: a save without it is valid and starts at the day's beginning.
 	var old: Dictionary = r.state.duplicate(true)
 	old.erase("day_time")
