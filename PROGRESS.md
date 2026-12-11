@@ -4371,3 +4371,170 @@ being scenery.
 
 
 
+
+
+## 8 armies of 10 (2026-12-11, Hermes/DeepSeek)
+
+Jamie's stage 1 of the armies/raids work: "The player can have up to 8 armies (today 4),
+each holding up to 10 soldiers (today 20)... The most soldiers all armies can hold
+together stays 80 (8 x 10 = 4 x 20)." Armies are flags; a flag pulled off a Barracks roof
+is still the only way to recruit. Housing and population limits are not part of this stage.
+Branch `armies-8x10`, from main `735f890`.
+
+### Step 1: baseline (this worktree, before any change)
+
+- Fresh worktree: one `--headless --path . --import` (rc 0), no crash.
+- Full gate, `ck-qa/logs/armies8x10-baseline/`: **87 suites, 5615 passed, 0 failed, no
+  `SCRIPT ERROR`, every rc 0.** (CHECKPOINT.md's 5608 was the night before two more commits.)
+
+### Step 2: the probe, measured before the change
+
+`tests/probe_armies_perf.gd` (not `test_*`, so the gate skips it). It grows the map twice
+(96 x 104), spawns 80 Shieldmen in the middle, packs them into as many armies of
+`Armies.MAX_ARMY` as they fill, gives every army one move order to the far side of the map
+and times `army.step(1/30)` over 300 ticks. Village mode and trees are on.
+
+Before, on the untouched tree:
+
+```
+PROBE armies=4 size=20 soldiers=80 ticks=300 avg_ms=0.993 worst_ms=2.105 worst_tick=135 still_walking=80 map=(96, 104)
+```
+
+### Step 3: the limits (commit `846abec`)
+
+`Armies.MAX_ARMIES` 4 -> **8**, `Armies.MAX_ARMY` 20 -> **10**, and
+`Barracks.PULL_MAX := Armies.MAX_ARMY` (the constant, not a second 20), so one roof-flag drag
+queues one army's worth. The 9th flag is refused with "At most 8 armies" (grid_view's own
+message) and `resize` can never take a flag past 10.
+
+Existing checks changed on purpose (none deleted, none weakened):
+
+| check | suite | why |
+|---|---|---|
+| "four armies exist", "a fifth army is refused" | `test_armies` | the cap is 8 now: seven more armies are made, the 9th is refused with "At most 8 armies" |
+| "dragging past every free soldier stops at 12", "12 in the army" | `test_armies` | one army stops at 10, not at the 12 free soldiers: now 10 in the army and 2 free |
+| "dragging in to 4 lets 8 go", "its 4 soldiers are free again (9 free)" | `test_armies` | the free counts move with the smaller army: 6 go, 5 free at the end |
+| "40 px asks for 18 men" -> "one pull holds at most 10" | `test_army_pull` | the count curve is untouched; `want` is now `mini(size_for_distance(40), MAX_ARMY)` and every 18 in the labels became `want` |
+| "an 25 pull stops at 20" | `test_phone_deck_states` | `Barracks.PULL_MAX` is 10; the check reads the constant |
+
+New checks: the 9th flag refused through the real click-and-drag with "At most 8 armies" on the
+status line (`test_army_pull`), no flag grows past 10 (`test_army_pull` resize 99 -> 10,
+`test_armies` ring test), `Barracks.PULL_MAX == Armies.MAX_ARMY` and 8 x 10 (`test_army_flags`).
+Green after the change: `test_armies` 67, `test_army_flags` 43, `test_army_pull` 60,
+`test_phone_deck_states` 301, plus `test_army` 77, `test_army_flags_orders` 30,
+`test_two_barracks` 53, `test_army_group_route` 23, `test_army_route` 26, `test_phone_deck` 342,
+`test_phone_turn` 66, `test_phone_text` 121, all 0 failed.
+
+### Step 4: eight colours and the corner (commit `6afc834`)
+
+- **The eight colours**, in order: `c2493a` red, `3f6fd8` blue, `4f9c46` green, `c9a227` gold
+  (today's four, unchanged for armies 1-4), then `28b7c4` cyan, `d9558f` pink, `b07fe0` violet,
+  `9ccc3c` lime. None is the raiders' / camp soldiers' purple (`6a3f74`), the HP bars' orange
+  (`d9714a`) or the terrain greens/browns.
+- **No two living armies share a colour.** `Armies.free_colour()` returns the first colour no
+  living flag is using; `create`, `create_pending` and a hand-edited save with no colour all take
+  it, so a disbanded army's colour comes back to the next flag.
+- **The corner is a 4 x 2 grid.** `hud.flag_row` became a `GridContainer` with four columns: eight
+  40 x 14 px buttons under the minimap, measured at x 93..256 and y 59..88 on the 256 x 256 screen
+  (four in a row would be 327 px wide). The button, the 8 px font and the count are exactly what
+  they were; the HUD is still flush with the right edge. The minimap is stretched to the row's
+  163 px width, exactly as it already was with four flags (its picture stays 48 x 40 at the left).
+- **The portrait deck carries all eight** (`phone_deck.MAX_FLAGS = 8`). With 8 flags and 4 fixed
+  actions, `PhoneDeck.compute` makes two action rows of six and gives one grid row back, so the
+  status and info lines still fit (checked on the iPhone 13 / SE / Pixel 7 plans).
+- Tests: `test_armies` 73 (was 67: eight distinct colours, 1-4 unchanged, a freed colour reused);
+  `test_army_flags` 49 (was 43: eight corner flags all inside the 256 x 256 screen, none
+  overlapping, each tap area at least today's 40 x 14, the eighth still selects its army);
+  `test_phone_deck_states` 309 (was 301: eight deck flags inside the deck, none overlapping, each
+  at least the plan's button size, the info lines clear of them, the eighth selects).
+- Shots (real window, `tests/armies8_shot.gd`, 8 armies of 10): `screenshots/armies8_corner.png`
+  (256 x 256, two rows of four corner flags) and `screenshots/armies8_phone.png` (256 x 497
+  iPhone 13 deck, six flags a row), with `_3x.png` copies. The old `hud_shot.gd` and
+  `phone_deck_shot.gd` still run (they re-shot the same pictures; those were left as they were).
+  Both were looked at: every flag has its own colour and a readable "10".
+
+### Step 5: old saves (commit `2a8b82f`)
+
+`Armies.split_oversized()`: after the flags load (and again from `main.apply_save` once the
+dungeon worlds are in, since a flag's soldiers can be down there) a flag holding more than
+`MAX_ARMY` gives up its furthest soldiers to a new flag of the same kind, `MAX_ARMY` at a time,
+while there are fewer than 8 armies. Once the cap is reached the rest are set free (they defend
+the town, as released soldiers always have). Every other field of a soldier (HP, rank, XP, tile)
+is untouched and no unit is created or deleted: **no soldier is lost on load**. The split flags
+take the first free colour and a walkable tile beside the old flag. The save format did not
+change, so `VERSION` stays 14.
+
+New checks in `test_save_v8` (three hand-made states on top of a real save, because a file
+written today can never carry a 20-man flag):
+
+| save | loads as | free |
+|---|---|---|
+| 1 army of 20 | 2 armies of 10 | 0 |
+| 4 armies of 20 | 8 armies of 10 | 0 |
+| 5 armies of 20 | 8 armies of 10 | 20 |
+
+Each case checks the flag count, that no army holds more than 10, the kinds, that no two armies
+share a colour, and that the soldier total is the same before and after the load.
+`test_save_v8` 160 -> **187 passed, 0 failed**.
+
+### Step 6: the probe, measured after the change
+
+Same probe, same map, same 80 soldiers, now eight armies of ten:
+
+```
+PROBE armies=8 size=10 soldiers=80 ticks=300 avg_ms=0.949 worst_ms=3.029 worst_tick=0 still_walking=80 map=(96, 104)
+```
+
+| | armies | avg ms | worst ms |
+|---|---|---|---|
+| before | 4 x 20 | 0.993 | 2.105 (tick 135) |
+| after | 8 x 10 | 0.949 | 3.029 (tick 0) |
+
+The worst tick did not double (2.105 -> 3.029, x1.44): it is the first tick of the run, when
+eight armies' worth of A* routes are built, not the steady state - the average actually fell a
+little. Nothing for "Questions for Jamie".
+
+### Questions for Jamie
+
+None so far.
+
+### Step 7: the full gate, green
+
+`ck-qa/logs/armies8x10-final3/`: **87 suites, 5686 passed, 0 failed, no `SCRIPT ERROR`, every
+rc 0** (baseline in this worktree: 87 suites, 5615 passed, 0 failed). The 71 new checks are
+`test_armies` 57 -> 73, `test_army_flags` 41 -> 51, `test_army_pull` 50 -> 60,
+`test_phone_deck_states` 301 -> 309, `test_save_v8` 160 -> 187.
+
+One earlier full run (`armies8x10-final/`) had a single red: `test_raids_allsides`'s
+"8 raids used 2 different sides [0, 3]". It is a random draw (`raids._choose_sides` excludes
+only the previous raid's side and then picks uniformly at random), it touches no army code, and
+the same suite passed **5 times out of 5** on the same tree straight after, then passed in the
+next two full gates. A load-dependent/random flake, not this change.
+
+### Report
+
+Commits on `armies-8x10` (from main `735f890`): `7d3c634` probe, `846abec` limits, `8710233`
+docs, `6afc834` colours and corner, `f402c0a` docs, `2a8b82f` old saves, `cd45f55` docs,
+`b5e9659` README/header docs, `99090cc` docs, `5bb30f5` uid files, `546dd39` Q/E across eight.
+
+- **Probe, before**: 4 armies of 20 -> `avg_ms=0.993 worst_ms=2.105` (tick 135).
+  **After**: 8 armies of 10 -> `avg_ms=0.949 worst_ms=3.029` (tick 0, the first tick).
+  The worst did not double (x1.44); the average fell slightly.
+- **Screenshots**: `screenshots/armies8_corner.png` (256 x 256, two rows of four corner flags)
+  and `screenshots/armies8_phone.png` (256 x 497 iPhone 13 deck, six flags a row), plus `_3x`
+  copies. Both need a real window and were taken with one (`tests/armies8_shot.gd`); `hud_shot.gd`
+  and `phone_deck_shot.gd` also ran windowed and still work.
+- **The eight colours**: `c2493a` red, `3f6fd8` blue, `4f9c46` green, `c9a227` gold (the original
+  four, still armies 1-4) + `28b7c4` cyan, `d9558f` pink, `b07fe0` violet, `9ccc3c` lime.
+- **A real phone or the web build: NOT tested.** No browser, no export, no deploy: this stage
+  only ran the headless gate and the two windowed screenshots. The portrait deck was exercised by
+  its suites at the iPhone 13 / SE / Pixel 7 plans and by the windowed screenshot, not by a finger.
+
+### Unverified
+
+- Nobody has played eight armies by hand (mouse or touch): the corner/deck checks send events and
+  measure rects, and the screenshots are of drawn state, not of a finger.
+- The old-save split was checked by hand-built save states (a v14 file cannot hold a 20-man flag
+  any more); no real pre-change player save with a 20-man army was loaded.
+- The two new scripts' `--import` was run once on this worktree (rc 0); their `.uid` files are
+  committed.

@@ -32,6 +32,7 @@ func _initialize() -> void:
 	await _test_settlements()
 	await _test_older()
 	await _test_round_trips()
+	await _test_army_split()
 	await _test_broken()
 	Village.forced = -1
 	_cleanup()
@@ -345,6 +346,74 @@ func _test_round_trips() -> void:
 		m2.free()
 	check(not m.growth.grow_next(false) and m.growth.level == 5, "a 6th growth does nothing")
 	m.free()
+
+
+## An old save's armies of 20 (a version 14 file, or a hand-edited one) load as
+## armies of 10, and no soldier is lost: one army of 20 -> two of 10; 4 x 20 ->
+## 8 x 10; 5 x 20 -> 8 x 10 plus 20 free. The state is made by hand on top of a
+## real one, because a save written today can never carry a 20-man flag.
+func _test_army_split() -> void:
+	print("an old save's armies of 20 load as armies of 10")
+	for c in [[1, 20, 2, 0], [4, 20, 8, 0], [5, 20, 8, 20]]:
+		var armies_n: int = c[0]
+		var size: int = c[1]
+		var want_flags: int = c[2]
+		var want_free: int = c[3]
+		var m: Node = await prep()
+		var b: Rect2i = m.model.bounds
+		var start := Vector2i((b.position.x + b.end.x) / 2, (b.position.y + b.end.y) / 2)
+		var tiles: Array = m.army.free_tiles_near(start, armies_n * size, [], null, 3000, true)
+		for t in tiles:
+			m.army.spawn("melee", t)
+		var total: int = m.army.soldiers().filter(func(u): return u.side == "player").size()
+		check(total == armies_n * size, "%d x %d: %d soldiers are saved (%d)" % [armies_n, size, armies_n * size, total])
+		var st: Dictionary = m.collect_state()
+		var spots: Array = m.army.free_tiles_near(start, armies_n, [], null, 900, true)
+		var fl := []
+		for k in armies_n:
+			fl.append({"id": 100 + k, "kind": "melee", "tile": spots[k],
+				"colour": str(m.armies.COLOURS[k]), "pending": 0})
+		var i := 0
+		for u in st.army.units:
+			if str(u.get("side", "")) == "player" and str(u.get("kind", "")) == "melee":
+				u["army"] = 100 + i / size   # an army of `size` men each
+				i += 1
+		st.flags = {"flags": fl, "next": 100 + armies_n}
+		m.free()
+		var r := roundtrip(st)
+		check(r.ok, "%d x %d: the file reads (%s)" % [armies_n, size, r.get("error", "")])
+		if not r.ok:
+			continue
+		var m2: Node = await load_fresh(r.state)
+		var a: Armies = m2.armies
+		var in_armies := 0
+		var over := 0
+		var kinds_ok := true
+		for f in a.flags:
+			var n: int = a.count_of(int(f.id))
+			in_armies += n
+			if n > a.MAX_ARMY:
+				over += 1
+			if str(f.kind) != "melee":
+				kinds_ok = false
+		check(a.flags.size() == want_flags,
+			"%d x %d: %d armies come back (%d)" % [armies_n, size, want_flags, a.flags.size()])
+		check(over == 0, "%d x %d: no army holds more than %d (%d over)" % [armies_n, size, a.MAX_ARMY, over])
+		check(kinds_ok, "%d x %d: every split army is the same kind" % [armies_n, size])
+		var colours := {}
+		for f in a.flags:
+			colours[str(f.colour)] = true
+		check(colours.size() == a.flags.size(), "%d x %d: no two armies share a colour (%d of %d)" %
+			[armies_n, size, colours.size(), a.flags.size()])
+		var after: int = in_armies + a.free_count("melee")
+		check(after == total, "%d x %d: no soldier is lost (%d in armies + %d free = %d, was %d)" %
+			[armies_n, size, in_armies, a.free_count("melee"), after, total])
+		check(a.free_count("melee") == want_free, "%d x %d: %d soldiers load free (%d)" %
+			[armies_n, size, want_free, a.free_count("melee")])
+		check(m2.army.soldiers().filter(func(u): return u.side == "player").size() == total,
+			"%d x %d: the map still has every soldier (%d)" %
+			[armies_n, size, m2.army.soldiers().filter(func(u): return u.side == "player").size()])
+		m2.free()
 
 
 func _test_broken() -> void:

@@ -2,8 +2,8 @@ extends RefCounted
 class_name Armies
 ## Armies as flags (Black & White 2 style): a player never selects a soldier,
 ## only a flag. A flag is one kind of soldier (Shieldmen or Archers, never
-## mixed), holds up to every free soldier of that kind, and lives in the world
-## (and, from step 5, as a corner button). At most MAX_ARMIES per town.
+## mixed), holds up to MAX_ARMY free soldiers of that kind, and lives in the
+## world (and as a corner button). At most MAX_ARMIES per town.
 ##
 ## The soldiers stay individuals in army.gd: a unit's "army" field is the id of
 ## its flag (0 = free, defending the town on its own as idle soldiers always
@@ -16,11 +16,19 @@ class_name Armies
 
 signal changed            ## flags made, resized, removed, or a size changed
 
-const MAX_ARMIES := 4
-## Flag cloth colours, one per army, in the order they were made.
-const COLOURS := ["c2493a", "3f6fd8", "4f9c46", "c9a227"]
+## Eight armies of ten: a town can guard several sides at once, and the most
+## soldiers all the armies hold together stays 80 (8 x 10 = the old 4 x 20).
+const MAX_ARMIES := 8
+## Flag cloth colours, one per army, in the order they were made. A new flag
+## takes the first colour no living flag is using, so no two armies ever share
+## one. 1-4 are the original four (red, blue, green, gold); 5-8 were added for
+## the eight armies and stay clear of the raiders' and camp soldiers' purple,
+## the HP bars' orange and the terrain greens/browns. They are drawn in code
+## (world flag, corner icon, phone deck button), so they need not be palette
+## colours.
+const COLOURS := ["c2493a", "3f6fd8", "4f9c46", "c9a227", "28b7c4", "d9558f", "b07fe0", "9ccc3c"]
 ## One flag (one army) holds at most this many soldiers, whatever the drag says.
-const MAX_ARMY := 20
+const MAX_ARMY := 10
 const PLURAL := {"melee": "Shieldmen", "ranged": "Archers"}
 
 var army: Node2D                  ## army.gd: where the soldiers are
@@ -122,6 +130,21 @@ func colour_of(id: int) -> String:
 	return str(f.get("colour", COLOURS[0]))
 
 
+## The first colour no living flag is using. A new flag takes it, so no two
+## armies ever share a colour; with all eight taken it reuses one in order
+## (only reachable once a save carries more flags than colours).
+func free_colour() -> String:
+	for c in COLOURS:
+		var taken := false
+		for f in flags:
+			if str(f.get("colour", "")) == c:
+				taken = true
+				break
+		if not taken:
+			return c
+	return COLOURS[flags.size() % COLOURS.size()]
+
+
 ## "", if a flag of `kind` can be made now, else why not.
 func can_create(kind: String) -> String:
 	if flags.size() >= max_armies:
@@ -151,7 +174,7 @@ func create(kind: String, tile: Vector2i, size := 1) -> Dictionary:
 		return {}
 	var f := {
 		"id": next_id, "kind": kind, "tile": tile,
-		"colour": COLOURS[(next_id - 1) % COLOURS.size()], "pending": 0,
+		"colour": free_colour(), "pending": 0,
 	}
 	next_id += 1
 	flags.append(f)
@@ -170,7 +193,7 @@ func create_pending(kind: String, tile: Vector2i, n: int) -> Dictionary:
 		return {}
 	var f := {
 		"id": next_id, "kind": kind, "tile": tile,
-		"colour": COLOURS[(next_id - 1) % COLOURS.size()], "pending": n,
+		"colour": free_colour(), "pending": n,
 	}
 	next_id += 1
 	flags.append(f)
@@ -482,8 +505,67 @@ func load_state(s: Dictionary) -> void:
 		var id := int(f.get("id", next_id))
 		# A flag whose soldiers are all inside a dungeon has no town units yet
 		# (dungeon worlds load after this), so the saved list is trusted.
+		var col := str(f.get("colour", ""))
+		if col == "":
+			col = free_colour()   # (a hand-edited save without one: the next free colour)
 		flags.append({"id": id, "kind": str(f.kind), "tile": f.tile,
-			"colour": str(f.get("colour", COLOURS[(id - 1) % COLOURS.size()])),
-			"pending": int(f.get("pending", 0))})
+			"colour": col, "pending": int(f.get("pending", 0))})
 		next_id = maxi(next_id, id + 1)
 	changed.emit()
+	split_oversized()
+
+
+## A save made when one army held more than MAX_ARMY soldiers (a version 14
+## file could hold 20 in one flag) loads as several armies of the same kind,
+## MAX_ARMY each, while there are fewer than max_armies flags; any soldiers
+## left over load free (they defend the town on their own, exactly as released
+## ones do). No soldier is ever lost: only each unit's own "army" id changes
+## and every other field (HP, rank, XP, position) stays. The new flags take the
+## first free colour and a walkable tile next to the old flag. Called at the
+## end of load_state for the town, and again by main.apply_save once the
+## dungeon worlds are loaded (a flag's soldiers can be down there).
+func split_oversized() -> void:
+	var moved := false
+	for f in flags.duplicate():
+		var id := int(f.id)
+		if flag_of(id).is_empty():
+			continue
+		while count_of(id) > MAX_ARMY:
+			var pool: Array = soldiers_of(id)
+			# the soldiers furthest from the flag go to the new army (or free)
+			pool.sort_custom(func(a, b):
+				return a.pos.distance_to(center_of(f.tile)) > b.pos.distance_to(center_of(f.tile)))
+			var spare := pool.size() - MAX_ARMY
+			if flags.size() >= max_armies:
+				for i in spare:
+					pool[i]["army"] = 0
+					pool[i].selected = false
+				moved = true
+				break
+			var nf := {"id": next_id, "kind": str(f.kind), "tile": _free_tile_near(f.tile),
+				"colour": free_colour(), "pending": 0}
+			next_id += 1
+			flags.append(nf)
+			for i in mini(MAX_ARMY, spare):
+				pool[i]["army"] = int(nf.id)
+			moved = true
+	if moved:
+		if selected_id != 0 and count_of(selected_id) == 0:
+			selected_id = 0
+		changed.emit()
+
+
+## A walkable tile as near `t` as the scan finds (a real spot for a flag split
+## out of an old save); `t` itself if the whole ring is solid.
+func _free_tile_near(t: Vector2i) -> Vector2i:
+	if army == null:
+		return t
+	for r in range(1, 7):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c := t + Vector2i(dx, dy)
+				if army.walkable(c):
+					return c
+	return t

@@ -1110,6 +1110,7 @@ func apply_save(s: Dictionary) -> void:
 	caves.load_state(s.caves)
 	camera.set_cam(s.camera)
 	dungeons.load_state(s.dungeons)
+	armies.split_oversized()   # an old army of 20 becomes armies of 10 (soldiers in dungeons too)
 	set_difficulty(settings.difficulty)   # saved enemies follow today's slider
 	hud.visible = bool(s.get("hud_visible", true))
 	toolbar_shown = bool(s.get("toolbar_visible", true))

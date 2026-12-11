@@ -22,8 +22,9 @@ var armies: Armies               ## optional: flags drop their pending when a qu
 var queues: Dictionary = {}      ## building id -> [{"party": unit id, "left": seconds, ...}]
 var speed := 1.0                 ## training speed (Drill Yard tech); 1.0 = as before
 ## The pull is the only way to get soldiers, and one flag holds at most this
-## many: a drag of 20 queues 20 orders, where the AI's own queues stay at 3.
-const PULL_MAX := 20
+## many: a drag of MAX_ARMY queues MAX_ARMY orders, where the AI's own queues
+## stay at 3. It follows Armies.MAX_ARMY, so the two can never drift apart.
+const PULL_MAX := Armies.MAX_ARMY
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog, p_economy: Economy, p_army: Node2D) -> void:
