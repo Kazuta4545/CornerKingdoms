@@ -2783,7 +2783,10 @@ func _draw() -> void:
 			var foot := 1 if u.get("elevated", false) else 5
 			var tl := p + Vector2(-floori(w / 2.0), foot - h)
 			if u.face < 0:
-				draw_texture_rect(tex, Rect2(tl.x + w, tl.y, -w, h), false)
+				# Godot 4: a negative width mirrors the sprite in place (the rect
+				# keeps its position). `tl.x + w` here drew every left-facing unit
+				# one sprite-width right of where it stands.
+				draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
 			else:
 				draw_texture(tex, tl)
 		else:

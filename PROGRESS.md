@@ -4860,11 +4860,66 @@ at 5000 s, against Intermediate's 6 every 102 s). `test_raids_allsides`, on purp
 - **For Jamie:** in Pixelify Sans, 5 looks like S ("256" reads "2S6"), Z like 2, and B is
   rounded on the left. Google's own preview draws them the same, so it is the design.
 
+### Step 3a: buildings and trees lit, shadows drawn by the game (`ce04507`)
+
+- `tools/make_sprites.py`: no sprite bakes a ground shadow any more (the green `green1`
+  band that showed round buildings on snow and ash). `finish(cv)` ends every building,
+  tree stage and camp hall: `Canvas.light()` (edge pixels facing the top or left one
+  step up their colour ramp, facing the bottom or right one step down), then
+  `outline(lit=True)`: the outline on the top-left takes a dark shade of the colour it
+  borders instead of black, never lighter than step 2 of its ramp (`LIT_EDGE_MAX`), so a
+  pale stone lip keeps a mid-dark edge on dark ground. Ramps live in `RAMPS`; a colour
+  on several takes the first, and grey is listed before brown so white shades to grey,
+  not tan.
+- The game draws the shadow: `tex_cache.gd draw_shadow`, the sprite's own silhouette in
+  black at 33% alpha, offset (1, 2). `grid_view._draw` now draws roads and ponds first,
+  then every building's shadow, then the standing buildings (a shadow crosses a road,
+  never a roof; buildings are drawn in id order). The building body moved, unchanged, to
+  `_draw_building`; `building_texture` picks the frame for both passes. Walls keep their
+  own baked shade. `trees.gd` draws a chunk's shadows before its trees (the shadow stays
+  on the ground while a tree hops); `camps.gd` draws the camp hall's.
+- 31 building sprites, 8 tree sprites and 15 toolbar icons changed; palette check PASS.
+- Checked in a real window on meadow, glacier_teeth and ashfall_caldera:
+  `C:\Users\jamie\prompts\ck-armies-raids\light-shots\` (`before_*`, `after_*`, `cmp_*`,
+  `zoom_*`). Suites: test_scene 38, test_trees 115, test_neutral_camps 57, test_review 46,
+  test_live_production 16, test_building_hp 45, test_walls 48, test_finish_walls 16,
+  test_yards 74, test_storehouse 71, test_army_pull 60, test_two_barracks 53,
+  test_army_flags_orders 30, all 0 failed.
+
+Full gate on `ce04507` (`passover-1211-shade`): 87 suites, 5709 passed, 0 failed,
+SCRIPT_ERROR 0.
+
+### Step 3b: units lit from above, contact shadows, left-facing units in place
+
+- `finish_unit(cv)` ends every unit frame (soldiers, archers, camp units, burrowling,
+  skeleton, skeleton mage, boss), the villagers and the two train icons:
+  `light(top_only=True)` (top edges one step up, bottom edges one step down; units flip
+  to face left, so a top-left light would swap sides), then the black outline as before
+  (small units need it on every ground). Purple's ramp is now outline/shadow/purple:
+  before, it lit to red2 and the burrowling and skeleton mage came out red-edged.
+- Contact shadow: `tex_cache.gd draw_contact_shadow`, a two-row see-through pill under the
+  feet (black 33%, 7 then 5 px wide for an 11 px unit). `army.gd` draws every unit's first,
+  then the units, so a shadow never falls on the unit behind; `walkers.gd` and
+  `carriers.gd` do the same for villagers.
+- **Bug found and fixed (old):** every left-facing unit was drawn one sprite-width (11 px)
+  right of where it stands: `draw_texture_rect(tex, Rect2(tl.x + w, tl.y, -w, h))`, but in
+  Godot 4 a negative width mirrors the sprite in place (the rect keeps its position). The
+  shot showed an archer's HP bar and shadow over empty grass and the archer drawn into
+  the soldier beside it. Now `Rect2(tl.x, tl.y, -w, h)`. It was the only such call.
+- 41 unit frames, 6 villager frames, 3 icons; palette check PASS.
+- Real-window shots, before and after, on all three maps:
+  `C:\Users\jamie\prompts\ck-armies-raids\light-shots\units_*`, `cmp_units_*`, `uz12_row1.png`.
+  On ash the contact shadow is faint (black on dark ground), as expected.
+- Suites: test_army 77, test_army_flags 51, test_army_route 26, test_army_group_route 23,
+  test_walkers 14, test_carriers 135, test_village_walking 27, test_dungeon 155,
+  test_soldier_levels 55, test_hostiles 30, test_wall_archers_safe 20, test_wall_hold 22,
+  test_neutral_camps 57, test_caves 29, all 0 failed.
+
 ### Next
 
-1. Jamie's OK to push `0484e62` (Expert) and `cb0aa55` (font) to `main`.
-2. Step 3, highlights and shadows: buildings first. Runtime shadow pass (see "Shadow fix,
-   first look" above), then lit top-left edges, shaded bottom-right sides.
+1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font) and the shading.
+2. Step 4, enemy overhaul: questions for Jamie first (stage E1 sprites by Claude, E2 code
+   by Hermes).
 
 ### Questions for Jamie
 
