@@ -5563,3 +5563,29 @@ this worktree instead of the main tree).
 - `tests/test_builders.gd` now 116 checks (trips and the stock timing, stock at 0, two sites, a
   site skipped for the next, demolish vs a raid, a save mid-trip, a version 15 site, pool 0, the
   tap/status/phone lines); `tests/test_construction.gd` 159 (rewritten around the builder).
+
+### Step 6: the look, and how long it takes
+
+- Shots (a real window, meadow, `tests/builders_shot.gd`; the view is the meadow's start area,
+  because the map's top-left is a cave's no-build ring):
+
+```
+C:/Users/jamie/prompts/ck-construction/shots/c2_carrying.png  the builder on its way with a log
+C:/Users/jamie/prompts/ck-construction/shots/c2_working.png   the builder at the site ("House: building
+                                                              13%  Wood 10/15") with the bar at 13%
+C:/Users/jamie/prompts/ck-construction/shots/c2_waiting.png   a second site: "House: building 0%
+                                                              Waiting for Wood"
+```
+
+- Build times with ONE builder, on the meadow, a Storehouse 6 tiles from the site, plain grass
+  (no roads), plenty of stock (`tests/probe_build_times.gd`, game seconds; at x2 half of it in
+  real time):
+
+```
+house     33.7 s  (2 loads, 11.5 s of work + 2 round trips)
+market    91.8 s  (6 loads, 34.0 s of work + 6 round trips)
+monument 297.0 s  (28 loads, 144.0 s of work + 28 round trips)
+```
+
+  A round trip is 12 tiles of walking at 18 px/s (about 10.7 s), which is where the rest goes; a
+  nearer Storehouse, roads (`walk_cost`, `walk_speed`) or more builders would cut it.
