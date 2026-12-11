@@ -1,9 +1,9 @@
 extends "res://tests/test_base.gd"
 ## The army model with no UI (HERMES_BRIEF step 3): flags of one kind of
-## soldier, sized between 1 and every free soldier of that kind, at most four
-## per town, deaths lowering the count and an empty army going, selection
-## through a flag only, and saving (version 13) with a version 12 save loading
-## every soldier free.
+## soldier, sized between 1 and every free soldier of that kind (capped at
+## Armies.MAX_ARMY: 10, with at most 8 armies per town), deaths lowering the
+## count and an empty army going, selection through a flag only, and saving
+## (version 13) with a version 12 save loading every soldier free.
 ##   godot --headless --path . -s res://tests/test_armies.gd
 
 const PATH := "user://test_armies.cfg"
@@ -91,17 +91,18 @@ func _test_resize_and_limits() -> void:
 	spawn_n("ranged", 5)
 	var f: Dictionary = a.create("melee", spot(), 2)
 	var id := int(f.id)
-	check(a.max_size_of(id) == 12, "the flag could hold all 12 Shieldmen (%d)" % a.max_size_of(id))
+	check(a.MAX_ARMY == 10, "one army holds 10 soldiers")
+	check(a.max_size_of(id) == 10, "the flag is capped at one army's 10, not at the 12 free Shieldmen (%d)" % a.max_size_of(id))
 	check(a.resize(id, 7) == 7, "dragging out to 7 takes 5 more (now %d)" % a.count_of(id))
-	check(a.resize(id, 99) == 12, "dragging past every free soldier stops at 12 (%d)" % a.count_of(id))
-	check(a.count_of(id) == 12 and a.free_count("melee") == 0, "12 in the army, none free")
+	check(a.resize(id, 99) == 10, "dragging past the cap stops at one army's 10 (%d)" % a.count_of(id))
+	check(a.count_of(id) == 10 and a.free_count("melee") == 2, "10 in the army, 2 still free")
 	check(a.free_count("ranged") == 5, "a Shieldman army can never take an Archer")
 	var released_selected_zero := true
 	for u in a.soldiers_of(id):
 		if u.selected:
 			released_selected_zero = false
 	a.resize(id, 4)
-	check(a.count_of(id) == 4 and a.free_count("melee") == 8, "dragging in to 4 lets 8 go (%d in, %d free)" % [a.count_of(id), a.free_count("melee")])
+	check(a.count_of(id) == 4 and a.free_count("melee") == 8, "dragging in to 4 lets 6 go (%d in, %d free)" % [a.count_of(id), a.free_count("melee")])
 	check(a.free_units("melee").all(func(u): return int(u.army) == 0 and u.order == "idle"), "released soldiers are free and idle (they defend the town on their own)")
 	# A kind with nobody free cannot make an army.
 	check(a.can_create("ranged") == "", "an Archer army can still be made (5 free)")
@@ -110,16 +111,19 @@ func _test_resize_and_limits() -> void:
 	check(a.can_create("ranged") != "", "with every Archer taken no other can be made: %s" % a.can_create("ranged"))
 	a.resize(int(fa.id), 0)
 	check(a.flags.size() == 1 and a.free_count("ranged") == 5, "disbanded, the Archers are free again")
-	# At most four.
-	a.create("melee", spot(2), 1)
-	a.create("melee", spot(4), 1)
-	a.create("melee", spot(6), 1)
-	check(a.flags.size() == 4, "four armies exist (%d)" % a.flags.size())
-	check(a.can_create("melee") != "" and a.create("melee", spot(8), 1).is_empty(), "a fifth army is refused: %s" % a.can_create("melee"))
+	# At most eight.
+	for k in 7:
+		var more: Dictionary = a.create("melee", spot(2 + k * 2), 1)
+		check(not more.is_empty(), "army %d of eight is made" % (a.flags.size()))
+	check(a.flags.size() == 8, "eight armies exist (%d)" % a.flags.size())
+	check(a.can_create("melee") == "At most 8 armies",
+		"the cap says so in its own words: %s" % a.can_create("melee"))
+	check(a.create("melee", spot(20), 1).is_empty(), "a ninth army is refused")
+	check(a.can_create("ranged") == "At most 8 armies", "the cap is the same for Archer armies")
 	# 0 disbands.
 	var before: int = a.flags.size()
 	check(a.resize(id, 0) == 0 and a.flags.size() == before - 1, "dragging to 0 disbands the army (%d -> %d flags)" % [before, a.flags.size()])
-	check(a.flag_of(id).is_empty() and a.free_count("melee") == 9, "its 4 soldiers are free again (%d free)" % a.free_count("melee"))
+	check(a.flag_of(id).is_empty() and a.free_count("melee") == 5, "its 4 soldiers are free again (%d free)" % a.free_count("melee"))
 	main.queue_free()
 	await frames(2)
 

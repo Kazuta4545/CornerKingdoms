@@ -118,10 +118,14 @@ func _tests() -> void:
 	main.economy.base_population = 200
 	main.army.queue_max = 20
 
-	# --- 1. Click, click, drag: 18 orders, one empty flag --------------------
+	# --- 1. Click, click, drag: 10 orders, one empty flag --------------------
 	var b1 := place("barracks")
-	var want: int = a.size_for_distance(40.0)
-	check(want == 18, "40 px asks for 18 men (%d)" % want)
+	var asked: int = a.size_for_distance(40.0)
+	check(asked == 18, "40 px asks for 18 men (%d)" % asked)
+	# The count curve is unchanged; the army's own cap is what stops it.
+	var want: int = mini(asked, a.MAX_ARMY)
+	check(want == 10 and asked > want,
+		"one pull holds at most %d, however far the drag (%d asked)" % [want, asked])
 	var food0 := stock("food")
 	var wood0 := stock("wood")
 	var reserved0: int = main.economy.reserved
@@ -134,14 +138,14 @@ func _tests() -> void:
 	check(str(f.kind) == "melee", "a Barracks flag is Shieldmen (%s)" % f.kind)
 	check(f.tile == drop, "it stands at the drop tile (%s vs %s)" % [f.tile, drop])
 	check(a.count_of(id) == 0, "it starts empty (%d soldiers)" % a.count_of(id))
-	check(a.pending_of(id) == want, "with 18 orders pending (%d)" % a.pending_of(id))
+	check(a.pending_of(id) == want, "with %d orders pending (%d)" % [want, a.pending_of(id)])
 	var q := queue_at(int(b1.id))
-	check(q.size() == want, "the building queued 18 orders (%d)" % q.size())
+	check(q.size() == want, "the building queued %d orders (%d)" % [want, q.size()])
 	check(q.all(func(item): return int(item.get("army", 0)) == id),
 		"every order belongs to the flag")
 	check(near(stock("food"), food0 - 7.0 * want, 0.01) and near(stock("wood"), wood0 - 5.0 * want, 0.01),
-		"18 party costs were paid at once (%dF %dW)" % [int(food0 - stock("food")), int(wood0 - stock("wood"))])
-	check(main.economy.reserved == reserved0 + want, "and 18 places are held (%d)" % main.economy.reserved)
+		"%d party costs were paid at once (%dF %dW)" % [want, int(food0 - stock("food")), int(wood0 - stock("wood"))])
+	check(main.economy.reserved == reserved0 + want, "and %d places are held (%d)" % [want, main.economy.reserved])
 	check(a.selected_id == id, "the new flag is selected")
 
 	# --- 2. The count rises as the queue comes out ----------------------------
@@ -160,7 +164,7 @@ func _tests() -> void:
 	var food1 := stock("food")
 	var reserved1: int = main.economy.reserved
 	var left := queue_at(int(b1.id)).size()
-	check(left == want - 3, "15 orders still wait (%d)" % left)
+	check(left == want - 3, "%d orders still wait (%d)" % [want - 3, left])
 	drag(scr(a.center_of(f.tile)), scr(b1.px))
 	check(a.flag_of(id).is_empty(), "dragging the flag onto its Barracks disbands it")
 	check(queue_at(int(b1.id)).is_empty(), "its queued orders are cancelled")
@@ -181,6 +185,13 @@ func _tests() -> void:
 	check(blocked.any(func(w): return w.contains("Queue")),
 		"and the status line says the room is the limit (%s)" % str(blocked))
 	check(queue_at(int(b2.id)).size() == a.MAX_ARMY, "%d orders were queued, no more" % a.MAX_ARMY)
+	# ... and no flag grows past that cap, however far the ring is dragged out.
+	var spare: Array = main.army.free_tiles_near(b2.spot, 12, [], null, 900, true)
+	for t in spare:
+		main.army.spawn("melee", t)
+	check(a.free_count("melee") >= 10, "%d free Shieldmen stand ready to fill a flag" % a.free_count("melee"))
+	check(a.resize(int(f2.id), 99) == a.MAX_ARMY,
+		"resizing past the cap stops at one army's %d (%d)" % [a.MAX_ARMY, a.count_of(int(f2.id))])
 
 	# --- 5. The drag stops at what the stock pays for -------------------------
 	money(20.0)
@@ -221,7 +232,25 @@ func _tests() -> void:
 		check(near(stock("food"), food5 + 7.0 * q5, 0.01),
 			"and its orders are refunded (%dF back)" % int(stock("food") - food5))
 
-	# --- 8. Save carries pending; a v13 flag loads with 0 --------------------
+	# --- 8. Eight armies is the cap: the ninth flag is refused ----------------
+	money(5000.0)
+	main.economy.base_population = 200
+	var spots9: Array = main.army.free_tiles_near(Vector2i(main.camera.cam / 16.0), 12, [], null, 900, true)
+	while a.flags.size() < a.max_armies and not spots9.is_empty():
+		var t: Vector2i = spots9.pop_front()
+		if a.create_pending("melee", t, 1).is_empty():
+			break
+	check(a.flags.size() == a.max_armies, "%d armies stand (%d)" % [a.max_armies, a.flags.size()])
+	check(a.can_create("melee") == "At most 8 armies", "the cap says so: %s" % a.can_create("melee"))
+	var b6 := place("barracks")
+	var before6: int = a.flags.size()
+	var f6: Dictionary = pull(b6, b6.px + Vector2(40, 0))
+	check(f6.is_empty() and a.flags.size() == before6,
+		"the drag for a ninth flag makes none (%d armies)" % a.flags.size())
+	check(blocked.any(func(w): return w == "At most 8 armies"),
+		"and the status line says \"At most 8 armies\" (%s)" % str(blocked))
+
+	# --- 9. Save carries pending; a v13 flag loads with 0 --------------------
 	var st: Dictionary = a.save_state()
 	var b2_flag: Dictionary = a.flag_of(int(f2.id))
 	check(not b2_flag.is_empty() and int(st.flags.filter(func(x): return int(x.id) == int(f2.id))[0].pending) == a.MAX_ARMY,
@@ -233,3 +262,5 @@ func _tests() -> void:
 		"a version 13 flag (no pending key) loads with pending 0")
 	m2.queue_free()
 	await frames(2)
+	cam = main.camera   # (new_main pointed the suite's camera at m2's, which is now freed)
+

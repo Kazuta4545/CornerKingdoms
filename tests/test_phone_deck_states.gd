@@ -302,12 +302,13 @@ func test_barracks_state() -> void:
 		await frames(2)
 		check(deck.status_label.text.begins_with("Need"), "no stock: the status line says why (%s)" % deck.status_label.text)
 	give_stock()
-	# one pull is capped at Barracks.PULL_MAX = 20, while the AI's own queue stays at 3
+	# one pull is capped at Barracks.PULL_MAX (one army's worth), while the AI's own queue stays at 3
 	main.economy.base_population = 60   # (room for the whole pull in this test town)
 	var qmax: int = main.army.queue_max
+	var capmax: int = Barracks.PULL_MAX
 	var pulled: int = main.barracks.enqueue_pull(bid, "melee", 25, 0)
-	check(pulled == 20 and main.barracks.queue_of(bid).size() == 20,
-		"a 25 pull stops at 20 (%d made, %d queued)" % [pulled, main.barracks.queue_of(bid).size()])
+	check(pulled == capmax and main.barracks.queue_of(bid).size() == capmax,
+		"a 25 pull stops at %d (%d made, %d queued)" % [capmax, pulled, main.barracks.queue_of(bid).size()])
 	check(qmax == 3 and main.army.queue_max == 3, "the AI's queue_max stays 3 (%d)" % main.army.queue_max)
 	main.open_barracks_row(bid)
 	await frames(2)

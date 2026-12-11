@@ -96,6 +96,12 @@ func _tests() -> void:
 	var bar_px: Vector2 = (Vector2(spot) + Vector2(size) / 2.0) * 16.0
 	check(main.catalog.get_type("barracks").has("trains"), "the Barracks is the building that makes armies")
 
+	# The caps: eight armies of ten, and one drag is never more than one army.
+	check(Armies.MAX_ARMIES == 8 and Armies.MAX_ARMY == 10,
+		"eight armies of ten (%d x %d)" % [Armies.MAX_ARMIES, Armies.MAX_ARMY])
+	check(Barracks.PULL_MAX == Armies.MAX_ARMY,
+		"a roof-flag drag queues one army's worth, not more (%d)" % Barracks.PULL_MAX)
+
 	# 1. Click, click, drag: one empty flag with its orders paid for.
 	var drop := spot + Vector2i(size.x + 2, 0)
 	var dist := bar_px.distance_to(Vector2(drop.x * 16 + 8, drop.y * 16 + 8))

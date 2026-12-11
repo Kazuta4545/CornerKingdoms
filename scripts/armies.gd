@@ -16,11 +16,13 @@ class_name Armies
 
 signal changed            ## flags made, resized, removed, or a size changed
 
-const MAX_ARMIES := 4
+## Eight armies of ten: a town can guard several sides at once, and the most
+## soldiers all the armies hold together stays 80 (8 x 10 = the old 4 x 20).
+const MAX_ARMIES := 8
 ## Flag cloth colours, one per army, in the order they were made.
 const COLOURS := ["c2493a", "3f6fd8", "4f9c46", "c9a227"]
 ## One flag (one army) holds at most this many soldiers, whatever the drag says.
-const MAX_ARMY := 20
+const MAX_ARMY := 10
 const PLURAL := {"melee": "Shieldmen", "ranged": "Archers"}
 
 var army: Node2D                  ## army.gd: where the soldiers are
@@ -120,6 +122,7 @@ func max_size_of(id: int) -> int:
 func colour_of(id: int) -> String:
 	var f := flag_of(id)
 	return str(f.get("colour", COLOURS[0]))
+
 
 
 ## "", if a flag of `kind` can be made now, else why not.
