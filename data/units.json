@@ -11,7 +11,7 @@
       "projectile": "arrow", "projectile_speed": 110 },
     "burrowling": { "name": "Burrowling", "side": "enemy", "hp": 10, "damage": 2, "range": 1.5,
       "cooldown": 1.2, "speed": 20, "aggro": 4.0, "sprite": "enemy",
-      "_note": "No longer spawned: the Ironjaw Clan raids with `orc` and `orc_archer` (data/hostile_settlements.json) and the caves are guarded by `zombie` (data/caves.json). Kept because the test suites use it as a stand-in enemy, and old saves that hold one are mapped on load (army.gd LEGACY_KINDS)." },
+      "_note": "No longer spawned: the Ironjaw Clan's raiders are `orc` and `orc_archer` (its own data file) and the caves are guarded by `zombie` (data/caves.json). Kept because the test suites use it as a stand-in enemy, and old saves that hold one are mapped on load (army.gd LEGACY_KINDS)." },
     "orc": { "name": "Orc Warrior", "side": "enemy", "hp": 12, "damage": 4, "range": 1.5,
       "cooldown": 1.4, "speed": 18, "aggro": 4.0, "sprite": "orc" },
     "orc_archer": { "name": "Orc Archer", "side": "enemy", "hp": 8, "damage": 3, "range": 4.5,
