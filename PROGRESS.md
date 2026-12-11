@@ -5079,3 +5079,40 @@ reproduced exactly.
   Burrow" for one run: the check failed, then the data was restored.
 - `tests/test_enemies.gd` is 138 checks; test_big_map 123, test_finish_walls 16,
   test_live_production 16, all 0 failed.
+
+### Step 7: the two sims, before and after
+
+Both still run (not suites: no PASS rule of their own beyond their banner).
+"Before" = the same sims on the pre-E2 tree: `git archive 456a7f9` into
+`%TEMP%/e2base` and imported there, so the worktree never changed branch.
+
+- `tests/raid_sim.gd` (a party wiped in Hollow Crypt, 3 skeletons out):
+  **before: FAIL** - the 3 raiders (2 skeletons, 1 bone caller at level 1) were
+  killed before they touched the House (0 of 40 HP, over at 32.5 s).
+  **after: PASS** - first hit at 26.7 s, the House's lowest is 32/40 (8 HP, 20 %),
+  all 3 raiders killed, 0 soldiers lost, over at 51.8 s. The quicker skeleton
+  (26 speed, 1.0 s swing) reaches the wall of soldiers and lands hits where the
+  old one died first.
+- `tests/burrow_sim.gd` (the clan's raids, one row per land size, 3 raids each):
+  **after: 13 rows, "burrow sim: done"**. Every row is still 3/3 raids survived
+  with 0 buildings lost; the only building lost is the 18-raider **stress row**
+  (Keep destroyed, 6 soldiers lost), exactly as before. What changed is the
+  soldiers the town loses - Orc Warriors hit for 4 every 1.4 s and the archers
+  shoot from 4.5 tiles, where a Burrowling hit for 2:
+
+  | Land (as today / raid on town) | soldiers lost before -> after |
+  |---|---|
+  | 0 | 0 / 0 -> 1 / 1 |
+  | 1 | 1 / 0 -> 1 / 1 |
+  | 2 | 0 / 0 -> 2 / 1 |
+  | 3 | 0 / 0 -> 0 / 3 |
+  | 4 | 0 / 0 -> 0 / 0 |
+  | 5 | 0 / 0 -> 0 / 2 |
+
+  Keep HP lands within 12 of the before run in every row (e.g. land 5 "as today"
+  146 -> 138), and a rules tick with raiders alive is the same cost (244 -> 260
+  us at land 0, 984 -> 991 us in the stress row). Party sizes and timing are
+  unchanged (3, 3, 4 raiders; raids over after ~312/450/590 s).
+- For Jamie: the raid_sim's PASS line now fires because the skeletons are
+  quicker; the balance of the clan's parties moved in the soldiers-lost column
+  only, which is the pacing stage's to tune.
