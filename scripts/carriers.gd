@@ -30,6 +30,7 @@ const LOAD_SECONDS := 1.5
 const DROP_SECONDS := 1.0
 const EPS := 0.0001
 const FX_DIR := "res://assets/sprites/fx/"
+const Tex := preload("res://scripts/tex_cache.gd")
 const ITEMS := ["log", "stone", "sack", "coin"]
 
 var walkers: Node2D              ## walkers.gd: the path grid, door_of, speed_at
@@ -385,6 +386,9 @@ func load_state(d: Dictionary) -> void:
 
 
 func _draw() -> void:
+	for c in carriers:   # contact shadows first, under every carrier
+		if is_outside(c):
+			Tex.draw_contact_shadow(self, c.pos.round().x, c.pos.round().y, 5)
 	for c in carriers:
 		if not is_outside(c):
 			continue

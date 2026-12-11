@@ -2743,6 +2743,15 @@ func _draw() -> void:
 	for u in units:
 		if u.selected and u.order == "attack":
 			marked[u.target] = true
+	# Contact shadows first, so one never falls across the unit standing behind.
+	for u in sorted:
+		if u.get("static", false):
+			continue
+		var st := Tex.tex(UNIT_DIR + "%s_0.png" % str(def_of(u).get("sprite", u.kind)))
+		if st:
+			var sp: Vector2 = elevated_pos(u).round() + kick_offset(u)
+			var sfoot := 1 if u.get("elevated", false) else 5
+			Tex.draw_contact_shadow(self, sp.x, sp.y + sfoot - 1, st.get_width())
 	for u in sorted:
 		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):

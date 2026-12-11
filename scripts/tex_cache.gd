@@ -24,3 +24,11 @@ const SHADOW_COLOR := Color(0, 0, 0, 0.33)
 
 static func draw_shadow(ci: CanvasItem, t: Texture2D, rect: Rect2) -> void:
 	ci.draw_texture_rect(t, Rect2(rect.position + SHADOW_OFFSET, rect.size), false, SHADOW_COLOR)
+
+
+## A unit's contact shadow: a see-through pill under its feet. `x` is the
+## sprite's centre column, `foot` its bottom row, `w` its width.
+static func draw_contact_shadow(ci: CanvasItem, x: float, foot: float, w: int) -> void:
+	var half := maxi(2, int(w * 0.3))
+	ci.draw_rect(Rect2(x - half, foot, half * 2 + 1, 1), SHADOW_COLOR)
+	ci.draw_rect(Rect2(x - half + 1, foot + 1, half * 2 - 1, 1), SHADOW_COLOR)

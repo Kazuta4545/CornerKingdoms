@@ -20,6 +20,7 @@ const WORK_SECONDS := 3.0
 const HOME_SECONDS := 2.0
 const MAX_WALKERS := 16
 const FX_DIR := "res://assets/sprites/fx/"
+const Tex := preload("res://scripts/tex_cache.gd")
 const VARIANTS := 3
 ## door_of() found no walkable tile ((-1, -1) is real land once the map grew).
 const NO_DOOR := GridModel.NO_TILE
@@ -358,6 +359,9 @@ func is_outside(w: Dictionary) -> bool:
 
 
 func _draw() -> void:
+	for w in walkers:   # contact shadows first, under every villager
+		if is_outside(w):
+			Tex.draw_contact_shadow(self, w.pos.round().x, w.pos.round().y, 5)
 	for w in walkers:
 		if not is_outside(w):
 			continue

@@ -65,6 +65,15 @@ def finish(cv: "Canvas"):
     cv.outline(lit=True)
 
 
+def finish_unit(cv: "Canvas"):
+    """A unit's last step: light from straight above (top edges one step up,
+    bottom edges one step down), then a black outline. Units flip to face left,
+    so their light must not lean to one side. Their contact shadow is drawn by
+    the game (army.gd, walkers.gd)."""
+    cv.light(top_only=True)
+    cv.outline()
+
+
 def write_png(img: Image.Image, rel: str) -> Path:
     """Save a sprite unless that would wipe a hand edit (see the module notes)."""
     out = SPR / rel
@@ -114,7 +123,7 @@ RAMPS = [
     ["outline", "red0", "red1", "red2", "red3", "brown5"],
     ["brown0", "gold0", "gold1", "gold2", "gold3", "white"],
     ["outline", "blue0", "blue1", "blue2", "white"],
-    ["outline", "purple", "red2"],
+    ["outline", "shadow", "purple"],
 ]
 LIGHTER: dict = {}
 DARKER: dict = {}
@@ -200,10 +209,11 @@ class Canvas:
                         self.p[x, y] = C[edge]
                         break
 
-    def light(self):
+    def light(self, top_only=False):
         """Rim light and shade from the silhouette: every edge pixel facing the
         top or the left goes one step up its ramp, every edge pixel facing the
-        bottom or the right one step down. Run before outline()."""
+        bottom or the right one step down. top_only: only the top (up) and
+        bottom (down) edges, the same either way round. Run before outline()."""
         src = self.img.copy().load()
 
         def solid(x, y):
@@ -216,9 +226,9 @@ class Canvas:
                 n = NAME_OF.get(src[x, y])
                 if n is None or n == "outline":
                     continue
-                if not solid(x, y - 1) or not solid(x - 1, y):
+                if not solid(x, y - 1) or (not top_only and not solid(x - 1, y)):
                     self.p[x, y] = C[LIGHTER.get(n, n)]
-                elif not solid(x, y + 1) or not solid(x + 1, y):
+                elif not solid(x, y + 1) or (not top_only and not solid(x + 1, y)):
                     self.p[x, y] = C[DARKER.get(n, n)]
 
     def shadow(self, dx=1, dy=1, c="green1"):
@@ -1046,7 +1056,7 @@ def make_villagers():
                 cv.px(3, 5, "brown0")
             else:
                 cv.px(2, 5, "brown0")
-            cv.outline()
+            finish_unit(cv)
             files.append(cv.save(f"fx/villager_{v}_{f}.png"))
     return files
 
@@ -1313,7 +1323,7 @@ def make_units():
         for f, rows in enumerate(frames):
             cv = Canvas(11, 12)
             rows_to(cv, rows, spec["key"], 1, 1)
-            cv.outline()
+            finish_unit(cv)
             files.append(cv.save(f"units/{kind}_{f}.png"))
     return files
 
@@ -1327,7 +1337,7 @@ def make_train_icons():
         for (ox, oy) in ((6, 1), (2, 4)):
             layer = Canvas(11, 12)
             rows_to(layer, spec["body"] + spec["legs"][0], spec["key"], 1, 1)
-            layer.outline()
+            finish_unit(layer)
             cv.img.alpha_composite(layer.img, (ox - 1, oy - 1))
         files.append(cv.save(f"icons/{name}.png"))
     return files
@@ -1948,7 +1958,7 @@ def make_dungeon_units():
         for f, rows in enumerate(frames):
             cv = Canvas(11, 12)
             rows_to(cv, rows, spec["key"], 1, 1)
-            cv.outline()
+            finish_unit(cv)
             files.append(cv.save(f"units/{kind}_{f}.png"))
     return files
 
@@ -2025,7 +2035,7 @@ def _boss(frame: int) -> Canvas:
         _line(cv, hand[0] + 2, hand[1] - 2, 28, 2, "grey2", 1)
         cv.rect(hand[0] - 2, hand[1], hand[0] + 2, hand[1], "gold1")   # cross guard
         cv.px(hand[0], hand[1] + 1, "gold2")
-    cv.outline()
+    finish_unit(cv)
     return cv
 
 
@@ -3538,7 +3548,7 @@ def make_camp_units():
         for f, rows in enumerate(frames):
             cv = Canvas(11, 12)
             rows_to(cv, rows, key, 1, 1)
-            cv.outline()
+            finish_unit(cv)
             files.append(cv.save(f"units/{kind}_{f}.png"))
     return files
 
