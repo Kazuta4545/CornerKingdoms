@@ -31,6 +31,9 @@ const TILE := 16
 const LAYER := 1
 ## Window glows and the town's HP bars: over the darkness, still under the UI.
 const OVERLAY_LAYER := 2
+## The shader's light array (uniform vec4 lights[64] in day_night.gdshader): the
+## data's max_lights is clamped to it, so a bigger number can never mismatch.
+const MAX_LIGHTS := 64
 
 ## -1 = automatic (see on()), 0 = off, 1 = on.
 static var forced := -1
@@ -60,7 +63,11 @@ class Overlay extends Node2D:
 				draw_rect(r.grow(1), Color(1.0, 0.74, 0.34, 0.22 * strength))
 				draw_rect(r, Color(1.0, 0.82, 0.45, 0.85 * strength))
 		if bars and army != null and is_instance_valid(army):
-			army.draw_bars(self, func(u): return army._bar_shown(u))
+			army.draw_bars(self, which_bars)
+
+	## The army's own rule (a still thing shows its bar only while hurt).
+	func which_bars(u: Dictionary) -> bool:
+		return army._bar_shown(u)
 
 
 var main: Node
@@ -238,7 +245,7 @@ static func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
 func lights_on_screen(ct: Transform2D, screen: Rect2, buildings: Dictionary = {}) -> Array:
 	var out: Array = []
 	var defs: Dictionary = cfg.get("lights", {})
-	var limit := int(cfg.get("max_lights", 64))
+	var limit := mini(int(cfg.get("max_lights", MAX_LIGHTS)), MAX_LIGHTS)
 	var all: Dictionary = buildings
 	if all.is_empty() and main != null and "model" in main:
 		all = main.model.buildings_view()
@@ -302,7 +309,7 @@ func _update_look() -> void:
 	mat.set_shader_parameter("screen_px", screen)
 	var lights := lights_on_screen(get_viewport().get_canvas_transform(), Rect2(Vector2.ZERO, screen))
 	var packed := PackedVector4Array()
-	packed.resize(int(cfg.get("max_lights", 64)))
+	packed.resize(MAX_LIGHTS)
 	for i in lights.size():
 		packed[i] = lights[i]
 	mat.set_shader_parameter("lights", packed)

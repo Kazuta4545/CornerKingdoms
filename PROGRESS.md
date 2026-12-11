@@ -5502,9 +5502,10 @@ The town's 10-minute day. Looks only: no rule, timer or number reads the clock.
   `hint_screen_texture`: grey-shift x sat, multiply by the phase tint, cap at `lift`; up to
   `max_lights` (64) warm light pools in the dungeon's two stepped bands (inside 0.55 r: 0.8,
   inside r: 0.4), bringing the day colour back warmed. Lights: keep 30 px (centre + 8 px
-  down), house 14 (+10), manor 18, watchtower 24, barracks 16, archery_range 16; culled to
-  the screen, settled in whole screen pixels, only finished buildings (a site's type is
-  `site` and has no entry). Warm house windows (sprite x 5-7 / 23-25, y 21-24) are drawn on
+  down), house 14 (+10), manor 18, watchtower 24, barracks 16, archery_range 16 — the four
+  with no offset in the brief use the house's +10 (Claude's choice); culled to the screen,
+  settled in whole screen pixels, only finished buildings (a site's type is `site` and has
+  no entry). Warm house windows (sprite x 5-7 / 23-25, y 21-24) are drawn on
   **CanvasLayer 2** (`follow_viewport_enabled`), alpha x glow.
 - **No UI is tinted**: every UI Control moved to **`main.UI_LAYER` = 3** (`main.ui_layer`);
   the start screen (9), pause menu (10) and phone band (50) stay above. The prototype's
@@ -5520,12 +5521,13 @@ The town's 10-minute day. Looks only: no rule, timer or number reads the clock.
   owns the bump). Written only while the look is on, so every old save and fixture is
   unchanged; a file without the key loads at 0 s.
 - **Gate**: before, on the pristine tree (log `daynight-d1-step1-baseline`): **89 suites,
-  6002 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. After (log `daynight-d1-step7`):
-  **90 suites, 6132 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. `test_day_night` 129.
+  6002 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. After (log `daynight-d1-step7b`):
+  **90 suites, 6133 passed, 0 failed, SCRIPT_ERROR 0**, every rc 0. `test_day_night` 130
+  (the step7 run before the last two fixes: 90 suites, 6132, `test_day_night` 129).
   `test_enemies` counts 141 or 142 depending on its own branches (142 on the pristine tree
   too); no check changed or weakened anywhere.
-- **Frame time** (meadow, 600 frames each, vsync off, GTX 1050 Ti): night **1.207 ms/frame**,
-  look off **1.071 ms/frame** (+0.14 ms, ~13%). Three runs: +0.14 / +0.19 / +0.24 ms.
+- **Frame time** (meadow, 600 frames each, vsync off, GTX 1050 Ti): night **1.233 ms/frame**,
+  look off **1.120 ms/frame** (+0.11 ms, ~10%). Four runs: +0.11 / +0.14 / +0.19 / +0.24 ms.
 - **Day at its middle is pixel-identical to the look off**: 0 of 65536 pixels differ by more
   than 2/255 (`DAY vs OFF` line in the shot run), so the shader is an exact no-op by day.
 - **Shots** (`C:\Users\jamie\prompts\ck-daynight\shots\`, HUD visible, made by

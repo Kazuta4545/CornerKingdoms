@@ -284,6 +284,9 @@ func _test_lights() -> void:
 	var saved: int = int(dn.cfg.max_lights)
 	dn.cfg["max_lights"] = 2
 	check(dn.lights_on_screen(Transform2D.IDENTITY, all_screen).size() == 2, "capped at max_lights")
+	dn.cfg["max_lights"] = 1000
+	check(dn.lights_on_screen(Transform2D.IDENTITY, all_screen).size() <= DayNightScript.MAX_LIGHTS,
+		"a max_lights above the shader's array is clamped to 64")
 	dn.cfg["max_lights"] = saved
 	# Keep 30 px centred 8 px down, House 14 px centred 10 px down (in world px).
 	var one: Dictionary = {"k": {"type": "keep", "origin": Vector2i(4, 4), "size": Vector2i(4, 4)}}
