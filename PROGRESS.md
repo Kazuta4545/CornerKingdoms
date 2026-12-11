@@ -4497,3 +4497,44 @@ little. Nothing for "Questions for Jamie".
 ### Questions for Jamie
 
 None so far.
+
+### Step 7: the full gate, green
+
+`ck-qa/logs/armies8x10-final3/`: **87 suites, 5686 passed, 0 failed, no `SCRIPT ERROR`, every
+rc 0** (baseline in this worktree: 87 suites, 5615 passed, 0 failed). The 71 new checks are
+`test_armies` 57 -> 73, `test_army_flags` 41 -> 51, `test_army_pull` 50 -> 60,
+`test_phone_deck_states` 301 -> 309, `test_save_v8` 160 -> 187.
+
+One earlier full run (`armies8x10-final/`) had a single red: `test_raids_allsides`'s
+"8 raids used 2 different sides [0, 3]". It is a random draw (`raids._choose_sides` excludes
+only the previous raid's side and then picks uniformly at random), it touches no army code, and
+the same suite passed **5 times out of 5** on the same tree straight after, then passed in the
+next two full gates. A load-dependent/random flake, not this change.
+
+### Report
+
+Commits on `armies-8x10` (from main `735f890`): `7d3c634` probe, `846abec` limits, `8710233`
+docs, `6afc834` colours and corner, `f402c0a` docs, `2a8b82f` old saves, `cd45f55` docs,
+`b5e9659` README/header docs, `99090cc` docs, `5bb30f5` uid files, `546dd39` Q/E across eight.
+
+- **Probe, before**: 4 armies of 20 -> `avg_ms=0.993 worst_ms=2.105` (tick 135).
+  **After**: 8 armies of 10 -> `avg_ms=0.949 worst_ms=3.029` (tick 0, the first tick).
+  The worst did not double (x1.44); the average fell slightly.
+- **Screenshots**: `screenshots/armies8_corner.png` (256 x 256, two rows of four corner flags)
+  and `screenshots/armies8_phone.png` (256 x 497 iPhone 13 deck, six flags a row), plus `_3x`
+  copies. Both need a real window and were taken with one (`tests/armies8_shot.gd`); `hud_shot.gd`
+  and `phone_deck_shot.gd` also ran windowed and still work.
+- **The eight colours**: `c2493a` red, `3f6fd8` blue, `4f9c46` green, `c9a227` gold (the original
+  four, still armies 1-4) + `28b7c4` cyan, `d9558f` pink, `b07fe0` violet, `9ccc3c` lime.
+- **A real phone or the web build: NOT tested.** No browser, no export, no deploy: this stage
+  only ran the headless gate and the two windowed screenshots. The portrait deck was exercised by
+  its suites at the iPhone 13 / SE / Pixel 7 plans and by the windowed screenshot, not by a finger.
+
+### Unverified
+
+- Nobody has played eight armies by hand (mouse or touch): the corner/deck checks send events and
+  measure rects, and the screenshots are of drawn state, not of a finger.
+- The old-save split was checked by hand-built save states (a v14 file cannot hold a 20-man flag
+  any more); no real pre-change player save with a 20-man army was loaded.
+- The two new scripts' `--import` was run once on this worktree (rc 0); their `.uid` files are
+  committed.
