@@ -4967,4 +4967,4 @@ the unit flip fix and these notes.
 
 ### Questions for Jamie
 
-- Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
+- None open. (Pixelify Sans: kept, pushed with Jamie's OK, which named the 5/S and Z/2 look.)
