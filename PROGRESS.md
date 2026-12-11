@@ -4371,3 +4371,37 @@ being scenery.
 
 
 
+
+## Texture detail pass, stage 1: ground, cliffs and walls (2026-12-11)
+
+Jamie asked for more detail in the game's textures, keeping the 32x32 sprite size and the 32-colour
+palette. All of it is in `tools/make_sprites.py`. Run `python tools/make_sprites.py` and the palette
+check passes.
+
+- **Ground of the three played maps** (meadow `grass_1..5`, `tundra/ground_1..5`,
+  `volcanic/ground_1..5`). The flat colour with per-pixel speckle is replaced by soft tileable clumps
+  (`_noise16` and `_mottle`: value noise that repeats every 16 px, ranked into 3 shades, with a light
+  ordered dither). Each biome then gets its own small marks: grass blade tips and roots, snow wind
+  ripples (`_ripple`), basalt cracks with a lit lip (`_crack`). Tiles 1 to 4 are each a quarter of
+  the land, so their marks stay small. The bold ones (frozen pond, lava vent) are on the rare tile 5.
+  - The noise mix leans on 2-4 px clumps. With bigger clumps, the same tile repeating under the
+    game's grid line showed as a lattice in game (checked with `tests/art_shot.gd`).
+- **Cliffs** (`tundra/rock_1..2`, `volcanic/rock_1..2`). These are now raised cells lit from the
+  top-left (`_cell_map`, `_bevel_cells`): columnar basalt for volcanic, frost-covered rock for tundra.
+  `rock_1` and `rock_2` share one wrapped cell layout and differ only inside, so a cliff block joins
+  without seams. Volcanic cliff cells are a shade lighter than the ground, so the obstacle reads apart
+  from walkable rock.
+- **Walls, stone walls, gates** (all 16 join masks each, plus their toolbar icons). The wooden wall
+  is sharpened logs with grain and log rings. The stone wall has cap stones, staggered brick courses
+  with mortar, weathering and a speck of moss, plus a crenellated tower post. The gate has an iron
+  band on the door. Every arm casts a ground shadow. All repeating patterns have a 4 px period so
+  arms line up tile to tile.
+- Other biomes keep the old ground (`RICH_GROUND = ("tundra", "volcanic")`). Buildings, units,
+  icons and UI are unchanged in this stage.
+
+Checks: palette check PASS; `test_walls` 48/0, `test_finish_walls` 16/0, `test_maps` 32/0, no
+`SCRIPT ERROR`. No other suite reads these pixels; the full gate was not run for this art-only
+change.
+
+Next (if Jamie likes the direction): buildings (roof tiles, wood grain, stone courses, coloured
+edges instead of black on the lit side), then units.
