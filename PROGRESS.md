@@ -5592,8 +5592,10 @@ monument 297.0 s  (28 loads, 144.0 s of work + 28 round trips)
 
 ### Step 7: the full gate, and every existing check this stage changed
 
-Gate after the stage (log `ck-qa/logs/c2-step7-gate2`): **90 suites, 6140 passed, 0 failed,
-SCRIPT_ERROR 0, every rc 0**. Before it (`c2-step1-baseline`, this worktree's start commit
+Gate after the stage (log `ck-qa/logs/c2-step7-final`, the last commit of the branch):
+**90 suites, 6142 passed, 0 failed, SCRIPT_ERROR 0, every rc 0** (the run before the last two
+touch-ups, `c2-step7-gate2`, was 90 / 6140 / 0 / 0; `c2-step7-gate`, before the people panel
+row fix, was red on that one check). Before it (`c2-step1-baseline`, this worktree's start commit
 `fa41c2e`): 89 suites, 6002 passed, 0 failed. The first after-run (`c2-step7-gate`) was red on
 one check only, `test_people_panel` "a row per job plus Idle", which the builder row made wrong;
 fixed as listed below.
