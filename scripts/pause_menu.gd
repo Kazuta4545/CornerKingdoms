@@ -55,6 +55,8 @@ var on_difficulty_changed: Callable
 var on_speed_changed: Callable
 ## func(mode: String): the Phone layout button was clicked ("auto" or "off").
 var on_phone_layout_changed: Callable
+## func(on: bool): the Day and night button was clicked (main hides / shows the look).
+var on_day_night_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
@@ -102,6 +104,8 @@ var bgm_slider: HSlider
 var sfx_value: Label
 var bgm_value: Label
 var shake_button: Button
+## Day and night (stage D1): the look's Settings switch (ON by default).
+var day_night_button: Button
 var on_top_button: Button
 var on_top_row: HBoxContainer
 var window_button: Button         ## "Reset": window back to the corner
@@ -219,6 +223,9 @@ func build(p_settings: SettingsStore) -> void:
 	phone_row = phone_button.get_parent()
 	_show_phone_layout()
 	phone_row.visible = WindowSizer.is_web()
+
+	day_night_button = _toggle_row("Day and night", press_day_night)
+	_show_day_night()
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -633,6 +640,23 @@ func set_shake(on: bool) -> void:
 
 func _show_shake() -> void:
 	shake_button.text = "On" if settings.screen_shake else "Off"
+
+
+## Day and night button: main hides / shows the look, both sides save.
+func press_day_night() -> void:
+	set_day_night(not settings.day_night)
+
+
+func set_day_night(on: bool) -> void:
+	settings.day_night = on
+	_show_day_night()
+	if on_day_night_changed.is_valid():
+		on_day_night_changed.call(on)
+	settings.save()
+
+
+func _show_day_night() -> void:
+	day_night_button.text = "On" if settings.day_night else "Off"
 
 
 ## Always on top button: main changes the window, the setting and both buttons.

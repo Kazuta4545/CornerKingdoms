@@ -78,7 +78,9 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## done, need, paid}] (scripts/construction.gd). A site is NOT in "buildings":
 ## apply_save puts it back from that list, with a new building id, so a load
 ## keeps its progress. A version 14 save has no "construction" and loads with
-## every building complete.
+## every building complete. Stage D1 adds the optional top-level "day_time"
+## (seconds into the day/night cycle) with no version bump: a save without it
+## starts at the beginning of the day.
 const VERSION := 15
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
@@ -240,6 +242,11 @@ static func check_state(state: Dictionary) -> String:
 	if state.has("tree_plant") and not _plant_ok(state.tree_plant):
 		return "Save file is broken"
 	if state.has("construction") and not _construction_ok(state.construction):
+		return "Save file is broken"
+	# Day and night (stage D1): the time of day is optional and does NOT change
+	# the version (another stage owns the next bump). A number of seconds into
+	# the cycle; a save without it starts at the beginning of the day.
+	if state.has("day_time") and not _num(state.day_time):
 		return "Save file is broken"
 	return ""
 
