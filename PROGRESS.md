@@ -4930,15 +4930,41 @@ SCRIPT_ERROR 0.
 - A won orc camp: **same as today** (its land, walls and hall become the player's, plus
   the reward).
 
+### Pushed (Jamie's OK)
+
+`main` fast-forwarded `da8e88f..129ba31` and pushed: Expert sides, the font, the shading,
+the unit flip fix and these notes.
+
+### Stage E1: orc warrior, orc archer, zombie sprites (`456a7f9`)
+
+- `UNIT_ROWS` in `tools/make_sprites.py` gains `orc`, `orc_archer` and `zombie` (11 x 12,
+  frames 0-2 plus `_w` flash copies, `finish_unit` light). Orcs: olive skin, white tusks,
+  red eye; the warrior has dark iron shoulders, a red war cloth and an axe, the archer a
+  red bandana, bare arms, a leather vest and a bow. Zombie: pale grey skin with green rot,
+  red eye, arms held out, torn blue rags. A green zombie was tried and dropped: it read as
+  an orc in a shirt.
+- 18 new PNGs, nothing else changed; palette check PASS. Seen in a real window beside the
+  player's soldiers on all three maps (`light-shots/enemies_*.png`). Nothing uses them yet.
+
+### Stage E2 launched (Hermes)
+
+- Brief: `C:\Users\jamie\prompts\ck-enemies\E2-orcs-zombies.md`. Worktree
+  `C:/Users/jamie/Documents/Projects for Deepseek/ck_enemies`, branch `enemies-e2`, made from
+  `456a7f9` (main + the E1 sprites, so the job has the art).
+- Decided in the brief beyond Jamie's answers, flagged for Jamie: raids mix two warriors to
+  one archer (`"units": ["orc", "orc", "orc_archer"]`); an orc archer shoots soldiers from
+  4.5 tiles but hits buildings and walls only from 1.5 (`building_range`), so walls still
+  keep houses safe; camp guards take the orc numbers ("Orc Guard", "Orc Lookout"); internal
+  ids (`north_burrow`, `northbarrow`, `camp_melee`, `camp_ranged`) stay for saves; old
+  saves turn Burrowlings into zombies (cave guards) or orcs (the rest); the `burrowling`
+  def stays as a stand-in for old tests.
+
 ### Next
 
-1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font), `ce04507` +
-   `6561d5c` (shading) and `9cfca10` (unit flip fix).
-2. Stage E1 (Claude): orc warrior, orc archer and zombie sprites, frames 0-2 plus flash,
-   in the new light style; skeleton touch-ups if needed. Then the E2 brief for Hermes
-   (data, code, renames, tests).
+1. When E2 reports: review the diff, rerun its suites and the full gate, then ask Jamie
+   before merging.
+2. Construction (step 5): Jamie's answers first, then brief C1.
 
 ### Questions for Jamie
 
-- Push the Expert change, the font, the shading and the unit flip fix to `main`?
 - Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
