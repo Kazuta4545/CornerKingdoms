@@ -4930,15 +4930,556 @@ SCRIPT_ERROR 0.
 - A won orc camp: **same as today** (its land, walls and hall become the player's, plus
   the reward).
 
+### Pushed (Jamie's OK)
+
+`main` fast-forwarded `da8e88f..129ba31` and pushed: Expert sides, the font, the shading,
+the unit flip fix and these notes.
+
+### Stage E1: orc warrior, orc archer, zombie sprites (`456a7f9`)
+
+- `UNIT_ROWS` in `tools/make_sprites.py` gains `orc`, `orc_archer` and `zombie` (11 x 12,
+  frames 0-2 plus `_w` flash copies, `finish_unit` light). Orcs: olive skin, white tusks,
+  red eye; the warrior has dark iron shoulders, a red war cloth and an axe, the archer a
+  red bandana, bare arms, a leather vest and a bow. Zombie: pale grey skin with green rot,
+  red eye, arms held out, torn blue rags. A green zombie was tried and dropped: it read as
+  an orc in a shirt.
+- 18 new PNGs, nothing else changed; palette check PASS. Seen in a real window beside the
+  player's soldiers on all three maps (`light-shots/enemies_*.png`). Nothing uses them yet.
+
+### Stage E2 launched (Hermes)
+
+- Brief: `C:\Users\jamie\prompts\ck-enemies\E2-orcs-zombies.md`. Worktree
+  `C:/Users/jamie/Documents/Projects for Deepseek/ck_enemies`, branch `enemies-e2`, made from
+  `456a7f9` (main + the E1 sprites, so the job has the art).
+- Decided in the brief beyond Jamie's answers, flagged for Jamie: raids mix two warriors to
+  one archer (`"units": ["orc", "orc", "orc_archer"]`); an orc archer shoots soldiers from
+  4.5 tiles but hits buildings and walls only from 1.5 (`building_range`), so walls still
+  keep houses safe; camp guards take the orc numbers ("Orc Guard", "Orc Lookout"); internal
+  ids (`north_burrow`, `northbarrow`, `camp_melee`, `camp_ranged`) stay for saves; old
+  saves turn Burrowlings into zombies (cave guards) or orcs (the rest); the `burrowling`
+  def stays as a stand-in for old tests.
+
 ### Next
 
-1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font), `ce04507` +
-   `6561d5c` (shading) and `9cfca10` (unit flip fix).
-2. Stage E1 (Claude): orc warrior, orc archer and zombie sprites, frames 0-2 plus flash,
-   in the new light style; skeleton touch-ups if needed. Then the E2 brief for Hermes
-   (data, code, renames, tests).
+1. When E2 reports: review the diff, rerun its suites and the full gate, then ask Jamie
+   before merging.
+2. Construction stage C1 launched (Hermes): brief `C:\Users\jamie\prompts\ck-construction\C1-sites.md`,
+   worktree `C:/Users/jamie/Documents/Projects for Deepseek/ck_build`, branch `construction-c1`
+   from main `129ba31`. C1: placing makes a site (cost still paid at once, the site builds
+   itself over its build time), not working, raiders can destroy it, demolish refunds all
+   paid, save version 15; off in tests unless `Construction.forced`. C2 (builders, paid as
+   delivered) is briefed after C1 is reviewed. Runs alongside E2 (different code; 2.7 GB
+   free with both).
+
+### Jamie's answers: construction (2026-12-11)
+
+- Build time: **from cost**, 4 s + 0.5 s per resource unit once the materials are there
+  (house 12 s, farm 9 s, market 34 s, monument 144 s, a wall piece 2 s). The Keep and roads
+  stay instant.
+- Raiders **can** attack a site (low HP); a site they destroy is lost with what was
+  delivered.
+- Cancel or demolish a site: **everything delivered goes back** to stock.
+- Walls: one trip carries materials for **6 pieces**.
+
+### Jamie's message (2026-12-11)
+
+- Day/night: **10-minute day, ON by default** ("auto activate it"), with a Settings switch.
+- Job filler: **the Always switch starts ON in a new game** (done, `b15610c`: data
+  `auto_jobs.json` `latch_on_new_game`; saves keep their own setting; test scripts start
+  it OFF unless `AutoJobs.forced_start`, like trees and village mode). `test_auto_jobs`
+  324 passed, 0 failed (7 new checks). Not seen in a real new game yet.
+- Tutorials: **planned for later**: arrows pointing at what to do next on a first
+  playthrough, with a "Skip tutorials" option. Listed in
+  `C:\Users\jamie\prompts\ck-armies-raids\00-PLAN.md` (row U) and the passover file.
 
 ### Questions for Jamie
 
-- Push the Expert change, the font, the shading and the unit flip fix to `main`?
-- Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
+- None open. (Pixelify Sans: kept, pushed with Jamie's OK, which named the 5/S and Z/2 look.)
+
+
+## Enemy overhaul, stage E2: orcs raid, zombies guard the caves, skeletons get faster
+
+Branch `enemies-e2` (from `456a7f9` = main `129ba31` + the E1 sprites). The
+brief: `C:\Users\jamie\prompts\ck-enemies\E2-orcs-zombies.md`.
+
+### Step 1: baseline gate
+
+Import ran clean in the new worktree; the full gate on the untouched tree
+(`ck-qa/logs/enemies-e2-baseline`): **87 suites, 5709 passed, 0 failed,
+SCRIPT_ERROR 0**, every rc 0. The brief's baseline (`9cfca10`: 87 / 5709 / 0)
+reproduced exactly.
+
+### Step 2: an archer raider hits buildings only from `building_range`
+
+- `army.gd building_range_of(u)`: a unit's `building_range` when its data has one,
+  else its `range`. Used where a unit hits a *building*: the in-range test in
+  `_think_raider`, the wall siege (`_siege_wall`), and `building_approach_tile`
+  (so the archer walks up to the wall instead of stopping 4 tiles short of the
+  house behind it). Soldier combat still uses `range`, so an archer raider
+  shoots a man 4.5 tiles away. Every other unit has no `building_range` and is
+  unchanged.
+- `_think_raider`: `dest == NONE` (no free tile to stand on at all, which is what
+  a house inside a closed ring now gives an archer) counts as sealed, so it
+  picks a wall and breaks it after `BREACH_AFTER` instead of walking away.
+  Before this, only a *partly* reachable route was "sealed".
+- `tests/test_enemies.gd` (new): an archer raider outside a closed wall ring
+  never touches the House inside it but damages a wall section, and shoots a
+  soldier 4 tiles away; a target with no walkable route makes it leave after
+  20 s instead of freezing. Seen red first (house 0/40 at the time).
+- Suites: test_enemies 9/0, test_walls 48, test_wall_hold 22,
+  test_wall_archers_safe 20, test_army 77, test_attack_unreachable 8,
+  test_army_route 26, test_hostiles 30, all 0 failed.
+
+### Step 3: the new unit types and the orc raid mix
+
+- `data/units.json`: `orc` "Orc Warrior" 12 HP / 4 damage / range 1.5 /
+  1.4 s / speed 18 / aggro 4.0 / sprite `orc`; `orc_archer` "Orc Archer" 8 / 3 /
+  4.5 / 1.8 s / 18 / aggro 5.5 / sprite `orc_archer`, arrow at speed 100,
+  `building_range` 1.5; `zombie` "Zombie" 18 / 2 / 1.5 / 1.4 s / 12 / aggro 4.0 /
+  sprite `zombie`. The `burrowling` def stays with a `_note` (no longer spawned;
+  the suites use it as a stand-in).
+- `data/hostile_settlements.json`: faction "Northbarrow Clan" -> "Ironjaw Clan",
+  `"unit": "burrowling"` -> `"units": ["orc", "orc", "orc_archer"]`.
+- `raids.gd faction_party_kinds(n)`: raider `i` is `units[i % size]`; a party of
+  3 is two warriors and an archer, a party of 1 a warrior. The older single
+  `unit` key is still read when `units` is missing (`data/bots.json` names no
+  unit, so no level overrides the mix), and its code fallback is now `orc`.
+- Suites: test_enemies 53/0, test_hostiles 30, test_raids 42,
+  test_raids_allsides 56, test_bots 34, test_big_map 123, test_finish_walls 16,
+  test_neutral_camps 57, test_tech_tree 125, test_impress 104, test_review 46,
+  test_wall_hold 22, test_maps 32, all 0 failed.
+
+### Step 4: zombies guard the caves, orcs hold the camps, skeletons are quick
+
+- `data/caves.json`: `"enemy"` burrowling -> zombie; `raid_source.name`
+  "North Burrow" -> "Black Crag" (id `north_burrow` kept: saves use it).
+  `caves.gd`'s code fallbacks follow (zombie, "Black Crag").
+- `data/village.json` camps (ids kept: saves use them): `camp_melee`
+  "Camp Spear" 3 dmg / 1.1 s / speed 16 / sprite `camp_melee` -> "Orc Guard"
+  4 dmg / 1.4 s / speed 18 / sprite `orc` (HP 12, range 1.5, aggro 4.0, side
+  neutral unchanged); `camp_ranged` "Camp Slinger" 2 dmg / 1.5 s / speed 16 /
+  sprite `camp_ranged` -> "Orc Lookout" 3 dmg / 1.8 s / speed 18 / sprite
+  `orc_archer` (HP 8, range 4.5, aggro 5.5, arrow at 100, side neutral
+  unchanged).
+- `data/dungeons.json`: Skeleton 10 HP / 1.2 s / speed 20 -> 7 / 1.0 / 26;
+  Bone Caller 8 / 1.8 / 18 -> 6 / 1.6 / 22. Damage, range, min_range, aggro
+  unchanged; the per-level scaling is untouched.
+- `tests/test_difficulty.gd` follows the cave guard now being a Zombie: the
+  whole suite was written around a 10 HP / 2 damage enemy, so the numbers
+  became 18 HP / 2 damage (100 %), 27/36 HP at 150 %/200 %, 9 HP at 50 %,
+  14 at 75 %, and the hurt values were chosen even so the shares stay whole
+  (12/18 -> 18/27, 4/18 -> 6/27). No rule changed, only the unit's numbers.
+- `tests/test_neutral_camps.gd _test_scaling`: the old check
+  `damage_of(g) == roundi(3 * 1.5) or g.kind == "camp_ranged"` pinned the
+  Spear's 3 damage (and passed on the ranged branch by luck). It now pins an
+  Orc Guard: 4 damage at 100 %, 4 x 1.5 = 6 at 150 %.
+- `tests/test_dungeon.gd`: the sanity range "skeleton HP in 8-12" -> "6-12"
+  (the design makes the Skeleton 7 HP).
+- `tests/test_army.gd`: the sanity range "small whole-number HP (6-15)" ->
+  "(6-20)" (the Zombie is 18 HP).
+- `tests/test_enemies.gd`: the camp guards' data and numbers, the skeleton and
+  Bone Caller numbers, the Black Crag name, and the live game (a fresh cave's
+  wave is Zombies; a camp's 3 + 3 guards are orcs / orc archers at 12 and
+  8 HP). 99 checks.
+- Suites: test_enemies 99/0, test_difficulty 49, test_neutral_camps 58,
+  test_dungeon 155, test_new_land 36, test_sfx 159, test_army 77,
+  test_research 56, test_auto_defend 11, test_soldier_levels 55, test_maps 32,
+  test_big_map 123, test_review 46, test_hostiles 30, test_tech_tree 125,
+  test_wall_hold 22, test_impress 104, test_raids 42, all 0 failed.
+
+### Step 5: old saves come back as the units that do those jobs now
+
+- `army.gd LEGACY_KINDS` + `_migrate_legacy_unit`: a loaded unit of kind
+  `burrowling` becomes `zombie` when its `cave` is not empty (a cave guard) and
+  `orc` otherwise (a raider). Position, orders, path and waypoints are kept; its
+  share of HP is kept on the new unit's max (5/10 -> 9/18), and `base_hp` /
+  `max_hp` come from the new def x the difficulty (and the land's `mult`), as a
+  fresh spawn would. No save version bump: `SaveGame.VERSION` stays 14 and the
+  old fixtures load as before.
+- `raids.gd load_state` no longer restores the faction `name` from the file (it
+  is the data's "Ironjaw Clan"), so a save written as the Northbarrow Clan shows
+  the new name; the id `northbarrow`, the source tile and the clock still load.
+- `tests/test_enemies.gd`: every fixture in `tests/fixtures/` that holds a
+  burrowling (phone_portrait, v7_plain, v7_village_basic) loads with no unit of
+  that kind and each cave guard back as a Zombie in place; a synthetic save
+  covers the "no cave -> Orc Warrior" branch (12/12 HP); an old clan name loads
+  as the Ironjaw Clan with its id and stage. 112 checks.
+- Suites: test_enemies 112/0, test_save 60, test_save_v2 42, test_save_v6 50,
+  test_save_v7 61, test_save_v8 187, test_new_land 36, test_hostiles 30,
+  test_raids 42 and all 10 phone suites, 0 failed.
+
+### Step 6: every name the player reads
+
+- `README.md`: "North raids / the Northbarrow Clan lives in the North Burrow" is
+  now two lines: **Enemies** (Zombies guard the caves, Skeletons and Bone
+  Callers hold the dungeons) and **Orc raids** (the **Ironjaw Clan** in the
+  **Black Crag**, parties of **Orc Warriors** and **Orc Archers** that shoot a
+  man from 4.5 tiles but must walk up to a wall, and the neutral camps held by
+  their **Orc Guard** and **Orc Lookout**). "Clear every cave of the land (the
+  North Burrow doesn't count)" -> "(the Black Crag doesn't count)".
+- No player-facing old name is left in `data/*.json` (raids faction, cave
+  `raid_source.name`, camp names, README); the ids `north_burrow`,
+  `northbarrow` and the unit ids `burrowling`/`camp_melee`/`camp_ranged` are
+  unchanged because saves use them.
+- Tests whose *labels* named the old clan follow: test_big_map (2 checks and a
+  header comment), test_finish_walls (a print), test_live_production (a
+  comment). No check changed its rule.
+- `tests/test_enemies.gd _test_old_names`: every `data/*.json` is parsed and
+  every string value is searched for "burrowling", "northbarrow" and
+  "north burrow" (case-insensitive). Keys (ids) and `_note` keys are skipped —
+  the legacy `burrowling` def keeps its own name, which is why the walk stops
+  at that key. Proved not vacuous by renaming the Black Crag back to "North
+  Burrow" for one run: the check failed, then the data was restored.
+- `tests/test_enemies.gd` is 138 checks; test_big_map 123, test_finish_walls 16,
+  test_live_production 16, all 0 failed.
+
+### Step 7: the two sims, before and after
+
+Both still run (not suites: no PASS rule of their own beyond their banner).
+"Before" = the same sims on the pre-E2 tree: `git archive 456a7f9` into
+`%TEMP%/e2base` and imported there, so the worktree never changed branch.
+
+- `tests/raid_sim.gd` (a party wiped in Hollow Crypt, 3 skeletons out):
+  **before: FAIL** - the 3 raiders (2 skeletons, 1 bone caller at level 1) were
+  killed before they touched the House (0 of 40 HP, over at 32.5 s).
+  **after: PASS** - first hit at 26.7 s, the House's lowest is 32/40 (8 HP, 20 %),
+  all 3 raiders killed, 0 soldiers lost, over at 51.8 s. The quicker skeleton
+  (26 speed, 1.0 s swing) reaches the wall of soldiers and lands hits where the
+  old one died first.
+- `tests/burrow_sim.gd` (the clan's raids, one row per land size, 3 raids each):
+  **after: 13 rows, "burrow sim: done"**. Every row is still 3/3 raids survived
+  with 0 buildings lost; the only building lost is the 18-raider **stress row**
+  (Keep destroyed, 6 soldiers lost), exactly as before. What changed is the
+  soldiers the town loses - Orc Warriors hit for 4 every 1.4 s and the archers
+  shoot from 4.5 tiles, where a Burrowling hit for 2:
+
+  | Land (as today / raid on town) | soldiers lost before -> after |
+  |---|---|
+  | 0 | 0 / 0 -> 1 / 1 |
+  | 1 | 1 / 0 -> 1 / 1 |
+  | 2 | 0 / 0 -> 2 / 1 |
+  | 3 | 0 / 0 -> 0 / 3 |
+  | 4 | 0 / 0 -> 0 / 0 |
+  | 5 | 0 / 0 -> 0 / 2 |
+
+  Keep HP lands within 12 of the before run in every row (e.g. land 5 "as today"
+  146 -> 138), and a rules tick with raiders alive is the same cost (244 -> 260
+  us at land 0, 984 -> 991 us in the stress row). Party sizes and timing are
+  unchanged (3, 3, 4 raiders; raids over after ~312/450/590 s).
+- For Jamie: the raid_sim's PASS line now fires because the skeletons are
+  quicker; the balance of the clan's parties moved in the soldiers-lost column
+  only, which is the pacing stage's to tune.
+
+### Step 8: full gate, green
+
+`ck-qa/logs/enemies-e2-final2`: **88 suites, 5848 passed, 0 failed,
+SCRIPT_ERROR 0**, every rc 0. Baseline (step 1): 87 suites, 5709 passed, 0
+failed. The 139 new checks are `test_enemies` (138) plus one in
+`test_neutral_camps` (57 -> 58).
+
+The first final run (`enemies-e2-final`) was red in `test_map_grow`: its scan of
+every data string for the Settlement flow's wording caught the word
+"hostile_settlements.json" inside the `burrowling` `_note`. The note was
+reworded (`60b0694`); the check is untouched.
+
+
+## Report: enemy overhaul, stage E2
+
+### Commits (branch `enemies-e2`, from `456a7f9`)
+
+- `146d464` docs: PROGRESS for the E2 baseline gate
+- `6e4e44e` feat(army): raiders hit buildings only from their building range
+- `59ca856` feat(data): orc warrior, orc archer and zombie, and the Ironjaw
+  Clan's mixed parties
+- `383a615` feat(data): zombies guard the caves, orcs hold the camps, quicker
+  skeletons
+- `c133ac4` feat(army): old saves map a burrowling to the zombie or orc that
+  replaced it
+- `40f86ca` docs: the Ironjaw Clan, Black Crag and the orc, zombie and skeleton
+  names
+- `a2996c8` docs: the E2 sims, before and after
+- `60b0694` fix(data): keep the word Settlement out of the burrowling note
+
+### Gate
+
+| | suites | passed | failed | SCRIPT_ERROR |
+|---|---|---|---|---|
+| before (`enemies-e2-baseline`) | 87 | 5709 | 0 | 0 |
+| after (`enemies-e2-final2`) | 88 | 5848 | 0 | 0 |
+
+### Numbers changed (old -> new)
+
+| where | old | new |
+|---|---|---|
+| `orc` (new) | - | "Orc Warrior", enemy, 12 HP, 4 dmg, 1.5 range, 1.4 s, speed 18, aggro 4.0, sprite `orc` |
+| `orc_archer` (new) | - | "Orc Archer", enemy, 8 HP, 3 dmg, 4.5 range, 1.8 s, speed 18, aggro 5.5, sprite `orc_archer`, arrow 100, `building_range` 1.5 |
+| `zombie` (new) | - | "Zombie", enemy, 18 HP, 2 dmg, 1.5 range, 1.4 s, speed 12, aggro 4.0, sprite `zombie` |
+| `burrowling` | spawned as cave guard and raider | kept as a def with a `_note`; nothing spawns it |
+| raid party | `unit: burrowling` | `units: [orc, orc, orc_archer]`, raider i = units[i % 3] |
+| cave guard (`caves.json enemy`) | burrowling | zombie |
+| `camp_melee` | Camp Spear 3 dmg / 1.1 s / speed 16 / `camp_melee` | Orc Guard 4 dmg / 1.4 s / speed 18 / `orc` (12 HP, 1.5, aggro 4.0 unchanged) |
+| `camp_ranged` | Camp Slinger 2 dmg / 1.5 s / speed 16 / `camp_ranged` | Orc Lookout 3 dmg / 1.8 s / speed 18 / `orc_archer` (8 HP, 4.5, aggro 5.5 unchanged) |
+| `skeleton` | 10 HP, 1.2 s, speed 20 | 7 HP, 1.0 s, speed 26 |
+| `skeleton_mage` | 8 HP, 1.8 s, speed 18 | 6 HP, 1.6 s, speed 22 |
+
+No other number changed: party sizes, timings, rewards, per-level scaling,
+difficulty maths and building HP are as they were.
+
+### Texts renamed (file: old -> new)
+
+- `data/hostile_settlements.json`: "Northbarrow Clan" -> "Ironjaw Clan" (id
+  `northbarrow` kept).
+- `data/caves.json`: `raid_source.name` "North Burrow" -> "Black Crag" (id
+  `north_burrow` kept).
+- `data/village.json`: "Camp Spear" -> "Orc Guard", "Camp Slinger" ->
+  "Orc Lookout" (ids kept).
+- `scripts/caves.gd`, `scripts/raids.gd`: the code fallbacks for those names
+  (used only when the data is missing) follow.
+- `README.md`: "North raids ... the Northbarrow Clan lives in the North Burrow"
+  -> an **Enemies** line (Zombies, Skeletons, Bone Callers) and an **Orc raids**
+  line (Ironjaw Clan, Black Crag, Orc Warriors/Archers with their 4.5-tile
+  soldier range and 1.5-tile building range, Orc Guard/Orc Lookout camps);
+  "the North Burrow doesn't count" -> "the Black Crag doesn't count".
+- `tests/test_big_map.gd` (2 labels + header), `tests/test_finish_walls.gd` (a
+  print), `tests/test_live_production.gd` (a comment): the old clan name in
+  test text only.
+- Kept on purpose: the cave place-name list in `data/growth.json` ("Burrow",
+  "Warren"), the ids `north_burrow` / `northbarrow` / `burrowling` /
+  `camp_melee` / `camp_ranged`, the `enemy_*` and `camp_*` sprites.
+
+### Existing checks changed, and why
+
+- `test_difficulty` (most of the suite): written around cave guards having 10 HP
+  and 2 damage; cave guards are now Zombies (18 HP). Numbers and labels only:
+  27/36 max at 150 %/200 %, 9 at 50 %, 14 at 75 %, hurt values 12/18 and 4/18
+  chosen so the shares stay whole.
+- `test_neutral_camps _test_scaling`: pinned the Camp Spear's 3 damage (it also
+  passed by luck on its `or camp_ranged` escape). Now pins an Orc Guard: 4 at
+  100 %, 6 at 150 %. One check added (`test_neutral_camps` 57 -> 58).
+- `test_dungeon`: sanity range "skeleton HP in 8-12" -> "6-12" (the Skeleton is
+  7 HP now).
+- `test_army`: sanity range "small whole-number HP (6-15)" -> "(6-20)" (the
+  Zombie is 18 HP).
+- `test_big_map`, `test_finish_walls`, `test_live_production`: labels/comments
+  that named the old clan. No rule changed.
+- No check was deleted or weakened. `test_map_grow` was **not** changed: it
+  caught my own `_note` wording, which was fixed instead.
+
+### Sims
+
+- `raid_sim`: before FAIL (0 damage to the House), after PASS (first hit 26.7 s,
+  32/40 lowest, 3 raiders killed, 0 soldiers lost).
+- `burrow_sim`: 13 rows, 3/3 raids survived everywhere, 0 buildings lost except
+  the 18-raider stress row (Keep destroyed, as before). Soldiers lost went up in
+  4 of 12 rows (orcs hit for 4 every 1.4 s and archers add 4.5-tile reach), Keep
+  HP lands within 12 in every row, a rules tick is unchanged. Party sizes and
+  timing are unchanged.
+- Both sims were run on the pre-E2 tree too (`git archive 456a7f9` into
+  `%TEMP%/e2base`, imported there); the worktree never changed branch.
+
+### What I did NOT verify
+
+- No real window: no screenshots of the orcs, zombies or the orc camps in game.
+  The sprites' presence (frames 0-2 + `_w`) is checked, not how they look.
+- The web build and the phone build were not rebuilt or run.
+- `tests/burrow_sim.gd` prints its own table but has no PASS rule; its stress row
+  still spawns Burrowlings (it reads the old `unit` key, which the data no longer
+  has, so it takes the code fallback). Left as is: the brief says the sims are
+  not to be fixed.
+- `tests/north_raid_sim.gd` (the clan sim with its own town) was not run.
+
+### Questions for Jamie
+
+- The new `test_enemies` string scan skips the legacy `burrowling` def, because
+  design 9 keeps that def and its display name. Every other string in
+  `data/*.json` is checked. Say if you would rather the def's `name` change too.
+- The opening Intermediate party is 2 raiders, and with `units = [orc, orc,
+  orc_archer]` that is two Orc Warriors: the first Orc Archer only arrives with
+  the third raider. Change the mix order if the archer should show up sooner.
+
+
+### Construction, stage C1 (2026-12-11)
+
+A building the player places first stands as a **building site** and becomes the building when
+its build time has passed. The cost is still paid on placement and the site builds itself, so
+the game stays playable; C2 replaces that with villagers carrying materials (paid as delivered)
+and a reserved builder, C3 batches walls, C4 draws the site sprites.
+
+- **Where it lives:** `data/construction.json` (all numbers), `data/buildings.json` (a new
+  `"construction"` group with the type `site`, a non-menu group like `camps`; `building_catalog.gd`
+  reads it into `extra_types`, so it never gets a toolbar button) and `scripts/construction.gd`
+  (one per city, made by `town.gd`, with the `forced`/`on()` switch: ON in the real game, OFF in
+  every `-s` script unless a suite sets `Construction.forced = 1`, exactly like Village / Trees /
+  PhoneDeck).
+- **Placement:** `economy.try_place` still runs `check_place` and pays `cost_of(type)`, then asks
+  `construction.start(type, origin, paid)`: a site of the target's size goes down (its own type),
+  or, for the instant types and the free types, the building itself. `start()` registers the site
+  in `sites` **before** `model.place` (building_hp asks `max_hook` from its `building_placed`
+  handler).
+- **Completion:** `construction.tick(delta)` (called from `town.tick`, `delta` already x
+  `Engine.time_scale`, pause stops it) calls `advance(id, delta)` — the ONE place that decides how
+  far a site gets, which is where C2 adds "materials still missing" and "needs a builder". Done:
+  the site leaves the grid (`model.remove_at`, its own `building_removed` fires) and the target is
+  placed at the same origin **with a new building id**, so every normal placement signal fires and
+  caps, jobs, walkers, influence, impress and the drawing all follow. `town.gd`
+  `_on_site_finished` adds `impacts.spawn("builddust", ...)` and "House built!".
+
+Build times (`base_seconds` 4 + `per_resource` 0.5 x the sum of the cost; tested for every type):
+
+```
+house 11.5   farm 9.0    storehouse 9.0   woodcutter 11.5   quarry 21.5   market 34.0
+manor 31.5   watchtower 24.0   barracks 24.0   archery_range 24.0   research 34.0   monument 144.0
+instant (0 s): keep, road, pond, wall, stone_wall, gate — and any type with an empty cost
+```
+
+- **Rules that only see finished buildings.** A site is a *different type*, and every rule reads
+  the type of a building, so a site answers 0/no everywhere. Checked one by one in the suite:
+  - `economy.gd` `population_capacity()`, `workers_used()`, `storage_capacity()`,
+    `production_rates()`, `job_rates()`, `is_working()` — a site has no population, workers,
+    storage or produces.
+  - `economy.gd` `_touches_type()` / `_near_type()` (needs_adjacent, needs_near) — a Storehouse
+    *site* is not a `storehouse`. Checked through `is_active()`: a finished Woodcutter beside a
+    Storehouse site is idle.
+  - `economy.gd` `check_place()` — the `unique` count is `model.count_by_type(type.id)`, so a
+    Research site does not block a second Research **and** does not count as one when it stands.
+  - `building_catalog.gd` `count_built()` — the counter behind the quests
+    (`quests.gd` `_goal`/`_count`), the shop goals (`shop.gd`), the tutorial hints
+    (`tutorial.gd` `_count`) and the achievements (`achievements.gd` -> `quests.goal_met`).
+  - `research.gd` `has_building()` / `building_lock()` — a Research site neither allows studying
+    nor unlocks techs.
+  - `impress.gd` `standing()` and `territory.gd` `sources()` / `radius_of()` — a site has no
+    `impress` and no `influence` (and no `hp` key, so `radius_of` cannot fall back to the
+    default radius).
+- **Site HP:** `building_hp.max_hook` (new: `func(id) -> int`, 0 = the type's own hp) asks
+  `construction.max_hp_for`: `max(site_hp_min 10, round(target hp x 0.25))` — house 40 -> **10**,
+  market 50 -> 13, manor 70 -> 18, quarry 50 -> 13, keep 150 -> 38, monument 120 -> 30 (a type
+  with no hp at all gets the 10 minimum). `hp_mult` (Masonry) applies on top. Raiders pick any
+  building with HP (`raids.pick_target`), so a site is a target: a destroyed site is gone with
+  what was paid and its tiles are walkable again; `building_hp.damage` needs no change.
+- **Demolish:** `economy.try_remove` asks `construction.record_of(id)` first and refunds
+  `paid` in full (not `refund_fraction`); a finished building keeps the old half refund. Refunds
+  still stop at the storage cap, as for any building.
+- **Look** (temporary; C4 brings sprites): `grid_view._draw_site` draws a dirt pad
+  (`brown2`) with a 1 px `brown1` frame, a 2 x 2 `brown3` post in each corner and a 2 px build bar
+  along the bottom (`gold2` on `outline`), whole pixels, palette colours only. `is_flat()` returns
+  true for a site, so it casts no shadow and roads/other shadows draw over it. A hit flashes a
+  white frame like a wall.
+- **Info:** `economy.building_status` returns `construction.status_text(id)` = "House: building
+  60%" for a site, so the desktop status line and (the same text, mirrored) the phone deck's
+  status line say it on a tap. The phone deck's *info box* still describes the picked build
+  button: a tapped building has never had an info box of its own.
+- **Saves:** `VERSION` 14 -> 15. The state gains the optional `"construction"` list
+  (`[{target, origin, size, done, need, paid}]`, `save_game.gd._construction_ok` checks it). Sites
+  are NOT in `"buildings"` (`town.save_state` skips the `site` type): `apply_save` puts them back
+  from that list once the buildings stand, with new ids. A v14 save (and every fixture) has no
+  `"construction"` and loads with no sites and every building complete.
+- **Known, on purpose:** a site's own HP is not saved (a site saved at 4/10 loads at 10/10 — its
+  progress and its paid cost are kept). And because the build limits only see finished buildings,
+  two Research *sites* can stand at once and both finish (the design's wording, point 4).
+  **Both changed in Claude's review (2026-12-11), see below.**
+- **Tests:** `tests/test_construction.gd`, **139 passed, 0 failed**: the data and every build time;
+  a House site (2x2, 15W paid at once, no population, still a site at 11.0 s, the House and its 4
+  places at 11.5 s, the normal `building_placed`, build dust, 40 HP after); keep/road/pond/wall/
+  stone_wall/gate instant; each rule above; site HP and `raids.pick_target`; destroyed = nothing
+  back and free tiles, demolished = everything back (half once built); a mid-build save (5 s) that
+  loads with its progress, its target and its HP, and finishes on time; every fixture loads with no
+  sites and every saved building back; x2 in half the real time (hand-fed deltas *and* real frames
+  with `Engine.time_scale = 2`), no progress while paused; `forced = 0` places at once.
+- **Shots** (real window, meadow, `tests/construction_shot.gd`): a House site at 0% and one at 60%
+  next to a finished House — `C:/Users/jamie/prompts/ck-construction/shots/site_1x.png`,
+  `site_2x.png` (and `zoom_sites.png`, a 6x nearest-neighbour crop of the two sites).
+- Commits: `54a9bf7` (feature), `45273fc` (the suite + the shot script), `0e4f77a` (impress 0) and this
+  docs commit.
+- Suites I re-ran by hand: test_construction 139/0, test_save_v8 187/0, test_armies 73/0,
+  test_army_pull 60/0 (all SCRIPT_ERROR 0).
+- **Not verified:** the site drawing on the phone layout and on snow / ash maps (only meadow, 1x
+  and 2x, desktop); a real raid walking to a site and breaking it (only `damage()` and
+  `pick_target` were exercised); the cost of a site on a big city (the per-frame loops are the
+  same ones, every rule reads one more type).
+- Full gate before (pristine `129ba31`, `construction-c1-baseline2`): 87 suites, 5709 passed,
+  0 failed, SCRIPT_ERROR 0. After (`0e4f77a`, `construction-c1-final2`): 88 suites, 5849 passed,
+  0 failed, SCRIPT_ERROR 0 (every rc 0). The first after-run (`construction-c1-final`) went red on
+  one check only — `test_impress` "site has an impress value" — fixed by `0e4f77a` (`impress: 0`).
+
+### Next
+
+1. Jamie's OK to push `0484e62` (Expert), `cb0aa55` + `ebb82e7` (font), `ce04507` +
+   `6561d5c` (shading), `9cfca10` (unit flip fix) and construction C1 (`54a9bf7`, `45273fc`).
+2. Stage C2: villagers carry the materials (paid as delivered) and a builder is reserved — both
+   go into `construction.gd` `advance()`, which is the only place a site advances today.
+3. Stage C4 (Claude): the site sprites (dirt pad, posts, the bar) replacing `grid_view._draw_site`.
+
+### C1's questions
+
+- (Answered in Claude's review: a unique type's site now counts for "Only one ...", and a site's
+  HP is saved. See "C1 review fixes" below.)
+
+
+## Construction C1: Claude's review fixes (2026-12-11)
+
+- **A unique type counts its site.** `economy.check_place()`: "Only one Research" now also when a
+  Research *site* is going up (`construction.count_target(id)`). Before, two Research sites could
+  both be placed and both finish, a second Research hall, which the game never allows.
+- **A site's HP is saved.** `construction.save_state(building_hp.state)` writes `"hp"` per site;
+  `main.apply_save` calls `construction.restore_hp(building_hp)` after `building_hp.load_state`
+  (a site gets a new id on load, so building_hp's own save can't find it). `_construction_ok`
+  checks the optional `"hp"` is a number. No version change: v15 is new on this branch.
+- `tests/test_construction.gd`: 4 new checks, **143 passed, 0 failed**. `test_save` 60/0,
+  `test_save_v8` 187/0, `test_building_hp` 45/0.
+
+
+## Claude's review: E2 and C1 merged into the passover branch (2026-12-11)
+
+Both are merged into `claude/passover-2026-prompt-7825dc`, **not into `main`** (that waits for
+Jamie's OK).
+
+- **E2 (`enemies-e2`, 10 commits `146d464..497d307`)**: read the whole code/data diff. Raiders
+  hit buildings from `building_range_of()` (an orc archer shoots men at 4.5 but walks up to a
+  wall at 1.5); a raider with no reachable tile at all now counts as walled in and breaks a wall;
+  old saves map `burrowling` to zombie (cave) / orc (raider) keeping its share of HP; the clan
+  name follows the data. Old checks changed only to the new numbers (HP range 6-20 for the
+  zombie's 18, skeleton 6-12 for its 7, zombie instead of burrowling in the difficulty sums,
+  the Orc Guard's 4 damage). Reran in its worktree, all 0 failed / 0 script errors:
+  test_enemies 138, test_raids 42, test_raids_allsides 56, test_hostiles 30,
+  test_neutral_camps 58, test_dungeon 155, test_difficulty 49, test_army 77, test_walls 48,
+  test_wall_hold 22, test_caves 29, test_save 60, test_save_v7 61, test_attack_unreachable 8,
+  test_army_route 26. Seen in a real window (meadow): an orc camp (3 Orc Guards, 3 Orc
+  Lookouts), 7 zombies at a cave, a 3-raider party (2 warriors + 1 archer):
+  `C:\Users\jamie\prompts\ck-enemies\shots\e2_ingame.png`.
+- **Gate after merging E2** (log `passover-1211-e2merge`): **88 suites, 5855 passed, 0 failed,
+  SCRIPT_ERROR 0** (E2's 5848 + the job filler's 7).
+- **C1 (`construction-c1`, `54a9bf7..0e4f77a` + Claude's `a45bb64`)**: read the whole diff.
+  Sites live in one place (`construction.gd`, `advance()` is C2's hook); every rule that counts
+  buildings sees a site as its own type `site`, so it gives nothing until finished; save v15.
+  Claude fixed the two things C1 left as questions (a unique type counts its site; a site's HP
+  is saved), see "C1 review fixes" above. C1's shots: `C:\Users\jamie\prompts\ck-construction\shots\`.
+- **Gate after merging C1 too** (log `passover-1211-c1merge`): **89 suites, 6000 passed, 0 failed,
+  SCRIPT_ERROR 0, every rc 0.**
+- **Day/night look prototype** (Claude, not in the game): a screen shader over the world only
+  (multiply tint + saturation + brightness cap), warm window glows drawn after it, the HUD
+  untinted. Phases: day 1/1/1 sat 1; dusk 1.04/0.88/0.76 sat 0.85 cap 0.95; night
+  0.52/0.60/0.92 sat 0.30 cap 0.62; dawn 0.98/0.92/1.02 sat 0.85 cap 0.97. Shots:
+  `C:\Users\jamie\prompts\ck-daynight\shots\daynight_proto.png`; script
+  `C:\Users\jamie\prompts\ck-daynight\proto_daynight_shot.gd`. Notes for the brief: the night
+  layer must sit just above the world and under every UI panel (the quest box got tinted in the
+  prototype); Ashfall at night is the darkest map, so check it stays readable.
+- **Not verified:** E2 and C1 on the phone layout and on the web build; a real raid walking to
+  a building site in a real window; north_raid_sim after E2; the job filler starting ON in a
+  real new game (the suite checks it, no window run).
+
+
+### Jamie's answers after the review (2026-12-11)
+
+- **Merge and push**: yes (E1 sprites, E2, C1, the job filler, notes, and Hermes's `aef6594`
+  gate runner that was on local `main`).
+- **First raid: warrior + archer.** `hostile_settlements.json` `units` is now
+  `["orc", "orc_archer", "orc"]`: 1 raider = a warrior, 2 = a warrior and an archer, 3 = two
+  warriors and an archer, 6 = 4 and 2 (still 2:1). The one check that pinned the old order
+  (`test_enemies` "a party of 3") now expects the new order, on purpose; 2 new checks (a party of
+  2, a party of 6). Suites after the change, all 0 failed / 0 script errors: test_enemies 141,
+  test_raids 42, test_raids_allsides 56, test_hostiles 30, test_big_map 123,
+  test_neutral_camps 58, test_wall_hold 22, test_walls 48, test_wall_archers_safe 20,
+  test_difficulty 49, test_construction 143. (No full gate after this one data change.)
+- **C2 builders:** materials come from the **nearest Storehouse that has them (the Keep if
+  none)**, and a site builds **only while its builder is working on it** ("Needs a builder"
+  otherwise).

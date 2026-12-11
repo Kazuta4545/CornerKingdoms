@@ -1,8 +1,8 @@
 {
   "info": "A northern hostile settlement for each town map. Parties use the town army navigation and target live neutral camps or the player Keep/Outpost.",
-  "faction": "Northbarrow Clan",
+  "faction": "Ironjaw Clan",
   "source": "north_burrow",
-  "unit": "burrowling",
+  "units": ["orc", "orc_archer", "orc"],
   "first_raid": 300,
   "interval": 150,
   "minimum_interval": 60,

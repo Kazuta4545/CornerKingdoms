@@ -24,9 +24,11 @@ extends RefCounted
 ##   4. MOOD         need scores x (1 - mood_weight x (1 - output multiplier)).
 ## `explain(e)` gives the numbers behind every pick.
 ##
-## Latch (`latch`, off by default): `tick()` does the same fill for newcomers
-## and newly opened slots, at most once every `latch_seconds`. Saved by
-## jobs.gd (key "auto" in the city's jobs data).
+## Latch (`latch`, the "Always" switch): `tick()` does the same fill for
+## newcomers and newly opened slots, at most once every `latch_seconds`. Saved by
+## jobs.gd (key "auto" in the city's jobs data). A new city starts with it ON in
+## the real game (Jamie, 2026-12-11; data "latch_on_new_game"); `-s` scripts start
+## it OFF unless they set `forced_start`, so the suites keep today's start.
 
 const DEFAULT_PATH := "res://data/auto_jobs.json"
 
@@ -49,6 +51,9 @@ var latch_seconds := 3.0
 var hold_back := false
 
 var latch := false              ## the "Always" switch
+## -1 = automatic (the real game: ON when the data says so; `-s` scripts: OFF),
+## 0 = a new city starts OFF, 1 = it starts ON (as the data says).
+static var forced_start := -1
 ## Optional: func(building type: Dictionary) -> bool, false = not a goal. The
 ## game sets it from the shop's unlocks (village.gd), so a building the shop
 ## does not offer yet is not saved up for. Unset = every building may be one.
@@ -74,6 +79,7 @@ func _init(path := DEFAULT_PATH) -> void:
 	full_fraction = float(d.get("full_fraction", full_fraction))
 	mood_weight = float(d.get("mood_weight", mood_weight))
 	latch_seconds = float(d.get("latch_seconds", latch_seconds))
+	latch = bool(d.get("latch_on_new_game", false)) and starts_on()
 	hold_back = bool(d.get("hold_back_when_food_short", hold_back))
 
 
@@ -370,6 +376,13 @@ func _storage_name(e: Economy) -> String:
 
 
 # --- Latch ---------------------------------------------------------------------
+
+## Whether a new city may start with the Always switch ON (see `forced_start`).
+static func starts_on() -> bool:
+	if forced_start >= 0:
+		return forced_start == 1
+	return Engine.get_main_loop().get_script() == null
+
 
 func set_latch(on: bool) -> void:
 	latch = on

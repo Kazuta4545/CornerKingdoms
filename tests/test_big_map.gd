@@ -15,7 +15,7 @@ extends "res://tests/test_base.gd"
 ##     (whose camps now only set their hall tiles), and after placements,
 ##     removals, a broken map object and a won camp
 ##   - raids: a revenge raid from a new-land cave carries its multiplier and
-##     reaches its target over negative tiles; a Northbarrow party crosses
+##     reaches its target over negative tiles; an Ironjaw party crosses
 ##     the big map
 ##   - 4x4 Storehouse piles on negative tiles
 ##   - Auto jobs (the People panel button) with every workplace on the new land
@@ -679,13 +679,13 @@ func _test_raids() -> void:
 			break
 	check(hit, "they reach the House over the new land and hit it")
 	check(not on_solid, "no raider ever stood on a solid tile")
-	# The Northbarrow Clan (North Burrow on the first map) sends a party across the big map.
+	# The Ironjaw Clan (the Black Crag on the first map) sends a party across the big map.
 	if main.raids.hostile.is_empty():
-		check(false, "the Northbarrow data is loaded")
+		check(false, "the Ironjaw data is loaded")
 		return
 	var sent: bool = main.raids.send_faction_party()
 	var party: Array = main.raids.raiders().filter(func(u): return str(u.raid_cave) == str(main.caves.raid_source.id))
-	check(sent and not party.is_empty(), "a Northbarrow party climbs out of the North Burrow (%d)" % party.size())
+	check(sent and not party.is_empty(), "an Ironjaw party climbs out of the Black Crag (%d)" % party.size())
 	if party.is_empty():
 		return
 	var target: Vector2 = Vector2(party[0].get("raid_pos", Vector2i.ZERO)) if party[0].has("raid_camp") else Vector2(main.model.get_building(int(party[0].raid)).origin)

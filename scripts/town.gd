@@ -20,6 +20,7 @@ const TreeGen := preload("res://scripts/tree_gen.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const ArmiesScript := preload("res://scripts/armies.gd")
 const FlagsViewScript := preload("res://scripts/flags_view.gd")
+const ConstructionScript := preload("res://scripts/construction.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
@@ -51,6 +52,9 @@ var camps: Node2D = null         ## camps.gd (village mode only)
 var impress: Impress = null      ## impress.gd (village mode only)
 var desires: Desires = null      ## desires.gd (village mode only)
 var banner: Node2D = null        ## desire_banner.gd: the flag beside the Keep (village mode only)
+## construction.gd (stage C1): placements become building sites (null when
+## construction is off, which is every older suite and sim).
+var construction: RefCounted = null
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -79,6 +83,11 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	if impress != null:
 		impress.foreign = territory.is_foreign   # camp land is not the player's
 	building_hp = BuildingHpScript.new(model, catalog)
+	if ConstructionScript.on():   # stage C1: a placement first stands as a site
+		construction = ConstructionScript.new()
+		construction.setup(model, catalog)
+		economy.construction = construction
+		building_hp.max_hook = construction.max_hp_for   # a site's HP is its target's, scaled
 
 	# Terrain first (lakes, caves), then everything that path-finds over it.
 	army = ArmyScript.new()
@@ -113,6 +122,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	view.barracks = barracks
 	armies.changed.connect(view.queue_redraw)   # the roof flags follow the flags
 	view.building_hp = building_hp
+	view.construction = construction   # stage C1: sites draw as dirt pads + a bar
 	view.yard_shares = main.yard_shares.bind(index)   # piles in the 4x4 Storehouse yards (village mode)
 	view.add_child(caves)
 	view.add_child(map_objects)
@@ -240,6 +250,9 @@ func setup_late() -> void:
 ## for every city, in the same order the single town always used).
 func tick(delta: float) -> void:
 	economy.tick(delta)
+	if construction != null:   # stage C1: sites build themselves up (one place: advance())
+		for built in construction.tick(delta):
+			_on_site_finished(built)
 	if view.carriers:   # real carrying: after the economy filled the buffers
 		view.carriers.tick(delta)
 	if desires:
@@ -258,6 +271,20 @@ func tick(delta: float) -> void:
 ## Status-line news from this city.
 func notify(text: String, seconds: float) -> void:
 	main.show_message(text, seconds)
+
+
+## A building site became its building (construction.gd): dust where it went
+## up and the news (the placement signals themselves have already fired).
+func _on_site_finished(built: Dictionary) -> void:
+	var info := model.get_building(int(built.get("id", 0)))
+	if info.is_empty():
+		return
+	var tile := float(GridViewScript.TILE)
+	var r := Rect2(Vector2(info.origin) * tile, Vector2(info.size) * tile)
+	if impacts != null:
+		impacts.spawn("builddust", r.get_center() + Vector2(0, r.size.y / 2.0 - 3))
+	var nm := str(catalog.get_type(str(built.get("target", ""))).get("name", built.get("target", "")))
+	notify("%s built!" % nm, main.MESSAGE_SECONDS)
 
 
 ## Enemy HP/damage multiplier for this city's army and every dungeon under it
@@ -289,11 +316,13 @@ func save_state() -> Dictionary:
 	var ids := all.keys()
 	ids.sort()
 	for id in ids:
+		if construction != null and construction.is_site_type(str(all[id].type)):
+			continue   # a site is saved with its progress under "construction", not as a building
 		buildings.append({"id": id, "type": all[id].type, "origin": all[id].origin})
 	var queues := {}
 	for id in barracks.queues:
 		queues[id] = barracks.queues[id].duplicate(true)
-	return {
+	var out := {
 		"map": map_id, "buildings": buildings, "next_building": model.next_id(),
 		"reserved": economy.reserved, "queues": queues, "army": army.save_state(),
 		"caves": caves.save_state(), "dungeons": dungeons.save_state(),
@@ -302,6 +331,9 @@ func save_state() -> Dictionary:
 		"objects": map_objects.save_state(),
 		"flags": armies.save_state(),
 	}.merged(_village_state())
+	if construction != null:   # save version 15: the sites, with how far each got
+		out["construction"] = construction.save_state(building_hp.state)
+	return out
 
 
 ## Village mode keys of this city (save version 4); {} without village mode.

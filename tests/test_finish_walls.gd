@@ -91,7 +91,7 @@ func _test_wall_toolbar() -> void:
 # --- gap 6b: the north raid clock starts with the Keep ------------------------
 
 func _test_raid_clock() -> void:
-	print("gap 6b: Northbarrow raids start after the Keep")
+	print("gap 6b: Ironjaw raids start after the Keep")
 	var main: Node = await prep("meadow")
 	var h: Dictionary = main.raids.hostile
 	check(float(h.get("first_raid", 0)) == 300.0 and float(h.get("interval", 0)) == 150.0,

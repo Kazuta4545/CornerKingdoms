@@ -1,0 +1,9 @@
+{
+  "info": "A placed building first stands as a building site (scripts/construction.gd) and becomes the building when its build time has passed: seconds = base_seconds + per_resource x the sum of its cost. Types in \"instant\", and types with no cost, place at once. Site max HP = max(site_hp_min, the target's hp x site_hp_fraction); raiders can hit a site, and a destroyed site refunds nothing. Demolishing a site gives back everything paid for it (stage C1 pays on placement). wall_batch is for stage C3 (walls laid down in one go); nothing reads it yet.",
+  "base_seconds": 4,
+  "per_resource": 0.5,
+  "instant": ["keep", "road", "pond", "wall", "stone_wall", "gate"],
+  "site_hp_fraction": 0.25,
+  "site_hp_min": 10,
+  "wall_batch": 6
+}

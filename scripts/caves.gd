@@ -25,7 +25,7 @@ var army: Node2D           ## army.gd
 var economy: Economy       ## optional: rewards go into its stockpile
 var caves: Array[Dictionary] = []
 var raid_source: Dictionary = {}       ## separate from cave-clear progress
-var enemy_kind := "burrowling"
+var enemy_kind := "zombie"
 var wave_delay := 3.0
 var keep_clearance := 2.0
 var _tex: Dictionary = {}
@@ -61,7 +61,7 @@ func setup(p_model: GridModel, p_army: Node2D, p_economy: Economy, path := DEFAU
 				for dx in 2:
 					model.set_terrain(source_tile + Vector2i(dx, dy), "cave")
 			raid_source = {"id": str(source_cfg.get("id", "north_burrow")),
-				"name": str(source_cfg.get("name", "North Burrow")), "tile": source_tile,
+				"name": str(source_cfg.get("name", "Black Crag")), "tile": source_tile,
 				"center": Vector2(source_tile) + Vector2.ONE,
 				"keep_clearance": float(source_cfg.get("keep_clearance", 5.0))}
 	for f in ["cave", "cave_cleared"]:

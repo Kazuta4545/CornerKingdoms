@@ -1,6 +1,6 @@
 {
-  "enemy": "burrowling",
+  "enemy": "zombie",
   "wave_delay": 3.0,
   "keep_clearance": 2,
-  "raid_source": { "id": "north_burrow", "name": "North Burrow", "keep_clearance": 5 }
+  "raid_source": { "id": "north_burrow", "name": "Black Crag", "keep_clearance": 5 }
 }
