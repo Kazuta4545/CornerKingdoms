@@ -217,8 +217,8 @@ func _test_archer_no_route() -> void:
 
 # --- raids -------------------------------------------------------------------------
 
-## The clan's parties: a party of 3 is two Orc Warriors and an Orc Archer, a
-## party of 1 is one Orc Warrior (raider i is units[i % 3]).
+## The clan's parties: a party of 3 is two Orc Warriors and an Orc Archer, 2 is
+## a warrior and an archer, 1 is one Orc Warrior (raider i is units[i % 3]).
 func _test_raid_mix() -> void:
 	Village.forced = 1
 	MapCatalog.pending_new = "meadow"
@@ -246,9 +246,15 @@ func _test_raid_mix() -> void:
 	var three: Array = main.raids.raiders().filter(func(u): return not u.has("raid_from_cave"))
 	three.sort_custom(func(a, b): return int(a.uid) < int(b.uid))
 	var kinds := _kinds(three)
-	check(kinds == ["orc", "orc", "orc_archer"], "a party of 3 is two orc and one orc_archer (%s)" % str(kinds))
+	# Order changed on purpose (Jamie, 2026-12-11): the archer is second, so the
+	# opening 2-raider party is a warrior and an archer; 3 is still two and one.
+	check(kinds == ["orc", "orc_archer", "orc"], "a party of 3 is two orc and one orc_archer (%s)" % str(kinds))
 	for u in three:
 		main.army.remove_unit(u)
+	check(main.raids.faction_party_kinds(2) == ["orc", "orc_archer"],
+		"the opening party of 2 is a warrior and an archer (%s)" % str(main.raids.faction_party_kinds(2)))
+	check(main.raids.faction_party_kinds(6).count("orc") == 4 and main.raids.faction_party_kinds(6).count("orc_archer") == 2,
+		"a party of 6 is still 2 warriors to 1 archer (%s)" % str(main.raids.faction_party_kinds(6)))
 
 	BotsScript.set_level("beginner")
 	main.raids.faction_state.stage = 0

@@ -353,8 +353,9 @@ func pick_faction_target() -> Dictionary:
 
 
 ## The unit kinds a party of `n` raiders is made of, in order: raider `i` is
-## `units[i % size]` of the settlement's data (`["orc", "orc", "orc_archer"]`,
-## so 3 is two warriors and an archer and 1 is a warrior). A settlement that
+## `units[i % size]` of the settlement's data (`["orc", "orc_archer", "orc"]`:
+## 1 is a warrior, 2 a warrior and an archer (Jamie, 2026-12-11: the first raid
+## already has an archer), 3 two warriors and an archer). A settlement that
 ## names only the older single `unit` key sends that kind for every raider.
 func faction_party_kinds(n: int) -> Array:
 	var out: Array = []

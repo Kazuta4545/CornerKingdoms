@@ -5466,3 +5466,20 @@ Jamie's OK).
 - **Not verified:** E2 and C1 on the phone layout and on the web build; a real raid walking to
   a building site in a real window; north_raid_sim after E2; the job filler starting ON in a
   real new game (the suite checks it, no window run).
+
+
+### Jamie's answers after the review (2026-12-11)
+
+- **Merge and push**: yes (E1 sprites, E2, C1, the job filler, notes, and Hermes's `aef6594`
+  gate runner that was on local `main`).
+- **First raid: warrior + archer.** `hostile_settlements.json` `units` is now
+  `["orc", "orc_archer", "orc"]`: 1 raider = a warrior, 2 = a warrior and an archer, 3 = two
+  warriors and an archer, 6 = 4 and 2 (still 2:1). The one check that pinned the old order
+  (`test_enemies` "a party of 3") now expects the new order, on purpose; 2 new checks (a party of
+  2, a party of 6). Suites after the change, all 0 failed / 0 script errors: test_enemies 141,
+  test_raids 42, test_raids_allsides 56, test_hostiles 30, test_big_map 123,
+  test_neutral_camps 58, test_wall_hold 22, test_walls 48, test_wall_archers_safe 20,
+  test_difficulty 49, test_construction 143. (No full gate after this one data change.)
+- **C2 builders:** materials come from the **nearest Storehouse that has them (the Keep if
+  none)**, and a site builds **only while its builder is working on it** ("Needs a builder"
+  otherwise).
