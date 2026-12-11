@@ -38,26 +38,26 @@
     ],
     "units": {
       "camp_melee": {
-        "name": "Camp Spear",
+        "name": "Orc Guard",
         "side": "neutral",
         "hp": 12,
-        "damage": 3,
+        "damage": 4,
         "range": 1.5,
-        "cooldown": 1.1,
-        "speed": 16,
+        "cooldown": 1.4,
+        "speed": 18,
         "aggro": 4.0,
-        "sprite": "camp_melee"
+        "sprite": "orc"
       },
       "camp_ranged": {
-        "name": "Camp Slinger",
+        "name": "Orc Lookout",
         "side": "neutral",
         "hp": 8,
-        "damage": 2,
+        "damage": 3,
         "range": 4.5,
-        "cooldown": 1.5,
-        "speed": 16,
+        "cooldown": 1.8,
+        "speed": 18,
         "aggro": 5.5,
-        "sprite": "camp_ranged",
+        "sprite": "orc_archer",
         "projectile": "arrow",
         "projectile_speed": 100
       }

@@ -205,9 +205,11 @@ func _test_hit() -> void:
 func _test_scaling() -> void:
 	var g: Dictionary = camps().guards(first())[0]
 	var base := int(g.base_hp)
+	var melee: Dictionary = camps().guards(first()).filter(func(u): return u.kind == "camp_melee")[0]
+	check(main.army.damage_of(melee) == 4, "an Orc Guard hits for its data's 4 (%d)" % main.army.damage_of(melee))
 	main.set_difficulty(150)
 	check(g.max_hp == roundi(base * 1.5), "difficulty scales guard HP")
-	check(main.army.damage_of(g) == roundi(3 * 1.5) or g.kind == "camp_ranged", "and their damage")
+	check(main.army.damage_of(melee) == 6, "and their damage: 4 x 1.5 = %d" % main.army.damage_of(melee))
 	main.set_difficulty(100)
 	check(g.max_hp == base, "back to normal")
 

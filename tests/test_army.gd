@@ -334,9 +334,9 @@ func test_hp_text(main: Node) -> void:
 	var whole := true
 	for id in army.defs:
 		var d: Dictionary = army.defs[id]
-		if int(d.hp) < 6 or int(d.hp) > 15 or int(d.damage) != float(d.damage):
+		if int(d.hp) < 6 or int(d.hp) > 20 or int(d.damage) != float(d.damage):
 			whole = false
-	check(whole, "every unit has a small whole-number HP (6-15) and whole damage")
+	check(whole, "every unit has a small whole-number HP (6-20) and whole damage")
 	check(army.text_width("10/10") == 19, "\"10/10\" is 19 px wide in the 3x5 digit font")
 	# Text only on selected, hovered or hurt units; the bar is on everyone.
 	var full: Dictionary = army.spawn("melee", army.free_tiles_near(Vector2i(30, 46), 1)[0])

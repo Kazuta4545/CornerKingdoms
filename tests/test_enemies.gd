@@ -29,10 +29,13 @@ func _initialize() -> void:
 	village_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/village.json"))
 	dungeon_data = JSON.parse_string(FileAccess.get_file_as_string("res://data/dungeons.json"))
 	_test_new_defs()
+	_test_camp_data()
+	_test_skeleton_data()
 	await _test_archer_wall()
 	await _test_archer_soldier()
 	await _test_archer_no_route()
 	await _test_raid_mix()
+	await _test_live_cave_and_camp()
 	BotsScript.set_level("intermediate")
 	finish("enemy overhaul tests")
 
@@ -123,6 +126,25 @@ func _test_new_defs() -> void:
 		"the Burrowling def stays as a stand-in, with a note saying so")
 
 
+# --- the camp guards and the skeletons ----------------------------------------------
+
+func _test_camp_data() -> void:
+	var units: Dictionary = village_data.camps.units
+	same("camp_melee", units.get("camp_melee", {}), {"name": "Orc Guard", "side": "neutral",
+		"sprite": "orc", "hp": 12, "damage": 4, "cooldown": 1.4, "speed": 18, "range": 1.5, "aggro": 4.0})
+	same("camp_ranged", units.get("camp_ranged", {}), {"name": "Orc Lookout", "side": "neutral",
+		"sprite": "orc_archer", "hp": 8, "damage": 3, "cooldown": 1.8, "speed": 18, "range": 4.5,
+		"aggro": 5.5, "projectile": "arrow", "projectile_speed": 100})
+
+
+func _test_skeleton_data() -> void:
+	var d: Dictionary = dungeon_data.units
+	same("Skeleton", d.get("skeleton", {}), {"name": "Skeleton", "hp": 7, "damage": 2, "range": 1.5,
+		"cooldown": 1.0, "speed": 26, "aggro": 4.5, "sprite": "skeleton"})
+	same("Bone Caller", d.get("skeleton_mage", {}), {"name": "Bone Caller", "hp": 6, "damage": 2,
+		"range": 4.5, "min_range": 2.5, "cooldown": 1.6, "speed": 22, "aggro": 5.5, "sprite": "skelmage"})
+
+
 # --- the archer raider --------------------------------------------------------------
 
 ## The archer shoots a soldier from 4.5 tiles, but a building or a wall only
@@ -198,6 +220,8 @@ func _test_raid_mix() -> void:
 		"the clan is the Ironjaw Clan (%s)" % str(main.raids.hostile.get("faction", "")))
 	check(main.raids.faction_state.name == "Ironjaw Clan",
 		"and the running faction says so (%s)" % main.raids.faction_state.name)
+	check(str(main.caves.raid_source.get("name", "")) == "Black Crag",
+		"it comes from the Black Crag (%s)" % str(main.caves.raid_source.get("name", "")))
 
 	BotsScript.set_level("intermediate")
 	main.raids.faction_state.stage = 1
@@ -227,6 +251,43 @@ func _test_raid_mix() -> void:
 		"a settlement that names only `unit` still sends that kind (%s)" % str(main.raids.faction_party_kinds(2)))
 	main.raids.hostile = saved
 	BotsScript.set_level("intermediate")
+	main.free()
+	Village.forced = -1
+	await frames(2)
+
+
+# --- the live game ------------------------------------------------------------------
+
+## A fresh cave's wave is Zombies; a neutral camp's guards are orcs.
+func _test_live_cave_and_camp() -> void:
+	Village.forced = 1
+	MapCatalog.pending_new = "meadow"
+	var main: Node = await new_main()
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	main.raids.set_process(false)
+	main.dungeons.set_process(false)
+	main.caves.tick(0.0)
+	var guards: Array = main.army.enemies().filter(func(u): return str(u.cave) != "")
+	check(not guards.is_empty(), "a fresh cave spawns its first wave")
+	check(guards.all(func(u): return str(u.kind) == "zombie"),
+		"cave guards are Zombies (%s)" % str(_kinds(guards)))
+	check(guards.all(func(u): return str(main.army.def_of(u).sprite) == "zombie"), "and draw the zombie sprite")
+
+	var camps = main.town.camps
+	check(not camps.camps.is_empty(), "the map has a neutral camp")
+	if not camps.camps.is_empty():
+		var g: Array = camps.guards(camps.camps[0])
+		var melee: Array = g.filter(func(u): return str(u.kind) == "camp_melee")
+		var ranged: Array = g.filter(func(u): return str(u.kind) == "camp_ranged")
+		check(melee.size() == 3 and ranged.size() == 3,
+			"3 + 3 orc guards hold it (%d/%d)" % [melee.size(), ranged.size()])
+		check(melee.all(func(u): return str(main.army.def_of(u).sprite) == "orc"), "the melee guards are orcs")
+		check(ranged.all(func(u): return str(main.army.def_of(u).sprite) == "orc_archer"),
+			"the ranged guards are orc archers")
+		check(melee.all(func(u): return int(u.max_hp) == 12) and ranged.all(func(u): return int(u.max_hp) == 8),
+			"at 12 and 8 HP (%s)" % str(g.map(func(u): return int(u.max_hp))))
 	main.free()
 	Village.forced = -1
 	await frames(2)

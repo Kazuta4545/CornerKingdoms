@@ -4995,3 +4995,41 @@ reproduced exactly.
   test_raids_allsides 56, test_bots 34, test_big_map 123, test_finish_walls 16,
   test_neutral_camps 57, test_tech_tree 125, test_impress 104, test_review 46,
   test_wall_hold 22, test_maps 32, all 0 failed.
+
+### Step 4: zombies guard the caves, orcs hold the camps, skeletons are quick
+
+- `data/caves.json`: `"enemy"` burrowling -> zombie; `raid_source.name`
+  "North Burrow" -> "Black Crag" (id `north_burrow` kept: saves use it).
+  `caves.gd`'s code fallbacks follow (zombie, "Black Crag").
+- `data/village.json` camps (ids kept: saves use them): `camp_melee`
+  "Camp Spear" 3 dmg / 1.1 s / speed 16 / sprite `camp_melee` -> "Orc Guard"
+  4 dmg / 1.4 s / speed 18 / sprite `orc` (HP 12, range 1.5, aggro 4.0, side
+  neutral unchanged); `camp_ranged` "Camp Slinger" 2 dmg / 1.5 s / speed 16 /
+  sprite `camp_ranged` -> "Orc Lookout" 3 dmg / 1.8 s / speed 18 / sprite
+  `orc_archer` (HP 8, range 4.5, aggro 5.5, arrow at 100, side neutral
+  unchanged).
+- `data/dungeons.json`: Skeleton 10 HP / 1.2 s / speed 20 -> 7 / 1.0 / 26;
+  Bone Caller 8 / 1.8 / 18 -> 6 / 1.6 / 22. Damage, range, min_range, aggro
+  unchanged; the per-level scaling is untouched.
+- `tests/test_difficulty.gd` follows the cave guard now being a Zombie: the
+  whole suite was written around a 10 HP / 2 damage enemy, so the numbers
+  became 18 HP / 2 damage (100 %), 27/36 HP at 150 %/200 %, 9 HP at 50 %,
+  14 at 75 %, and the hurt values were chosen even so the shares stay whole
+  (12/18 -> 18/27, 4/18 -> 6/27). No rule changed, only the unit's numbers.
+- `tests/test_neutral_camps.gd _test_scaling`: the old check
+  `damage_of(g) == roundi(3 * 1.5) or g.kind == "camp_ranged"` pinned the
+  Spear's 3 damage (and passed on the ranged branch by luck). It now pins an
+  Orc Guard: 4 damage at 100 %, 4 x 1.5 = 6 at 150 %.
+- `tests/test_dungeon.gd`: the sanity range "skeleton HP in 8-12" -> "6-12"
+  (the design makes the Skeleton 7 HP).
+- `tests/test_army.gd`: the sanity range "small whole-number HP (6-15)" ->
+  "(6-20)" (the Zombie is 18 HP).
+- `tests/test_enemies.gd`: the camp guards' data and numbers, the skeleton and
+  Bone Caller numbers, the Black Crag name, and the live game (a fresh cave's
+  wave is Zombies; a camp's 3 + 3 guards are orcs / orc archers at 12 and
+  8 HP). 99 checks.
+- Suites: test_enemies 99/0, test_difficulty 49, test_neutral_camps 58,
+  test_dungeon 155, test_new_land 36, test_sfx 159, test_army 77,
+  test_research 56, test_auto_defend 11, test_soldier_levels 55, test_maps 32,
+  test_big_map 123, test_review 46, test_hostiles 30, test_tech_tree 125,
+  test_wall_hold 22, test_impress 104, test_raids 42, all 0 failed.
