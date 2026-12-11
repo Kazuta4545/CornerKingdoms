@@ -154,6 +154,15 @@ func count() -> int:
 	return sites.size()
 
 
+## Sites going up that will become `target_id` (a unique type counts them).
+func count_target(target_id: String) -> int:
+	var n := 0
+	for id in sites:
+		if str(sites[id].target) == target_id:
+			n += 1
+	return n
+
+
 ## The type a site is going to become ({} when `id` is not a site).
 func target_type(id: int) -> Dictionary:
 	var rec: Dictionary = sites.get(id, {})
@@ -246,15 +255,29 @@ func _on_removed(id: int, _info: Dictionary) -> void:
 ## Sites are not in the saved buildings list (town.save_state leaves them out),
 ## so a load gives them new building ids: nothing outside this file refers to a
 ## site's id, and a mid-build save keeps its progress.
-func save_state() -> Array:
+## `hp_state`: building_hp.gd's state, so a hurt site keeps its HP across a load.
+func save_state(hp_state: Dictionary = {}) -> Array:
 	var out: Array = []
 	var ids := sites.keys()
 	ids.sort()
 	for id in ids:
 		var r: Dictionary = sites[id]
-		out.append({"target": str(r.target), "origin": r.origin, "size": r.size,
-			"done": float(r.done), "need": float(r.need), "paid": r.paid.duplicate()})
+		var e := {"target": str(r.target), "origin": r.origin, "size": r.size,
+			"done": float(r.done), "need": float(r.need), "paid": r.paid.duplicate()}
+		if hp_state.has(id):
+			e["hp"] = int(hp_state[id].hp)
+		out.append(e)
 	return out
+
+
+## After building_hp.load_state: a saved site's HP back on its new id (a site is
+## placed again on load with a new id, so building_hp's own save can't find it).
+func restore_hp(hp: RefCounted) -> void:
+	for id in sites:
+		var r: Dictionary = sites[id]
+		if r.has("hp") and hp.state.has(id):
+			hp.state[id].hp = clampi(int(r.hp), 1, int(hp.state[id].max))
+
 
 
 ## Puts the saved sites back (apply_save calls it once the buildings stand). A
@@ -278,6 +301,8 @@ func load_state(list: Array) -> void:
 			"done": float(e.get("done", 0.0)),
 			"need": float(e.get("need", seconds_for(catalog.get_type(target)))),
 			"paid": paid.duplicate() if paid is Dictionary else {}}
+		if e.has("hp"):
+			rec["hp"] = int(e.hp)
 		var id := model.next_id()
 		sites[id] = rec   # before the place (building_hp's max_hp_for)
 		if model.place(SITE_TYPE, origin, size) == GridModel.NO_BUILDING:

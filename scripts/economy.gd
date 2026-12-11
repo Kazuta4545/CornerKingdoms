@@ -209,8 +209,9 @@ func check_place(type: Dictionary, origin: Vector2i) -> String:
 		var wow: String = impress_lock.call(type)
 		if wow != "":
 			return wow
-	if type.get("unique", false) and model.count_by_type(type.id) > 0:
-		return "Only one %s" % type.name
+	if type.get("unique", false) and (model.count_by_type(type.id) > 0
+			or (construction != null and construction.count_target(str(type.id)) > 0)):
+		return "Only one %s" % type.name   # a site going up counts too
 	if territory:
 		var why := territory.check(type, origin)
 		if why != "":

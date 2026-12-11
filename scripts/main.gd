@@ -1094,6 +1094,8 @@ func apply_save(s: Dictionary) -> void:
 	impacts.loading = false
 	research.load_state(s.get("research", {}))      # tech effects first (building max HP)
 	building_hp.load_state(s.get("building_hp", {}))
+	if town.construction != null:   # a hurt site keeps its HP (it has a new id now)
+		town.construction.restore_hp(building_hp)
 	for id in s.stock:
 		if economy.resources.stock.has(id):
 			economy.resources.stock[id] = float(s.stock[id])

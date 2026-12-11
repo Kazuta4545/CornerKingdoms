@@ -332,7 +332,7 @@ func save_state() -> Dictionary:
 		"flags": armies.save_state(),
 	}.merged(_village_state())
 	if construction != null:   # save version 15: the sites, with how far each got
-		out["construction"] = construction.save_state()
+		out["construction"] = construction.save_state(building_hp.state)
 	return out
 
 

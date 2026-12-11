@@ -373,6 +373,8 @@ static func _construction_ok(list) -> bool:
 			return false
 		if not e.get("paid", {}).values().all(func(v): return _num(v)):
 			return false
+		if e.has("hp") and not _num(e.hp):
+			return false
 	return true
 
 

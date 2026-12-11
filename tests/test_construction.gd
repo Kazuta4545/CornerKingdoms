@@ -283,6 +283,15 @@ func _test_rules() -> void:
 	check(place("house", h) == "" and is_site(h), "House site placed")
 	check(m.territory.sources().size() == sources_before, "a House site is no influence source")
 	check(m.catalog.count_built(m.model, "house") == houses_before, "quests/goals: no new House yet")
+	# A unique type counts a site going up (Claude's review: two Research sites
+	# could both be placed and both finish).
+	var uniq: Dictionary = m.catalog.get_type("house").duplicate(true)
+	uniq["unique"] = true
+	var h2 := spot(Vector2i(2, 2))
+	check(e.check_place(uniq, h2) == "Only one House",
+		"a unique type with a site going up: '%s'" % e.check_place(uniq, h2))
+	check(m.town.construction.count_target("house") == 1 and m.town.construction.count_target("farm") == 0,
+		"count_target counts sites by what they will become")
 
 
 # --- A site's HP, the raiders, and its death ---------------------------------
@@ -357,8 +366,10 @@ func _test_save() -> void:
 	var at := spot(Vector2i(2, 2))
 	check(place("house", at) == "", "House site placed")
 	run(5.0)
+	m.building_hp.damage(m.model.building_at(at), 4)   # 10 -> 6: a hurt site
 	var state: Dictionary = m.collect_state()
 	check(state.has("construction"), "the state carries \"construction\"")
+	check(int(state.construction[0].get("hp", -1)) == 6, "the site's HP is saved (%s)" % str(state.construction[0].get("hp")))
 	check(state.construction.size() == 1, "one site in it")
 	check(state.construction[0].target == "house" and state.construction[0].origin == at
 		and state.construction[0].size == Vector2i(2, 2), "its target, origin and size")
@@ -379,6 +390,7 @@ func _test_save() -> void:
 	check(absf(float(fresh.town.construction.record_of(nid).done) - 5.0) < 0.001,
 		"its 5 s are kept (%.2f)" % float(fresh.town.construction.record_of(nid).done))
 	check(fresh.building_hp.max_of(nid) == 10, "with its 10 HP")
+	check(fresh.building_hp.hp_of(nid) == 6, "and still hurt: %d/10" % fresh.building_hp.hp_of(nid))
 	check(fresh.economy.building_status(nid) == "House: building 43%",
 		"the info line follows: %s" % fresh.economy.building_status(nid))
 	var t := 0.0

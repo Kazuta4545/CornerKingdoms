@@ -5008,6 +5008,7 @@ instant (0 s): keep, road, pond, wall, stone_wall, gate — and any type with an
 - **Known, on purpose:** a site's own HP is not saved (a site saved at 4/10 loads at 10/10 — its
   progress and its paid cost are kept). And because the build limits only see finished buildings,
   two Research *sites* can stand at once and both finish (the design's wording, point 4).
+  **Both changed in Claude's review (2026-12-11), see below.**
 - **Tests:** `tests/test_construction.gd`, **139 passed, 0 failed**: the data and every build time;
   a House site (2x2, 15W paid at once, no population, still a site at 11.0 s, the House and its 4
   places at 11.5 s, the normal `building_placed`, build dust, 40 HP after); keep/road/pond/wall/
@@ -5044,8 +5045,18 @@ instant (0 s): keep, road, pond, wall, stone_wall, gate — and any type with an
 
 - Push the Expert change, the font, the shading and the unit flip fix to `main`?
 - Keep Pixelify Sans with its 5/S and Z/2 look-alikes?
-- Construction C1: a type that is `unique` (Research, Monument) can be placed twice as SITES, and
-  both finish — the build limit only sees finished buildings (the stage's point 4). Leave it, or
-  should a site of a unique type count for the limit?
-- Construction C1: a site's own HP is not saved (progress, target and cost are). Worth saving in
-  C2, or never?
+- (Answered in Claude's review: a unique type's site now counts for "Only one ...", and a site's
+  HP is saved. See "C1 review fixes" below.)
+
+
+## Construction C1: Claude's review fixes (2026-12-11)
+
+- **A unique type counts its site.** `economy.check_place()`: "Only one Research" now also when a
+  Research *site* is going up (`construction.count_target(id)`). Before, two Research sites could
+  both be placed and both finish, a second Research hall, which the game never allows.
+- **A site's HP is saved.** `construction.save_state(building_hp.state)` writes `"hp"` per site;
+  `main.apply_save` calls `construction.restore_hp(building_hp)` after `building_hp.load_state`
+  (a site gets a new id on load, so building_hp's own save can't find it). `_construction_ok`
+  checks the optional `"hp"` is a number. No version change: v15 is new on this branch.
+- `tests/test_construction.gd`: 4 new checks, **143 passed, 0 failed**. `test_save` 60/0,
+  `test_save_v8` 187/0, `test_building_hp` 45/0.
