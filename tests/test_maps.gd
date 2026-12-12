@@ -33,6 +33,18 @@ func _test_catalog() -> void:
 	for b in ["meadow", "tundra", "volcanic"]:
 		check(biomes.has(b), "a %s map exists" % b)
 	check(biomes.size() == 3, "%d different biomes" % biomes.size())
+	# Jamie (2026-12-12): on every played map the caves get harder left to right,
+	# the leftmost the easiest, the rightmost the hardest (enemies over all waves).
+	var unsorted := []
+	for id in ids:
+		var caves: Array = MapCatalog.load_map(id).get("caves", []).duplicate()
+		caves.sort_custom(func(a, b): return int(a.tile[0]) < int(b.tile[0]))
+		var sizes: Array = caves.map(func(c): return Array(c.waves).reduce(func(s, w): return s + int(w), 0))
+		for i in range(1, sizes.size()):
+			if sizes[i] <= sizes[i - 1]:
+				unsorted.append("%s %s" % [id, str(sizes)])
+				break
+	check(unsorted.is_empty(), "caves get harder left to right on every map %s" % str(unsorted))
 	var missing := []
 	for b in biomes:
 		if b == "meadow":

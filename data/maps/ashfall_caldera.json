@@ -51,8 +51,8 @@
       "id": "cinder",
       "name": "Cinder Mouth",
       "tile": [
-        5,
-        4
+        43,
+        3
       ],
       "waves": [
         4,
@@ -115,8 +115,8 @@
       "id": "magma",
       "name": "Magma Hollow",
       "tile": [
-        43,
-        3
+        5,
+        4
       ],
       "waves": [
         3,
