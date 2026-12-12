@@ -6033,3 +6033,9 @@ Tree density is **not** applied: Jamie has not picked 3/3, 2/3 or 1/3 yet (sheet
 - **Gate: 96 suites, 6,595 passed, 1 failed.** The one red was `test_army_group_route`'s
   wall-clock limit: 67.21 ms against 60 under the gate's load. Rerun alone three times it took
   51.4-52.3 ms, and 50.1-51.3 ms on the stage 5 tree: load, not a change. No `SCRIPT ERROR`.
+- Web: game `fc3e65e`, pck **1,622,832 B**, sha256 `0df2abe6...128faf2a1d`; headless Chromium on the
+  local copy: 0 console errors, Start game, a Keep placed and drawn. Site `247eb16`; the
+  **served** pck matched.
+- Stage 7 prep: `WOLF_CREATURE_PLAN.md` rewritten to the simple wolf (`a863f92`); three original
+  wolf looks sent to Jamie (`screenshots/alive_s7_wolf_looks.png`: A Grey Elder, B Night Pelt,
+  C Frost Warden, drawn with the palette and the unit finish). A is used until he picks.
