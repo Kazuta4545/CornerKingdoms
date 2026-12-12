@@ -133,20 +133,29 @@ the nearest, and on two maps that is a 3-wave cave:
 
 - meadow: Rootdeep Den [3,4,5] 35.1 tiles, Ember Pit [4,5,5] 38.6, Mossy Hollow [3,4] 40.2
 - glacier_teeth: Fang Hollow [3,4] 38.5, Berg Den [4,4,5] 38.5 (passes: the 2-wave cave ties)
-- ashfall_caldera: Smoke Vent [3,4,5] 37.3, Slag Pit [4,4,5] 37.4, Cinder Mouth [4,5,5] 40.7,
-  Magma Hollow [3,4] 41.6
+- ashfall_caldera (before `af99a67`): Smoke Vent [3,4,5] 37.3, Slag Pit [4,4,5] 37.4,
+  Cinder Mouth [4,5,5] 40.7, Magma Hollow [3,4] 41.6
 
-`map_sim` passes exactly where the nearest cave has 2 waves. The fix is data and Jamie's
-design call (put the 2-wave cave nearest the start, or retune the middle cave's waves),
-not a looser sim. Also noted, older than the taller map: `impress_sim`'s 5th and 6th
+`map_sim` passes exactly where the nearest cave has 2 waves.
+
+**Jamie's rule (2026-12-12): caves get harder left to right** — the leftmost the easiest,
+the rightmost the hardest (`test_maps` checks it: enemies over all waves, strictly rising by
+tile x). Meadow (7, 12, 14) and Glacier (7, 13) already did; Ashfall was 14, 12, 13, 7, so
+`af99a67` swapped Cinder Mouth and Magma Hollow (each keeps its waves, reward and dungeon):
+now Magma Hollow [5,4] 7, Smoke Vent 12, Slag Pit 13, Cinder Mouth [43,3] 14. Live in the
+web build (game `af99a67`). The sims still walk to the **nearest** cave, the 3-wave middle
+one on meadow and ashfall, so they stay red; whether they should go to the leftmost
+(easiest) cave instead is the open question for Jamie. Do not loosen them without his word. Also noted, older than the taller map: `impress_sim`'s 5th and 6th
 "later" buildings (House, Manor) never fit ("Outside influence", one cell 0.5 tiles out),
 on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run here).
 
 ## Next, in order
 
-0. **The pacing pass**: decide which cave is nearest the start on meadow and ashfall (see
-   the sims above), then retune with `map_sim`, `balance_sim --village` and `impress_sim`
-   as the measure. Ease in early, overwhelm late.
+0. **The pacing pass**: the caves now get harder left to right (above). Open: should the
+   sims (`map_sim`, `balance_sim --village`, `impress_sim`) send the first army to the
+   leftmost cave? Then retune with them as the measure. Ease in early, overwhelm late.
+   `tools/make_maps.py` is the old 48 x 40 writer for 20 maps: running it would overwrite
+   the 48 x 64 maps (the JSON in `data/maps/` is the source now).
 1. **Stage 5 of the settlements plan** — a won camp hands its buildings to the player instead of
    deleting them (`camps.gd`, `town.gd`, `tests/test_neutral_camps.gd`). Then stage 6 (tuning + an
    ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.

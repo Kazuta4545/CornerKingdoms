@@ -14,11 +14,14 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
 
 ## Where things stand (verified by hash, not memory)
 
-- `main` is `808db60` (2026-12-12 check: `origin/main` matches, tree clean). The passover
-  integration branch is **already merged**. `claude/catchup-nb53s3` adds two commits not on
-  `main` yet: `4f3b7bc` (four C2 `.uid` files) and `35934e2` (four sims join the fixture shift).
-- Live web build (2026-12-12): game `6e1aee9`, pck **1,557,024 B**, sha256 `a9056665416a80d9…`,
-  served by `corner-kingdoms-site` and byte-identical to its `public/game/index.pck`.
+- `main` is `af99a67` (2026-12-12): the catch-up branch landed (`4f3b7bc` C2 `.uid` files,
+  `35934e2` four sims join the fixture shift, `bbbc36a` docs) and then the cave rule
+  (`af99a67`). Gate on `af99a67`: **91 suites, 6,274 passed, 0 failed**.
+- Live web build (2026-12-12): game `af99a67`, pck **1,557,024 B**, sha256 `96de0377d89c1b61…`,
+  served by `corner-kingdoms-site` (`582b110`) and byte-identical to its `public/game/index.pck`.
+  Exported in a cloud container with `--export-pack "Web"` (no templates needed); a re-export
+  of `6e1aee9` there differs from the Windows one only in `.godot/uid_cache.bin`,
+  `global_script_class_cache.cfg` and the exported `main.scn` (machine caches, same sizes).
 - `construction-c2` (builders) and `daynight-d1` (the ten-minute cycle) are **MERGED into
   `main`** at `6e1aee9`, and the web build carrying both is live (pck 1,557,024 B /
   `A9056665416A80D9`).
@@ -50,11 +53,15 @@ The cause: the cave nearest the start `[24,40]` is the one straight north, and o
 nearest was the 2-wave Mossy Hollow, cleared with 0 lost. `map_sim` passes exactly where the
 nearest cave has 2 waves (glacier's Fang Hollow).
 
+Jamie's rule (2026-12-12): **caves get harder left to right** (`test_maps` checks it; Ashfall
+swapped two caves in `af99a67`). So the easy cave is the leftmost, a few tiles farther than the
+middle one. Open question for Jamie: should the sims send the first army to the leftmost cave
+instead of the nearest? Until he says, they stay red.
+
 This is Jamie's stated goal: **ease the player in, then overwhelm them late**. Fix it with
 data (which cave sits nearest the start, cave waves in `data/maps/*.json`, then
 `data/bots.json`, `data/hostile_settlements.json`, raid timings, `raid_side_distance`) and
-the settlement build pace, not by loosening an expectation. Which cave is the first one is a
-design call: ask Jamie.
+the settlement build pace, not by loosening an expectation.
 
 ## Running the gate in a cloud container
 

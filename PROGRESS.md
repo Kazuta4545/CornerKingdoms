@@ -5741,3 +5741,32 @@ Verified from a cloud container (Godot 4.7.2 Linux, fresh `--import`), no gamepl
   and design (Jamie), not a sim to loosen.
 - Not run: `tests/grow_shot.gd` (still checks 168 x 140), any shot script, the web build (no
   gameplay change), a real window.
+
+## Caves get harder left to right; the catch-up lands (2026-12-12, Claude, cloud)
+
+- Jamie: "yes" to landing `claude/catchup-nb53s3`: gate on its tip `bbbc36a` was 91 suites,
+  6273 passed, 0 failed, every rc 0, no SCRIPT ERROR; `main` fast-forwarded to it.
+- Jamie: "Scale difficulty left to right, left easiest, right hardest." `test_maps` now checks
+  it on the three played maps (enemies over all waves, strictly rising by tile x); red first on
+  `ashfall_caldera [14, 12, 13, 7]`. `af99a67` swaps the tiles of Cinder Mouth (4,5,5) and
+  Magma Hollow (3,4): [5,4] <-> [43,3]; each keeps its waves, reward and dungeon. Now 7, 12,
+  13, 14. Meadow (7, 12, 14) and Glacier Teeth (7, 13) already followed the rule.
+- Gate on `af99a67`: 91 suites, 6274 passed, 0 failed (`test_maps` 33/0). `test_save_v2` was
+  40/2 in a 3-at-a-time run (its v1-save checks read the shared `user://` save another suite had
+  written); alone 42/0, 3 runs out of 3.
+- `map_sim` unchanged (meadow and ashfall FAIL, glacier PASS): the sims walk to the nearest cave,
+  the 3-wave middle one. Whether they should take the leftmost instead is Jamie's call.
+- Web: `--export-pack "Web"` in the cloud container (no export templates needed): pck
+  1,557,024 B (same size: the edit swaps "5" and "43"), sha256 `96de0377...a59e1d4`;
+  `index.html` unchanged. Inside the pck, against a re-export of `6e1aee9` made the same way,
+  only `data/maps/ashfall_caldera.json` and the exported `main.scn` differ; that re-export
+  differs from the served Windows build only in `.godot/uid_cache.bin`,
+  `global_script_class_cache.cfg` and `main.scn` (machine caches, same sizes). Headless
+  Chromium on the new pck: 0 console errors, start screen drawn, Start game loads a map
+  (it picked Glacier Teeth; Ashfall itself was loaded only by the headless suites).
+  Site `582b110` pushed to `main`.
+- Found: `tools/make_maps.py` is the old 48 x 40 writer (20 maps, other cave tiles and waves);
+  running it would overwrite the 48 x 64 maps. Not changed.
+- Texture pass re-checked for Jamie: `make_sprites.check_palette()` over all 704 committed PNGs
+  (read-only): PASS; its commits (`712eee0`, `ce04507`, `9cfca10`, `456a7f9`) are in the live
+  build.

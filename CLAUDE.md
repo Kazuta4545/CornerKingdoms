@@ -59,11 +59,14 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
 
 - A `claude/*` branch (e.g. `claude/catchup-nb53s3`) may be waiting for Jamie's OK to
   land on `main`. Do not fast-forward it without his word.
+- Caves get harder **left to right** on every map (Jamie, 2026-12-12; `test_maps` checks it).
 - Balance on the taller map: `map_sim`, `balance_sim -- --village` and `impress_sim` are red
-  because the cave nearest the start is a 3-wave cave on meadow and ashfall (it was the
-  2-wave Mossy Hollow on 48 x 40), so the first army of 6 dies there. That is tuning (which
-  cave comes first is Jamie's call), not test repair. `raid_sim`, `balance_sim` and
-  `grow_sim` pass since `35934e2`.
+  because they send the first army to the **nearest** cave, the 3-wave middle one on meadow
+  and ashfall, and it dies there. Whether they should go to the leftmost (easiest) cave is
+  Jamie's call; it is not test repair. `raid_sim`, `balance_sim` and `grow_sim` pass since
+  `35934e2`.
+- `tools/make_maps.py` is the old 48 x 40 map writer: do not run it, it would overwrite the
+  48 x 64 maps.
 - Run the gate's suites one at a time: they share `user://test_savegame.json`.
 - Settlements stage 5 (a won camp hands its buildings to the player) and map-editor
   stages 2-6 (the window, then terrain paint) are the next planned features.
