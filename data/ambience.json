@@ -33,6 +33,7 @@
     "research":        { "art": "glow",    "frames": 4, "frame_s": 0.8,  "at": [[14, 0]] },
     "monument":        { "art": "flame",   "frames": 3, "frame_s": 0.4,  "at": [[9, 22], [38, 22]] },
     "road":            { "art": "flower",  "frames": 2, "frame_s": 1.2,  "at": [[1, 12]], "every": 10 },
-    "pond":            { "art": "ripple",  "frames": 3, "frame_s": 0.6,  "at": [[4, 5]], "every": 3 }
+    "pond":            { "art": "ripple",  "frames": 3, "frame_s": 0.6,  "at": [[4, 5]], "every": 3 },
+    "wolf_den":        { "art": "tuft",    "frames": 4, "frame_s": 0.9,  "at": [[18, 6]] }
   }
 }

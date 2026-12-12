@@ -43,7 +43,7 @@ update the status column here.
 | 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | done (gate 94 / 6,489 / 0; meadow +0.14 ms, Ashfall +0.05 ms) |
 | 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | done (`test_building_loops` 71 / 0; 46 loops on screen +0.07 ms) |
 | 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | done (`test_wall_anchor` 36 / 0, `test_maps` 33 / 0); tree density still waits for Jamie |
-| 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | pending |
+| 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | done (`test_wolf_unit` 136 / 0; `wolf_sim` 5 / 0 on all three maps; gate 97 / 6,733 / 1, the known wall-clock check; wolf in view: no measurable frame cost); the look, the summon and the toughness wait for Jamie |
 | 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | pending |
 
 ## Decisions taken up front (so no stage has to backtrack)
@@ -142,16 +142,18 @@ pieces treat a neighbouring rock or water tile as connected, so the art runs int
 With a wall tool in hand, free tiles beside rock and water on screen get a faint gold 6 px
 line on that side (white vanished on snow).
 
-**The wolf** (stage 7): one wolf, summoned by building a **Wolf Den** (the plan's default;
-Jamie may choose another way), no tech, no training system. It is a player-side unit in
-`army.gd` (`kind: "wolf"`, so it paths, fights, has an HP bar and is attacked like a
-soldier) that never joins a flag, is never box-selected and is driven by `scripts/wolf.gd`
-(its own small brain: fight > gather > wander). Bite = its normal hit; sweep = the boss's
-`windup` cleave reused (player side, foes only); stomp = area damage + a short stun, its own
-cooldown, with a howl. It carries 15 wood or stone a trip (a villager carries 6). Not saved
-beyond its Den: a load re-summons it at the Den at full HP (no save bump). Sprite: 2-3
-original designs go to Jamie first; behaviour is built on a provisional sprite meanwhile and
-the full animation waits for his pick.
+**The wolf** (stage 7, as built; the full design is `WOLF_CREATURE_PLAN.md`): one wolf
+that lives in a **Wolf Den**, no tech, no training system. The Den has no build button
+(the phone build bar is exactly one full page, which four suites pin): 180 s after the
+Keep stands the wolf digs the Den itself beside the town, runs in from the map edge and
+howls. It is a player-side unit in `army.gd` (`kind: "wolf"`, so it paths, fights, has an
+HP bar and is attacked like a soldier) that never joins a flag, is never box-selected and
+is driven by `scripts/wolf.gd` (its own small brain: fight > haul > roam). Bite = its
+normal hit; sweep = the boss's `windup` cleave reused (player side, foes only); stomp =
+area damage + a short stun, its own cooldown, with a howl. HP 20 (the town's 6-20 rule)
+with a hide that takes a quarter of every hit. It carries 10 wood or stone a trip with a
+breather after each, about one Woodcutter's pace. Saved as a `"wolf"` block
+(`SaveGame.VERSION` 18). Sprite: look A of three original designs until Jamie picks.
 
 **Performance.** Each visual stage is measured the D1 way (meadow, 600 frames, look on vs
 off) with `tests/alive_perf.gd`. In the cloud that runs under `xvfb-run` on Mesa's
@@ -189,4 +191,5 @@ own `XDG_DATA_HOME` so an ad-hoc run can never touch the gate's save file.
 |---|---|---|
 | Tree density: 3/3, 2/3 or 1/3? | stage 1 | — |
 | Wolf look: which of the 2-3 designs? | stage 7 | — |
-| How is the wolf summoned? (default: the Wolf Den) | stage 7 | — |
+| How is the wolf summoned? (built: it digs its own Den 3 min after the Keep; a Den button would page the phone bar) | stage 7 | — |
+| How tough is the wolf? (built: hide 0.25, never died in the sims; 0.4 lets a party of five kill it) | stage 7 | — |

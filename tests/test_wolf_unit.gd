@@ -1,0 +1,661 @@
+extends "res://tests/test_base.gd"
+## The wolf, first playable (ALIVE stage 7; WOLF_CREATURE_PLAN.md).
+##  - A Wolf Den (2x2, one per town) calls one great wolf: it runs in from the
+##    nearest map edge to the Den and howls. It is a player-side unit of the
+##    town army, but never a soldier: no click, box, kind or flag selects it,
+##    it is not counted, and it earns no XP.
+##  - Its own will, in order: fight a raider near it or near the Den (bite;
+##    a sweep, the Grave Warden's cleave, on a cooldown with 2+ foes in front;
+##    a stomp that stuns, on a cooldown with 2+ foes around, with a howl);
+##    else haul 12 Wood or Stone (whichever the stock holds less of) from a
+##    tree or a rock near the Den to the nearest store, without felling or
+##    breaking anything; else roam within 5 tiles of the Den.
+##  - It never harms the player's units or buildings.
+##  - Killed, it comes back after 90 s; with its Den gone it leaves the map.
+##  - Saved: the wolf with its HP and place, and the time until it returns.
+## Real data: Glacier Teeth (data/maps), data/units.json, data/buildings.json,
+## data/wolf.json.
+##   godot --headless --path . -s res://tests/test_wolf_unit.gd
+
+const Village := preload("res://scripts/village.gd")
+const TreesScript := preload("res://scripts/trees.gd")
+const WolfScript := preload("res://scripts/wolf.gd")
+const PATH := "user://test_wolf_unit.cfg"
+const FILE := "user://test_wolf_unit_save.json"
+const MAP := "glacier_teeth"
+const DEN := Vector2i(28, 42)
+const DT := 0.1
+const DIG := 180.0                 ## data/wolf.json dig_after_seconds (checked in _test_data)
+const KEEP_AT := Vector2i(23, 39)  ## fresh(): the Keep at the start tile less (1, 1)
+
+var m: Node
+var wolf                          ## town.wolf (wolf.gd)
+var windups: Array = []           ## units that started a windup (army.windup_started)
+var swings: Array = []            ## [unit, hits] (army.cleaved)
+var deaths: Array = []            ## units that died (army.unit_died)
+var wolf_struck := 0              ## building hits whose source was the wolf (army.building_struck)
+
+
+func _initialize() -> void:
+	SettingsStore.default_path = PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	Village.forced = 1
+	MapCatalog.pending_new = MAP
+	m = await fresh()
+	if m.town.get("wolf") == null:
+		check(false, "town.wolf exists (scripts/wolf.gd)")
+		_end()
+		return
+	_test_data()
+	m.queue_free()
+	await frames(2)
+	await _test_dig()
+	m = await fresh()
+	_test_den_and_arrival()
+	_test_not_a_soldier()
+	_test_fight()
+	_test_sweep()
+	_test_stomp()
+	_test_harmless()
+	_test_haul_stone()
+	_test_roam()
+	_test_death_and_return()
+	await _test_save()
+	_test_den_lost()
+	m.queue_free()
+	await frames(2)
+	await _test_haul_wood()
+	await _test_base_mode()
+	_end()
+
+
+func _end() -> void:
+	MapCatalog.pending_new = ""
+	Village.forced = -1
+	TreesScript.forced = -1
+	WolfScript.forced = -1
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
+	finish("wolf unit tests")
+
+
+## A village game on Glacier Teeth, stepped by hand: plenty of everything, no
+## caps, the Keep at the start, caves / raids / research quiet.
+## A Main on Glacier Teeth: MapCatalog.take_pending() uses the pending map up,
+## so every Main of this suite (the fixtures and the save reloads) asks again.
+func glacier_main() -> Node:
+	MapCatalog.pending_new = MAP
+	return await new_main()
+
+
+func fresh() -> Node:
+	var n: Node = await glacier_main()
+	n.set_process(false)
+	n.army.animate = false
+	n.caves.set_process(false)
+	n.raids.set_process(false)
+	n.research.set_process(false)
+	n.dungeons.set_process(false)
+	n.territory.bonus = 60.0
+	n.economy.base_storage = -1.0
+	if n.town.trees != null:
+		n.town.trees.clear()   # no random trees on the fixtures (the wood test adds one)
+	for r in n.economy.resources.ids:
+		n.economy.resources.caps.erase(r)
+		n.economy.resources.stock[r] = 5000.0
+	var st: Array = n.map_data.get("start_camera_tile", [24, 40])
+	check(n.economy.try_place(n.catalog.get_type("keep"), Vector2i(int(st[0]) - 1, int(st[1]) - 1)) == "", "the Keep at the start")
+	wolf = n.town.get("wolf")
+	windups.clear()
+	swings.clear()
+	deaths.clear()
+	n.army.windup_started.connect(func(u): windups.append([u, str(u.get("swing", {}).get("kind", ""))]))
+	n.army.cleaved.connect(func(u, hits): swings.append([u, hits.duplicate(), str(u.get("last_swing", ""))]))
+	n.army.unit_died.connect(func(u): deaths.append(u))
+	wolf_struck = 0
+	n.army.building_struck.connect(func(_id, src): if src.has("wolf"): wolf_struck += 1)
+	return n
+
+
+## Seconds of game time, the way main._process runs it (town, then army).
+func advance(secs: float, stop: Callable = Callable()) -> bool:
+	var n := roundi(secs / DT)
+	for _i in n:
+		m.town.tick(DT)
+		m.army.step(DT)
+		if stop.is_valid() and stop.call():
+			return true
+	return false
+
+
+func w() -> Dictionary:
+	return wolf.unit()
+
+
+## Put the wolf on `tile`, standing, with nothing to do for a while.
+func put_wolf(tile: Vector2i) -> Dictionary:
+	var u := w()
+	u.pos = m.army.center_of(tile)
+	u.goal = tile
+	u.guard = tile
+	u.path.clear()
+	u.path_modes.clear()
+	u.order = "idle"
+	u.target = 0
+	u.wtask = "sit"
+	u.wt = 999.0
+	u.hp = u.max_hp   # each section starts from a healthy wolf with empty jaws
+	u.carry = ""
+	u.carry_n = 0
+	return u
+
+
+func den_center() -> Vector2:
+	return Vector2(DEN) + Vector2.ONE
+
+
+func den_gap(t: Vector2i) -> int:
+	## Chebyshev gap from tile t to the Den's 2x2 footprint (0 = on it).
+	var dx := maxi(0, maxi(DEN.x - t.x, t.x - (DEN.x + 1)))
+	var dy := maxi(0, maxi(DEN.y - t.y, t.y - (DEN.y + 1)))
+	return maxi(dx, dy)
+
+
+func raider(at: Vector2i, kind := "orc") -> Dictionary:
+	var cave := str(m.caves.caves[0].id)
+	var den: int = m.model.building_at(DEN)
+	return m.army.spawn(kind, at, {"raid": den, "raid_home": Vector2i(at.x, 20), "raid_cave": cave,
+		"raid_state": "march", "raid_stuck": 0.0, "order": "raid"})
+
+
+func clear_enemies() -> void:
+	for u in m.army.enemies():
+		m.army.remove_unit(u)
+
+
+func swing_kinds(kind: String) -> int:
+	return windups.filter(func(e): return e[0].has("wolf") and e[1] == kind).size()
+
+
+# --- 1. data ------------------------------------------------------------------------
+
+func _test_data() -> void:
+	print("data: the wolf unit, the Wolf Den, data/wolf.json")
+	var den: Dictionary = m.catalog.get_type("wolf_den")
+	check(not den.is_empty() and den.size == Vector2i(2, 2) and bool(den.get("unique", false)), "Wolf Den: 2x2, one per town")
+	# No build button (the iPhone 13 build bar is full: test_phone_deck): the wolf digs its own Den.
+	check(not m.catalog.types.any(func(t): return str(t.id) == "wolf_den") and not m.toolbar.type_ids().has("wolf_den"),
+		"no build button: the wolf digs its Den itself")
+	check(den.get("cost", {}).is_empty(), "so it costs nothing (%s)" % den.get("cost"))
+	var d: Dictionary = m.army.defs.get("wolf", {})
+	var melee: Dictionary = m.army.defs.get("melee", {})
+	check(str(d.get("side", "")) == "player", "the wolf is on the player's side")
+	# HP stays in the town's whole-number range (test_army: 6-20); the hide is what makes it tough.
+	check(int(d.get("hp", 0)) > int(melee.get("hp", 0)) and int(d.get("hp", 0)) <= 20,
+		"more HP than a Shieldman, within the town's 6-20 (%s vs %s)" % [d.get("hp"), melee.get("hp")])
+	check(float(d.get("hide", 1.0)) > 0.0 and float(d.get("hide", 1.0)) <= 0.5, "a thick hide: at least half of every hit is turned (%s)" % d.get("hide"))
+	check(float(d.get("speed", 0)) > float(melee.get("speed", 0)), "and faster")
+	check(int(d.get("bar_w", 0)) > 12, "its own, wider HP bar (%s px)" % d.get("bar_w"))
+	var tex: Texture2D = load("res://assets/sprites/units/wolf_0.png")
+	var sol: Texture2D = load("res://assets/sprites/units/melee_0.png")
+	check(tex != null and sol != null and tex.get_width() > sol.get_width() and tex.get_height() > sol.get_height(),
+		"its sprite is bigger than a soldier's (%s vs %s)" % [tex.get_size() if tex else "none", sol.get_size() if sol else "none"])
+	for f in 4:
+		check(ResourceLoader.exists("res://assets/sprites/units/wolf_%d.png" % f), "wolf frame %d" % f)
+	check(ResourceLoader.exists("res://assets/sprites/buildings/wolf_den.png"), "the Den's sprite")
+	check(ResourceLoader.exists("res://assets/sfx/howl.wav"), "the howl")
+	for k in ["dig_after_seconds", "respawn_seconds", "aggro", "guard_radius", "leash", "home_radius", "haul", "sweep", "stomp"]:
+		check(wolf.cfg.has(k), "wolf.json has %s" % k)
+	check(float(wolf.cfg.get("dig_after_seconds", 0.0)) == DIG, "the dig comes %s s after the Keep (the suite's DIG)" % wolf.cfg.get("dig_after_seconds"))
+	check(int(wolf.cfg.haul.get("load", 0)) > 6, "a trip carries more than a villager's 6 (%s)" % wolf.cfg.haul.get("load"))
+
+
+# --- 1b. the dig: no button, the wolf comes by itself ---------------------------------
+
+func _test_dig() -> void:
+	print("the dig: %d s after the Keep the wolf digs a Den near the town; a lost Den is dug again" % int(DIG))
+	m = await fresh()
+	# Off in scripts unless asked for (wolf.gd forced, like the trees): old suites keep their towns.
+	WolfScript.forced = -1
+	advance(DIG + 5.0)
+	check(wolf.den_id() == 0, "a script that asks for nothing: no dig")
+	m.queue_free()
+	await frames(2)
+	WolfScript.forced = 1
+	m = await fresh()
+	check(wolf.den_id() == 0 and wolf.unit().is_empty(), "a new town: no Den, no wolf")
+	advance(DIG - 5.0)
+	check(wolf.den_id() == 0, "no Den %d s after the Keep" % int(DIG - 5.0))
+	var dug := advance(10.0, func(): return wolf.den_id() != 0)
+	check(dug, "a Den by %d s" % int(DIG + 5.0))
+	if not dug:
+		return
+	var den: Dictionary = m.model.get_building(wolf.den_id())
+	var keep_c := Vector2(KEEP_AT) + Vector2(1.5, 1.5)
+	var den_c := Vector2(den.origin) + Vector2(1.0, 1.0)
+	check(keep_c.distance_to(den_c) <= 12.0, "near the Keep (%.1f tiles, at %s)" % [keep_c.distance_to(den_c), den.origin])
+	check(den.origin.y >= KEEP_AT.y, "on the town's side away from the caves (y %d)" % den.origin.y)
+	check(m.territory.check(m.catalog.get_type("wolf_den"), den.origin) == "", "inside the town's land")
+	advance(DT)
+	check(not wolf.unit().is_empty() and str(wolf.unit().wtask) == "arrive", "and the wolf comes")
+	check(m.toolbar._status.text.to_lower().contains("den"), "the status line tells: '%s'" % m.toolbar._status.text)
+	# The Den lost: the wolf leaves, and a new Den is dug DIG s later.
+	check(m.economy.try_remove(den.origin) == "", "the Den demolished")
+	advance(DIG - 5.0)
+	check(wolf.den_id() == 0, "no new Den %d s later" % int(DIG - 5.0))
+	# A save keeps the time to the next dig.
+	var left := float(wolf.dig_left)
+	check(SaveGame.write(FILE, m.collect_state()) == "", "saved %.1f s before the dig" % left)
+	var back: Node = await glacier_main()
+	back.set_process(false)
+	back.army.animate = false
+	back.apply_save(SaveGame.read(FILE).state)
+	check(absf(float(back.town.wolf.dig_left) - left) < 0.2, "and loads with it (%.1f)" % float(back.town.wolf.dig_left))
+	back.queue_free()
+	await frames(2)
+	check(advance(10.0, func(): return wolf.den_id() != 0), "a new one by %d s" % int(DIG + 5.0))
+	m.queue_free()
+	await frames(2)
+	# No Keep, no town: no Den.
+	var bare: Node = await glacier_main()
+	bare.set_process(false)
+	bare.army.animate = false
+	bare.caves.set_process(false)
+	bare.raids.set_process(false)
+	for _i in roundi((DIG + 5.0) / DT):
+		bare.town.tick(DT)
+		bare.army.step(DT)
+	check(bare.town.wolf.den_id() == 0 and bare.town.wolf.unit().is_empty(), "no Keep: no Den, no wolf")
+	bare.queue_free()
+	await frames(2)
+	WolfScript.forced = -1   # the sections below dig their Den by hand (dig_den)
+
+
+# --- 2. the Den and the arrival ---------------------------------------------------
+
+func _test_den_and_arrival() -> void:
+	print("the Den calls one wolf: it runs in from the map edge and howls")
+	check(wolf.unit().is_empty(), "no Den, no wolf")
+	advance(5.0)
+	check(wolf.unit().is_empty(), "still none 5 s later")
+	check(wolf.dig_den(DEN), "a Wolf Den dug at %s" % DEN)
+	check(not wolf.dig_den(DEN + Vector2i(5, 3)), "a second Den is refused")
+	m.sfx.clear_log()
+	advance(DT)
+	var u := w()
+	check(not u.is_empty(), "a wolf comes")
+	check(m.army.units.filter(func(x): return x.has("wolf")).size() == 1, "exactly one")
+	if u.is_empty():
+		return
+	var t: Vector2i = m.army.tile_of(u)
+	var b: Rect2i = m.model.bounds
+	var on_edge := t.x == b.position.x or t.y == b.position.y or t.x == b.end.x - 1 or t.y == b.end.y - 1
+	check(on_edge, "it starts on the map edge (%s)" % t)
+	check(str(u.wtask) == "arrive" and int(u.hp) == int(u.max_hp), "running in at full HP (%s, %d/%d)" % [u.wtask, u.hp, u.max_hp])
+	var arrived := advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+	check(arrived, "it reaches the Den within a minute")
+	check(den_gap(m.army.tile_of(w())) <= 2, "and stands by it (gap %d)" % den_gap(m.army.tile_of(w())))
+	check(m.sfx.count("howl") >= 1, "and howls")
+	check(m.toolbar._status.text.to_lower().contains("wolf"), "the status line tells: '%s'" % m.toolbar._status.text)
+	advance(20.0)
+	check(m.army.units.filter(func(x): return x.has("wolf")).size() == 1, "still one wolf 20 s later")
+
+
+# --- 3. never a soldier ------------------------------------------------------------
+
+func _test_not_a_soldier() -> void:
+	print("the wolf is never selected or counted as a soldier")
+	var u := w()
+	check(not m.army.soldiers().has(u) and m.army.soldier_count() == 0, "not in soldiers() (%d)" % m.army.soldier_count())
+	check(not m.army.click_select(u.pos) and m.army.selected_units().is_empty(), "a click on it selects nothing")
+	m.army.box_select(Rect2(u.pos - Vector2(40, 40), Vector2(80, 80)))
+	check(m.army.selected_units().is_empty(), "a box round it selects nothing")
+	check(m.army.select_kind("wolf") == 0, "select_kind('wolf') selects nothing")
+	var s: Dictionary = m.army.spawn("melee", DEN + Vector2i(-3, 4))
+	m.army.box_select(Rect2(m.army.center_of(DEN + Vector2i(-6, -6)), Vector2(16 * 12, 16 * 14)))
+	check(m.army.selected_units().size() == 1 and m.army.selected_units()[0] == s, "a box over both picks the soldier only")
+	m.army.clear_selection()
+	m.army.remove_unit(s)
+
+
+# --- 4. fighting -------------------------------------------------------------------
+
+func _test_fight() -> void:
+	print("fight: a raider near the Den is hunted and bitten to death; a far one is left alone")
+	var u := put_wolf(DEN + Vector2i(-1, 2))
+	# The hide: an orc's hit (4) takes round(4 x hide) off the wolf, at least 1; a 12-point blow 3.
+	var hide := float(m.army.defs.wolf.get("hide", 1.0))
+	var biter: Dictionary = m.army.spawn("orc", DEN + Vector2i(-6, 8))
+	var hp0 := int(u.hp)
+	var bite: int = m.army.damage_of(biter)
+	m.army.damage(u, bite, biter)
+	var took := hp0 - int(u.hp)
+	check(bite == 4 and took == maxi(1, roundi(bite * hide)) and took < bite, "an orc's hit of %d takes %d off the wolf" % [bite, took])
+	m.army.damage(u, 1, biter)
+	check(hp0 - int(u.hp) == took + 1, "a 1-point hit still takes 1")
+	u.hp = u.max_hp
+	m.army.damage(u, 12, biter)
+	check(int(u.max_hp) - int(u.hp) == maxi(1, roundi(12 * hide)), "a 12-point blow takes %d" % (int(u.max_hp) - int(u.hp)))
+	m.army.remove_unit(biter)
+	u.hp = u.max_hp
+	u.order = "idle"
+	u.target = 0
+	var far: Dictionary = m.army.spawn("orc", Vector2i(24, 16))   # well beyond 7 of the wolf and 12 of the Den
+	var r := raider(DEN + Vector2i(-6, 6))
+	var max_r := int(r.hp)
+	var done := advance(30.0, func(): return not m.army.is_alive(r.uid))
+	check(done, "the raider dies within 30 s")
+	check(m.army.is_alive(u.uid), "the wolf lives")
+	check(deaths.any(func(x): return x.uid == r.uid and int(x.get("last_hit_uid", 0)) == u.uid), "the wolf landed the last bite")
+	check(wolf.kills >= 1, "kills counted (%d)" % wolf.kills)
+	check(m.army.is_alive(far.uid) and int(far.hp) == int(far.max_hp), "the far one is untouched")
+	check(str(w().wtask) != "fight", "back from the fight (%s)" % w().wtask)
+	check(int(w().get("rank", 0)) == 0 and float(w().get("xp", 0.0)) == 0.0, "no XP or rank for the wolf")
+	check(max_r > 0, "(raider had %d HP)" % max_r)
+	clear_enemies()
+
+
+func _test_sweep() -> void:
+	print("sweep: the cleave, on its cooldown, only with 2+ foes in front")
+	var at := DEN + Vector2i(-4, 3)
+	# One foe: bites only.
+	var u := put_wolf(at)
+	u.sweep_cd = 0.0
+	u.stomp_cd = 0.0
+	windups.clear()
+	var one := raider(at + Vector2i(1, 0))
+	var hp0 := int(one.hp)
+	advance(2.0)
+	check(swing_kinds("sweep") == 0 and swing_kinds("stomp") == 0, "one foe: no sweep, no stomp")
+	check(not m.army.is_alive(one.uid) or int(one.hp) < hp0, "it bites the one foe")
+	clear_enemies()
+	# Three in front.
+	u = put_wolf(at)
+	u.face = 1
+	u.sweep_cd = 0.0
+	u.stomp_cd = 999.0
+	windups.clear()
+	swings.clear()
+	m.sfx.clear_log()
+	var foes := [raider(at + Vector2i(1, 0)), raider(at + Vector2i(1, 1)), raider(at + Vector2i(1, -1))]
+	var hp := foes.map(func(f): return int(f.hp))
+	advance(1.0, func(): return swings.any(func(s): return s[0].has("wolf")))
+	check(swing_kinds("sweep") == 1, "one sweep wind-up (signal windup_started) (%d)" % swing_kinds("sweep"))
+	var mine := swings.filter(func(s): return s[0].has("wolf"))
+	check(mine.size() == 1 and mine[0][1].size() >= 2 and mine[0][2] == "sweep", "the sweep lands on 2+ foes (signal cleaved)")
+	var sweep_dmg := int(wolf.cfg.sweep.damage)
+	var hit_ok := true
+	for i in foes.size():
+		var f: Dictionary = foes[i]
+		if mine.size() == 1 and mine[0][1].has(f):
+			hit_ok = hit_ok and (not m.army.is_alive(f.uid) or int(hp[i]) - int(f.hp) >= sweep_dmg)
+	check(hit_ok, "each foe hit loses at least the sweep's %d" % sweep_dmg)
+	check(m.sfx.count("cleave_windup") >= 1 and m.sfx.count("cleave") >= 1, "with the cleave sounds")
+	check(float(u.sweep_cd) > float(wolf.cfg.sweep.cooldown) - 1.5, "then the sweep waits its cooldown (%.1f s)" % u.sweep_cd)
+	var before := swing_kinds("sweep")
+	advance(3.0)
+	check(swing_kinds("sweep") == before, "no second sweep inside the cooldown")
+	clear_enemies()
+
+
+func _test_stomp() -> void:
+	print("stomp: area damage and a short stun, on its cooldown, with a howl")
+	var at := DEN + Vector2i(-4, 4)
+	var u := put_wolf(at)
+	u.sweep_cd = 999.0
+	u.stomp_cd = 0.0
+	windups.clear()
+	swings.clear()
+	m.sfx.clear_log()
+	var foes := [raider(at + Vector2i(-1, 0)), raider(at + Vector2i(1, 1)), raider(at + Vector2i(0, 2))]
+	var hp := foes.map(func(f): return int(f.hp))
+	var landed := advance(1.5, func(): return swings.any(func(s): return s[0].has("wolf") and s[2] == "stomp"))
+	check(landed and swing_kinds("stomp") == 1, "one stomp")
+	var stomp: Dictionary = wolf.cfg.stomp
+	var all_hit := true
+	var all_stunned := true
+	for i in foes.size():
+		var f: Dictionary = foes[i]
+		if m.army.is_alive(f.uid):
+			all_hit = all_hit and int(hp[i]) - int(f.hp) >= int(stomp.damage)
+			all_stunned = all_stunned and float(f.get("stun", 0.0)) > float(stomp.stun) - 0.3
+	check(all_hit, "every foe within %s tiles loses %s" % [stomp.reach, stomp.damage])
+	check(all_stunned, "and is stunned (~%s s)" % stomp.stun)
+	check(m.sfx.count("howl") >= 1, "the stomp howls")
+	# Stunned foes do nothing: no step, no hit on the wolf.
+	var pos := foes.map(func(f): return f.pos)
+	var whp := int(u.hp)
+	m.army.step(DT)
+	m.army.step(DT)
+	var still := true
+	for i in foes.size():
+		if m.army.is_alive(foes[i].uid):
+			still = still and foes[i].pos == pos[i]
+	check(still, "stunned foes stand still")
+	check(int(u.hp) == whp, "and land no blow")
+	check(float(u.stomp_cd) > float(stomp.cooldown) - 1.0, "then the stomp waits its cooldown (%.1f s)" % u.stomp_cd)
+	clear_enemies()
+
+
+func _test_harmless() -> void:
+	print("the wolf never harms the player's side")
+	var at := DEN + Vector2i(-4, 4)
+	var u := put_wolf(at)
+	u.sweep_cd = 0.0
+	u.stomp_cd = 0.0
+	var s1: Dictionary = m.army.spawn("melee", at + Vector2i(1, 0))
+	var s2: Dictionary = m.army.spawn("ranged", at + Vector2i(-1, 1))
+	var foes := [raider(at + Vector2i(1, 1)), raider(at + Vector2i(0, -1)), raider(at + Vector2i(-1, -1))]
+	windups.clear()
+	advance(8.0, func(): return foes.all(func(f): return not m.army.is_alive(f.uid)))
+	check(swing_kinds("sweep") + swing_kinds("stomp") >= 1, "it swung among its own soldiers (%d)" % (swing_kinds("sweep") + swing_kinds("stomp")))
+	var hit_own := swings.any(func(s): return s[0].has("wolf") and s[1].any(func(o): return o.side == "player"))
+	check(not hit_own, "no swing touched a soldier")
+	check(not s1.has("last_hit_uid") or int(s1.last_hit_uid) != u.uid, "the Shieldman was never hit by it")
+	check(not s2.has("last_hit_uid") or int(s2.last_hit_uid) != u.uid, "nor the Archer")
+	check(float(s1.get("stun", 0.0)) == 0.0 and float(s2.get("stun", 0.0)) == 0.0, "nor stunned")
+	check(wolf_struck == 0, "no building was struck by it (%d)" % wolf_struck)
+	m.army.remove_unit(s1)
+	m.army.remove_unit(s2)
+	clear_enemies()
+
+
+# --- 5. hauling and roaming ----------------------------------------------------------
+
+func _test_haul_stone() -> void:
+	print("haul: a load of Stone from a rock to the store, the rock untouched")
+	var rocks := _rock_count()
+	var before := int(wolf.delivered.get("stone", 0))   # the town is shared with the sections above
+	m.economy.resources.stock["stone"] = 0.0
+	m.economy.resources.stock["wood"] = 5000.0
+	var u := put_wolf(DEN + Vector2i(-1, 2))
+	u.wt = 0.0
+	u.wtask = "idle"
+	var seen := {}
+	var got := advance(150.0, func():
+		seen[str(w().get("wtask", ""))] = true
+		return float(m.economy.resources.stock["stone"]) > 0.0)
+	check(got, "Stone arrives within 150 s")
+	var load := int(wolf.cfg.haul.load)
+	check(int(m.economy.resources.stock["stone"]) == load, "exactly one load: %d (%d)" % [load, int(m.economy.resources.stock["stone"])])
+	check(int(wolf.delivered.get("stone", 0)) == before + load, "counted as delivered (%d before, %s)" % [before, str(wolf.delivered)])
+	check(seen.has("fetch") and seen.has("gather") and seen.has("carry"), "fetch, gather, carry (%s)" % str(seen.keys()))
+	check(_rock_count() == rocks, "no rock tile broken (%d)" % rocks)
+	check(int(m.economy.resources.stock["wood"]) == 5000, "it took the scarcer one: no Wood moved")
+	# A full stock: nothing to haul.
+	m.economy.resources.caps["stone"] = 100.0
+	m.economy.resources.caps["wood"] = 100.0
+	m.economy.resources.stock["stone"] = 100.0
+	m.economy.resources.stock["wood"] = 100.0
+	advance(30.0)
+	check(int(m.economy.resources.stock["stone"]) == 100 and int(m.economy.resources.stock["wood"]) == 100, "with both full the stock stays as it was")
+
+
+func _rock_count() -> int:
+	var n := 0
+	for y in m.model.height:
+		for x in m.model.width:
+			if m.model.terrain_at(Vector2i(x, y)) == "rock":
+				n += 1
+	return n
+
+
+func _test_roam() -> void:
+	print("roam: with nothing to fight or haul it wanders within 5 tiles of the Den")
+	var u := put_wolf(DEN + Vector2i(-1, 2))
+	u.wt = 0.0
+	u.wtask = "idle"
+	var tiles := {}
+	var worst := 0
+	advance(90.0, func():
+		var t: Vector2i = m.army.tile_of(w())
+		tiles[t] = true
+		worst = maxi(worst, den_gap(t))
+		return false)
+	var home := int(wolf.cfg.home_radius)
+	check(worst <= home, "never more than %d tiles from the Den (%d)" % [home, worst])
+	check(tiles.size() >= 4, "and it moves about (%d tiles)" % tiles.size())
+	# Away from home (a delivery at a far store) with nothing to haul: it walks back, then roams.
+	u = put_wolf(DEN + Vector2i(-12, 0))
+	u.wt = 0.0
+	u.wtask = "idle"
+	var back := advance(40.0, func(): return den_gap(m.army.tile_of(w())) <= home)
+	check(back, "from %d tiles away it walks home within 40 s (%d)" % [den_gap(DEN + Vector2i(-12, 0)), den_gap(m.army.tile_of(w()))])
+	tiles.clear()
+	advance(40.0, func():
+		tiles[m.army.tile_of(w())] = true
+		return false)
+	check(tiles.size() >= 3, "and roams there (%d tiles)" % tiles.size())
+	m.economy.resources.caps.erase("stone")
+	m.economy.resources.caps.erase("wood")
+	m.economy.resources.stock["stone"] = 5000.0
+	m.economy.resources.stock["wood"] = 5000.0
+
+
+# --- 6. death, return and leaving -------------------------------------------------------
+
+func _test_death_and_return() -> void:
+	print("death: back after 90 s, at full HP")
+	var u := w()
+	var uid := int(u.uid)
+	m.army.damage(u, 9999)
+	check(not m.army.is_alive(uid) and wolf.unit().is_empty(), "the wolf is dead")
+	var wait := float(wolf.cfg.respawn_seconds)
+	check(absf(float(wolf.respawn_left) - wait) < 0.2, "it will return in %s s (%.1f)" % [wait, wolf.respawn_left])
+	advance(wait - 1.0)
+	check(wolf.unit().is_empty(), "not back after %.0f s" % (wait - 1.0))
+	advance(2.0)
+	var n := w()
+	check(not n.is_empty() and str(n.wtask) == "arrive" and int(n.hp) == int(n.max_hp), "back after %.0f s, running in at full HP" % wait)
+	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+
+
+func _test_den_lost() -> void:
+	print("the Den gone: the wolf leaves the map; a new Den calls it back")
+	check(not w().is_empty(), "(a wolf at home)")
+	var uid := int(w().uid)
+	deaths.clear()
+	check(m.economy.try_remove(DEN) == "", "the Den removed")
+	advance(DT)
+	check(str(w().get("wtask", "")) == "leave", "the wolf sets off (%s)" % w().get("wtask", ""))
+	var gone := advance(120.0, func(): return wolf.unit().is_empty())
+	check(gone, "and leaves the map")
+	check(not deaths.any(func(x): return int(x.uid) == uid), "without dying")
+	advance(100.0)
+	check(wolf.unit().is_empty(), "no Den: it does not come back")
+	check(wolf.dig_den(DEN), "a new Den")
+	advance(DT)
+	check(not w().is_empty() and str(w().wtask) == "arrive", "calls it back at once")
+
+
+# --- 7. saving -----------------------------------------------------------------------
+
+func _test_save() -> void:
+	print("save: the wolf, its HP and place; a dead wolf's wait")
+	var u := put_wolf(DEN + Vector2i(-2, 3))
+	u.hp = 50
+	var tile: Vector2i = m.army.tile_of(u)
+	var state: Dictionary = m.collect_state()
+	check(SaveGame.write(FILE, state) == "", "written")
+	var read := SaveGame.read(FILE)
+	check(read.ok and int(read.version) == SaveGame.VERSION and SaveGame.VERSION >= 18, "reads back as version %d (18: the wolf)" % int(read.get("version", 0)))
+	var m2: Node = await glacier_main()
+	m2.set_process(false)
+	m2.army.animate = false
+	m2.apply_save(read.state)
+	var w2: Dictionary = m2.town.wolf.unit()
+	check(not w2.is_empty() and m2.army.units.filter(func(x): return x.has("wolf")).size() == 1, "one wolf after the load")
+	if not w2.is_empty():
+		check(int(w2.hp) == 50 and m2.army.tile_of(w2) == tile, "with 50 HP on %s (%d on %s)" % [tile, int(w2.hp), m2.army.tile_of(w2)])
+	check(m2.army.soldier_count() == 0, "and no soldier")
+	m2.town.tick(DT)
+	m2.army.step(DT)
+	check(m2.army.units.filter(func(x): return x.has("wolf")).size() == 1, "the loaded Den calls no second wolf")
+	m2.queue_free()
+	await frames(2)
+	# Saved while dead, 40 s before its return.
+	m.army.damage(w(), 9999)
+	advance(float(wolf.cfg.respawn_seconds) - 40.0)
+	state = m.collect_state()
+	SaveGame.write(FILE, state)
+	read = SaveGame.read(FILE)
+	m2 = await glacier_main()
+	m2.set_process(false)
+	m2.army.animate = false
+	m2.apply_save(read.state)
+	check(m2.town.wolf.unit().is_empty() and absf(float(m2.town.wolf.respawn_left) - 40.0) < 0.2,
+		"saved dead: loads with 40 s to wait (%.1f)" % float(m2.town.wolf.respawn_left))
+	m2.queue_free()
+	await frames(2)
+	# A save without the "wolf" block (the version 17 layout), into a town of its own.
+	var old: Dictionary = read.state.duplicate(true)
+	old.erase("wolf")
+	var m3: Node = await glacier_main()
+	m3.set_process(false)
+	m3.army.animate = false
+	m3.apply_save(old)
+	check(m3.town.wolf.unit().is_empty() and float(m3.town.wolf.respawn_left) == 0.0, "a save without the key loads (no wolf, no wait)")
+	m3.town.tick(DT)
+	check(not m3.town.wolf.unit().is_empty() and str(m3.town.wolf.unit().get("wtask", "")) == "arrive", "and its Den calls the wolf")
+	m3.queue_free()
+	await frames(2)
+	advance(41.0)
+	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+
+
+# --- 8. wood, with trees on ------------------------------------------------------------
+
+func _test_haul_wood() -> void:
+	print("haul: a load of Wood from a tree, the tree still standing")
+	TreesScript.forced = 1
+	m = await fresh()
+	check(m.town.trees != null, "(trees on)")
+	if m.town.trees == null:
+		return
+	m.town.trees.clear()
+	var tree := DEN + Vector2i(6, -3)
+	check(m.town.trees.add_tree(tree), "one grown tree at %s" % tree)
+	check(wolf.dig_den(DEN), "the Den")
+	m.economy.resources.stock["wood"] = 0.0
+	m.economy.resources.stock["stone"] = 5000.0
+	var got := advance(200.0, func(): return float(m.economy.resources.stock["wood"]) > 0.0)
+	check(got and int(m.economy.resources.stock["wood"]) == int(wolf.cfg.haul.load), "a load of Wood arrives (%d)" % int(m.economy.resources.stock["wood"]))
+	var t: Dictionary = m.town.trees.tree_at(tree)
+	check(not t.is_empty() and str(t.state) == "grown", "the tree still stands")
+	m.queue_free()
+	await frames(2)
+	TreesScript.forced = -1
+
+
+# --- 9. the plain game -------------------------------------------------------------------
+
+func _test_base_mode() -> void:
+	print("the plain game (no village): the Den calls the wolf too")
+	Village.forced = 0
+	m = await fresh()
+	check(wolf.dig_den(DEN), "the Den")
+	advance(DT)
+	check(not w().is_empty(), "a wolf comes")
+	m.queue_free()
+	await frames(2)
+	Village.forced = 1

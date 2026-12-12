@@ -3928,7 +3928,7 @@ LOOP_KEY = {"W": "white", "u": "grey4", "t": "grey3", "s": "grey2", "r": "grey1"
             "x": "gold2", "y": "gold3", "w": "gold1", "v": "gold0",
             "p": "red3", "o": "red2", "n": "red1",
             "h": "brown1", "i": "brown2", "j": "brown3", "k": "brown4", "l": "brown5",
-            "d": "green3", "B": "blue1", "C": "blue2"}
+            "d": "green3", "e": "green1", "f": "green4", "g": "green5", "B": "blue1", "C": "blue2"}
 LOOPS = {
     # chimney smoke (House, Camp Hall): a puff leaves the chimney, rises, thins
     "smoke": (
@@ -3997,6 +3997,13 @@ LOOPS = {
         [".......", "..CCC..", ".C...C.", "..CCC..", "......."],
         ["..BBB..", ".B...B.", "B.....B", ".B...B.", "..BBB.."],
     ),
+    # a grass tuft on the Wolf Den's mound, leaning in a slow breeze (ALIVE stage 7)
+    "tuft": (
+        ["g.....", ".f..g.", ".ff.f.", "..fdf.", "..ed.."],
+        ["..g.g.", "..f.f.", ".ff.f.", "..fdf.", "..ed.."],
+        ["...g.g", "...f.f", ".ff.f.", "..fdf.", "..ed.."],
+        ["..g.g.", "..f.f.", ".ff.f.", "..fdf.", "..ed.."],
+    ),
 }
 
 
@@ -4032,6 +4039,224 @@ def make_loops():
     files.append(write_png(atlas, "loops/atlas.png"))
     lines = [f' "{k}": {json.dumps(regions[k])}' for k in sorted(regions)]
     (SPR / "loops" / "atlas.json").write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+    return files
+
+
+# --------------------------------------------------------------------------
+# The great wolf (ALIVE stage 7): units/wolf_0..3.png (walk a, walk b, bite,
+# crouch before a sweep or stomp) + their flash frames, and the Wolf Den
+# (buildings/wolf_den.png, its flash, its toolbar icon). Three original looks
+# were drawn for Jamie (screenshots/alive_s7_wolf_looks.png); WOLF_LOOK picks
+# the one the game uses. 24 x 14 grid on a 26 x 16 canvas (a 1 px margin for
+# the outline), so the wolf stands well above an 11 x 12 soldier.
+# Keys: D saddle, M coat, L light coat, P pale chest, R ruff, E eye, N nose,
+#       K paw, T tail, S stripe, F fang.
+# --------------------------------------------------------------------------
+WOLF_LOOK = "A"
+_WOLF_LEAN = {
+    "body": [
+        "..................DD....",
+        ".................DMMD...",
+        "................DMMMMM..",
+        "...............RMMMMEMM.",
+        ".....DDDDDDDDDRRMMMMMMMN",
+        "..TDDMMMMMMMMMMRRMMLLPP.",
+        ".TT.MMMMMMMMMMMMRRLPP...",
+        "TTT.MMMMMMMMMMMMMRLP....",
+        "TT..MMMLLPPPPPLMMMLP....",
+        "T...MMM.......MMMLP.....",
+    ],
+    "bite": [
+        "...................DD...",
+        "..................DMMD..",
+        ".................DMMMMM.",
+        "................RMMMMEMM",
+        ".....DDDDDDDDDRRRMMMMMMN",
+        "..TDDMMMMMMMMMMRRRMMLF.F",
+        ".TT.MMMMMMMMMMMMRRLPP...",
+        "TTT.MMMMMMMMMMMMMRLP....",
+        "TT..MMMLLPPPPPLMMMLP....",
+        "T...MMM.......MMMLP.....",
+    ],
+    "crouch": [
+        "........................",
+        "........................",
+        "........................",
+        "...................DD...",
+        "....DDDDDDDDDD....DMMD..",
+        "..TDMMMMMMMMMMRRRDMMMMM.",
+        ".TT.MMMMMMMMMMMRRRMMMEMM",
+        "TTT.MMMMMMMMMMMMRRMMMMMN",
+        "TT..MMMLLPPPPPLMMRLLPP..",
+        "T...MMM.......MMMLP.....",
+    ],
+}
+_WOLF_HEAVY = {
+    "body": [
+        "..................DD....",
+        ".........D.D.D.D.DMMD...",
+        "......D.DDDDDDDDDMMMMM..",
+        "....DDDDDDDDDDDRRMMMEMM.",
+        "...DDMMMMMMMMMMRRMMMMMMN",
+        "..DMMMMMMMMMMMMMRRMMLLPP",
+        ".DMMMMMMMMMMMMMMMRRLPP..",
+        "TDMMMMMMMMMMMMMMMMRLP...",
+        "TTMMMMMLLLLLLLLMMMMLP...",
+        "TT.MMMMM......MMMMLP....",
+    ],
+    "bite": [
+        "...................DD...",
+        ".........D.D.D.D.DDMMD..",
+        "......D.DDDDDDDDDDMMMMM.",
+        "....DDDDDDDDDDDRRRMMMEMM",
+        "...DDMMMMMMMMMMRRRMMMMMN",
+        "..DMMMMMMMMMMMMMRRMMLF.F",
+        ".DMMMMMMMMMMMMMMMRRLPP..",
+        "TDMMMMMMMMMMMMMMMMRLP...",
+        "TTMMMMMLLLLLLLLMMMMLP...",
+        "TT.MMMMM......MMMMLP....",
+    ],
+    "crouch": [
+        "........................",
+        "........................",
+        "...................DD...",
+        ".........D.D.D.D..DMMD..",
+        "......D.DDDDDDDDDDMMMMM.",
+        "....DDDDDDDDDDDRRMMMMEMM",
+        "...DMMMMMMMMMMMMRRMMMMMN",
+        ".TDMMMMMMMMMMMMMMRRMLLPP",
+        "TTMMMMMLLLLLLLLMMMMLP...",
+        "TT.MMMMM......MMMMLP....",
+    ],
+}
+_WOLF_CURL = {(1, 0), (2, 0), (3, 0), (4, 0), (0, 1), (1, 1), (4, 1), (5, 1), (0, 2), (5, 2), (6, 2), (5, 3),
+              (6, 3), (6, 4)}
+_WOLF_CURL_TIP = {(2, 1), (3, 1), (0, 3)}
+_WOLF_STRIPES = [(6, 5), (5, 6), (9, 5), (8, 6), (7, 7), (12, 5), (11, 6), (10, 7)]
+
+
+def _wolf_spirit(rows, dy=0):
+    """Look C: the lean wolf with its tail curled over the back, stripes and dark ear tips."""
+    g = [list(r) for r in rows]
+    for row in g:
+        for x, ch in enumerate(row):
+            if ch == "T":
+                row[x] = "."
+    for (x, y) in _WOLF_CURL:
+        if 0 <= y + dy < len(g):
+            g[y + dy][x] = "T"
+    for (x, y) in _WOLF_CURL_TIP:
+        if 0 <= y + dy < len(g):
+            g[y + dy][x] = "L"
+    for (x, y) in _WOLF_STRIPES:
+        if g[y + dy][x] == "M":
+            g[y + dy][x] = "S"
+    for y in range(4 + dy):
+        for x in range(14, 24):
+            if g[y][x] == "D":
+                g[y][x] = "S"
+                break
+    return ["".join(r) for r in g]
+
+
+_WOLF_LEGS = {
+    "a": ["...MM..MM.....MM..MM....",
+          "...MK...MK....MK...MK...",
+          "...MK...MK....MK...MK...",
+          "...KK...KK....KK...KK..."],
+    "b": ["...MMMM........MMMM.....",
+          "...MK.MK......MK..MK....",
+          "..MK...MK....MK....MK...",
+          "..KK...KK....KK....KK..."],
+    "c": ["...MM..MM....MM..MM.....",
+          "..MK...MK...MK...MK.....",
+          "..MK...MK...MK....MK....",
+          "..KK...KK..KK.....KK...."],
+}
+WOLF_LOOKS = {
+    # A  Grey Elder: a lean timber wolf, gold eyes
+    "A": (_WOLF_LEAN, {"D": "grey1", "M": "grey2", "L": "grey3", "P": "grey4", "R": "grey3", "E": "gold2",
+                       "N": "outline", "K": "grey0", "T": "grey3", "S": "grey1", "F": "white"}),
+    # B  Night Pelt: a heavy black wolf, hackles up, gold eyes
+    "B": (_WOLF_HEAVY, {"D": "outline", "M": "grey0", "L": "grey1", "P": "grey2", "R": "grey1", "E": "gold2",
+                        "N": "outline", "K": "shadow", "T": "grey0", "S": "grey1", "F": "white"}),
+    # C  Frost Warden: pale, blue stripes, tail curled over its back
+    "C": ({"body": _wolf_spirit(_WOLF_LEAN["body"]), "bite": _wolf_spirit(_WOLF_LEAN["bite"]),
+           "crouch": _wolf_spirit(_WOLF_LEAN["crouch"], 1)},
+          {"D": "grey3", "M": "grey4", "L": "white", "P": "white", "R": "white", "E": "blue2",
+           "N": "outline", "K": "grey2", "T": "white", "S": "blue1", "F": "white"}),
+}
+
+
+def wolf_frame(look: str, f: int) -> Canvas:
+    shape, key = WOLF_LOOKS[look]
+    rows = {0: shape["body"] + _WOLF_LEGS["a"], 1: shape["body"] + _WOLF_LEGS["b"],
+            2: shape["bite"] + _WOLF_LEGS["a"], 3: shape["crouch"] + _WOLF_LEGS["c"]}[f]
+    assert len(rows) == 14 and all(len(r) == 24 for r in rows), (look, f)
+    cv = Canvas(26, 16)
+    rows_to(cv, rows, key, 1, 1)
+    finish_unit(cv)
+    return cv
+
+
+def _wolf_den() -> Canvas:
+    """buildings/wolf_den.png, 32 x 32 (2x2 tiles): a grassy earth mound with a
+    dark burrow mouth under a fallen log, stones either side, a bone by the door."""
+    cv = Canvas(32, 32)
+    # the mound: a wide half-dome of earth
+    for y in range(32):
+        for x in range(32):
+            d = ((x - 15.5) / 14.5) ** 2 + ((y - 23.0) / 15.0) ** 2
+            if d <= 1.0 and y <= 29:
+                c = "brown2"
+                if d > 0.72 and y > 22:
+                    c = "brown1"
+                elif (x - 11) ** 2 + (y - 14) ** 2 < 30:
+                    c = "brown3"
+                cv.px(x, y, c)
+    # a grass cap with a ragged lower edge
+    rnd = random.Random(4545)
+    for x in range(3, 29):
+        top = next((y for y in range(32) if cv.get(x, y)[3]), 32)
+        depth = 3 + rnd.randint(0, 3) - (2 if x < 6 or x > 25 else 0)
+        for y in range(top, top + max(depth, 1)):
+            cv.px(x, y, "green2" if y > top else "green3")
+    for x in range(5, 27, 3):
+        top = next((y for y in range(32) if cv.get(x, y)[3]), 32)
+        cv.px(x, top - 1, "green3")
+    # earth streaks and pebbles in the bank
+    for _ in range(14):
+        x, y = rnd.randint(4, 27), rnd.randint(17, 28)
+        if cv.get(x, y)[:3] == C["brown2"][:3]:
+            cv.px(x, y, rnd.choice(["brown1", "brown3", "grey2"]))
+    # the burrow mouth: a dark arch
+    for y in range(17, 30):
+        for x in range(10, 22):
+            if ((x - 15.5) / 5.5) ** 2 + ((y - 29.5) / 12.0) ** 2 <= 1.0:
+                cv.px(x, y, "shadow" if y < 21 or abs(x - 15.5) > 3 else "outline")
+    # a fallen log laid across the top of the mouth
+    cv.rect(8, 17, 23, 18, "brown3")
+    cv.hline(8, 23, 17, "brown4")
+    cv.px(8, 17, "brown5")
+    cv.px(8, 18, "brown5")
+    cv.px(23, 18, "brown1")
+    # stones either side of the door
+    for (x0, y0, w, h) in ((5, 25, 4, 3), (22, 26, 4, 2), (8, 28, 2, 1)):
+        cv.rect(x0, y0, x0 + w - 1, y0 + h - 1, "grey2")
+        cv.hline(x0, x0 + w - 1, y0, "grey3")
+    # a bone by the door
+    cv.hline(19, 22, 29, "grey4")
+    cv.px(18, 29, "white")
+    cv.px(23, 29, "white")
+    finish(cv)
+    return cv
+
+
+def make_wolf():
+    files = [wolf_frame(WOLF_LOOK, f).save(f"units/wolf_{f}.png") for f in range(4)]
+    files += flash_frames([("wolf", 4)])
+    files.append(_wolf_den().save("buildings/wolf_den.png"))
+    files += make_building_flash(["wolf_den"])   # (no toolbar icon: the Den has no build button)
     return files
 
 
@@ -4091,6 +4316,8 @@ def main(argv):
     if only in ("all", "ambience"):
         files += make_ambience()
         files += make_loops()
+    if only in ("all", "wolf"):
+        files += make_wolf()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

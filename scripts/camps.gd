@@ -460,7 +460,8 @@ func tick(delta: float) -> void:
 		if c.won or c.get("lost", false):
 			continue
 		var reach := (ring() + 0.5) * TILE
-		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" and u.pos.distance_to(c.center * TILE) <= reach)
+		# The wolf (wolf.gd) answers to no one: walking through camp land is no intrusion.
+		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" and not u.has("wolf") and u.pos.distance_to(c.center * TILE) <= reach)
 		if not intruders.is_empty():
 			c.calm = 0.0
 			_set_hostile(c, true)

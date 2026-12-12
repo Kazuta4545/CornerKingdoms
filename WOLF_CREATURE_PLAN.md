@@ -8,8 +8,8 @@ original to Corner Kingdoms.
 
 ## 1. The idea in four lines
 
-1. Build a **Wolf Den** and one great wolf comes out of the wild to live there. There
-   is only ever one.
+1. Three minutes after the Keep stands, one great wolf comes out of the wild, digs a
+   **Wolf Den** beside the town and lives there. There is only ever one.
 2. Nobody gives it orders. It defends the town, hauls wood and stone when it is
    calm, and roams near its den when there is nothing to do.
 3. It should feel legendary: bigger than any soldier, it arrives with a howl, and it
@@ -20,14 +20,25 @@ original to Corner Kingdoms.
 
 | Thing | Value |
 |---|---|
-| Building | **Wolf Den**, 2x2, 60 Wood + 40 Stone, 60 HP, impress 3, one per town (`unique`) |
-| Unlock | none: it can be built once the Keep stands, like a House |
-| Arrival | when the Den is finished the wolf runs in from the nearest map edge to the Den, then howls once |
+| Building | **Wolf Den**, 2x2, free, 60 HP, impress 3, one per town (`unique`); it has **no build button** |
+| How it comes | **180 s** after the Keep stands the wolf digs the Den itself (`dig_after_seconds` in `data/wolf.json`): on the free 2x2 spot nearest a point 1 tile right and 7 tiles below the Keep's corner (`dig_near`), within 10 tiles (`dig_radius`), never north of the Keep's top row, inside the town's land, and only where the normal placement rule (`Economy.check_place`) allows it. A notice says "A great wolf has dug a den by the town." |
+| Arrival | the wolf runs in from the nearest map edge to the Den, then howls once |
 | Death | the wolf returns from the wild after **90 s**, free; with no Den it does not return |
-| Den destroyed or removed | the wolf leaves (walks off the map edge); a new Den calls it back |
+| Den destroyed or removed | the wolf leaves (walks off the map edge); 180 s later it digs a new Den |
+| No Keep | no Den and no wolf |
 
-How the wolf is summoned is Jamie's call (the brief: "default summon: the Wolf Den").
-The Den is the default until he answers.
+**Why no button.** The brief's default was a Den the player builds. On the phone the
+build bar in village mode is exactly full (6 x 3 slots: 17 buildings and Demolish), and
+`test_phone_deck`, `test_phone_deck_states`, `test_research` and `test_review` pin
+that one page. A 19th button would add a second page, which those checks fail. So the
+Den lives in a buttonless list (`"creatures"` in `data/buildings.json`, loaded like
+`camps` and `legacy`) and the wolf digs it. A button that pages the phone bar is still
+possible: that is Jamie's call (section 9).
+
+**A switch for tests.** `WolfScript.forced` works like the trees' switch: -1 is the real
+rule (the dig runs only in the real game, where the main loop has no script), 0 off,
+1 on. Headless suites and sims run without the dig unless they turn it on, so every
+balance sim still measures the town without a wolf.
 
 ## 3. Free will
 
@@ -36,11 +47,15 @@ The wolf picks its own task every half second, in this order:
 1. **Fight.** An enemy (side `enemy`: raiders, cave enemies that left their cave)
    within **7 tiles of the wolf** or **12 tiles of the Den**. It never starts a fight
    with a calm camp, and it gives up a chase more than **18 tiles** from the Den.
-2. **Haul.** With no enemy near, it fetches **12** Wood or Stone per trip (a villager
+2. **Haul.** With no enemy near, it fetches **10** Wood or Stone per trip (a villager
    carries 6). Wood comes from a grown tree, stone from a rock tile, the nearest one
-   within **14 tiles** of the Den. It works at the source for **4 s**, carries the load
-   to the nearest Storehouse (the Keep if there is no Storehouse), and the stock gains
-   it on arrival. It fetches whichever of the two the stock holds less of. It never
+   within **20 tiles** of the Den (at 14 a Den south of the Keep found no rock on
+   Meadow). It works at the source for **8 s**, carries the load
+   to the nearest Storehouse (the Keep if there is no Storehouse), the stock gains it
+   on arrival, and it sits by the store for **10-16 s** before the next trip. That
+   pace is about one Woodcutter's worth (18 a minute), split between Wood and Stone
+   (`wolf_sim`); the first pace (12 a trip, 4 s, no rest) was a Woodcutter and a
+   Quarry together, too much for a helper. It fetches whichever of the two the stock holds less of. It never
    fells a tree and never breaks a rock: it brings back what lies around them, so it
    does not change the map. A full stock means it drops the load and rests.
 3. **Roam.** With nothing to haul, it wanders to a free tile within **5 tiles** of the
@@ -63,42 +78,67 @@ only thing that stuns today.
 
 | Thing | Value |
 |---|---|
-| HP | 90 (a Shieldman has 12, the Grave Warden 80) |
+| HP | 20, the top of the town's whole-number range (`test_army` keeps every town unit at 6-20 HP; a Shieldman has 12) |
+| Hide | every hit on it is multiplied by **0.25**, rounded, at least 1 (`"hide"` in `data/units.json`): an orc's 4 takes 1, a 12-point blow 3. So it lasts about as long as an 80 HP unit while its numbers stay small. (The first plan said 90 HP; that broke the 6-20 rule, so the toughness moved into the hide.) In `wolf_sim`, at 0.5 it died once on every map and the Keep fell on all three; at 0.4 a party of five killed it on Glacier Teeth after one kill; at 0.25 it never died in 30 minutes. |
 | Speed | 30 px/s (soldiers 24) |
-| Sprite | 24 x 16, one and a half tiles long; its own HP bar above it, 16 px wide |
-| Heals | like a soldier: out of combat it regains HP |
+| Sprite | 24 x 14 on a 26 x 16 canvas, one and a half tiles long; its own HP bar above it, 16 px wide |
+| Heals | out of combat, 1 HP a second (`regen_every` 1.0) |
 | Selection | it is never picked by a click, a box or a flag, and never counts as a soldier |
 
 ## 6. Code
 
 | File | What it does |
 |---|---|
-| `scripts/wolf.gd` (new) | the brain: arrival, fight / haul / roam, sweep and stomp timers, respawn, leaving |
+| `scripts/wolf.gd` (new) | the brain: the dig, arrival, fight / haul / roam, sweep and stomp timers, respawn, leaving |
 | `data/wolf.json` (new) | every number in sections 2 to 5 that is not a unit stat |
 | `data/units.json` | the `wolf` unit: HP, bite, speed, sprite, bar size |
-| `data/buildings.json` | the `wolf_den` building |
+| `data/buildings.json` | the `wolf_den` building, in the buttonless `"creatures"` list (`scripts/building_catalog.gd` loads it like `camps`) |
 | `scripts/army.gd` | the wolf is a unit in `units` with `"wolf": true`: it uses the walking, pathing, HP bar, death and saving code. New: a stunned unit skips its turn; a unit may carry its own sweep reach, arc and damage; the wolf is left out of `soldiers()`, selection and flags; it calls the brain instead of the soldier logic |
 | `scripts/town.gd` | builds the brain, steps it in `tick`, finds it again after a load |
-| `tools/make_sprites.py` | the wolf frames and the Den, from the palette |
-| `scripts/sfx.gd`, `tools/make_sfx.py` (or wherever sounds are made) | the howl |
+| `tools/make_sprites.py` | the wolf frames (`WOLF_LOOKS`, `WOLF_LOOK` picks one), the Den and its flash (no icon: no button), the Den's loop (a grass tuft on the mound, `data/ambience.json`), from the palette |
+| `scripts/sfx.gd`, `tools/make_sfx.py` | the howl (`WOLF_SOUNDS`; the other 30 sounds are byte-identical) |
 
 **Saving.** The wolf is a unit, so `army.save_state` already saves it with its HP and
-its place; its task, timers and load are plain fields on the unit and ride along. A
-save made while the wolf is dead loads with the full 90 s wait. Old saves have no Den
-and so no wolf. No new save block, so `SaveGame.VERSION` stays.
+its place; its task, timers and load are plain fields on the unit and ride along. The
+brain's own state (the return countdown, the dig countdown, kills, deaths, what it
+carried in) is a new `"wolf"` block, so `SaveGame.VERSION` is **18**. A save made while
+the wolf is dead loads with the time it still had to wait; one made before the dig
+loads with the dig time it still had. A save without the block (version 17 and older)
+loads with no return wait and the full dig wait.
 
 ## 7. Checks
 
-- `tests/test_wolf_unit.gd`: the Den brings exactly one wolf; it fights a raider in
+- `tests/test_wolf_unit.gd` (on Glacier Teeth): the Den has no button and is free;
+  with the switch at -1 (the real rule) a test script digs no Den; switched on, it digs none before
+  180 s and one by 185 s near the Keep, inside the land and not north of the Keep;
+  digs again after the Den is lost; a save keeps the dig countdown; no Keep, no Den;
+  the Den brings exactly one wolf; it fights a raider in
   range and kills it; sweep only with 2+ foes in the arc, on its cooldown, with both
-  signals; stomp damages and stuns every foe within 2 tiles; it never hurts a player
-  unit or building; it hauls 12 to the stock and does not fell trees; it roams within
-  5 tiles; it is never selected or counted as a soldier; death and the 90 s return;
+  signals; stomp damages and stuns every foe within 2 tiles; the hide halves a hit; it
+  never hurts a player unit or building; it hauls one load to the stock and does not
+  fell trees; it roams within 5 tiles and walks home first from 12 tiles away; it is never selected or counted as a soldier; death and the 90 s return;
   losing the Den sends it away; a save and load keeps one wolf, its HP and its place.
-- `tests/wolf_sim.gd`: 30 minutes of a standard opening with a Den and raids; prints
-  raiders killed, Wood and Stone delivered and wolf deaths, next to the same run
-  without a Den.
+- `tests/wolf_sim.gd`: 30 minutes of a small village town (Keep, two Houses, a
+  Storehouse, a Woodcutter, a Quarry, a Farm; trees on; no soldiers) under the real
+  Ironjaw Clan raids, once without a Den and once with one; prints raiders that came
+  and were killed (and by whom), Wood and Stone carried in, wolf deaths, building hits
+  and buildings lost. The town spends its Wood and Stone down to 100 every minute, like
+  a player who keeps building, so the store has room. `-- --map=<id>`.
+- `tests/wolf_shot.gd`: three 256 x 256 shots (the Den with the wolf sitting by it, the
+  wolf carrying a stone, the wolf crouched for a sweep between two orcs).
 - The army, flag, raid, save and touch suites stay green.
+
+## 7b. What `wolf_sim` measured (30 minutes, hide 0.25, dig at 180 s)
+
+| Map | Without the wolf | With the wolf |
+|---|---|---|
+| Green Meadow | 30 raiders came, 19 killed (by camps); the Keep fell at 18:22 | Den dug at 2:59; 42 came, 38 killed, 18 by the wolf; wolf deaths 0; carried 320 Wood, 190 Stone; the Keep fell at 21:45 to a party of six that reached it |
+| Glacier Teeth | 14 came, 7 killed; the Keep fell at 12:35 | 72 came, 62 killed, 52 by the wolf; deaths 0; 280 Wood, 240 Stone; nothing lost |
+| Ashfall Caldera | 3 came, 0 killed; the Keep fell at 5:56 | 72 came, 66 killed, all by the wolf; deaths 0; 280 Wood, 220 Stone; nothing lost |
+
+The town in the sim has no soldiers at all, so the wolf is its only defence. With
+soldiers the wolf is a helper. It hauls about 17-19 a minute in all, about one
+Woodcutter.
 
 ## 8. Order of work
 
@@ -111,6 +151,9 @@ and so no wolf. No new save block, so `SaveGame.VERSION` stays.
 
 ## 9. Open questions for Jamie
 
-1. **Which look?** Three designs on one sheet.
-2. **How is it summoned?** The Wolf Den is the default. Other ideas: a tech, or the
-   first raid beaten.
+1. **Which look?** Three designs on one sheet. A is in the game until he picks.
+2. **How is it summoned?** Today the wolf digs its own Den 3 minutes after the Keep
+   (no button: the phone bar is full). The alternative is a Den button, which adds a
+   second page to the phone build bar. Other ideas: a tech, or the first raid beaten.
+3. **How tough?** Hide 0.25: it never died in the 30-minute sims and saved the town on
+   two maps. Hide 0.4 makes a party of five kill it. A legend or a helper?

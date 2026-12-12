@@ -68,6 +68,10 @@ const RAID_SOUNDS := {
 	"object_break":      {"db": -1.0, "limit": 2, "pitch": 0.05},
 	"research_done":     {"db": -1.0, "limit": 1, "pitch": 0.0},
 }
+## The great wolf (ALIVE stage 7): its own list, so the older lists keep their pins.
+const WOLF_SOUNDS := {
+	"howl":              {"db": -2.0, "limit": 1, "pitch": 0.03},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
@@ -84,7 +88,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys():
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -118,7 +122,7 @@ func stop_all() -> void:
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, {})))
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, {}))))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))

@@ -1168,6 +1168,7 @@ func apply_save(s: Dictionary) -> void:
 			barracks.queues[int(id)] = Array(s.queues[id]).duplicate(true)
 	raids.load_state(s.get("raids", {}))   # raider stats before the army loads raiders
 	army.load_state(s.army)
+	town.wolf.load_state(s.get("wolf", {}))   # save version 18; older saves: no wolf, no wait
 	armies.load_state(s.get("flags", {}))
 	map_objects.load_state(s.get("objects", []))
 	caves.load_state(s.caves)

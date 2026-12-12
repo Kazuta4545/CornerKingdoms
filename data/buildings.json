@@ -88,5 +88,10 @@
   "construction": [
     { "id": "site", "name": "Building site", "size": [1, 1], "color": "#7e522d", "impress": 0,
       "info": "A building going up (scripts/construction.gd)" }
+  ],
+  "creatures": [
+    { "id": "wolf_den", "impress": 3, "hp": 60, "name": "Wolf Den", "size": [2, 2], "color": "#5b3822",
+      "cost": {}, "unique": true,
+      "info": "A great wolf dug it and lives here: it fights raiders, hauls wood and stone, and roams near its den" }
   ]
 }

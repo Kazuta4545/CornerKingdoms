@@ -13,6 +13,8 @@ extends SceneTree
 ## the ambience on but takes the loops away (grid_view.ambience = null).
 ## --tool=wall: hold that building's tool (stage 6's anchor marks draw while a wall
 ## tool is held); --cam=x,y: the view's top-left tile (default 16,33).
+## --den=1: a Wolf Den dug in the view (before the town fills it), its wolf brought
+## straight to the Den and then left to its own will (stage 7).
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
@@ -30,6 +32,7 @@ var town := 0
 var loops := 1
 var tool := ""
 var cam := CAM
+var den := 0
 
 
 func _initialize() -> void:
@@ -46,6 +49,7 @@ func _initialize() -> void:
 				"town": town = int(kv[1])
 				"loops": loops = int(kv[1])
 				"tool": tool = kv[1]
+				"den": den = int(kv[1])
 				"cam":
 					var xy: PackedStringArray = kv[1].split(",")
 					cam = Vector2i(int(xy[0]), int(xy[1]))
@@ -82,6 +86,12 @@ func _run() -> void:
 	e.try_place(main.catalog.get_type("keep"), KEEP_AT)
 	if tool != "":
 		main.view.select_type(main.catalog.get_type(tool))
+	var den_at := Vector2i(-1, -1)
+	if den == 1:
+		for y in range(CAM.y, CAM.y + 9):
+			for x in range(CAM.x + 6, CAM.x + 16):
+				if den_at.x < 0 and main.town.wolf.dig_den(Vector2i(x, y)):
+					den_at = Vector2i(x, y)
 	var c = main.town.construction
 	var placed := 0
 	var order := ["house", "farm", "market", "quarry", "barracks", "manor", "research", "monument"]
@@ -99,6 +109,16 @@ func _run() -> void:
 					placed += 1
 	if town > 0:
 		placed = _town(e)
+	if den_at.x >= 0:
+		main.town.wolf.tick(0.1)   # the Den calls it: it appears on the map edge
+		var w: Dictionary = main.town.wolf.unit()
+		var spot: Vector2i = den_at + Vector2i(0, 2)
+		w.pos = main.army.center_of(spot)
+		w.goal = spot
+		w.path.clear()
+		w.path_modes.clear()
+		w.wtask = "idle"
+		w.wt = 0.0
 	if loops == 0:
 		main.view.ambience = null
 	if breeze == 1 and main.get("ambience") != null and main.ambience.has_method("set_clock"):
@@ -115,6 +135,8 @@ func _run() -> void:
 	var amb_on: bool = main.get("ambience") != null and main.ambience.enabled
 	var marks: int = main.view.get("drawn_anchor_marks") if main.view.get("drawn_anchor_marks") != null else -1
 	print("ALIVE_PERF tool=%s cam=%s marks=%d" % [tool, cam, marks])
+	var wu: Dictionary = main.town.wolf.unit() if main.town.get("wolf") != null else {}
+	print("ALIVE_PERF den=%s wolf=%s" % [den_at, str(wu.get("wtask", "none")) + " at " + str(main.army.tile_of(wu)) if not wu.is_empty() else "none"])
 	print("ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms])
 	ConstructionScript.forced = -1
 	Village.forced = -1

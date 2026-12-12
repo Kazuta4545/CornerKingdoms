@@ -6039,3 +6039,97 @@ Tree density is **not** applied: Jamie has not picked 3/3, 2/3 or 1/3 yet (sheet
 - Stage 7 prep: `WOLF_CREATURE_PLAN.md` rewritten to the simple wolf (`a863f92`); three original
   wolf looks sent to Jamie (`screenshots/alive_s7_wolf_looks.png`: A Grey Elder, B Night Pelt,
   C Frost Warden, drawn with the palette and the unit finish). A is used until he picks.
+
+## ALIVE stage 7: the wolf, first playable (2026-12-12, Claude, cloud)
+
+One great wolf with a will of its own. Full design and numbers: `WOLF_CREATURE_PLAN.md`.
+The wolf's look is design A of the three sent in stage 6; Jamie has not picked yet.
+
+- **How it comes (decided here, asked of Jamie).** The brief's default was a Wolf Den the
+  player builds. That broke the phone: the village build bar on an iPhone 13 is exactly
+  one full page (6 x 3: 17 buildings and Demolish), and a Den button paged it. The
+  discovery gate showed it: `test_phone_deck` 22 failed, `test_phone_deck_states`,
+  `test_research` and `test_review` 1 each. So the Den is in a new buttonless list
+  (`"creatures"` in `data/buildings.json`, loaded like `camps`; `building_catalog.gd`), and
+  **180 s after the Keep stands the wolf digs it itself**:
+  - The spot is the free 2x2 nearest a point 1 right and 7 below the Keep's corner, within
+    10 tiles, not north of the Keep's top row, inside the land, and only where
+    `Economy.check_place` allows it. It is placed through `model.place`, so it is a
+    normal building: it can be hit, lost and demolished.
+  - The wolf runs in from the nearest map edge, howls, and the status line says "A great
+    wolf has dug a den by the town." A lost Den sends it away; 180 s later it digs again.
+  - `WolfScript.forced` (-1 the real rule, 0 off, 1 on), like the trees' switch: every
+    headless suite and sim runs without the dig unless it turns it on.
+- **Body.** `data/units.json` `wolf`: HP 20 and a **hide of 0.25** (new `army.damage` rule:
+  every hit times `hide`, rounded, at least 1). The first plan's 90 HP broke `test_army`'s
+  6-20 rule for town units; the rule stayed and the toughness moved into the hide. Bite 5
+  every 1.0 s, speed 30, its own 16 px HP bar, heals 1 HP a second out of a fight. It is a
+  unit of the town army (`"wolf": true`) and is left out of `soldiers()`, clicks, boxes,
+  flags and XP. Camps ignore it (walking through camp land is no intrusion).
+- **Will** (`scripts/wolf.gd`, numbers in `data/wolf.json`), every 0.5 s:
+  - fight a raider within 7 tiles of it or 12 of the Den (never chasing past 18); it never
+    starts on a calm camp; when its target dies it goes back to what it was doing;
+  - sweep (the Grave Warden's cleave reused: 6 damage, 160 degrees, 2 tiles, 0.6 s windup,
+    every 7 s) and stomp (4 damage and a 1.5 s stun to every foe within 2 tiles, 0.4 s
+    crouch, every 11 s, with a howl), each only with 2 or more foes in reach;
+  - else haul 10 Wood or Stone (the scarcer) from a grown tree or rock within 20 tiles of the
+    Den to the nearest Storehouse or the Keep: 8 s at the source, 1 s drop, then a 10-16 s
+    breather; it never fells or breaks anything; a full store means rest;
+  - else roam within 5 tiles of the Den (walking home first if it is further) and sit.
+- **Tuning by `tests/wolf_sim.gd`** (new: 30 min of a soldier-less village town under the real
+  raids, once with the wolf held off and once with the real rule):
+  - Haul: 12 a trip, 4 s, no breather made about 30 Wood + 21 Stone a minute, a Woodcutter
+    and a Quarry together. Now 10, 8 s and a breather: about 17-19 a minute, one Woodcutter.
+  - Radius 14 found no rock for a Den south of the Keep on Meadow; 20 does.
+  - Dig at 10 min: Ashfall's Keep fell at 5:56 first. Now 180 s.
+  - Hide 0.5: it died once on every map and every Keep fell. 0.4: a party of five killed it
+    on Glacier after one kill. **0.25**: it never died.
+  - Results at 0.25 (without the wolf / with it):
+    - Meadow: Keep fell at 18:22 / Den at 2:59, 42 raiders came, 38 killed (18 by the wolf),
+      320 Wood + 190 Stone carried, Keep fell at 21:45 to a party of six that reached it.
+    - Glacier Teeth: Keep fell at 12:35 / 72 came, 62 killed (52 by the wolf), 280 + 240,
+      nothing lost.
+    - Ashfall Caldera: Keep fell at 5:56 / 72 came, 66 killed (all by the wolf), 280 + 220,
+      nothing lost.
+    - Each run: 5 passed, 0 failed (the held-off run has no Den and no haul, the Den was dug,
+      at least one kill, both resources carried, no more buildings lost than without).
+- **`tests/test_wolf_unit.gd`** (new, written first, on Glacier Teeth): **136 passed, 0
+  failed.** Data (no button, free Den, HP 20, the hide), the dig (none at -1, none before
+  180 s, one by 185 s near the Keep and inside the land, again after a demolish, kept by a
+  save, none without a Keep), arrival and the howl, the fight (bite, sweep only with two in
+  the arc, stomp and stun, the hide, never a player unit or building), haul (one load
+  delivered, no tree felled, both resources), roam (within 5 tiles; home first from 12 away),
+  never selected or a soldier, death and the 90 s return, a lost Den sends it away, and a
+  save round trip (one wolf, its HP, its place, its wait; a save without the block loads).
+  Seen red before the fix: the roam home (134 / 2) and "back from the fight" (the wolf
+  stayed in its fight task after its target died).
+- **Save.** `SaveGame.VERSION` 17 -> **18**: a `"wolf"` block {respawn, dig, kills, deaths,
+  delivered}; the wolf itself rides in `army`. The version pins in `test_armies`,
+  `test_army_pull`, `test_construction`, `test_day_night`, `test_save_v16`, `test_save_v6/7/8`
+  moved to 18 (pins, not checks).
+- **Art and sound** (all from the generators, palette check PASS, `sprite_hashes.json`):
+  `units/wolf_0..3` and flash frames (look A, 26 x 16), `buildings/wolf_den` (a grassy mound
+  with a burrow, a log, stones and a bone) and its flash, the Den's loop `loops/tuft_0..3`
+  (a grass tuft on the mound, `data/ambience.json`). No icon: no button. The load hangs
+  under the snout (`army.gd`): a grey stone on the grey head could not be seen.
+  `assets/sfx/howl.wav` from `tools/make_sfx.py` (`WOLF_SOUNDS`); the other 30 sounds are
+  byte-identical.
+- Shots: `screenshots/alive_s7_wolf_den.png`, `_haul.png`, `_fight.png` (1x, `tests/wolf_shot.gd`),
+  `alive_s7_wolf_sheet.png` (the Den, four frames, the tuft, 6x).
+- **Frame time** (`tests/alive_perf.gd --town=60 --ambience=1 --frames=1500`, new `--den=1`:
+  a Den dug in view and the wolf beside it, left to its will; it was hauling in all three):
+  with 7.13 / 8.12 / 7.28 ms, without 8.61 / 6.91 / 7.79 ms. No measurable cost (the
+  medians are 0.5 ms apart the other way; run-to-run noise is about ±0.9 ms).
+- **Gate: 97 suites, 6,733 passed, 1 failed**, no `SCRIPT ERROR`, 313 s. The one red is
+  again `test_army_group_route`'s wall-clock limit (76 ms against 60 under the gate's load).
+  Alone, five runs on this tree: 49.9 / 56.6 / 60.3 / 50.5 / 52.5 ms; five on stage 6
+  (`5aa0632`): 52.7 / 51.5 / 51.6 / 58.8 / 51.8 ms. Same timing on both trees, so the wolf
+  did not cause it. The check sits near its limit on a loaded machine. It is worth making
+  robust (not looser) in its own change.
+- Sims (the wolf is off in all of them, as before): `raid_sim`, `balance_sim`, `grow_sim`
+  **PASS**; `map_sim` (meadow and ashfall lose all 6 at the 3-wave cave, glacier passes),
+  `balance_sim -- --village` (wiped at Rootdeep Den 3:43) and `impress_sim` (first level
+  10:02) are red the known way.
+- Not verified: nobody has played it with a finger or a mouse; the wolf has never met a
+  dungeon boss or a four-side raid; the sims' town has no soldiers, so nobody has watched
+  the wolf and an army fight side by side.

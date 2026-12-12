@@ -1,0 +1,25 @@
+{
+  "info": "The wolf (ALIVE stage 7; scripts/wolf.gd, WOLF_CREATURE_PLAN.md). Its body (HP, bite, speed, sprite) is the `wolf` unit in data/units.json; this file is its will. The Den (`den`) has no build button: `dig_after_seconds` after the Keep stands (and again that long after a Den is lost) the wolf digs one on the free spot nearest `dig_near` (tiles from the Keep's top-left, on the town's side away from the caves) within `dig_radius` tiles, inside the town's land, and runs in from the nearest map edge and howls. Each `think_seconds` it picks: FIGHT a raider within `aggro` tiles of itself or `guard_radius` tiles of the Den (or whoever hit it), never chasing past `leash` tiles from the Den; else HAUL `haul.load` of the scarcer of `haul.resources` from a grown tree (wood) or a rock tile (stone) within `haul.radius` tiles of the Den to the nearest Storehouse or the Keep (`work_seconds` at the source, `drop_seconds` at the store, then it sits `pause_seconds` by the store; `rest_seconds` when the store is full; it never fells or breaks anything); else ROAM to a free tile within `home_radius` of the Den and sit `sit_seconds`. Sweep and stomp are wind-ups (army.gd windup_started / cleaved) that need `min_foes` foes in reach. Killed, it returns after `respawn_seconds`; with no Den it walks off the map.",
+  "den": "wolf_den",
+  "dig_after_seconds": 180.0,
+  "dig_near": [1, 7],
+  "dig_radius": 10,
+  "respawn_seconds": 90.0,
+  "think_seconds": 0.5,
+  "aggro": 7.0,
+  "guard_radius": 12.0,
+  "leash": 18.0,
+  "home_radius": 5,
+  "sit_seconds": [3.0, 6.0],
+  "haul": {
+    "resources": ["wood", "stone"],
+    "radius": 20,
+    "load": 10,
+    "work_seconds": 8.0,
+    "drop_seconds": 1.0,
+    "pause_seconds": [10.0, 16.0],
+    "rest_seconds": 6.0
+  },
+  "sweep": {"damage": 6, "reach": 2.0, "arc": 160.0, "windup": 0.6, "cooldown": 7.0, "min_foes": 2},
+  "stomp": {"damage": 4, "reach": 2.0, "stun": 1.5, "windup": 0.4, "cooldown": 11.0, "min_foes": 2}
+}

@@ -21,6 +21,7 @@ const VillageScript := preload("res://scripts/village.gd")
 const ArmiesScript := preload("res://scripts/armies.gd")
 const FlagsViewScript := preload("res://scripts/flags_view.gd")
 const ConstructionScript := preload("res://scripts/construction.gd")
+const WolfScript := preload("res://scripts/wolf.gd")
 
 var main: Node                   ## main.gd
 var parent: Node                 ## the node this city's nodes are children of
@@ -55,6 +56,7 @@ var banner: Node2D = null        ## desire_banner.gd: the flag beside the Keep (
 ## construction.gd (stage C1): placements become building sites (null when
 ## construction is off, which is every older suite and sim).
 var construction: RefCounted = null
+var wolf: RefCounted = null        ## wolf.gd: the Wolf Den's wolf (ALIVE stage 7)
 
 
 ## Builds the city on map `p_map_id` (unknown = Meadow). Nodes go under
@@ -173,6 +175,8 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 		view.builders.delivered.connect(_on_load_delivered)   # ALIVE stage 3: a puff per load
 	building_hp.damaged.connect(impacts.on_building_hit)
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
+	wolf = WolfScript.new()   # ALIVE stage 7: a Wolf Den calls the wolf
+	wolf.setup(self)
 
 
 func _on_impress_level(level: int, up: bool) -> void:
@@ -278,6 +282,8 @@ func tick(delta: float) -> void:
 	building_hp.tick(delta)
 	if trees:
 		trees.tick(delta)
+	if wolf:
+		wolf.tick(delta)
 
 
 ## Status-line news from this city.
@@ -353,6 +359,7 @@ func save_state() -> Dictionary:
 		"building_hp": building_hp.save_state(), "raids": raids.save_state(),
 		"objects": map_objects.save_state(),
 		"flags": armies.save_state(),
+		"wolf": wolf.save_state(),   # save version 18: the wolf's return wait (the wolf rides in "army")
 	}.merged(_village_state())
 	if construction != null:   # save version 15: the sites, with how far each got
 		out["construction"] = construction.save_state(building_hp.state)

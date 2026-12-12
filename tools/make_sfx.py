@@ -652,6 +652,43 @@ def research_done():
 RAID_SOUNDS = [building_hit, building_collapse, raid_horn, object_break, research_done]
 
 
+# --------------------------------------------------------------------------
+# The great wolf (ALIVE stage 7). Its own list: WOLF_SOUNDS.
+# --------------------------------------------------------------------------
+def howl():
+    """A soft wolf howl: a breathy tone that rises, holds with a slow waver, then falls away."""
+    r = rng_for("howl")
+    secs = 1.7
+    total = n_of(secs)
+    out = []
+    ph = 0.0
+    phases = [r.uniform(0, TAU) for _ in range(5)]
+    for i in range(total):
+        t = i / RATE
+        # pitch: 330 Hz rising to 560 over 0.35 s, a slow waver, then a fall to 380 at the end
+        rise = 1.0 - math.exp(-t / 0.12)
+        f = 330 + 230 * rise
+        if t > 1.1:
+            f -= 180 * ((t - 1.1) / (secs - 1.1)) ** 1.6
+        f *= 1.0 + 0.012 * math.sin(TAU * 4.2 * t) * min(max((t - 0.4) / 0.2, 0.0), 1.0)
+        ph += TAU * f / RATE
+        s = 0.0
+        for h, amp in zip(range(1, 6), (1.0, 0.35, 0.16, 0.07, 0.03)):
+            s += math.sin(ph * h + phases[h - 1]) * amp
+        a = min(t / 0.18, 1.0)
+        a = 0.5 - 0.5 * math.cos(math.pi * a)
+        if t > 1.2:
+            a *= max(0.0, 1.0 - (t - 1.2) / (secs - 1.2)) ** 1.3
+        out.append(s * a)
+    breath = filt(noise(r, secs), "bp", 900, 0.9)
+    shape = [min(1.0, i / n_of(0.15)) * max(0.0, 1.0 - i / total) for i in range(total)]
+    mix(out, [v * e for v, e in zip(breath, shape)], 0.0, 0.08)
+    return fade(filt(out, "lp", 3200), 0.01, 0.12), -5.0
+
+
+WOLF_SOUNDS = [howl]
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -671,7 +708,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -681,7 +718,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS) + len(WOLF_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 

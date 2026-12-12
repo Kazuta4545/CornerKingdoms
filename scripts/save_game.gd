@@ -90,7 +90,11 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## "builders", 1) and "builder_crew" (the loads in the other builders' hands, one
 ## {site, res, load} or {} per builder after the first; "builder" stays the
 ## first builder's). A version 16 save loads with one builder, as it was.
-const VERSION := 17
+## Version 18 (ALIVE stage 7, the wolf): the wolf is a unit in "army" ("wolf":
+## true, with its task, timers and load as plain fields), and the optional
+## "wolf" key holds {respawn, dig, kills, deaths, delivered} (wolf.gd). A version
+## 17 save has no Wolf Den, so it loads with no wolf and the full dig wait.
+const VERSION := 18
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"

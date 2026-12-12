@@ -33,6 +33,14 @@ extends Node2D
 ##               windup_started), then hits EVERY foe within `reach` tiles and
 ##               `arc` degrees in front of it (signal cleaved)
 ##   bar_y, bar_w  HP bar height above the tile centre and width (big sprites)
+##   regen_every   its own seconds per healed HP out of combat (the wolf)
+##   hide          every hit on it is multiplied by this, rounded, at least 1 (the wolf: 0.25)
+## The wolf (ALIVE stage 7, scripts/wolf.gd): a player-side unit with
+## "wolf": true. `wolf_brain.think(u, delta)` runs instead of the soldier
+## logic; it is not a soldier (soldiers(), clicks, boxes, flags, XP) and its
+## swings only touch enemies. A windup may carry its own "swing" ({kind,
+## reach, arc, damage, stun}) instead of the unit type's reach / arc / damage;
+## a unit with "stun" > 0 does nothing (no thinking, no moving) until it ends.
 ## Leashes can also be rectangles (register_leash_rect): the boss room.
 ##
 ## Raiders (raids.gd; only units with a "raid" field, so nothing else changes):
@@ -131,6 +139,7 @@ var show_hp_text := true
 ## (the dungeon draws them above its darkness).
 var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
+var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
 ## Same map for enemy-side units (raiders): identical to `astar` except that
@@ -1091,7 +1100,7 @@ func _xp_worthy(u: Dictionary) -> bool:
 
 func _is_soldier(src: Dictionary) -> bool:
 	return not src.is_empty() and str(src.get("side", "")) == "player" \
-		and _by_uid.has(int(src.get("uid", 0)))
+		and not src.has("wolf") and _by_uid.has(int(src.get("uid", 0)))
 
 
 ## Pay out `enemy`'s XP to the living soldiers that damaged it, by damage dealt
@@ -1269,7 +1278,7 @@ func is_alive(uid: int) -> bool:
 
 
 func soldiers() -> Array:
-	return units.filter(func(u): return u.side == "player")
+	return units.filter(func(u): return u.side == "player" and not u.has("wolf"))
 
 
 func enemies() -> Array:
@@ -1315,6 +1324,9 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 	if not src.is_empty():
 		t["last_hit_side"] = str(src.get("side", ""))
 		t["last_hit_uid"] = int(src.get("uid", 0))
+	var hide := float(def_of(t).get("hide", 1.0))
+	if hide < 1.0 and amount > 0:
+		amount = maxi(1, roundi(amount * hide))   # a thick hide (the wolf): HP stays a small whole number
 	var before := int(t.hp)
 	t.hp = maxi(0, before - amount)
 	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
@@ -1454,6 +1466,8 @@ func unit_at(p: Vector2, side := "") -> Dictionary:
 	for u in units:
 		if side != "" and u.side != side:
 			continue
+		if side == "player" and u.has("wolf"):
+			continue   # the wolf answers to no one: never picked as a player's unit
 		var at := elevated_pos(u)
 		var r := Rect2(at - Vector2(6, 11), Vector2(12, 15))
 		if r.has_point(p) or tile_of(u) == tile_at(p):
@@ -1692,7 +1706,12 @@ func step(delta: float) -> void:
 				u.windup = 0.0
 				_release_swing(u)
 			continue
-		if u.side == "player":
+		if u.get("stun", 0.0) > 0.0:
+			u.stun = maxf(0.0, u.stun - delta)   # stunned (the wolf's stomp): no turn at all
+			continue
+		if u.has("wolf") and wolf_brain != null:
+			wolf_brain.think(u, delta)
+		elif u.side == "player":
 			_think_soldier(u, delta)
 		elif u.has("camp"):
 			_think_camp(u, delta)
@@ -2569,19 +2588,20 @@ func _attack(u: Dictionary, t: Dictionary) -> void:
 ## leash area (the boss never hits through the boss-room walls).
 func in_swing(u: Dictionary, p: Vector2) -> bool:
 	var d := def_of(u)
+	var sw: Dictionary = u.get("swing", {})
 	var off: Vector2 = p - u.pos
-	if off.length() > float(d.get("reach", 2.0)) * TILE:
+	if off.length() > float(sw.get("reach", d.get("reach", 2.0))) * TILE:
 		return false
 	if off.length() < 1.0:
 		return true
-	var half := deg_to_rad(float(d.get("arc", 120.0))) / 2.0
+	var half := deg_to_rad(float(sw.get("arc", d.get("arc", 120.0)))) / 2.0
 	return absf(Vector2(u.get("wind_dir", Vector2.RIGHT)).angle_to(off)) <= half + 0.001 and inside_leash(u, p)
 
 
 ## Tiles whose centre lies in the swing area (the red warning).
 func swing_tiles(u: Dictionary) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var r := ceili(float(def_of(u).get("reach", 2.0)))
+	var r := ceili(float(u.get("swing", {}).get("reach", def_of(u).get("reach", 2.0))))
 	var t := tile_of(u)
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
@@ -2592,16 +2612,26 @@ func swing_tiles(u: Dictionary) -> Array[Vector2i]:
 
 
 func _release_swing(u: Dictionary) -> void:
-	var dmg := damage_of(u)
+	var sw: Dictionary = u.get("swing", {})
+	var dmg := int(sw.get("damage", damage_of(u)))
+	var stun := float(sw.get("stun", 0.0))
 	u.last_combat = time
 	var hits := []
 	for o in units:
 		if o.side != u.side and not o.get("static", false) and in_swing(u, o.pos):
+			if u.has("wolf") and o.side != "enemy":
+				continue   # the wolf's swings never touch a calm camp's guards
 			hits.append(o)
 	for o in hits:
 		if is_alive(o.uid):
 			struck.emit(o, u, false, o.pos - u.pos)
 			damage(o, dmg, u)
+			if stun > 0.0 and is_alive(o.uid):
+				o["stun"] = maxf(float(o.get("stun", 0.0)), stun)
+				if float(o.get("windup", 0.0)) > 0.0:
+					o.windup = 0.0   # a stunned brute loses its own swing
+	u["last_swing"] = str(sw.get("kind", ""))
+	u.erase("swing")
 	cleaved.emit(u, hits)
 
 
@@ -2697,6 +2727,8 @@ func _regen(u: Dictionary, delta: float) -> void:
 		return
 	u.regen_t += delta
 	var every := regen_every / soldier_regen_mult if u.side == "player" else regen_every
+	if def_of(u).has("regen_every"):
+		every = float(def_of(u).regen_every)   # the wolf heals at its own pace
 	if u.regen_t >= every:
 		u.regen_t -= every
 		u.hp = mini(u.max_hp, u.hp + 1)
@@ -2831,6 +2863,14 @@ func _draw() -> void:
 				draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
 			else:
 				draw_texture(tex, tl)
+			if int(u.get("carry_n", 0)) > 0:
+				# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
+				# under the tip of the snout (x = the sprite's front edge, 3 rows
+				# below the snout) so the grey stone reads against grass, not fur.
+				var item := Tex.tex(FX_DIR + "carry_%s.png" % ("log" if str(u.get("carry", "")) == "wood" else "stone"))
+				if item:
+					var jaw := p + Vector2(u.face * floori(w / 2.0), foot - h + 8)
+					draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
 		else:
 			draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
 				Color("78a8d0") if u.side == "player" else Color("b54838"))
