@@ -1,0 +1,171 @@
+# ALIVE PLAN — make Corner Kingdoms feel alive (2026-12-12)
+
+The plan for the "calm idle game" pass Jamie asked for while playtesting the web build,
+plus the gameplay pieces from the same playtest: a builder count the player controls,
+sparser trees, natural obstacles that walls anchor to, and the first playable wolf.
+Every stage lands on `main` and, when it is visible, on the live site, gated.
+
+Baseline (2026-12-12, cloud container, Godot 4.7.2 Linux, fresh `--import`):
+game `main` = `1cb6353`, full gate **91 suites, 6,274 passed, 0 failed**, no `SCRIPT ERROR`,
+every rc 0 (264 s, sequential). Live pck = game `af99a67`, 1,557,024 B, sha256 `96de0377...`.
+`map_sim`, `balance_sim -- --village` and `impress_sim` stay red on purpose (Jamie decides
+which cave the sims attack first); this plan does not touch them.
+
+## Jamie's brief (his words, the reference for "feel")
+
+- "small yet impactful, you still notice them when you take a look at the game, you can
+  appreciate how beautiful it is"
+- "I don't want these screen effects to be too much or mesmerizing, that'd be frustrating
+  for the player"
+- "the leaves should be at the start of the day, 8 a.m. in game, a breeze comes in"
+- "grass blowing in the wind; on the magma map maybe a pulsating floor"
+- "every building has an animation, including the storehouse"
+- "watch the building go up slowly as they add more stone, wood"
+- "control the amount of builders; if there's any idle, instantly send them to be builders"
+- "natural terrain like mountains or a river; a wall placed next to it builds itself up so
+  soldiers can't get past"
+- "more natural obstacles, trees more sparse, about a 2/3 reduction; mock up 1/3, 2/3, 3/3"
+- the creature: "free will; gathers resources, fights off armies, basic attack, sweep attack
+  on a cooldown, stomp; legendary"
+
+## Stages
+
+Each stage: write the check, see it red, build, full gate (sequential), commit, push `main`,
+export + deploy + verify the served pck when it is visible, send a shot, PROGRESS entry,
+update the status column here.
+
+| # | Stage | Check (written first) | Status |
+|---|---|---|---|
+| 0 | Setup: Godot 4.7.2, baseline gate, this plan | the plan is committed | done (baseline 91 / 6,274 / 0) |
+| 1 | Tree density mockups 3/3 (`tiles_per_tree` 30), 2/3 (45), 1/3 (90) on the three maps | one comparison sheet sent; nothing changes until Jamie picks | pending |
+| 2 | Builders the player controls (+/-, 0..N, default 1, saved) | 3 idle + count 3 = 3 builders at once; Market faster than with one (`probe_build_times`); `test_builders`, `test_people_panel`, `test_auto_jobs`, `test_construction`, save round trip | pending |
+| 3 | Sites that rise: the target's sprite revealed bottom-up, scaffold + dirt over the rest, a dust puff per delivery | drawn reveal fraction == construction progress at several points, every size; shot sequence 0/25/50/75/100% | pending |
+| 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | pending |
+| 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | pending |
+| 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | pending |
+| 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | pending |
+| 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | pending |
+
+## Decisions taken up front (so no stage has to backtrack)
+
+**One switch for everything alive.** A new `scripts/ambience.gd` node (built by `main.gd`
+right after `day_night.gd`) owns every ambience effect: the breeze and its particles, the
+tree sway material, the biome floor and the building loops' on/off. The building loops
+themselves are drawn by `grid_view.gd` (it already redraws 8 times a second for smoke and
+crops) and only read `ambience.loops_on()`.
+- `Ambience.forced` (-1 = on in the real game, off in every `-s` script; the `DayNight.forced`
+  pattern) x Settings > **Ambience** (`display/ambience`, ON by default, a row under Day and
+  night in the pause menu's Settings page).
+- Off = the world exactly as before the stage (house smoke and farm crops keep their old
+  frames; no sway, no particles, no floor).
+- Frozen by `grid_view.animate = false` (the view hands its flag to the ambience node), and
+  stopped by pause; it follows `Engine.time_scale` because it is advanced by `_process` delta.
+- All numbers in `data/ambience.json` (hours, breeze length, leaf counts, sway pixels,
+  floor density, loop frames and seconds).
+
+**The clock.** `day 0-360 s = 7 a.m. to 7 p.m.`, 30 s an hour, so 8 a.m. = 30 s into the
+cycle (`data/ambience.json` `"day_start_hour": 7`, `"seconds_per_hour": 30`, `"breeze_hour": 8`).
+The breeze reads `day_night.time` while the Day and night look runs; with the look off it
+keeps its own timer over the same 600 s cycle, so it still comes every game morning.
+A new game starts at 0 s, so the first breeze comes ~30 s after Start.
+
+**Particles live in view space.** Leaves (meadow), snow (tundra) and embers (volcanic) are
+placed relative to the visible world rectangle, so at most `max_leaves` (10) are ever on
+screen at any zoom and nothing is simulated off screen. They are a deterministic function of
+the breeze time (no per-frame state to save or to drift), whole pixels, drawn in the world
+under the army (units and HP bars stay on top) and far under the UI layer.
+
+**Tree sway is a vertex shader** on the tree chunks (one `ShaderMaterial` shared by every
+chunk; the chunks are still drawn once and cached). The top vertices of each 16 px tree quad
+shift by whole pixels (UV.y = 0), the trunk base (UV.y = 1) never moves, the phase comes from
+the quad's tile. The shader's time is a uniform the ambience node advances, so pause,
+`time_scale` and `animate = false` all stop it.
+
+**The floor.** Meadow: sparse grass tufts (about 1 grass tile in 12, hashed) that ripple in a
+wave while the breeze blows and stand still otherwise. Tundra: a few drifting snowflakes all
+the time plus a rare one-pixel glint on ice. Volcanic: the lava tiles pulse slowly (a shader
+on the terrain's liquid layers, stepped brightness, no blur) and embers rise in the breeze
+instead of leaves. The tufts are drawn by one node that only walks the tiles on screen.
+
+**Building loops are small overlays**, not new full building sprites: `assets/sprites/loops/
+<type>_<n>.png` (2-4 frames each, made by `tools/make_sprites.py`, palette check), drawn
+over the building at an offset from the data, `0.4-1.5 s` a frame, the phase taken from the
+building id. Producers (anything with `produces` or `workers`) loop only while
+`economy.is_working(id)`. Walls loop sparsely (a pennant on some sections) so a long wall is
+not a flicker. With the look on, the house's old smoke is drawn by its loop entry (slower,
+calmer); with it off, the old `fx` exactly as before.
+
+**Builders.** The builder job becomes a slot count the player sets: `Jobs.builders_wanted`
+(0..`builders_max` = 6 in `data/construction.json`, default `builders` = 1). While any site
+waits, `ensure_builder()` takes idle villagers first, at once, up to that count; only the
+FIRST builder may be taken from the biggest job (today's always-one rule). `builders.gd`
+becomes a crew: each builder is its own walker with its own trip; they split the waiting
+sites (fewest builders first) and share one when only one waits; a site advances by `delta x
+builders working at it`, still never past what was delivered. The control is a compact
+`Builders N [-] [+]` on the People panel's status row (no new row: `test_people_panel`
+keeps "no builder row" and the 190 px limit) and the same panel is what the phone deck's
+People button opens. Saved: `SaveGame.VERSION` 16 -> **17** (`jobs.builders_wanted` and the
+crew's carried loads); a version 16 save loads with 1 builder and its one load in the first
+builder's hands (`tests/test_save_v16.gd`).
+
+**Sites that rise.** `_draw_site` draws the target's own sprite (`catalog.sprite_of`, frame
+0) through `draw_texture_rect_region`, bottom rows only: `reveal_rows(id, h) =
+floor(h x construction.fraction(id))`. The unbuilt part keeps the dirt pad, gets scaffold
+posts and a plank at the reveal line; the 2 px bar stays. `builders.gd` asks `impacts` for a
+puff on each delivery. Works for every footprint because it uses the target's size.
+
+**Obstacles and anchoring.** Rock rectangles are added by hand to `data/maps/*.json`
+`obstacles` (never `tools/make_maps.py`). A wall drag remembers its cells; on release, each
+END of the line looks up to 2 tiles further in the line's direction and, when that reaches
+rock, cliff or water, places the gap's wall pieces too (paid like any wall). Wall pieces
+treat a neighbouring rock or water tile as connected, so the art runs into the rock. With a
+wall tool selected, rock and water edges on screen get faint 1 px anchor marks.
+
+**The wolf** (stage 7): one wolf, summoned by building a **Wolf Den** (the plan's default;
+Jamie may choose another way), no tech, no training system. It is a player-side unit in
+`army.gd` (`kind: "wolf"`, so it paths, fights, has an HP bar and is attacked like a
+soldier) that never joins a flag, is never box-selected and is driven by `scripts/wolf.gd`
+(its own small brain: fight > gather > wander). Bite = its normal hit; sweep = the boss's
+`windup` cleave reused (player side, foes only); stomp = area damage + a short stun, its own
+cooldown, with a howl. It carries 15 wood or stone a trip (a villager carries 6). Not saved
+beyond its Den: a load re-summons it at the Den at full HP (no save bump). Sprite: 2-3
+original designs go to Jamie first; behaviour is built on a provisional sprite meanwhile and
+the full animation waits for his pick.
+
+**Performance.** Each visual stage is measured the D1 way (meadow, 600 frames, look on vs
+off) with `tests/ambience_perf.gd`. In the cloud that runs under `xvfb-run` on Mesa's
+software GL, so the absolute numbers are a CPU renderer's; the on-vs-off difference is the
+number to watch. Budget about +0.2 ms per stage.
+
+**Gate.** Every suite one at a time (they share `user://test_savegame.json`), run with its
+own `XDG_DATA_HOME` so an ad-hoc run can never touch the gate's save file.
+
+## Rules (from the brief and CLAUDE.md)
+
+- Write the check first, with data from the real JSON. Never delete or weaken a check; a
+  fixture can move, an assertion cannot. Fixtures in the lower band (y 36-60).
+- Green = "0 failed" + no `SCRIPT ERROR` + rc 0, for every suite, run sequentially.
+- **Calm, not busy:** every effect small, slow and sparse. Nothing flashes, nothing covers
+  or tints the UI; units and HP bars stay readable. About ten leaves for about 20 s once per
+  game morning, not a constant storm.
+- Every ambience effect and building loop: the one "Ambience" toggle (ON by default), off in
+  every `-s` script, frozen by `grid_view.animate = false`, culled off screen, desynced per
+  building, numbers in `data/ambience.json`.
+- Art: every PNG from `tools/make_sprites.py`, palette check passes, `sprite_hashes.json`
+  updated. Shaders keep the pixel look: no blur, offsets in whole pixels.
+- Original content only: Black & White 2 and Red Alert 2 are references for feel, never
+  sources: no names, art, sounds or text from them. The wolf is an original design.
+- Maps: `test_maps` stays green (Keep fits at `[24,40]`, every cave reachable on foot, the
+  nearest without breaking anything, caves harder left to right). Never run
+  `tools/make_maps.py`.
+- Saves: bump `SaveGame.VERSION` only for new saved state; old saves still load.
+- Commit as `Jamie <jamiegozz45@gmail.com>`. A visible change is done when it is pushed,
+  exported, deployed and the served pck's size and sha256 match the export.
+
+## Asked of Jamie (answers go here)
+
+| Question | Asked | Answer |
+|---|---|---|
+| Tree density: 3/3, 2/3 or 1/3? | stage 1 | — |
+| Wolf look: which of the 2-3 designs? | stage 7 | — |
+| How is the wolf summoned? (default: the Wolf Den) | stage 7 | — |
