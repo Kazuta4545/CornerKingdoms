@@ -40,7 +40,7 @@ update the status column here.
 | 1 | Tree density mockups 3/3 (`tiles_per_tree` 30), 2/3 (45), 1/3 (90) on the three maps | one comparison sheet sent; nothing changes until Jamie picks | sheet sent, waiting for Jamie |
 | 2 | Builders the player controls (+/-, 0..N, default 1, saved) | 3 idle + count 3 = 3 builders at once; Market faster than with one (`probe_build_times`); `test_builders`, `test_people_panel`, `test_auto_jobs`, `test_construction`, save round trip | done (gate 92 / 6,362 / 0; Market 91.8 s -> 33.6 s with 3) |
 | 3 | Sites that rise: the target's sprite revealed bottom-up, scaffold + dirt over the rest, a dust puff per delivery | drawn reveal fraction == construction progress at several points, every size; shot sequence 0/25/50/75/100% | done (gate 93 / 6,419 / 0; frame time within noise) |
-| 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | pending |
+| 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | done (gate 94 / 6,489 / 0; meadow +0.14 ms, Ashfall +0.05 ms) |
 | 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | pending |
 | 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | pending |
 | 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | pending |
@@ -64,13 +64,13 @@ crops) and only read `ambience.loops_on()`.
   floor density, loop frames and seconds).
 
 **The clock.** `day 0-360 s = 7 a.m. to 7 p.m.`, 30 s an hour, so 8 a.m. = 30 s into the
-cycle (`data/ambience.json` `"day_start_hour": 7`, `"seconds_per_hour": 30`, `"breeze_hour": 8`).
+cycle (`data/ambience.json` `clock.day_start_hour` 7, `clock.seconds_per_hour` 30, `breeze.hour` 8).
 The breeze reads `day_night.time` while the Day and night look runs; with the look off it
 keeps its own timer over the same 600 s cycle, so it still comes every game morning.
 A new game starts at 0 s, so the first breeze comes ~30 s after Start.
 
 **Particles live in view space.** Leaves (meadow), snow (tundra) and embers (volcanic) are
-placed relative to the visible world rectangle, so at most `max_leaves` (10) are ever on
+placed relative to the visible world rectangle, so at most `breeze.max_particles` (10) are ever on
 screen at any zoom and nothing is simulated off screen. They are a deterministic function of
 the breeze time (no per-frame state to save or to drift), whole pixels, drawn in the world
 under the army (units and HP bars stay on top) and far under the UI layer.
@@ -82,10 +82,14 @@ the quad's tile. The shader's time is a uniform the ambience node advances, so p
 `time_scale` and `animate = false` all stop it.
 
 **The floor.** Meadow: sparse grass tufts (about 1 grass tile in 12, hashed) that ripple in a
-wave while the breeze blows and stand still otherwise. Tundra: a few drifting snowflakes all
-the time plus a rare one-pixel glint on ice. Volcanic: the lava tiles pulse slowly (a shader
-on the terrain's liquid layers, stepped brightness, no blur) and embers rise in the breeze
-instead of leaves. The tufts are drawn by one node that only walks the tiles on screen.
+wave while the breeze blows and stand still otherwise. Tundra: snow drifts in the breeze instead
+of leaves, and one ice tile glints at a time (every 2.5 s, for 0.5 s). Volcanic: the lava and
+the glowing cracks pulse slowly (a shader on the ground chunks and the lava layers that steps
+red and gold pixels ONE palette step up, so no new colour and no blur) and embers rise in the
+breeze instead of leaves. *As built (stage 4):* tufts and glints are drawn by 16 x 16-tile
+chunks under `terrain_view` (culled off screen like the ground, under every building), redrawn
+at 8 Hz only while the waves run; particles and tufts are drawn grouped by frame, because a
+texture switch per sprite cost a draw call each (+0.44 ms in the breeze before, +0.05 after).
 
 **Building loops are small overlays**, not new full building sprites: `assets/sprites/loops/
 <type>_<n>.png` (2-4 frames each, made by `tools/make_sprites.py`, palette check), drawn
@@ -133,7 +137,7 @@ original designs go to Jamie first; behaviour is built on a provisional sprite m
 the full animation waits for his pick.
 
 **Performance.** Each visual stage is measured the D1 way (meadow, 600 frames, look on vs
-off) with `tests/ambience_perf.gd`. In the cloud that runs under `xvfb-run` on Mesa's
+off) with `tests/alive_perf.gd`. In the cloud that runs under `xvfb-run` on Mesa's
 software GL, so the absolute numbers are a CPU renderer's; the on-vs-off difference is the
 number to watch. Budget about +0.2 ms per stage.
 

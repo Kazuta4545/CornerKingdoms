@@ -4,9 +4,10 @@ extends SceneTree
 ## suite: a probe. Run it twice (before / after, or with a look on / off) and
 ## compare. In the cloud it runs under xvfb on Mesa's software GL, so the numbers
 ## are only comparable with each other, not with Jamie's GTX 1050 Ti.
-##   godot --path . -s res://tests/alive_perf.gd -- [--sites=6] [--ambience=1] [--breeze=1] [--frames=600]
+##   godot --path . -s res://tests/alive_perf.gd -- [--sites=6] [--ambience=1] [--breeze=1] [--frames=600] [--map=meadow]
 ## --sites: building sites at 50 % around the Keep (stage 3's drawing).
 ## --ambience / --breeze: stage 4 on or off, and the clock set inside the breeze.
+## --pulse=0: stage 4 on but the volcanic pulse shader taken off the ground.
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
@@ -18,6 +19,8 @@ var sites := 6
 var ambience := -1
 var breeze := 0
 var frames_n := 600
+var map_id := "meadow"
+var pulse := 1
 
 
 func _initialize() -> void:
@@ -29,6 +32,8 @@ func _initialize() -> void:
 				"ambience": ambience = int(kv[1])
 				"breeze": breeze = int(kv[1])
 				"frames": frames_n = int(kv[1])
+				"map": map_id = kv[1]
+				"pulse": pulse = int(kv[1])
 	_run.call_deferred()
 
 
@@ -41,6 +46,7 @@ func _run() -> void:
 	var amb = load("res://scripts/ambience.gd") if ResourceLoader.exists("res://scripts/ambience.gd") else null
 	if amb != null and ambience >= 0:
 		amb.forced = ambience
+	MapCatalog.pending_new = map_id
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
@@ -74,6 +80,8 @@ func _run() -> void:
 					placed += 1
 	if breeze == 1 and main.get("ambience") != null and main.ambience.has_method("set_clock"):
 		main.ambience.set_clock(main.ambience.breeze_start() + 2.0)
+	if pulse == 0 and main.get("ambience") != null:
+		main.view.terrain.set_chunk_material(null)
 	for _i in 30:
 		await process_frame
 	var t0 := Time.get_ticks_usec()
@@ -81,7 +89,7 @@ func _run() -> void:
 		await process_frame
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / frames_n
 	var amb_on: bool = main.get("ambience") != null and main.ambience.enabled
-	print("ALIVE_PERF sites=%d ambience=%s breeze=%d frames=%d ms_per_frame=%.3f" % [placed, amb_on, breeze, frames_n, ms])
+	print("ALIVE_PERF map=%s sites=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, placed, amb_on, breeze, pulse, frames_n, ms])
 	ConstructionScript.forced = -1
 	Village.forced = -1
 	quit()

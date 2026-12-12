@@ -57,6 +57,7 @@ var on_speed_changed: Callable
 var on_phone_layout_changed: Callable
 ## func(on: bool): the Day and night button was clicked (main hides / shows the look).
 var on_day_night_changed: Callable
+var on_ambience_changed: Callable   ## ALIVE stage 4: Settings > Ambience
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
@@ -106,6 +107,7 @@ var bgm_value: Label
 var shake_button: Button
 ## Day and night (stage D1): the look's Settings switch (ON by default).
 var day_night_button: Button
+var ambience_button: Button
 var on_top_button: Button
 var on_top_row: HBoxContainer
 var window_button: Button         ## "Reset": window back to the corner
@@ -226,6 +228,9 @@ func build(p_settings: SettingsStore) -> void:
 
 	day_night_button = _toggle_row("Day and night", press_day_night)
 	_show_day_night()
+
+	ambience_button = _toggle_row("Ambience", press_ambience)
+	_show_ambience()
 
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
@@ -657,6 +662,24 @@ func set_day_night(on: bool) -> void:
 
 func _show_day_night() -> void:
 	day_night_button.text = "On" if settings.day_night else "Off"
+
+
+## Ambience button (ALIVE stage 4): main turns the breeze, the sway and the
+## living floor on or off, both sides save.
+func press_ambience() -> void:
+	set_ambience(not settings.ambience)
+
+
+func set_ambience(on: bool) -> void:
+	settings.ambience = on
+	_show_ambience()
+	if on_ambience_changed.is_valid():
+		on_ambience_changed.call(on)
+	settings.save()
+
+
+func _show_ambience() -> void:
+	ambience_button.text = "On" if settings.ambience else "Off"
 
 
 ## Always on top button: main changes the window, the setting and both buttons.

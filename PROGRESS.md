@@ -5869,3 +5869,59 @@ poles every 8 px, a plank on the build line); the 2 px progress bar stays.
   5.65 / 5.44 / 5.63 ms, after 5.91 / 5.07 / 5.28 ms: means 5.57 vs 5.42, inside the
   run-to-run noise (+-0.4 ms).
 - **Gate: 93 suites, 6,419 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 280 s.
+
+## ALIVE stage 4: wind and a living floor (2026-12-12, Claude, cloud)
+
+`scripts/ambience.gd` (one per game, built by `main.gd` after `day_night.gd`), numbers in
+`data/ambience.json`, art from `tools/make_sprites.py ambience` (palette check PASS),
+`assets/shaders/tree_sway.gdshader` and `assets/shaders/lava_pulse.gdshader`.
+
+- **The breeze.** The day phase (0-360 s) is 7 a.m. to 7 p.m., 30 s an hour, so 8 a.m. is
+  **30 s** into the cycle; it blows for **24 s** (3 s rising, 3 s falling). It reads the day /
+  night clock while that look runs, else its own 600 s timer; switching Day and night hands
+  the time over, so the morning goes on. Up to **10** particles (gold leaves on meadow, snow on
+  the tundra, embers on the volcanic map) cross the view once from the west, entering over
+  the first 7 s, 12-16 s each, a slow wobble, whole pixels; a deterministic function of the
+  breeze time (nothing to save). Drawn by an `AmbienceAir` node right before the army (under
+  the units and HP bars, far under the UI).
+- **Trees sway** all the time: the vertex shader moves each tree's (and its shadow's) top edge
+  by `round(amp x sin)` whole pixels, the trunk base fixed, a phase per tree from its tile,
+  period 4.4 s; amp 1 px, 2 px in the breeze. Its time is a uniform the ambience advances,
+  so pause, `Engine.time_scale` and `animate = false` hold it. New tree chunks get the
+  material (`trees.set_chunk_material`).
+- **The floor.** Meadow: a grass tuft on about 1 grass tile in 12 (hashed; 230 on the meadow
+  map), bent 2 px at the tips while one of the breeze's waves (every 6 s, 70 px/s, 28 px wide)
+  passes. Tundra: one ice tile glints at a time (every 2.5 s, 0.5 s). Volcanic: red and gold
+  pixels of the ground and the lava step ONE palette step up while a slow triangle wave (9 s)
+  is above 0.7, the wave drifting across the tiles: palette colours in, palette colours out.
+  Tufts and glints are drawn by 16 x 16-tile chunks under `terrain_view` (under every
+  building, culled off screen like the ground), kept in step with the terrain (a tree planted
+  on a tuft tile takes it away).
+- **On / off.** `Ambience.forced` (-1: on in the real game, off in every `-s` script) x
+  Settings > **Ambience** (`display/ambience`, ON by default; a row under Day and night, the
+  page still ends at y = 240 of 256). Off = no material on the trees or the ground, no
+  particle, no floor.
+- **Art seen and changed before committing:** green leaves vanished on green grass (now gold),
+  white snow on white snow (now a white pixel with a darker blue one), tufts in the grass's
+  own greens vanished (now light blades on a dark root). The first shots showed none of the
+  art at all: new PNGs need `--import` before Godot loads them, so `test_ambience` now checks
+  that every frame exists and is imported.
+- `tests/test_ambience.gd` (new, written first; red: no data, no script): **69 / 0** — the
+  numbers, the art, Settings, off in `-s` (nothing drawn), the schedule on both clocks (30 s,
+  every morning, not before or after), x1 / x2 speed, pause, `animate = false`, particles (up to
+  10, whole pixels, inside the view, all one way, none outside the breeze), the sway material on
+  every chunk and new chunks, amp 1 -> 2, tufts (1 in 12, only on grass, 16 x 16 chunks, bent only
+  in the breeze), the toggle both ways (pause menu and `main.set_ambience`), the layers (air
+  before the army, not on a CanvasLayer; floor under `terrain_view`), tundra glints only on ice
+  and one at a time, volcanic embers and the pulse on every ground chunk and lava layer.
+- **Frame time** (`tests/alive_perf.gd`, xvfb + llvmpipe, 6 sites, 3 runs each, 3,000 frames):
+  - Meadow: off **5.33**, on **5.47** (+0.14), on in the breeze **5.45** ms (+0.13).
+  - Ashfall: off **5.41**, on in the breeze **5.46** ms (+0.05).
+  - The first measurement was +0.44 ms in the breeze. The particles' maths was only ~30 us a
+    frame, so the cost was drawing: each sprite switched texture, a draw call each. Drawing
+    grouped by frame fixed it. The pulse costs nothing measurable: grey pixels skip the wave
+    maths, and a triangle wave replaced the sine.
+- Shots: `screenshots/alive_s4_breeze_sheet.png` (the three maps in the breeze) and
+  `alive_s4_meadow.gif`, `alive_s4_glacier_teeth.gif`, `alive_s4_ashfall_caldera.gif`
+  (20 frames, 0.25 s apart, 2x; `tests/ambience_shot.gd`).
+- **Gate: 94 suites, 6,489 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 274 s.

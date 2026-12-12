@@ -737,12 +737,24 @@ static func chunk_key(c: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(c.x) / CHUNK), floori(float(c.y) / CHUNK))
 
 
+## ALIVE stage 4: the sway shader of scripts/ambience.gd on every chunk (null =
+## none: the trees exactly as before). A chunk made later gets it too.
+var chunk_material: Material = null
+
+
+func set_chunk_material(m: Material) -> void:
+	chunk_material = m
+	for ch in _chunks.values():
+		ch.material = m
+
+
 func _chunk_for(tile: Vector2i, make := false) -> TreeChunk:
 	var key := chunk_key(tile)
 	var ch: TreeChunk = _chunks.get(key)
 	if ch == null and make:
 		ch = TreeChunk.new()
 		ch.owner_trees = self
+		ch.material = chunk_material
 		_chunks[key] = ch
 		add_child(ch)
 	return ch

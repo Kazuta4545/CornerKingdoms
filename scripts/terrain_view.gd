@@ -210,6 +210,7 @@ func _make_chunks() -> void:
 			if ch == null:
 				ch = Chunk.new()
 				ch.view = self
+				ch.material = chunk_material
 				_chunks[key] = ch
 				add_child(ch)
 			ch.rect = Rect2i(key * CHUNK, Vector2i(CHUNK, CHUNK)).intersection(land)
@@ -235,10 +236,25 @@ func _fill_water(ch: Chunk) -> void:
 	if ch.water == null:
 		ch.water = WaterLayer.new()
 		ch.water.view = self
+		ch.water.material = chunk_material
 		ch.add_child(ch.water)
 		_water_layers.append(ch.water)
 	ch.water.cells = cells
 	ch.water.queue_redraw()
+
+
+## ALIVE stage 4: the volcanic pulse shader of scripts/ambience.gd on every
+## ground chunk and water (lava) layer (null = none: exactly as before). Chunks
+## and layers made later (map growth) get it too.
+var chunk_material: Material = null
+
+
+func set_chunk_material(m: Material) -> void:
+	chunk_material = m
+	for ch in _chunks.values():
+		ch.material = m
+		if ch.water:
+			ch.water.material = m
 
 
 ## Every chunk again (tests and measurements; a biome never changes in a game).

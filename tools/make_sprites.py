@@ -3868,6 +3868,56 @@ def write_palette():
     sw.save(PAL_DIR / "corner_kingdoms.png")
 
 
+# --------------------------------------------------------------------------
+# ALIVE stage 4: wind and a living floor (scripts/ambience.gd). Tiny, calm
+# pieces: a leaf / snow flake / ember in two tumble frames (the breeze), a
+# meadow grass tuft upright and bent (the breeze's waves) and an ice glint.
+# --------------------------------------------------------------------------
+LEAF = (["..LG", ".LG.", "s..."],
+        ["....", "sGLL", ".GG."])
+SNOW = (["W.", ".s"],
+        [".W", "s."])
+EMBER = (["g.", ".r"],
+         [".g", "r."])
+GLINT = ([".w.", "wWw", ".w."],
+         ["...", ".W.", "..."])
+# A tuft's blades above its base (y = 5): (x, y, colour key). Frame 1 bends
+# them downwind (east) by round((5 - y) x 2 / 5) whole pixels: the tips 2 px,
+# the roots not at all.
+TUFT_BASE = [(2, 5, "g"), (3, 5, "g"), (4, 5, "g")]
+TUFT_BLADES = [(2, 4, "l"), (1, 3, "l"), (1, 2, "t"),
+               (3, 4, "l"), (3, 3, "l"), (3, 2, "l"), (3, 1, "l"), (3, 0, "t"),
+               (4, 4, "l"), (5, 3, "l"), (5, 2, "t")]
+
+
+def make_ambience():
+    """fx/leaf_0..1 (4 x 3), fx/snow_0..1 (2 x 2), fx/ember_0..1 (2 x 2),
+    fx/glint_0..1 (3 x 3) and terrain/tuft_0..1 (8 x 6). Leaves are gold and
+    snow a darker blue shade pixel, so each shows on its own ground."""
+    files = []
+    sets = (
+        ("leaf", LEAF, {"L": "gold2", "G": "gold1", "s": "brown3"}),
+        ("snow", SNOW, {"W": "white", "s": "blue1"}),
+        ("ember", EMBER, {"g": "gold2", "r": "red3"}),
+        ("glint", GLINT, {"W": "white", "w": "grey4"}),
+    )
+    for name, frames, key in sets:
+        for f, rows in enumerate(frames):
+            cv = Canvas(len(rows[0]), len(rows))
+            rows_to(cv, rows, key)
+            files.append(cv.save(f"fx/{name}_{f}.png"))
+    key = {"g": "green1", "l": "green5", "t": "green5"}
+    for f in (0, 1):
+        cv = Canvas(8, 6)
+        for (x, y, c) in TUFT_BASE:
+            cv.px(x, y, key[c])
+        for (x, y, c) in TUFT_BLADES:
+            shift = round((5 - y) * 2 / 5 + 0.01) if f else 0
+            cv.px(x + shift, y, key[c])
+        files.append(cv.save(f"terrain/tuft_{f}.png"))
+    return files
+
+
 def check_palette(paths) -> bool:
     allowed = set(C.values())
     ok = True
@@ -3921,6 +3971,8 @@ def main(argv):
         files += make_banner()
     if only in ("all", "village"):
         files += make_village()
+    if only in ("all", "ambience"):
+        files += make_ambience()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

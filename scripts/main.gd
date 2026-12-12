@@ -56,6 +56,7 @@ const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
+const AmbienceScript := preload("res://scripts/ambience.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -122,6 +123,9 @@ var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
 ## day_night.gd (stage D1): the 10-minute look; `layer` is null while it is off.
 var day_night: Node
+## ambience.gd (ALIVE stage 4): the breeze, swaying trees and a living floor;
+## built in every game, drawing nothing while off (every -s script).
+var ambience: Node
 var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
@@ -290,6 +294,7 @@ func _ready() -> void:
 	menu.on_speed_changed = set_speed
 	menu.on_phone_layout_changed = set_phone_layout
 	menu.on_day_night_changed = set_day_night
+	menu.on_ambience_changed = set_ambience
 	menu.on_top_changed = set_on_top
 	menu.on_window_reset = reset_window_position
 	menu.on_new_game = new_game
@@ -316,6 +321,9 @@ func _ready() -> void:
 	day_night = DayNightScript.new()
 	add_child(day_night)
 	day_night.setup(self)
+	ambience = AmbienceScript.new()
+	add_child(ambience)
+	ambience.setup(self)
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -1017,8 +1025,19 @@ func set_phone_layout(mode: String) -> void:
 ## does that) and the clock is not part of the settings file (the save holds it).
 func set_day_night(on: bool) -> void:
 	settings.day_night = on
+	var was: float = ambience.clock() if ambience != null and ambience.enabled else -1.0
 	if day_night != null:
 		day_night.set_enabled(on)
+	if was >= 0.0:
+		ambience.set_clock(was)   # one day goes on: the clock that runs now takes the time over
+
+
+## Settings > Ambience (ALIVE stage 4): the breeze, the sway and the living
+## floor on or off at once (ambience.gd; off = the world as before).
+func set_ambience(on: bool) -> void:
+	settings.ambience = on
+	if ambience != null:
+		ambience.set_enabled(on)
 
 
 # --- Save / Load ----------------------------------------------------------------

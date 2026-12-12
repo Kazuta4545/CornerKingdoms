@@ -1,0 +1,15 @@
+{
+  "info": "ALIVE stage 4 (scripts/ambience.gd): wind and a living floor. Looks only: no rule reads any of this. The clock: the day phase (0-360 s of data/day_night.json's cycle) is 7 a.m. to 7 p.m., 30 s an hour, so the breeze hour 8 is 30 s into the day. The breeze reads the day / night clock while that look runs, else the ambience's own timer. Particles live in the view (at most max_particles at once) and cross it once from `from` in cross_s seconds, entering over the first `enter_s` seconds. Sway: tree tops move round(amp x sin) whole pixels, amp grows by breeze_px in the breeze. Tufts: about 1 meadow tile in `every`, bent while a wave (gust_every s apart, gust_px_s fast, gust_px wide) passes. Glints: one ice tile at a time, every glint_s, for glint_life_s. Pulse: volcanic red and gold pixels step one palette step up while the triangle wave of (time / period + phase) is above lit (30 % of the time).",
+  "clock": { "day_start_hour": 7, "seconds_per_hour": 30, "cycle": 600 },
+  "breeze": { "hour": 8, "seconds": 24, "ramp_s": 3, "max_particles": 10, "from": "west", "enter_s": 7 },
+  "particles": {
+    "meadow": "leaf", "tundra": "snow", "volcanic": "ember",
+    "leaf":  { "frames": 2, "frame_s": 0.45, "cross_s": [12, 16], "drift_px_s": 1.5, "wobble_px": 3, "wobble_s": 2.6 },
+    "snow":  { "frames": 2, "frame_s": 0.7,  "cross_s": [13, 16], "drift_px_s": 3.0, "wobble_px": 2, "wobble_s": 3.2 },
+    "ember": { "frames": 2, "frame_s": 0.5,  "cross_s": [13, 16], "drift_px_s": -2.5, "wobble_px": 2, "wobble_s": 2.2 }
+  },
+  "sway": { "period_s": 4.4, "amp_px": 1, "breeze_px": 1 },
+  "tufts": { "every": 12, "frames": 2, "gust_every": 6.0, "gust_px_s": 70, "gust_px": 28, "redraw_hz": 8 },
+  "glints": { "glint_s": 2.5, "glint_life_s": 0.5 },
+  "pulse": { "period_s": 9.0, "lit": 0.7, "wave": 0.08 }
+}
