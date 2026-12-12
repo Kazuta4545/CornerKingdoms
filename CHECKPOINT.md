@@ -122,11 +122,13 @@ raids merge. Palette check PASS on all 685 PNGs. The live web build is game `1fa
 1,458,880 B / `06a4387a9bf1e5cf...`, still byte-identical to `build/web/index.pck`, so
 `main` and the live game agree (only docs changed since that export).
 
-**Gate state (2026-12-09, after C2 and D1 were merged): 91 suites, 6,273 passed,
-0 failed, every rc 0, no `SCRIPT ERROR`.** Full run on `6e1aee9`. Before a gate in a fresh
-checkout — or after new art lands — run `--headless --path . --import` first: a stale import
+**Gate state (2026-12-12 08:44, night shift, on `6a585d5`): 91 suites, 6,274 passed,
+0 failed, every rc 0, no `SCRIPT ERROR`** (`ck-qa/logs/night-1212-0837b`; the 6,273 run on
+`808db60` is `night-1212-0826`, before tonight's split of one `test_sfx` check into two).
+Before it (2026-12-09, after C2 and D1 were merged): the same 0 failed on `6e1aee9`.
+Before a gate in a fresh checkout — or after new art lands — run `--headless --path . --import` first: a stale import
 cache (`zombie_0.png` .ctex missing) once failed `test_map_shape`'s "loads with no SCRIPT
-ERROR" check on a tree that was fine. Merged today: `construction-c2` (builders carry and
+ERROR" check on a tree that was fine. Merged 2026-12-11: `construction-c2` (builders carry and
 deliver materials, save 16) and `daynight-d1` (the ten-minute cycle). The only assertion
 that had to change was D1's `VERSION == 15` check, now `== 16`, because C2 owns that bump.
 
@@ -257,9 +259,12 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
    near its limit**: alone it takes 50-60 ms on the cloud box (stage 6 and stage 7 trees
    alike) and up to 76 ms inside a full gate. Make it robust (e.g. the best of three
    orders), never looser.
-6. `test_sfx`'s "even with every voice busy" check is a **load-dependent flake** (fills every audio
-   voice, needs `playing_count() == voices.size()` after one frame; passes 3/3 alone, sometimes drops
-   one voice in a long sequential loop). Worth making robust, not weaker.
+6. ~~`test_sfx`'s "even with every voice busy" flake~~ — **done 2026-12-12** (`200eb07`): the voices
+   were filled with real ~1.3 s streams and counted a frame later, so one long frame ended them
+   (probe: 0/16 after a 2 s stall). It now counts in the same frame as the fill, as two checks.
+   The next small job, if the night shift wants one: `tests/probe_build_times.gd` measured a House
+   at 33.7 s with one builder on the meadow; nothing reads those numbers, so a regression in the
+   builder's pace would go unnoticed — a headless check of the three build times is cheap.
 
 ## Standing rules (unchanged)
 

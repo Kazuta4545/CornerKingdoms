@@ -6385,3 +6385,37 @@ section 10.
   stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a perk and
   Raise the power? Hunt from the start wrecks nothing (the camp falls before it builds).
   **Jamie (2026-12-13): "yes this is all fine"**: all four stay as built; no change.
+
+
+## The "every voice busy" sfx check no longer depends on load (2026-12-12, night shift)
+
+`tests/test_sfx.gd`'s pause check played a real stream on all 16 voices, awaited one
+frame and then required 16 still playing. The real streams are short (the longest in
+`assets/sfx` is 1.7 s, `wave_start` is 1.3 s), so **one long frame** — exactly what this PC
+gives under a full gate — let them finish and the count fell below 16 with no code change.
+That was the flake CHECKPOINT listed as "worth making robust, not weaker"; it was never
+observed in this run's gates, but it is reproduced deterministically.
+
+- **The mechanism**, measured with `tests/probe_sfx_voices.gd` (new, headless, prints the
+  counts): a fill then a same-frame count is 16/16; after one frame 16/16; after a 250 ms
+  stall 16/16; after a 2000 ms stall **0/16**. `AudioStreamPlayer.play()` reports
+  `playing == true` immediately, so nothing has to wait a frame.
+- **The failing reproduction**: the old check with a 1.6 s stall inserted before its
+  `await frames(1)` printed `FAIL: ...even with every voice busy (oldest UI sound gives
+  way)` — the only change being how long that frame took.
+- **The fix** (`200eb07`): a `fill_voices(sfx)` helper fills the voices and returns
+  `playing_count()` in the same frame; the old one-line check is now two — "every one of
+  the 16 voices busy (N)" and "a menu click plays even with every voice busy". Stronger
+  (two checks, and a wrong count is named instead of hiding inside a failed `and`), not
+  weaker, and structurally independent of frame length. `test_sfx` 159 -> 160 checks.
+  A second run with two CPU hogs running stayed 160/0.
+- `tests/probe_sfx_voices.gd` is kept: it is the measurement, and it is not a `test_*.gd`,
+  so the gate ignores it.
+- **Gate**: before any change (main `808db60`, log `night-1212-0826`): **91 suites,
+  6273 passed, 0 failed, SCRIPT_ERROR 0**, rc 0. After (`night-1212-0837b`): **91 suites,
+  6274 passed, 0 failed, SCRIPT_ERROR 0**, rc 0. The extra check is the split above.
+- `6a585d5` (chore): the four `.uid` files the `construction-c2` merge left untracked
+  (`scripts/builders.gd`, `tests/test_builders.gd`, `tests/builders_shot.gd`,
+  `tests/probe_build_times.gd`) are now in git, so a fresh checkout is clean.
+- **Not verified**: the flake in its natural habitat (it did not appear in tonight's two
+  full gates); nothing else in the game changed, so nothing else needs a look.
