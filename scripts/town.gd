@@ -170,6 +170,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
 	if view.builders != null:
 		view.builders.impacts = impacts   # the builder's build dust
+		view.builders.delivered.connect(_on_load_delivered)   # ALIVE stage 3: a puff per load
 	building_hp.damaged.connect(impacts.on_building_hit)
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
 
@@ -282,6 +283,17 @@ func tick(delta: float) -> void:
 ## Status-line news from this city.
 func notify(text: String, seconds: float) -> void:
 	main.show_message(text, seconds)
+
+
+## ALIVE stage 3: a builder delivered a load to site `id`: a small dust puff
+## on the site's bottom edge (the materials landing).
+func _on_load_delivered(id: int, _res: String, _amount: float) -> void:
+	var info := model.get_building(id)
+	if info.is_empty() or impacts == null:
+		return
+	var tile := float(GridViewScript.TILE)
+	var r := Rect2(Vector2(info.origin) * tile, Vector2(info.size) * tile)
+	impacts.spawn("puff", Vector2(r.get_center().x, r.end.y - 3))
 
 
 ## A building site became its building (construction.gd): dust where it went

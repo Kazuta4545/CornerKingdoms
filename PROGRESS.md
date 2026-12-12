@@ -5831,3 +5831,41 @@ while a site waits (0..`builders_max` 6, default 1 = `builder_count()`), saved w
   suites, 6,362 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 272 s.
 - Shot: `screenshots/alive_s2_sheet.png` (`tests/crew_shot.gd` under xvfb: three builders
   at a Market and a House site, and the panel with "Builders 3").
+- Web: game `3dbec82`, pck **1,563,600 B**, sha256 `bac14719...2a390b5780`; `index.html`
+  size updated; headless Chromium on the local copy: 0 console errors, Start game loads a
+  map. Site `52963d2` on `main`; the **served** pck matched size and sha256 (15th poll,
+  ~2.5 min after the push).
+
+## ALIVE stage 3: sites that rise (2026-12-12, Claude, cloud)
+
+A building site now shows **its own building**, revealed from the bottom up as the build
+goes on; the part still to come is the dirt pad with scaffold (posts up both sides, light
+poles every 8 px, a plank on the build line); the 2 px progress bar stays.
+
+- `grid_view._draw_site`: rows shown = `site_reveal_rows(id, h)` = floor(h x progress), and
+  never more than floor(h x delivered fraction) (`construction.advance()` already holds the
+  progress there; the picture holds it too, whatever set the progress). The rows come from
+  the bottom of the target's frame 0 (`site_texture(id)`), drawn with
+  `draw_texture_rect_region`, whole pixels, palette colours only. The dirt lies under the
+  whole footprint until the site is done (it shows through the building's open pixels). The
+  site stays flat (no shadow) until it becomes the building. `drawn_reveal[id]` keeps what the
+  last draw showed, for the test.
+- A dust **puff** on the site's bottom edge for every load a builder delivers
+  (`builders.delivered` -> `town._on_load_delivered`; the existing 4-frame "puff" effect).
+- Sizes: every type the shop builds as a site, 1 x 1 (Woodcutter, Storehouse outside village
+  mode, Watchtower) to **3 x 3 (Monument)**. In village mode the Storehouse is the
+  **2 x 2 yard** (`buildings.json` "village" block); the brief's "4x4 Storehouse" and some
+  older comments (`building_catalog.gd`, `save_game.gd`, `main.gd` messages) are from before
+  it shrank: not changed here, worth knowing.
+- `tests/test_site_rise.gd` (new, written first): red with 2 `SCRIPT ERROR`s + 1 FAIL; then
+  red on a real gap (a progress set past the delivered amount showed 32 rows of 16), fixed
+  in `site_reveal_rows`; the Watchtower needed its research in the fixture. **57 / 0**:
+  every site type at 0 / 25 / 50 / 75 / 99.9 % (the drawn rows after a real redraw equal
+  floor(h x progress)), never past delivered, a puff with every load of a real builder.
+- Shots: `screenshots/alive_s3_rise_sheet.png` (`tests/site_rise_shot.gd` under xvfb, 3x):
+  Woodcutter, House, Monument and Storehouse yard at 0 / 25 / 50 / 75 / 100 %.
+- **Frame time** (`tests/alive_perf.gd`, new probe: meadow, 6 sites at 50 %, 600 frames,
+  vsync off, xvfb + llvmpipe, so only the two sides compare): before (`3dbec82`, a worktree)
+  5.65 / 5.44 / 5.63 ms, after 5.91 / 5.07 / 5.28 ms: means 5.57 vs 5.42, inside the
+  run-to-run noise (+-0.4 ms).
+- **Gate: 93 suites, 6,419 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 280 s.

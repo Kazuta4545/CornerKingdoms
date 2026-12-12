@@ -138,6 +138,9 @@ var animate := true:                ## false = freeze smoke, crops, water, walke
 		if terrain:
 			terrain.animate = v
 var anim_time := 0.0
+## ALIVE stage 3: building site id -> the target rows the last draw revealed
+## (tests read it: the drawn reveal must equal the construction progress).
+var drawn_reveal: Dictionary = {}
 
 var _drag: Drag = Drag.NONE
 var _press_world := Vector2.ZERO     ## world px of the last left press
@@ -617,6 +620,7 @@ func _draw() -> void:
 	if model == null:
 		return
 	var buildings := model.buildings_view()
+	drawn_reveal.clear()
 	var overlays: Array = []   # [texture, position] drawn after every building
 	# Ground-level pieces first (roads, ponds), then every shadow, then the
 	# standing buildings: a shadow falls across a road but never over a roof
@@ -790,20 +794,50 @@ func _draw_wall_section(info: Dictionary) -> void:
 		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
 
 
-## A building site (stage C1; C4 brings its sprites): a dirt pad that fills the
-## footprint, a 1 px frame, a 2 x 2 post at each corner and a 2 px progress bar
-## along the bottom (gold on outline). Palette colours only, whole pixels, and
-## flat on the ground: it casts no shadow, like a road or a pond.
+## A building site that rises (ALIVE stage 3; stage C1 drew a plain dirt pad):
+## the target's own sprite (frame 0) shows from the bottom up, as many of its
+## rows as the build has got (site_reveal_rows: floor(h x progress), and the
+## progress never passes what was delivered). The part still to come is the
+## dirt pad with scaffold posts up both sides and a plank along the line where
+## the building has got to; a 2 px progress bar stays along the bottom. Palette
+## colours only, whole pixels, flat on the ground (no shadow), for every size.
 func _draw_site(id: int, rect: Rect2) -> void:
-	draw_rect(rect, COLOR_SITE_DIRT)
-	draw_rect(rect.grow(-0.5), COLOR_SITE_FRAME, false, 1.0)
 	var x0 := int(rect.position.x)
 	var y0 := int(rect.position.y)
 	var x1 := int(rect.end.x) - 1
 	var y1 := int(rect.end.y) - 1
-	for p in [Vector2i(x0 + 1, y0 + 1), Vector2i(x1 - 2, y0 + 1),
-			Vector2i(x0 + 1, y1 - 2), Vector2i(x1 - 2, y1 - 2)]:
-		draw_rect(Rect2(Vector2(p), Vector2(2, 2)), COLOR_SITE_POST)
+	var h := int(rect.size.y)
+	var rows := site_reveal_rows(id, h)
+	drawn_reveal[id] = rows
+	var line := y1 + 1 - rows            # the first row of the building that stands
+	# The pad: dirt under the whole footprint (it shows through the building's
+	# open pixels until the site is done), then over the unbuilt part its frame,
+	# the posts and the planks.
+	draw_rect(rect, COLOR_SITE_DIRT)
+	if rows < h:
+		draw_rect(Rect2(rect.position, Vector2(rect.size.x, 1)), COLOR_SITE_FRAME)
+		draw_rect(Rect2(rect.position, Vector2(1, h - rows)), COLOR_SITE_FRAME)
+		draw_rect(Rect2(Vector2(x1, y0), Vector2(1, h - rows)), COLOR_SITE_FRAME)
+		for px in [x0 + 2, x1 - 3]:
+			draw_rect(Rect2(Vector2(px, y0 + 1), Vector2(2, h - rows - 1)), COLOR_SITE_POST)
+			draw_rect(Rect2(Vector2(px + 1, y0 + 1), Vector2(1, h - rows - 1)), COLOR_SITE_FRAME)
+		var step := 8
+		var yy := line - step
+		while yy > y0 + 2:   # a light pole with its dark shade under it
+			draw_rect(Rect2(Vector2(x0 + 2, yy), Vector2(x1 - x0 - 3, 1)), COLOR_SITE_POST)
+			draw_rect(Rect2(Vector2(x0 + 2, yy + 1), Vector2(x1 - x0 - 3, 1)), COLOR_SITE_FRAME)
+			yy -= step
+	# The part that stands: the target's own rows, bottom-up.
+	var tex := site_texture(id)
+	if rows > 0 and tex != null:
+		var th := tex.get_height()
+		var src_rows := clampi(roundi(float(rows) * float(th) / float(h)), 0, th)
+		var src := Rect2(0, th - src_rows, tex.get_width(), src_rows)
+		draw_texture_rect_region(tex, Rect2(Vector2(x0, line), Vector2(rect.size.x, rows)), src)
+	elif rows > 0:
+		draw_rect(Rect2(Vector2(x0, line), Vector2(rect.size.x, rows)), COLOR_SITE_POST)
+	if rows > 0 and rows < h:
+		draw_rect(Rect2(Vector2(x0 + 1, line - 1), Vector2(x1 - x0 - 1, 1)), COLOR_SITE_POST)   # the plank on top
 	var bar := Rect2(Vector2(x0 + 2, y1 - 2), Vector2(x1 - x0 - 3, 2))
 	draw_rect(bar, COLOR_SITE_BAR_BG)
 	var fill := floori(bar.size.x * construction.fraction(id))
@@ -811,6 +845,28 @@ func _draw_site(id: int, rect: Rect2) -> void:
 		draw_rect(Rect2(bar.position, Vector2(fill, 2)), COLOR_SITE_BAR)
 	if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
 		draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+
+
+## ALIVE stage 3: how many of a site's `h` pixel rows show its building, from
+## the bottom: floor(h x progress), and never more than what was delivered
+## (construction.advance() already holds the progress there; this holds the
+## picture there too, whatever set the progress). 0 for anything not a site.
+func site_reveal_rows(id: int, h: int) -> int:
+	if construction == null or not construction.is_site(id):
+		return 0
+	var f := minf(construction.fraction(id), construction.delivered_fraction(id))
+	return clampi(floori(float(h) * f + 0.00001), 0, h)
+
+
+## The sprite a site reveals: its target's first frame (null with no art).
+func site_texture(id: int) -> Texture2D:
+	if construction == null or not construction.is_site(id):
+		return null
+	var target: String = str(construction.record_of(id).get("target", ""))
+	if target == "":
+		return null
+	var frames := _frames_for(target)
+	return frames[0] if not frames.is_empty() else null
 
 
 ## HP bar (2 px, 1 px frame) along the top of every hurt building.
