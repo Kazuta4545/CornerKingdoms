@@ -183,9 +183,9 @@ func _initialize() -> void:
 		print("| %d | %dx%d | %d | x%.1f | %s | %s | %s | %d | %d | %s |" % [k, r.size.x, r.size.y, r.caves, r.mult, r.waves,
 			fmt.call(r.time), ", ".join(r.cave_times), r.armies, r.lost,
 			("PASS" if grew else "FAIL (no growth)") if r.ok else "FAIL " + r.note])
-	all_ok = all_ok and main.growth.level == 5 and main.model.bounds.size == Vector2i(168, 140)
+	all_ok = all_ok and main.growth.level == 5 and main.model.bounds.size == Vector2i(168, 164)
 	var us5 := speed()
-	print("speed: the rules take %.0f us/tick on land 0 (48x40), %.0f us/tick at the 5th size (168x140)" % [us0, us5])
+	print("speed: the rules take %.0f us/tick on land 0 (48x64), %.0f us/tick at the 5th size (168x164)" % [us0, us5])
 	print("grow sim: %s" % ("PASS" if all_ok else "FAIL"))
 	main.queue_free()
 	await frames(2)

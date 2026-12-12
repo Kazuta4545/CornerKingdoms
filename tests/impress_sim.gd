@@ -94,31 +94,31 @@ func _run() -> void:
 	main.army.animate = false
 	main.caves.set_process(false)
 	main.town.trees.clear()   # a clean map for the fixed building tiles
-	main.town.trees.add_tree(Vector2i(25, 21))   # beside the first Woodcutter (25, 22)
-	main.town.trees.add_tree(Vector2i(20, 23))   # beside the second Woodcutter (20, 22)
+	main.town.trees.add_tree(Vector2i(25, 41))   # beside the first Woodcutter (25, 42)
+	main.town.trees.add_tree(Vector2i(20, 43))   # beside the second Woodcutter (20, 42)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	if policy == "latch":
 		e.jobs.auto.set_latch(true)
 	if hold and e.jobs:
 		e.jobs.auto.hold_back = true
-	# Always village mode here: the Storehouse is 4x4 (x 21-24, y 22-25), so the first Woodcutter moves beside it.
-	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
-		["woodcutter", Vector2i(25, 22)], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
-		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)], ["archery_range", Vector2i(26, 18)],
-		["house", Vector2i(28, 17)]]
+	# Always village mode here: the Storehouse is 4x4 (x 21-24, y 42-45), so the first Woodcutter moves beside it.
+	var build := [["keep", Vector2i(22, 38)], ["house", Vector2i(19, 37)], ["storehouse", Vector2i(21, 42)],
+		["woodcutter", Vector2i(25, 42)], ["farm", Vector2i(26, 35)], ["woodcutter", Vector2i(20, 42)],
+		["quarry", Vector2i(18, 41)], ["house", Vector2i(19, 34)], ["barracks", Vector2i(26, 41)], ["archery_range", Vector2i(26, 38)],
+		["house", Vector2i(28, 37)]]
 	for step in build:
 		while e.try_place(cat.get_type(step[0]), step[1]) != "" and t < LIMIT:
 			tick()
-	var bid: int = main.model.building_at(Vector2i(26, 21))
-	var rid: int = main.model.building_at(Vector2i(26, 18))   # Archers train here
+	var bid: int = main.model.building_at(Vector2i(26, 41))
+	var rid: int = main.model.building_at(Vector2i(26, 38))   # Archers train here
 	for p in ["melee", "melee", "melee", "ranged", "ranged", "ranged"]:
 		while main.barracks.enqueue(rid if p == "ranged" else bid, p) != "" and t < LIMIT:
 			tick()
 	while main.army.soldier_count() < 6 and t < LIMIT:
 		tick()
 	line("army ready")
-	var keep_c := Vector2(23.5, 19.5)
+	var keep_c := Vector2(23.5, 39.5)
 	var best: Dictionary = main.caves.caves[0]
 	for c in main.caves.caves:
 		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
@@ -135,8 +135,10 @@ func _run() -> void:
 	line("cave cleared: %s" % best.cleared)
 	# What a player does next.
 	# (research, market and manor moved off the 4x4 Storehouse's tiles)
-	var later := [["research", Vector2i(25, 24)], ["house", Vector2i(30, 17)], ["market", Vector2i(24, 26)],
-		["farm", Vector2i(24, 15)], ["house", Vector2i(28, 24)], ["manor", Vector2i(19, 25)]]
+	# (48x64 map: the town moved down 20 rows but the south lake did not, so the
+	# second Farm sits at y 36, one row under the lake's last row, not y 35)
+	var later := [["research", Vector2i(25, 44)], ["house", Vector2i(30, 37)], ["market", Vector2i(24, 46)],
+		["farm", Vector2i(24, 36)], ["house", Vector2i(28, 44)], ["manor", Vector2i(19, 45)]]
 	var researched := false
 	var step := 0
 	while t < LIMIT:

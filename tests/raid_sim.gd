@@ -65,7 +65,7 @@ func _initialize() -> void:
 		if main.get("research"):
 			main.research.complete(tech)
 			note("tech done: " + tech)
-	var keep_c := Vector2(23.5, 19.5)
+	var keep_c := Vector2(23.5, 39.5)
 	var soldiers := []
 	for k in ["melee", "ranged"]:
 		soldiers += main.army.spawn_party(k, 3, Vector2i(24, 45))

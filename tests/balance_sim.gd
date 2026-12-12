@@ -81,28 +81,28 @@ func _run() -> void:
 	main.caves.set_process(false)
 	if village:
 		main.town.trees.clear()   # a clean map for the fixed building tiles
-		main.town.trees.add_tree(Vector2i(25, 21))   # beside the first Woodcutter (25, 22)
-		main.town.trees.add_tree(Vector2i(20, 23))   # beside the second Woodcutter (20, 22)
+		main.town.trees.add_tree(Vector2i(25, 41))   # beside the first Woodcutter (25, 42)
+		main.town.trees.add_tree(Vector2i(20, 43))   # beside the second Woodcutter (20, 42)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	if village and policy == "latch":
 		e.jobs.auto.set_latch(true)
 	if hold and e.jobs:
 		e.jobs.auto.hold_back = true
-	# Village mode: the Storehouse is 4x4 (x 21-24, y 22-25), so the first Woodcutter moves beside it.
-	var cutter1 := Vector2i(25, 22) if village else Vector2i(22, 22)
-	var build := [["keep", Vector2i(22, 18)], ["house", Vector2i(19, 17)], ["storehouse", Vector2i(21, 22)],
-		["woodcutter", cutter1], ["farm", Vector2i(26, 15)], ["woodcutter", Vector2i(20, 22)],
-		["quarry", Vector2i(18, 21)], ["house", Vector2i(19, 14)], ["barracks", Vector2i(26, 21)], ["archery_range", Vector2i(26, 18)],
-		["house", Vector2i(28, 17)]]
+	# Village mode: the Storehouse is 4x4 (x 21-24, y 42-45), so the first Woodcutter moves beside it.
+	var cutter1 := Vector2i(25, 42) if village else Vector2i(22, 42)
+	var build := [["keep", Vector2i(22, 38)], ["house", Vector2i(19, 37)], ["storehouse", Vector2i(21, 42)],
+		["woodcutter", cutter1], ["farm", Vector2i(26, 35)], ["woodcutter", Vector2i(20, 42)],
+		["quarry", Vector2i(18, 41)], ["house", Vector2i(19, 34)], ["barracks", Vector2i(26, 41)], ["archery_range", Vector2i(26, 38)],
+		["house", Vector2i(28, 37)]]
 	for step in build:
 		while e.try_place(cat.get_type(step[0]), step[1]) != "":
 			tick()
 			if t > LIMIT:
 				break
 		note("built %s" % step[0])
-	var bid: int = main.model.building_at(Vector2i(26, 21))
-	var rid: int = main.model.building_at(Vector2i(26, 18))   # Archers train here
+	var bid: int = main.model.building_at(Vector2i(26, 41))
+	var rid: int = main.model.building_at(Vector2i(26, 38))   # Archers train here
 	# One soldier per training (wall + raids update): 3 Shieldmen + 3 Archers = the old two parties.
 	var parties := ["melee", "melee", "melee", "ranged", "ranged", "ranged"]
 	for p in parties:
@@ -115,7 +115,7 @@ func _run() -> void:
 		tick()
 	note("army ready: %d soldiers" % main.army.soldier_count())
 	# March to the nearest cave and fight (soldiers attack anything in range).
-	var keep_c := Vector2(23.5, 19.5)
+	var keep_c := Vector2(23.5, 39.5)
 	var best: Dictionary = main.caves.caves[0]
 	for c in main.caves.caves:
 		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
