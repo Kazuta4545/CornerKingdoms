@@ -41,7 +41,7 @@ update the status column here.
 | 2 | Builders the player controls (+/-, 0..N, default 1, saved) | 3 idle + count 3 = 3 builders at once; Market faster than with one (`probe_build_times`); `test_builders`, `test_people_panel`, `test_auto_jobs`, `test_construction`, save round trip | done (gate 92 / 6,362 / 0; Market 91.8 s -> 33.6 s with 3) |
 | 3 | Sites that rise: the target's sprite revealed bottom-up, scaffold + dirt over the rest, a dust puff per delivery | drawn reveal fraction == construction progress at several points, every size; shot sequence 0/25/50/75/100% | done (gate 93 / 6,419 / 0; frame time within noise) |
 | 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | done (gate 94 / 6,489 / 0; meadow +0.14 ms, Ashfall +0.05 ms) |
-| 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | pending |
+| 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | done (`test_building_loops` 71 / 0; 46 loops on screen +0.07 ms) |
 | 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | pending |
 | 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | pending |
 | 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | pending |
@@ -52,7 +52,7 @@ update the status column here.
 right after `day_night.gd`) owns every ambience effect: the breeze and its particles, the
 tree sway material, the biome floor and the building loops' on/off. The building loops
 themselves are drawn by `grid_view.gd` (it already redraws 8 times a second for smoke and
-crops) and only read `ambience.loops_on()`.
+crops) and only read `grid_view.loops_on()` (the ambience node hands itself to the view).
 - `Ambience.forced` (-1 = on in the real game, off in every `-s` script; the `DayNight.forced`
   pattern) x Settings > **Ambience** (`display/ambience`, ON by default, a row under Day and
   night in the pause menu's Settings page).
@@ -91,13 +91,21 @@ chunks under `terrain_view` (culled off screen like the ground, under every buil
 at 8 Hz only while the waves run; particles and tufts are drawn grouped by frame, because a
 texture switch per sprite cost a draw call each (+0.44 ms in the breeze before, +0.05 after).
 
-**Building loops are small overlays**, not new full building sprites: `assets/sprites/loops/
-<type>_<n>.png` (2-4 frames each, made by `tools/make_sprites.py`, palette check), drawn
-over the building at an offset from the data, `0.4-1.5 s` a frame, the phase taken from the
-building id. Producers (anything with `produces` or `workers`) loop only while
-`economy.is_working(id)`. Walls loop sparsely (a pennant on some sections) so a long wall is
-not a flicker. With the look on, the house's old smoke is drawn by its loop entry (slower,
-calmer); with it off, the old `fx` exactly as before.
+**Building loops are small overlays**, not new full building sprites: 11 arts in
+`assets/sprites/loops/<art>_<n>.png` (2-4 frames each, made by `tools/make_sprites.py`,
+palette check), shared by type in `data/ambience.json` "loops" (keyed by the sprite the type
+shows, so the Storehouse, its village yard and the old small Storehouse are all covered):
+smoke (House, Camp Hall), pennant (Storehouse and yard, Manor, Watchtower, Keep, Gate,
+walls), torch (Barracks, Archery Range), flame (Monument), glow (research), hen (Farm), chop
+(Woodcutter), pick (Quarry), sign (Market), flower (road), ripple (pond). Drawn over the
+building at offsets from the data, `0.4-1.5 s` a frame, the phase from the building id.
+Producers (anything with `produces` or `workers`) loop only while `economy.is_busy(id)`:
+working, someone in it, its buffer not full. Roads (1 in 10), ponds (1 in 3) and wall
+sections (1 in 6) carry one only on some tiles, picked from the tile. Every frame also sits
+in one atlas (`loops/atlas.png` + `atlas.json`, generated with the frames), so all loops are
+one draw call: drawn from separate textures, 46 loops cost +1.2 ms a frame. With the look on,
+the House's old smoke gives way to its loop (slower, calmer); with it off, the old `fx`
+exactly as before.
 
 **Builders.** The builder job becomes a slot count the player sets: `Jobs.builders_wanted`
 (0..`builders_max` = 6 in `data/construction.json`, default `builders` = 1). While any site

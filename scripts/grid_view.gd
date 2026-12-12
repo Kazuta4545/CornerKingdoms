@@ -34,6 +34,8 @@ const NO_CELL := GridModel.NO_TILE   ## no hover ((-1, -1) is real land once the
 const BUILDING_DIR := "res://assets/sprites/buildings/"
 const TERRAIN_DIR := "res://assets/sprites/terrain/"
 const FX_DIR := "res://assets/sprites/fx/"
+const LOOP_ATLAS := "res://assets/sprites/loops/atlas.png"   ## every loop frame (make_sprites.py)
+const LOOP_ATLAS_MAP := "res://assets/sprites/loops/atlas.json" ## art -> [[x, y, w, h] a frame]
 const WATER_FPS := 1.5
 const CLICK_SLOP := 3.0     ## a left drag shorter than this (game px) is a click
 ## The same for a finger (the press came from "emulate mouse from touch"): a
@@ -141,6 +143,16 @@ var anim_time := 0.0
 ## ALIVE stage 3: building site id -> the target rows the last draw revealed
 ## (tests read it: the drawn reveal must equal the construction progress).
 var drawn_reveal: Dictionary = {}
+## ALIVE stage 5: ambience.gd while the ambience is built (the real game), else
+## null. Its "loops" (data/ambience.json) give every building a small loop.
+var ambience: Node = null
+var drawn_loops: Dictionary = {}    ## building id -> loop frame the last draw showed (tests)
+var drawn_fx := 0                   ## the old "fx" overlays (House smoke) the last draw showed
+var _loop_view := Rect2()           ## the camera's view this draw (no area = draw all)
+var _loop_ground: Array = []        ## [position, atlas region]: loops on flat pieces (roads, ponds)
+var _loop_standing: Array = []      ## [position, atlas region]: every other loop
+var _loop_atlas: Texture2D = null
+var _loop_regions: Dictionary = {}  ## art -> [Rect2 a frame] in the atlas
 
 var _drag: Drag = Drag.NONE
 var _press_world := Vector2.ZERO     ## world px of the last left press
@@ -621,6 +633,13 @@ func _draw() -> void:
 		return
 	var buildings := model.buildings_view()
 	drawn_reveal.clear()
+	drawn_loops.clear()
+	drawn_fx = 0
+	_loop_ground.clear()
+	_loop_standing.clear()
+	_loop_view = Rect2()
+	if loops_on() and ambience.main != null and ambience.main.get("camera") != null:
+		_loop_view = ambience.view_rect().grow(TILE)
 	var overlays: Array = []   # [texture, position] drawn after every building
 	# Ground-level pieces first (roads, ponds), then every shadow, then the
 	# standing buildings: a shadow falls across a road but never over a roof
@@ -628,6 +647,7 @@ func _draw() -> void:
 	for id in buildings:
 		if is_flat(buildings[id]):
 			_draw_building(id, buildings[id], overlays)
+	_draw_loop_batch(_loop_ground)
 	for id in buildings:
 		_draw_building_shadow(id, buildings[id])
 	for id in buildings:
@@ -635,6 +655,7 @@ func _draw() -> void:
 			_draw_building(id, buildings[id], overlays)
 	for o in overlays:
 		draw_texture(o[0], o[1])
+	_draw_loop_batch(_loop_standing)
 	for p in yard_piles():
 		var pt := Tex.tex(StoreYards.DIR + "%s_%d.png" % [p.res, p.step])
 		if pt:
@@ -715,6 +736,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		return
 	if type.get("wall", false):
 		_draw_wall_section(info)
+		_add_loop(id, info, rect)
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
 			draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
 		return
@@ -724,15 +746,17 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		if u:
 			draw_texture_rect(u, rect, true)
 	var tex := building_texture(id, info, working)
-	if type.has("fx") and type.fx is Dictionary:
-		var fx: Dictionary = type.fx
+	if type.has("fx") and type.fx is Dictionary and loop_spec(id).is_empty():
+		var fx: Dictionary = type.fx   # the old House smoke: its loop takes over while loops run
 		var n := int(fx.get("frames", 1))
 		var ftex := Tex.tex(FX_DIR + "%s_%d.png" % [fx.get("sprite", ""), _frame(n, float(fx.get("fps", 4)), id * 0.5)])
 		var off: Array = fx.get("offset", [0, 0])
 		if ftex:
 			overlays.append([ftex, rect.position + Vector2(off[0], off[1])])
+			drawn_fx += 1
 	if tex:
 		draw_texture_rect(tex, rect, false)
+		_add_loop(id, info, rect)
 	else:
 		var color: Color = type.get("color", Color.MAGENTA)
 		draw_rect(rect.grow(-1), color)
@@ -780,6 +804,104 @@ func _draw_roof_flag(rect: Rect2, kind: String, armed := false, avail := 0) -> v
 		var text := str(avail)
 		var w: int = army.text_width(text)
 		army._draw_text(text, base + Vector2(-w - 3, -3), self)
+
+
+# --- ALIVE stage 5: building loops -------------------------------------------------
+
+## True while the ambience runs (Settings > Ambience; never in a -s script).
+func loops_on() -> bool:
+	return ambience != null and ambience.enabled
+
+
+## Building `id`'s loop in data/ambience.json "loops" (by the sprite its type
+## shows), or {} when loops are off or it has none.
+func loop_spec(id: int) -> Dictionary:
+	if not loops_on():
+		return {}
+	var info: Dictionary = model.buildings_view().get(id, {})
+	if info.is_empty():
+		return {}
+	var loops: Dictionary = ambience.cfg.get("loops", {})
+	return loops.get(catalog.sprite_of(str(info.type)), {})
+
+
+## Where in its loop building `id` starts (0..1, from its id): no two neighbours
+## puff or wave together.
+func loop_phase(id: int) -> float:
+	return fposmod(float(id) * 0.618034, 1.0)
+
+
+## True when building `id`'s tile carries its loop: "every": N picks about one
+## tile in N (roads, ponds, wall lines) from the tile, so it stays put.
+func has_loop_tile(id: int) -> bool:
+	var every := int(loop_spec(id).get("every", 1))
+	if every <= 1:
+		return true
+	var o: Vector2i = model.buildings_view().get(id, {}).get("origin", Vector2i.ZERO)
+	return absi(hash(Vector2i(o.x * 131 + 17, o.y * 71 + 5))) % every == 0
+
+
+## The frame building `id`'s loop shows at time `t` (anim_time seconds), -1 for
+## none: loops off, a site, a producer that is not busy, a tile without one.
+func loop_frame_at(id: int, t: float) -> int:
+	var spec := loop_spec(id)
+	if spec.is_empty():
+		return -1
+	if construction != null and construction.is_site(id):
+		return -1
+	var type := catalog.get_type(str(model.buildings_view()[id].type))
+	if (type.has("produces") or int(type.get("workers", 0)) > 0) and economy != null and not economy.is_busy(id):
+		return -1
+	if not has_loop_tile(id):
+		return -1
+	var n := maxi(int(spec.get("frames", 1)), 1)
+	var s := maxf(float(spec.get("frame_s", 0.5)), 0.05)
+	return posmod(floori(t / s + loop_phase(id) * n), n)
+
+
+## The frame building `id`'s loop shows now (-1 = none).
+func loop_frame(id: int) -> int:
+	return loop_frame_at(id, anim_time)
+
+
+## Frame `f` of loop art `art` in the atlas (no area = missing).
+func loop_region(art: String, f: int) -> Rect2:
+	if _loop_atlas == null:
+		_loop_atlas = Tex.tex(LOOP_ATLAS)
+		var d = JSON.parse_string(FileAccess.get_file_as_string(LOOP_ATLAS_MAP))
+		if d is Dictionary:
+			for a in d:
+				var list: Array = []
+				for r in d[a]:
+					list.append(Rect2(r[0], r[1], r[2], r[3]))
+				_loop_regions[a] = list
+	var frames: Array = _loop_regions.get(art, [])
+	return frames[f] if f >= 0 and f < frames.size() else Rect2()
+
+
+## Queues building `id`'s loop frame at each of its places (skipped off the
+## screen). Every loop comes from one atlas texture: one draw call for them all.
+func _add_loop(id: int, info: Dictionary, rect: Rect2) -> void:
+	if not loops_on():
+		return
+	if _loop_view.has_area() and not _loop_view.intersects(rect):
+		return
+	var f := loop_frame(id)
+	if f < 0:
+		return
+	var spec := loop_spec(id)
+	var region := loop_region(str(spec.get("art", "")), f)
+	if _loop_atlas == null or not region.has_area():
+		return
+	var batch := _loop_ground if is_flat(info) else _loop_standing
+	for at in spec.get("at", []):
+		batch.append([rect.position + Vector2(int(at[0]), int(at[1])), region])
+	drawn_loops[id] = f
+
+
+func _draw_loop_batch(batch: Array) -> void:
+	for b in batch:
+		draw_texture_rect_region(_loop_atlas, Rect2(b[0], b[1].size), b[1])
 
 
 ## A pixel palisade section: buildings/<id>_<mask>.png from the connected

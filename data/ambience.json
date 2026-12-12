@@ -11,5 +11,28 @@
   "sway": { "period_s": 4.4, "amp_px": 1, "breeze_px": 1 },
   "tufts": { "every": 12, "frames": 2, "gust_every": 6.0, "gust_px_s": 70, "gust_px": 28, "redraw_hz": 8 },
   "glints": { "glint_s": 2.5, "glint_life_s": 0.5 },
-  "pulse": { "period_s": 9.0, "lit": 0.7, "wave": 0.08 }
+  "pulse": { "period_s": 9.0, "lit": 0.7, "wave": 0.08 },
+  "loops_info": "ALIVE stage 5 (scripts/grid_view.gd): one small loop per building, keyed by the sprite the type shows (catalog.sprite_of). Frames are assets/sprites/loops/<art>_<n>.png (tools/make_sprites.py), shown frame_s real seconds each, drawn at each `at` offset (pixels from the building's top-left; above it when negative). Each building starts at its own phase (from its id). every N: only about 1 tile in N carries it (roads, ponds, wall lines), picked from the tile. A producer loops only while it is busy. Sites have none. Off with Settings > Ambience, frozen with animate = false, not drawn off the screen.",
+  "loops": {
+    "house":           { "art": "smoke",   "frames": 3, "frame_s": 0.6,  "at": [[19, -9]] },
+    "camp_hall":       { "art": "smoke",   "frames": 3, "frame_s": 0.6,  "at": [[21, 0]] },
+    "farm":            { "art": "hen",     "frames": 2, "frame_s": 0.55, "at": [[3, 11]] },
+    "woodcutter":      { "art": "chop",    "frames": 3, "frame_s": 0.45, "at": [[11, 1]] },
+    "quarry":          { "art": "pick",    "frames": 3, "frame_s": 0.5,  "at": [[13, 9]] },
+    "market":          { "art": "sign",    "frames": 4, "frame_s": 0.5,  "at": [[12, 9]] },
+    "storehouse":      { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[2, -7]] },
+    "storehouse_yard": { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[1, -7]] },
+    "manor":           { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[15, -7]] },
+    "watchtower":      { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[6, -7]] },
+    "keep":            { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[6, 3], [40, 3]] },
+    "gate":            { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[7, -4]] },
+    "wall":            { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[7, -4]], "every": 6 },
+    "stone_wall":      { "art": "pennant", "frames": 4, "frame_s": 0.5,  "at": [[7, -4]], "every": 6 },
+    "barracks":        { "art": "torch",   "frames": 3, "frame_s": 0.4,  "at": [[11, 15]] },
+    "archery_range":   { "art": "torch",   "frames": 3, "frame_s": 0.4,  "at": [[11, 15]] },
+    "research":        { "art": "glow",    "frames": 4, "frame_s": 0.8,  "at": [[14, 0]] },
+    "monument":        { "art": "flame",   "frames": 3, "frame_s": 0.4,  "at": [[9, 22], [38, 22]] },
+    "road":            { "art": "flower",  "frames": 2, "frame_s": 1.2,  "at": [[1, 12]], "every": 10 },
+    "pond":            { "art": "ripple",  "frames": 3, "frame_s": 0.6,  "at": [[4, 5]], "every": 3 }
+  }
 }

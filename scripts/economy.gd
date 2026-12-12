@@ -395,6 +395,14 @@ func is_hungry() -> bool:
 	return false
 
 
+## Producing right now (ALIVE stage 5: its loop runs): working, someone in
+## it (village jobs), and with carriers its buffer not full.
+func is_busy(id: int) -> bool:
+	if not is_working(id) or _factor(id) <= 0.0:
+		return false
+	return hauler == null or not buffer_full(id)
+
+
 ## Active and not paused by hunger.
 func is_working(id: int) -> bool:
 	if not is_active(id):

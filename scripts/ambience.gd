@@ -122,6 +122,7 @@ func _build() -> void:
 	floor_root = Node2D.new()
 	floor_root.name = "AmbienceFloor"
 	main.view.terrain.add_child(floor_root)   # over the ground, under the buildings
+	main.view.ambience = self   # stage 5: the building loops read cfg.loops and enabled
 	_make_floor()
 	main.model.bounds_changed.connect(_on_grown)
 	main.model.terrain_changed.connect(_recheck)
@@ -143,6 +144,7 @@ func set_enabled(on_now: bool) -> void:
 		trees.set_chunk_material(sway_material if enabled else null)
 	if pulse_material != null:
 		main.view.terrain.set_chunk_material(pulse_material if enabled else null)
+	main.view.queue_redraw()   # the building loops come or go
 	if enabled:
 		shown = clock()
 		_refresh(true)

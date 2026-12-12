@@ -3918,6 +3918,123 @@ def make_ambience():
     return files
 
 
+# --------------------------------------------------------------------------
+# ALIVE stage 5: one small loop per building type (data/ambience.json "loops"),
+# drawn by grid_view.gd over the building at the given offsets. Each frame is a
+# list of rows ('.' = clear); a frame that sits over the building's own pixels
+# (the Monument's flames, the research rod's tip) covers every one of them.
+# --------------------------------------------------------------------------
+LOOP_KEY = {"W": "white", "u": "grey4", "t": "grey3", "s": "grey2", "r": "grey1", "#": "outline",
+            "x": "gold2", "y": "gold3", "w": "gold1", "v": "gold0",
+            "p": "red3", "o": "red2", "n": "red1",
+            "h": "brown1", "i": "brown2", "j": "brown3", "k": "brown4", "l": "brown5",
+            "d": "green3", "B": "blue1", "C": "blue2"}
+LOOPS = {
+    # chimney smoke (House, Camp Hall): a puff leaves the chimney, rises, thins
+    "smoke": (
+        [".......", ".......", ".......", ".......", ".......", "...t...", "..uu...", "..Wu...", "...u..."],
+        [".......", ".......", "....t..", "...tt..", "..uu...", "..uuu..", ".......", "...t...", "......."],
+        ["..tt...", ".ttt...", ".......", "...uu..", "...uu..", ".......", ".......", "..u....", "..uu..."],
+    ),
+    # a pennant on a pole (Storehouse, its yard, Manor, Watchtower, Keep, Gate, walls)
+    "pennant": (
+        ["x....", "hppp.", "hoooo", "hnn..", "h....", "h....", "h...."],
+        ["x...p", "hppo.", "hoo..", "hn...", "h....", "h....", "h...."],
+        ["x....", "hppp.", "hoooo", "hnn..", "h....", "h....", "h...."],
+        ["x....", "hpp..", "hooo.", "hnnoo", "h....", "h....", "h...."],
+    ),
+    # a torch on a bracket by the door (Barracks, Archery Range)
+    "torch": (
+        [".p.", "pxp", "xyx", ".x.", ".h.", ".h."],
+        [".x.", "xyp", "xWx", ".y.", ".h.", ".h."],
+        ["p..", "xp.", "xyx", ".x.", ".h.", ".h."],
+    ),
+    # the Monument's two flames (each frame covers the drawn flame)
+    "flame": (
+        [".p.", "pxp", "xyx", "xyx"],
+        [".x.", "xyp", "xWx", "xyx"],
+        ["px.", "pxx", "xyx", "xyx"],
+    ),
+    # the research rod's tip: a slow blue glow round the white orb
+    "glow": (
+        [".r.", "rWw"],
+        [".B.", "BWB"],
+        [".C.", "CWC"],
+        [".B.", "BWB"],
+    ),
+    # a hen pecking in the Farm's tilled patch (only while it works)
+    "hen": (
+        ["p...", "Wx..", "WWWu"],
+        ["....", ".WWu", "xWW."],
+    ),
+    # the Woodcutter's axe going up and down over the log pile, chips flying
+    "chop": (
+        ["us..", "uh..", ".h..", ".h..", "....", "...."],
+        ["....", "....", "us..", "uh..", ".h..", "...."],
+        ["l..l", "....", "....", "us..", "uh..", "...."],
+    ),
+    # the Quarry's pick in the pit, then a puff of dust
+    "pick": (
+        ["ss...", "..h..", "...h.", "....h", "....."],
+        [".....", ".....", "....h", ".shh.", "s...."],
+        [".....", ".....", ".u...", "utu..", ".tt.."],
+    ),
+    # the Market's coin sign swinging under the awnings
+    "sign": (
+        ["hhhhh", "..h..", ".xxx.", ".xyx.", ".vxv."],
+        ["hhhhh", ".h...", "xxx..", "xyx..", "vxv.."],
+        ["hhhhh", "..h..", ".xxx.", ".xyx.", ".vxv."],
+        ["hhhhh", "...h.", "..xxx", "..xyx", "..vxv"],
+    ),
+    # a flower nodding beside a road (one road tile in ten)
+    "flower": (
+        [".W.", "WxW", ".d."],
+        ["..W", ".Wx", ".d."],
+    ),
+    # a ripple on a pond (one pond tile in three)
+    "ripple": (
+        [".......", "...C...", "..C.C..", "...C...", "......."],
+        [".......", "..CCC..", ".C...C.", "..CCC..", "......."],
+        ["..BBB..", ".B...B.", "B.....B", ".B...B.", "..BBB.."],
+    ),
+}
+
+
+def make_loops():
+    """loops/<art>_<n>.png for every art in LOOPS (ALIVE stage 5), and
+    loops/atlas.png with every frame in one texture (one art a row, its frames
+    left to right, 1 px apart) plus loops/atlas.json {art: [[x, y, w, h], ...]}:
+    grid_view draws every loop from the atlas, one draw call for them all."""
+    files = []
+    cells = []
+    for name, frames in LOOPS.items():
+        row = []
+        for f, rows in enumerate(frames):
+            assert len({len(r) for r in rows}) == 1, f"{name}_{f}: ragged rows"
+            cv = Canvas(len(rows[0]), len(rows))
+            rows_to(cv, rows, LOOP_KEY)
+            files.append(cv.save(f"loops/{name}_{f}.png"))
+            row.append(cv)
+        cells.append((name, row))
+    width = max(sum(c.w + 1 for c in row) for _, row in cells)
+    height = sum(max(c.h for c in row) + 1 for _, row in cells)
+    atlas = Image.new("RGBA", (width, height), CLEAR)
+    regions = {}
+    y = 0
+    for name, row in cells:
+        x = 0
+        regions[name] = []
+        for c in row:
+            atlas.paste(c.img, (x, y))
+            regions[name].append([x, y, c.w, c.h])
+            x += c.w + 1
+        y += max(c.h for c in row) + 1
+    files.append(write_png(atlas, "loops/atlas.png"))
+    lines = [f' "{k}": {json.dumps(regions[k])}' for k in sorted(regions)]
+    (SPR / "loops" / "atlas.json").write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+    return files
+
+
 def check_palette(paths) -> bool:
     allowed = set(C.values())
     ok = True
@@ -3973,6 +4090,7 @@ def main(argv):
         files += make_village()
     if only in ("all", "ambience"):
         files += make_ambience()
+        files += make_loops()
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)

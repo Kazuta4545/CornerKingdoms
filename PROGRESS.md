@@ -5925,3 +5925,47 @@ poles every 8 px, a plank on the build line); the 2 px progress bar stays.
   `alive_s4_meadow.gif`, `alive_s4_glacier_teeth.gif`, `alive_s4_ashfall_caldera.gif`
   (20 frames, 0.25 s apart, 2x; `tests/ambience_shot.gd`).
 - **Gate: 94 suites, 6,489 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 274 s.
+- Web: game `da507e6`, pck **1,589,860 B**, sha256 `3402904c...ffcaa1ac9`; headless Chromium on
+  the local copy: 0 console errors, Start game loaded Ashfall (trees with the sway shader, ground
+  with the pulse shader: both compile in WebGL). Site `85c6ab8`; the **served** pck matched.
+
+## ALIVE stage 5: every building breathes (2026-12-12, Claude, cloud)
+
+One small loop per building type, drawn by `scripts/grid_view.gd` over the building, its numbers
+and places in `data/ambience.json` "loops", art from `tools/make_sprites.py ambience`
+(`make_loops`, palette check PASS).
+
+- **Keyed by sprite** (`catalog.sprite_of`), so every type in `data/buildings.json` is covered in
+  both modes: the 18 buildings, the legacy small Storehouse (shares `storehouse`), the camps'
+  Camp Hall and the village Storehouse yard. Building sites have none (they rise instead).
+- **11 arts, 2-4 frames, 0.4-1.2 s a frame:** chimney smoke (House, Camp Hall), a red pennant
+  (Storehouse and its yard, Manor, Watchtower, the Keep's two corner towers, Gate, 1 wall section
+  in 6), a torch by the door (Barracks, Archery Range), the Monument's two flames, a blue glow round
+  the research rod's tip, a hen pecking (Farm), an axe and chips (Woodcutter), a pick and dust in
+  the pit (Quarry), the Market's coin sign swinging, a flower by 1 road tile in 10, a ripple on 1
+  pond tile in 3. Anchors were read off the sprites' pixels (chimney top, tower crenels, torch
+  bowls); frames over the building's own pixels (Monument flames, the rod tip) cover every one.
+- **Producers loop only while busy:** `economy.is_busy(id)` = working (active, not hungry), someone
+  in it (village jobs), and with carriers its buffer not full. No worker, a hungry town (the
+  Market) or a full buffer: still.
+- **Calm and in step with the rest:** the phase comes from the building id (four Houses, four
+  phases); the sparse tiles are picked from the tile, so they stay put; `animate = false` freezes
+  every loop (the clock is `grid_view.anim_time`, real seconds); buildings off the screen draw none;
+  Settings > **Ambience** off (and every `-s` script) = no loop and the House's old 4-frame smoke
+  exactly as before. With loops on, the House's loop replaces that smoke (3 frames, 0.6 s).
+- **One draw call:** every frame is also in `assets/sprites/loops/atlas.png` with its region in
+  `atlas.json` (generated with the frames). Drawn from 34 separate textures, 46 loops on screen cost
+  **+1.2 ms** a frame on llvmpipe (8.76 / 8.17 vs 7.50 / 6.98 ms); from the atlas, **+0.07 ms**.
+- `tests/test_building_loops.gd` (new, written first; red: no "loops"): **71 / 0** — every type in
+  both modes has a loop (2-4 frames, 0.4-1.5 s, a place), every frame exists, the atlas holds each
+  frame's pixels where `atlas.json` says; off in `-s` (the old smoke drawn); in the village every
+  type placed draws its loop; each producer idle with nobody in it and looping when staffed, the
+  Market still while the town is hungry; four Houses at four phases, one frame every `frame_s`;
+  `animate = false` freezes them; roads / ponds / walls / stone walls on some tiles only, stable;
+  culled with the camera away; the toggle both ways; a site has none.
+- **Frame time** (`tests/alive_perf.gd -- --town=60 --loops=1/0`, ambience on in both, 40 buildings
+  + a road + a wall line packed in the view, 46 loops drawn, 1,500 frames, 3 runs each): loops on
+  **8.18 / 7.65 / 8.02** ms, off **8.24 / 7.44 / 7.96** ms: +0.07 ms, within the noise.
+- Shots: `screenshots/alive_s5_town.gif` and `alive_s5_work.gif` (30 frames 0.1 s apart, 2x;
+  `tests/loops_shot.gd`) and `alive_s5_loop_sheet.png` (every art's frames, 8x).
+- **Gate: 95 suites, 6,560 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 299 s.
