@@ -1,6 +1,36 @@
-# CHECKPOINT — Corner Kingdoms, 2026-12-09 (Hermes / DeepSeek)
+# CHECKPOINT — Corner Kingdoms, 2026-12-12 (Claude, cloud; the sections after "ALIVE pass" are from 2026-12-09 to 12-12)
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
+
+## ALIVE pass (2026-12-12, Claude, cloud; branch `claude/corner-kingdoms-alive-0vt3jp`)
+
+Jamie's brief: make the game feel alive like a calm idle game, and add the wolf. The plan,
+the stage table and the decisions are in `docs/ALIVE_PLAN.md`; each stage has a PROGRESS
+section ("ALIVE stage N"). Stages 0-7 are done, pushed to `main` and the branch, and live.
+
+- The last game commit on `main` is `df06e74` (the docs commits after it change no game
+  file). Gate on it: **97 suites, 6,733 passed, 1 failed (the wall-clock check in `test_army_group_route`; the same timing as on stage 6), no `SCRIPT ERROR`**.
+- Live web build: game `df06e74`, pck **1,684,160 B**, sha256 `8891b94b680140fffaa44ea1aff3ae723b2ad6db2b5e09c10e2bbaf14a3b706c`, site `3d30ccc`;
+  the **served** file matched size and sha256.
+- What the stages added:
+  - Builders the player sets (stage 2); sites that rise from the ground with a dust puff (3);
+    a morning breeze, swaying trees and living floors per biome (4); one small loop per
+    building type (5); rock ridges and outcrops on the three maps, and walls that run into
+    the rock (6).
+  - **The great wolf** (7, `WOLF_CREATURE_PLAN.md`): 180 s after the Keep it digs a Wolf Den
+    beside the town (no build button: the phone bar is one full page), then fights raiders,
+    hauls Wood and Stone and roams near the Den. HP 20 with a hide of 0.25. Save version 18.
+  - Every ambience effect is behind the one "Ambience" toggle, off in `-s` scripts, frozen by
+    `animate = false`, culled off screen; numbers in `data/ambience.json`. Each visual stage
+    (3-7) was measured with `tests/alive_perf.gd` (under xvfb on a software renderer; on-vs-off is the
+    number that counts) and stayed within about +0.2 ms.
+- **Switches for tests.** `TreesScript.forced`, `Village.forced` and `WolfScript.forced`:
+  -1 the real rule (on only in the real game, where the main loop has no script), 0 off,
+  1 on. A suite or sim that wants trees, village mode or the wolf turns it on and back to -1.
+- **Waiting on Jamie** (shots in `screenshots/alive_s*`): tree density (3/3, 2/3 or 1/3;
+  the maps still have all their trees); which wolf look (A is in); how the wolf comes (it
+  digs its own Den, or a Den button that pages the phone bar); how tough (hide 0.25 or 0.4);
+  the camps that moved with the stage 6 rocks.
 
 ## Cloud catch-up (2026-12-12, Claude, branch `claude/catchup-nb53s3`)
 
@@ -165,7 +195,14 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
    whether supply should also feed the clan (more party, faster builds) or stay decorative.
-4. `test_sfx`'s "even with every voice busy" check is a **load-dependent flake** (fills every audio
+4. **Jamie's answers for the ALIVE pass** (the five questions above): each one is data or a
+   small change (`tiles_per_tree` in `data/trees.json`, `WOLF_LOOK` in `tools/make_sprites.py`
+   then a re-run, the wolf's `hide`, or a Den button that pages the phone bar).
+5. `test_army_group_route`'s "manning the wall takes N ms (under 60)" is a **wall-clock check
+   near its limit**: alone it takes 50-60 ms on the cloud box (stage 6 and stage 7 trees
+   alike) and up to 76 ms inside a full gate. Make it robust (e.g. the best of three
+   orders), never looser.
+6. `test_sfx`'s "even with every voice busy" check is a **load-dependent flake** (fills every audio
    voice, needs `playing_count() == voices.size()` after one frame; passes 3/3 alone, sometimes drops
    one voice in a long sequential loop). Worth making robust, not weaker.
 

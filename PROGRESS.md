@@ -6130,6 +6130,12 @@ The wolf's look is design A of the three sent in stage 6; Jamie has not picked y
   **PASS**; `map_sim` (meadow and ashfall lose all 6 at the 3-wave cave, glacier passes),
   `balance_sim -- --village` (wiped at Rootdeep Den 3:43) and `impress_sim` (first level
   10:02) are red the known way.
+- Web: game `df06e74`, pck **1,684,160 B**, sha256 `8891b94b680140fffaa44ea1aff3ae723b2ad6db2b5e09c10e2bbaf14a3b706c`.
+  Headless Chromium on the local copy, the real game loop (`smoke_wolf.js`, scratch): 0
+  console errors; a Keep placed; at 200 s the impress had risen by the Den's; at 240 s the
+  wolf stood by the Keep with its HP bar and Stone had gone 0 -> 10 (no Storehouse, so it
+  delivered to the Keep). The Den itself was below the view. Site `3d30ccc`; the **served**
+  pck matched size and sha256 on the 5th poll, and the served `index.html` says 1684160.
 - Not verified: nobody has played it with a finger or a mouse; the wolf has never met a
   dungeon boss or a four-side raid; the sims' town has no soldiers, so nobody has watched
   the wolf and an army fight side by side.

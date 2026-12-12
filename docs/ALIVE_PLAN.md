@@ -44,7 +44,7 @@ update the status column here.
 | 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | done (`test_building_loops` 71 / 0; 46 loops on screen +0.07 ms) |
 | 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | done (`test_wall_anchor` 36 / 0, `test_maps` 33 / 0); tree density still waits for Jamie |
 | 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | done (`test_wolf_unit` 136 / 0; `wolf_sim` 5 / 0 on all three maps; gate 97 / 6,733 / 1, the known wall-clock check; wolf in view: no measurable frame cost); the look, the summon and the toughness wait for Jamie |
-| 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | pending |
+| 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | done (CHECKPOINT "ALIVE pass", PASSOVER "Where things stand", CLAUDE.md "What is open") |
 
 ## Decisions taken up front (so no stage has to backtrack)
 

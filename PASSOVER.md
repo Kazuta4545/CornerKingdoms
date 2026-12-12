@@ -7,27 +7,28 @@ in this repo. Read `CLAUDE.md` first for the house rules, then this, then `CHECK
 
 Pick up Corner Kingdoms mid-flight:
 1. ~~Finish and land `construction-c2` and `daynight-d1`~~ — done, merged at `6e1aee9`, live.
-2. The pacing pass — the first cave the player meets got harder on the taller map (below).
-3. Then settlements stage 5 and map-editor stages 2-6.
+2. ~~The ALIVE pass~~ (`docs/ALIVE_PLAN.md`, stages 0-7) — done, live; five answers from
+   Jamie are pending (CHECKPOINT), each a small change when it comes.
+3. The pacing pass — the first cave the player meets got harder on the taller map (below).
+4. Then settlements stage 5 and map-editor stages 2-6.
 
 Heavy coding may be delegated; but whoever writes it, the full gate decides.
 
 ## Where things stand (verified by hash, not memory)
 
-- `main` is `af99a67` (2026-12-12): the catch-up branch landed (`4f3b7bc` C2 `.uid` files,
-  `35934e2` four sims join the fixture shift, `bbbc36a` docs) and then the cave rule
-  (`af99a67`). Gate on `af99a67`: **91 suites, 6,274 passed, 0 failed**.
-- Live web build (2026-12-12): game `af99a67`, pck **1,557,024 B**, sha256 `96de0377d89c1b61…`,
-  served by `corner-kingdoms-site` (`582b110`) and byte-identical to its `public/game/index.pck`.
-  Exported in a cloud container with `--export-pack "Web"` (no templates needed); a re-export
-  of `6e1aee9` there differs from the Windows one only in `.godot/uid_cache.bin`,
-  `global_script_class_cache.cfg` and the exported `main.scn` (machine caches, same sizes).
-- `construction-c2` (builders) and `daynight-d1` (the ten-minute cycle) are **MERGED into
-  `main`** at `6e1aee9`, and the web build carrying both is live (pck 1,557,024 B /
-  `A9056665416A80D9`).
-- Full gate on that merged tree: **91 suites, 6,273 passed, 0 failed**, every rc 0, no
-  `SCRIPT ERROR`. Run `--headless --path . --import` before the gate in a fresh checkout —
-  a stale import cache once failed `test_map_shape` on a tree that was fine.
+- The last game commit on `main` is `df06e74` (2026-12-12; docs commits follow it): the ALIVE pass, stages 0-7 (`docs/ALIVE_PLAN.md`;
+  one PROGRESS section per stage). `claude/corner-kingdoms-alive-0vt3jp` holds the same
+  commits as `main`. Gate on it: **97 suites, 6,733 passed, 1 failed (the wall-clock check in `test_army_group_route`; the same timing as on stage 6), no `SCRIPT ERROR`**.
+- Live web build (2026-12-12): game `df06e74`, pck **1,684,160 B**, sha256 `8891b94b680140fffaa44ea1aff3ae723b2ad6db2b5e09c10e2bbaf14a3b706c`,
+  served by `corner-kingdoms-site` (`3d30ccc`) and byte-identical to its
+  `public/game/index.pck`. Exported in a cloud container with `--export-pack "Web"` (no
+  templates needed; only the pck changes, so only it and the size in
+  `public/game/index.html` are copied).
+- The ALIVE pass waits on Jamie for five answers (CHECKPOINT, "ALIVE pass"): tree density,
+  the wolf's look, how the wolf comes, how tough it is, and the camps that moved.
+- Before that pass: `main` was `af99a67` (the catch-up branch and the cave rule), gate
+  **91 suites, 6,274 passed, 0 failed**; `construction-c2` and `daynight-d1` are merged
+  and live since `6e1aee9`.
 
 ## Landed — the two branches that were in flight
 
@@ -96,7 +97,9 @@ If the release download 404s, take the same version from godotengine.org/downloa
 
 Deploying a gameplay change: `--export-release "Web" build/web/index.html`, copy the nine
 `index.*` files into `corner-kingdoms-site/public/game/`, push, wait ~90 s, then confirm the
-**served** pck size and sha256 match the local export.
+**served** pck size and sha256 match the local export. When only game content changed (every
+ALIVE stage), `--export-pack "Web" build/web/index.pck` is enough: copy that one file and
+set its size in `public/game/index.html` (`"index.pck":<bytes>`).
 
 ## House rules that have bitten before
 
