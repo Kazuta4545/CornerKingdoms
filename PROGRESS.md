@@ -5969,3 +5969,67 @@ and places in `data/ambience.json` "loops", art from `tools/make_sprites.py ambi
 - Shots: `screenshots/alive_s5_town.gif` and `alive_s5_work.gif` (30 frames 0.1 s apart, 2x;
   `tests/loops_shot.gd`) and `alive_s5_loop_sheet.png` (every art's frames, 8x).
 - **Gate: 95 suites, 6,560 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 299 s.
+- Web: game `0e1e3be`, pck **1,617,724 B**, sha256 `e8aba21a...46bc5437b1`; headless Chromium on the
+  local copy: 0 console errors, Start game, a Keep placed: its two corner pennants draw (the loop
+  atlas works in WebGL). Site `b9eaa08`; the **served** pck matched.
+
+## ALIVE stage 6: rock ridges, and walls that reach the rock (2026-12-12, Claude, cloud)
+
+Tree density is **not** applied: Jamie has not picked 3/3, 2/3 or 1/3 yet (sheet sent in stage 1).
+
+- **Obstacles, by hand in `data/maps/*.json` `obstacles`** (never `tools/make_maps.py`):
+  - Glacier Teeth: an ice ridge on rows 31-32, `[0,31,13,2]`, `[30,31,4,2]`, `[42,31,6,2]`;
+    three passes, 2, 4 and 2 tiles at their narrowest.
+  - Ashfall Caldera: a stepped basalt rim, `[0,30,10,2]`, `[28,30,8,2]`, `[40,31,8,2]`;
+    three 4-tile passes on row 31.
+  - Green Meadow: five small outcrops, `[38,21,3,2]`, `[18,27,2,2]`, `[28,29,2,1]`,
+    `[33,24,3,2]`, `[41,29,2,3]`; every row still has 39+ open tiles.
+  - Every pass is at least 2 wide, so trees (kept 2 apart) never close one. Caves are untouched
+    and `test_maps` (still harder left to right) is green.
+- **Camps move with the rocks.** A camp is a seeded pick among open spots, so a new rock
+  changes the pick:
+  - First try: one Meadow outcrop sat on test fixtures (`test_tech_tree`'s ring,
+    `test_scene`'s drag row, `test_live_production`'s Market).
+  - Second try: the moved outcrop put Meadow's camp on the test Keep at (22, 24)
+    (`test_big_map`, `test_save_v8`, `test_two_barracks`).
+  - Fix: a probe (scratch, not committed) listed the camp for candidate spots; the outcrop went
+    to `[38,21,3,2]`, where the suites' camp is (14, 52) (it was (29, 55) before stage 6).
+  - In the real game (trees on) the camps moved too: Meadow (38, 30) -> (6, 26), Glacier
+    (16, 22) -> (28, 19), Ashfall (9, 24) -> (6, 36). This is reported to Jamie
+    (`screenshots/alive_s6_meadow_camp.png`); pinning camps per map would be a small new feature.
+- **Walls that anchor** (`scripts/wall_anchor.gd`, static rules; `grid_view.gd` uses them):
+  - A wall drag remembers the tiles it laid. On release, each end looks up to 2 free tiles
+    further along the run's direction (a single tile: its nearest side).
+  - When that reaches rock, cliff or water, the gap gets the same wall, paid like any wall,
+    all or nothing per gap. A building in the way, or too little wood, leaves it open, with a
+    "Need ... to reach the rock" line. A Gate is never carried on.
+  - Wall art treats a rock or water neighbour as connected (`neighbour_mask`), so the wall runs
+    into the rock.
+  - With a wall or stone wall tool in hand, free tiles beside rock or water on screen show a
+    faint gold line on that side: gold2 at 70 %, 6 x 1 px, 2 px inside the tile. White
+    vanished on snow.
+- `tests/test_wall_anchor.gd` (new, written first; red with no `wall_anchor.gd`): **36 / 0**.
+  - The ridge shapes come from the JSON.
+  - Glacier: walls on the other passes, then a real mouse drag stopping one tile short of the
+    rock. The gap is walled, every section paid, and there is no `foe_astar` path (also after
+    `rebuild_nav`).
+  - 3 tiles short changes nothing; 2 short fills both tiles; a road in the gap blocks; a Gate
+    run is not carried on; a stone wall run is; wood for 2 sections leaves the gap open.
+  - The art masks include rock, water and the next wall.
+  - The marks show only with a wall tool.
+- **Frame time** (`tests/alive_perf.gd`, new `--tool=` and `--cam=`, 1,500 frames, 3 runs):
+  - Glacier ridge in view, wall tool held, 40 marks: 4.73 / 4.74 / 5.01 ms; no tool 4.84 /
+    4.81 / 4.54; before stage 6 (`0e1e3be`, tool held) 5.29 / 4.54 / 4.74. The marks cost
+    about **+0.1 ms**, within the noise.
+  - The stage 5 town (`--town=60 --ambience=1`): after 8.49 / 9.70 / 8.99, before 8.99 /
+    9.02 / 8.70 (median equal).
+- Sims:
+  - `raid_sim`, `balance_sim` and `grow_sim` (five growths) **PASS**.
+  - `map_sim`, `balance_sim -- --village` and `impress_sim` are red the known way: the first
+    army dies at the nearest, 3-wave cave on Meadow and Ashfall.
+- Shots: `screenshots/alive_s6_<map>.png` (0.5x overview), `alive_s6_<map>_marks.png` (1x, wall
+  tool held), `alive_s6_wall.png` (a Glacier pass walled by a drag one tile short),
+  `alive_s6_sheet.png`, `alive_s6_meadow_camp.png`; `tests/anchor_shot.gd`.
+- **Gate: 96 suites, 6,595 passed, 1 failed.** The one red was `test_army_group_route`'s
+  wall-clock limit: 67.21 ms against 60 under the gate's load. Rerun alone three times it took
+  51.4-52.3 ms, and 50.1-51.3 ms on the stage 5 tree: load, not a change. No `SCRIPT ERROR`.

@@ -42,7 +42,7 @@ update the status column here.
 | 3 | Sites that rise: the target's sprite revealed bottom-up, scaffold + dirt over the rest, a dust puff per delivery | drawn reveal fraction == construction progress at several points, every size; shot sequence 0/25/50/75/100% | done (gate 93 / 6,419 / 0; frame time within noise) |
 | 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | done (gate 94 / 6,489 / 0; meadow +0.14 ms, Ashfall +0.05 ms) |
 | 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | done (`test_building_loops` 71 / 0; 46 loops on screen +0.07 ms) |
-| 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | pending |
+| 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | done (`test_wall_anchor` 36 / 0, `test_maps` 33 / 0); tree density still waits for Jamie |
 | 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | pending |
 | 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | pending |
 
@@ -127,11 +127,20 @@ posts and a plank at the reveal line; the 2 px bar stays. `builders.gd` asks `im
 puff on each delivery. Works for every footprint because it uses the target's size.
 
 **Obstacles and anchoring.** Rock rectangles are added by hand to `data/maps/*.json`
-`obstacles` (never `tools/make_maps.py`). A wall drag remembers its cells; on release, each
-END of the line looks up to 2 tiles further in the line's direction and, when that reaches
-rock, cliff or water, places the gap's wall pieces too (paid like any wall). Wall pieces
-treat a neighbouring rock or water tile as connected, so the art runs into the rock. With a
-wall tool selected, rock and water edges on screen get faint 1 px anchor marks.
+`obstacles` (never `tools/make_maps.py`). Glacier Teeth: an ice ridge across rows 31-32 with
+three passes (2, 4 and 2 tiles at their narrowest). Ashfall Caldera: a stepped basalt rim
+on rows 30-32 with three 4-tile passes. Meadow: five small outcrops, every row still 39+
+tiles open. Camps are a seeded pick among open spots, so a rock can move a camp: each spot
+was chosen so every camp still falls where the suites' fixtures expect it (one first try put
+Meadow's camp on the test Keep at (22, 24)). Every pass is at least 2 wide, so trees (kept 2 tiles apart) never close one.
+A wall drag remembers the tiles it laid (`scripts/wall_anchor.gd` holds the rules); on
+release, each END of the run looks up to 2 free tiles further in the run's direction (a
+single tile: its nearest side) and, when that reaches rock, cliff or water, places the
+gap's wall pieces too: the same wall, paid like any wall, all or nothing per gap (a
+building in the way or too little wood: it stays open). A Gate is never carried on. Wall
+pieces treat a neighbouring rock or water tile as connected, so the art runs into the rock.
+With a wall tool in hand, free tiles beside rock and water on screen get a faint gold 6 px
+line on that side (white vanished on snow).
 
 **The wolf** (stage 7): one wolf, summoned by building a **Wolf Den** (the plan's default;
 Jamie may choose another way), no tech, no training system. It is a player-side unit in

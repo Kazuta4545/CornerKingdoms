@@ -11,6 +11,8 @@ extends SceneTree
 ## --town=N: N finished buildings of every kind round the Keep (no sites), a road
 ## and a wall line, every job filled (stage 5's building loops); --loops=0 keeps
 ## the ambience on but takes the loops away (grid_view.ambience = null).
+## --tool=wall: hold that building's tool (stage 6's anchor marks draw while a wall
+## tool is held); --cam=x,y: the view's top-left tile (default 16,33).
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
@@ -26,6 +28,8 @@ var map_id := "meadow"
 var pulse := 1
 var town := 0
 var loops := 1
+var tool := ""
+var cam := CAM
 
 
 func _initialize() -> void:
@@ -41,6 +45,10 @@ func _initialize() -> void:
 				"pulse": pulse = int(kv[1])
 				"town": town = int(kv[1])
 				"loops": loops = int(kv[1])
+				"tool": tool = kv[1]
+				"cam":
+					var xy: PackedStringArray = kv[1].split(",")
+					cam = Vector2i(int(xy[0]), int(xy[1]))
 	if town > 0:
 		sites = 0   # finished buildings only: no construction
 	_run.call_deferred()
@@ -72,6 +80,8 @@ func _run() -> void:
 	main.territory._dirty = true
 	main.camera.set_cam(CAM * 16)
 	e.try_place(main.catalog.get_type("keep"), KEEP_AT)
+	if tool != "":
+		main.view.select_type(main.catalog.get_type(tool))
 	var c = main.town.construction
 	var placed := 0
 	var order := ["house", "farm", "market", "quarry", "barracks", "manor", "research", "monument"]
@@ -95,6 +105,7 @@ func _run() -> void:
 		main.ambience.set_clock(main.ambience.breeze_start() + 2.0)
 	if pulse == 0 and main.get("ambience") != null:
 		main.view.terrain.set_chunk_material(null)
+	main.camera.set_cam(cam * 16)
 	for _i in 30:
 		await process_frame
 	var t0 := Time.get_ticks_usec()
@@ -102,6 +113,8 @@ func _run() -> void:
 		await process_frame
 	var ms := float(Time.get_ticks_usec() - t0) / 1000.0 / frames_n
 	var amb_on: bool = main.get("ambience") != null and main.ambience.enabled
+	var marks: int = main.view.get("drawn_anchor_marks") if main.view.get("drawn_anchor_marks") != null else -1
+	print("ALIVE_PERF tool=%s cam=%s marks=%d" % [tool, cam, marks])
 	print("ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms])
 	ConstructionScript.forced = -1
 	Village.forced = -1

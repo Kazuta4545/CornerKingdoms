@@ -47,6 +47,8 @@ const WalkersScript := preload("res://scripts/walkers.gd")
 const CarriersScript := preload("res://scripts/carriers.gd")
 const BuildersScript := preload("res://scripts/builders.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
+const WallAnchor := preload("res://scripts/wall_anchor.gd")
+const COLOR_ANCHOR := Color(0.902, 0.749, 0.243, 0.7)   ## palette gold2, faint: anchor marks
 
 const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
 const COLOR_INVALID := Color(1.0, 0.15, 0.15, 0.45)
@@ -152,6 +154,10 @@ var _loop_view := Rect2()           ## the camera's view this draw (no area = dr
 var _loop_ground: Array = []        ## [position, atlas region]: loops on flat pieces (roads, ponds)
 var _loop_standing: Array = []      ## [position, atlas region]: every other loop
 var _loop_atlas: Texture2D = null
+## ALIVE stage 6: the wall tiles laid by the drag in hand (carried on to rock or
+## water on release) and how many anchor marks the last draw showed (tests).
+var _run: Array[Vector2i] = []
+var drawn_anchor_marks := 0
 var _loop_regions: Dictionary = {}  ## art -> [Rect2 a frame] in the atlas
 
 var _drag: Drag = Drag.NONE
@@ -228,6 +234,8 @@ func neighbour_mask(info: Dictionary) -> int:
 		var other := model.building_at(info.origin + b[0])
 		if other != GridModel.NO_BUILDING and model.get_building(other).type == info.type:
 			mask |= b[1]
+	if catalog.get_type(info.type).get("wall", false):
+		mask |= WallAnchor.sides(model, info.origin)   # stage 6: a wall joins rock and water
 	return mask
 
 
@@ -289,6 +297,7 @@ func clear_hover() -> void:
 ## Stop any drag (the pause menu opening mid-drag) and put the roof flag down.
 func cancel_drag() -> void:
 	_drag = Drag.NONE
+	_run.clear()
 	_press_on_map = false
 	_pull_building = GridModel.NO_BUILDING
 	_pull_kind = ""
@@ -347,6 +356,8 @@ func _input(event: InputEvent) -> void:
 			_press_on_map = false
 			if _drag != Drag.PLACE and _drag != Drag.REMOVE:
 				_finish_left(make_input_local(event).position, event.position, event.shift_pressed)
+		if event.button_index == MOUSE_BUTTON_LEFT and _drag == Drag.PLACE:
+			_finish_run()
 		if event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			_drag = Drag.NONE
 
@@ -360,6 +371,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.button_index == MOUSE_BUTTON_LEFT:
 		if not selected_type.is_empty():
 			_drag = Drag.PLACE
+			_run.clear()
 			_try_place()
 		elif demolish:
 			_drag = Drag.REMOVE
@@ -592,12 +604,52 @@ func _open_building_at(world: Vector2) -> void:
 func _try_place() -> void:
 	if hover_cell == NO_CELL or selected_type.is_empty():
 		return
+	var placed := false
 	if economy:
 		var reason := economy.try_place(selected_type, hover_cell)
 		if reason != "":
 			action_blocked.emit(reason)
+		placed = reason == ""
 	elif hover_is_valid():
-		model.place(selected_type.id, hover_cell, selected_type.size)
+		placed = model.place(selected_type.id, hover_cell, selected_type.size) != GridModel.NO_BUILDING
+	if placed and _drag == Drag.PLACE and carries_on(selected_type):
+		_run.append(hover_cell)
+
+
+## True for a tool whose drag is carried on to rock or water (a Wall, a Stone
+## Wall; not a Gate: that one goes where it is put).
+func carries_on(type: Dictionary) -> bool:
+	return bool(type.get("wall", false)) and not bool(type.get("gate", false)) \
+		and Vector2i(type.get("size", Vector2i.ONE)) == Vector2i.ONE
+
+
+## The drag ended: a run end with rock or water straight on, at most 2 free
+## tiles away, is carried on to it (wall_anchor.gd). Each gap is all or
+## nothing: every tile placeable and the whole gap paid for, else it stays open.
+func _finish_run() -> void:
+	var run: Array = _run.duplicate()
+	_run.clear()
+	var type := selected_type
+	if run.is_empty() or not carries_on(type):
+		return
+	var free := func(c: Vector2i) -> bool:
+		if economy:
+			return economy.check_place(type, c) == ""
+		return model.can_place(c, Vector2i.ONE)
+	for gap in WallAnchor.extension(model, run, free):
+		if economy:
+			var cost: Dictionary = economy.cost_of(type)
+			var total := {}
+			for r in cost:
+				total[r] = float(cost[r]) * gap.size()
+			if not economy.resources.can_afford(total):
+				action_blocked.emit("Need %s to reach the rock" % economy.amounts_text(economy.resources.missing(total)))
+				continue
+			for c in gap:
+				economy.try_place(type, c)
+		else:
+			for c in gap:
+				model.place(type.id, c, type.size)
 
 
 func _try_remove() -> void:
@@ -662,6 +714,7 @@ func _draw() -> void:
 			draw_texture(pt, p.at)
 	if building_hp:
 		_draw_building_bars(buildings)
+	_draw_anchor_marks()
 
 	_draw_ring()
 
@@ -804,6 +857,30 @@ func _draw_roof_flag(rect: Rect2, kind: String, armed := false, avail := 0) -> v
 		var text := str(avail)
 		var w: int = army.text_width(text)
 		army._draw_text(text, base + Vector2(-w - 3, -3), self)
+
+
+## While a wall tool is in hand: a faint gold 6 px line, 2 px in from each side
+## of a free tile that touches rock or water (a wall there joins it; gold shows
+## on grass, snow and ash alike), the visible tiles only.
+func _draw_anchor_marks() -> void:
+	drawn_anchor_marks = 0
+	if not bool(selected_type.get("wall", false)):
+		return
+	var vr: Rect2 = get_global_transform_with_canvas().affine_inverse() * get_viewport_rect()
+	var r := Rect2i(Vector2i(floori(vr.position.x / TILE) - 1, floori(vr.position.y / TILE) - 1),
+		Vector2i(ceili(vr.size.x / TILE) + 3, ceili(vr.size.y / TILE) + 3))
+	for mk in WallAnchor.marks(model, r):
+		var at := Vector2(Vector2i(mk[0]) * TILE)
+		var s := int(mk[1])
+		if s & 1:
+			draw_rect(Rect2(at + Vector2(5, 2), Vector2(6, 1)), COLOR_ANCHOR)
+		if s & 2:
+			draw_rect(Rect2(at + Vector2(13, 5), Vector2(1, 6)), COLOR_ANCHOR)
+		if s & 4:
+			draw_rect(Rect2(at + Vector2(5, 13), Vector2(6, 1)), COLOR_ANCHOR)
+		if s & 8:
+			draw_rect(Rect2(at + Vector2(2, 5), Vector2(1, 6)), COLOR_ANCHOR)
+		drawn_anchor_marks += 1
 
 
 # --- ALIVE stage 5: building loops -------------------------------------------------
