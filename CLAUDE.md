@@ -57,11 +57,14 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
 
 ## What is open (CHECKPOINT.md holds the fresh version)
 
-- A `claude/passover-2026-prompt-*` integration branch may be waiting for Jamie's OK to
+- A `claude/*` branch (e.g. `claude/catchup-nb53s3`) may be waiting for Jamie's OK to
   land on `main`. Do not fast-forward it without his word.
-- Balance on the taller map: `raid_sim`, `map_sim`, `balance_sim`, `impress_sim` and
-  `grow_sim` are red for pacing reasons (the northern cave is ~33 tiles from town, so
-  defenders always win). That is tuning, not test repair.
+- Balance on the taller map: `map_sim`, `balance_sim -- --village` and `impress_sim` are red
+  because the cave nearest the start is a 3-wave cave on meadow and ashfall (it was the
+  2-wave Mossy Hollow on 48 x 40), so the first army of 6 dies there. That is tuning (which
+  cave comes first is Jamie's call), not test repair. `raid_sim`, `balance_sim` and
+  `grow_sim` pass since `35934e2`.
+- Run the gate's suites one at a time: they share `user://test_savegame.json`.
 - Settlements stage 5 (a won camp hands its buildings to the player) and map-editor
   stages 2-6 (the window, then terrain paint) are the next planned features.
 

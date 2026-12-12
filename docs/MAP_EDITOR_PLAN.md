@@ -13,7 +13,7 @@ One JSON file in `data/maps/<id>.json`, listed in `data/maps/maps.json`, read by
 
 - `id`, `name`, `biome` (one of the 12 in `data/biomes.json`), `info`
 - `start_camera_tile` — where the Keep goes (it needs a clear 3 x 3)
-- `water` / `obstacles` — rectangles `[x, y, w, h]` in tiles (48 x 40 map)
+- `water` / `obstacles` — rectangles `[x, y, w, h]` in tiles (48 x 64 map since 2026-12-09)
 - `caves` — `{id, name, tile, waves, spawn_radius, leash_radius, reward, dungeon, dungeon_name}`;
   `dungeon` is one of the 3 layouts in `data/dungeons.json` (hollow, den, pit)
 - `objects` — `{type, tile}`; the 4 types in `data/objects.json` (rock, crate, barrel, door)
@@ -34,7 +34,7 @@ validates against the game's own data files:
 - Palette (left): Water, Rock, Erase, Cave, Object ▸ rock/crate/barrel/door, Start.
 - Inspector (right): map (id, name, biome, info), the selected cave's numbers, the
   objects list, and the live `problems()` list — clicking a problem scrolls to its tile.
-- Bar: New, Open ▸ the 5 files in data/maps, Save, Save as, Undo, Redo, Play, and
+- Bar: New, Open ▸ the map files in data/maps (3 played maps + the `greycrag_pass` test fixture), Save, Save as, Undo, Redo, Play, and
   "Add to New game list" (writes `maps.json`).
 - `Play` sets `MapCatalog.pending_new` and reloads into `main.tscn`: testing a map is
   the real game, not a preview approximation.

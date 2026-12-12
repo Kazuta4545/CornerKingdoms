@@ -2,6 +2,21 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Cloud catch-up (2026-12-12, Claude, branch `claude/catchup-nb53s3`)
+
+Re-verified from a cloud container (Godot 4.7.2 Linux, fresh `--import`):
+- `main` = `808db60` = `origin/main`. Full gate on it: **91 suites, 6,273 passed, 0 failed**,
+  every rc 0, no `SCRIPT ERROR` (the count below). Run suites **one at a time**: they all
+  save to `user://test_savegame.json`, so `test_save_v2` goes red (33/4 + a SCRIPT ERROR)
+  when another suite writes that file mid-run; alone it is 42/0, 3 runs out of 3.
+- The served `/game/index.pck` is 1,557,024 B, sha256 `a9056665416a80d9...`, the same file
+  as the site repo's `public/game/index.pck` (game `6e1aee9`).
+- On the branch, not on `main` yet: `4f3b7bc` (the four C2 `.uid` files the import makes)
+  and `35934e2` (four sims join the fixture shift, below). If a local checkout already has
+  untracked copies of those four `.uid` files, delete them before pulling.
+- **The sims were mostly not red for pacing.** See "The sims after the taller map" below:
+  only the first-cave fight is a real balance result.
+
 ## Integration branch: `claude/passover-2026-prompt-7825dc` (2026-12-11, Claude)
 
 **LANDED and pushed 2026-12-09: `main` = `8f28df8`.** The branch's last two commits were
@@ -96,26 +111,42 @@ none a game bug. After it:
 **87 suites, 5608 passed, 0 failed, no `SCRIPT ERROR`, every rc 0** (`ck-qa/logs/final-1209b/`).
 `ck-qa/logs/` keeps every run's `summary.txt` (one line per suite: `name|rc|N passed, M failed|SCRIPT_ERROR=n`).
 
-### The sims after the taller map (measured 2026-12-09 night)
+### The sims after the taller map (re-measured 2026-12-12, after `35934e2`)
 
-`north_raid_sim` PASS (4 raids, 14 raiders killed) once its fixture moved down; `dungeon_sim` PASS;
-`burrow_sim` done. Still red, all for the same reason — **the map is 24 tiles taller, so the
-northern cave sits ~33 tiles from the town instead of ~10**:
+The 12-09 list called five sims red "for pacing". Re-run on `main` + `35934e2`:
 
-- `raid_sim` FAIL — the revenge party reaches town, 6 soldiers intercept it, the house takes 0
-  damage. The sim expects a raid to damage a building; on the taller map the walk is long enough
-  that the defenders always win. Fix by spawning the target house nearer the cave or by using
-  `raid_side_distance` sides, not by loosening the expectation.
-- `map_sim` FAIL — meadow and ashfall "not cleared (0 soldiers left)": the bot climbs to the
-  caves along the top and dies there. Glacier Teeth passes.
-- `balance_sim` FAIL, `impress_sim` FAIL (first level "at never", wanted 5:00-8:00), `grow_sim`
-  FAIL — pacing numbers measured on the 48x40 map.
+| sim | 12-09 | now | why |
+|---|---|---|---|
+| `raid_sim` | FAIL | **PASS** | E2's quicker skeletons already fixed it (PROGRESS, "Sims" of E2). Its `keep_c` was still the 48x40 one, so the defence fired ~20 tiles north of the Keep; with it moved the House drops to 10/40 (30 HP), was 32/40 |
+| `balance_sim` | FAIL | **PASS** | fixture: the Keep at (22,18) is "Too close to a cave", nothing was built. Moved +20 rows: Rootdeep Den cleared 5:29, 4 of 6 lost (survivors 1/13, 3/13) |
+| `balance_sim --village` | - | FAIL | **balance**: army of 6 ready 2:45, wiped at Rootdeep Den 3:43 |
+| `impress_sim` | FAIL | FAIL | was the same dead fixture; now **balance**: first level at 10:02 (want 5:00-8:00) because the cave is not cleared, so its impress bonus never comes (bonus 3.3, was 18.5 on 48x40) |
+| `grow_sim` | FAIL | **PASS** | every land row already passed; only the final `168x140` literal was old. 168x164 now, as in `test_map_grow` |
+| `map_sim` | FAIL | FAIL | **balance**: meadow and ashfall lose all 6; glacier passes |
+| `north_raid_sim`, `dungeon_sim` | PASS | PASS | |
 
-Treat those as a **balance pass on the taller map**, not test repair: stage 6 of
-`docs/SETTLEMENTS_PLAN.md` plus a pacing measurement is the natural home.
+**The one real pacing finding: the first cave got harder, not farther.** On 48x40 the cave
+nearest the start was Mossy Hollow (2 waves, [3,4]); `balance_sim --village` and
+`impress_sim` cleared it with 0 lost (checked on `2fdcf67`, the last 48x40 commit:
+cleared 3:15, `impress_sim` PASS at 5:39). On 48x64 the cave straight north of `[24,40]` is
+the nearest, and on two maps that is a 3-wave cave:
+
+- meadow: Rootdeep Den [3,4,5] 35.1 tiles, Ember Pit [4,5,5] 38.6, Mossy Hollow [3,4] 40.2
+- glacier_teeth: Fang Hollow [3,4] 38.5, Berg Den [4,4,5] 38.5 (passes: the 2-wave cave ties)
+- ashfall_caldera: Smoke Vent [3,4,5] 37.3, Slag Pit [4,4,5] 37.4, Cinder Mouth [4,5,5] 40.7,
+  Magma Hollow [3,4] 41.6
+
+`map_sim` passes exactly where the nearest cave has 2 waves. The fix is data and Jamie's
+design call (put the 2-wave cave nearest the start, or retune the middle cave's waves),
+not a looser sim. Also noted, older than the taller map: `impress_sim`'s 5th and 6th
+"later" buildings (House, Manor) never fit ("Outside influence", one cell 0.5 tiles out),
+on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run here).
 
 ## Next, in order
 
+0. **The pacing pass**: decide which cave is nearest the start on meadow and ashfall (see
+   the sims above), then retune with `map_sim`, `balance_sim --village` and `impress_sim`
+   as the measure. Ease in early, overwhelm late.
 1. **Stage 5 of the settlements plan** — a won camp hands its buildings to the player instead of
    deleting them (`camps.gd`, `town.gd`, `tests/test_neutral_camps.gd`). Then stage 6 (tuning + an
    ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.

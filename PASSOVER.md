@@ -1,4 +1,4 @@
-# PASSOVER — Corner Kingdoms, mid-progress snapshot (2026-12-09)
+# PASSOVER — Corner Kingdoms, mid-progress snapshot (2026-12-09, refreshed 2026-12-12)
 
 A prompt for a fresh Claude session with **no access to Jamie's PC**: everything below is
 in this repo. Read `CLAUDE.md` first for the house rules, then this, then `CHECKPOINT.md`.
@@ -6,18 +6,19 @@ in this repo. Read `CLAUDE.md` first for the house rules, then this, then `CHECK
 ## Goal
 
 Pick up Corner Kingdoms mid-flight:
-1. Finish and land the two branches that are in progress (`construction-c2`, `daynight-d1`).
-2. Then the pacing pass — the five sims that are red because the map got taller.
+1. ~~Finish and land `construction-c2` and `daynight-d1`~~ — done, merged at `6e1aee9`, live.
+2. The pacing pass — the first cave the player meets got harder on the taller map (below).
 3. Then settlements stage 5 and map-editor stages 2-6.
 
 Heavy coding may be delegated; but whoever writes it, the full gate decides.
 
 ## Where things stand (verified by hash, not memory)
 
-- `main` was `aa29e7e` when this was written; `origin/main` matched it exactly and the
-  working tree was clean. The passover integration branch is **already merged**.
-- Live web build: game `1fa9050`, pck **1,458,880 B**, sha256 `06a4387a9bf1e5cf…`, served
-  by `corner-kingdoms-site` and byte-identical to the local export.
+- `main` is `808db60` (2026-12-12 check: `origin/main` matches, tree clean). The passover
+  integration branch is **already merged**. `claude/catchup-nb53s3` adds two commits not on
+  `main` yet: `4f3b7bc` (four C2 `.uid` files) and `35934e2` (four sims join the fixture shift).
+- Live web build (2026-12-12): game `6e1aee9`, pck **1,557,024 B**, sha256 `a9056665416a80d9…`,
+  served by `corner-kingdoms-site` and byte-identical to its `public/game/index.pck`.
 - `construction-c2` (builders) and `daynight-d1` (the ten-minute cycle) are **MERGED into
   `main`** at `6e1aee9`, and the web build carrying both is live (pck 1,557,024 B /
   `A9056665416A80D9`).
@@ -25,42 +26,35 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
   `SCRIPT ERROR`. Run `--headless --path . --import` before the gate in a fresh checkout —
   a stale import cache once failed `test_map_shape` on a tree that was fine.
 
-## In flight — two branches, both cut from `fa41c2e` (an ancestor of `main`)
+## Landed — the two branches that were in flight
 
-### 1. `construction-c2` — villagers build the sites (tip `a4fe761`)
-Eight commits: a builder job with an always-one-builder rule, the builder carries the
-materials and builds the site (paid as delivered), builder shots and build times, the
-people-panel builder row, dust only while building, the Builder-on-the-way check,
-**save version 16** (four suites pin it), and `tools/gate_c2.sh` (a convenience wrapper;
-the suite loop below is the real thing).
-Reported gate: **90 suites, 6,142 passed, 0 failed** on that branch.
-Not verified: a web build of it, and hand play.
-
-### 2. `daynight-d1` — the ten-minute day and night (tip `3d8328f`)
-Four commits: the 10-minute cycle and its look, shots of the four phases on all three
-maps plus a frame-time measurement, the day-vs-off identity check, and a clamp of the
-lights to the shader array (one HP-bar filter instead of per-building).
-New suite `tests/test_day_night.gd` (436 lines); a shot script `tests/day_night_shot.gd`.
-Not verified: frame time on a phone, and whether Jamie likes the look.
-
-Both branches are **ahead of `main` and not behind it in anything that matters** (the two
-commits `main` has that they lack are docs). Merging them is a normal merge; run the full
-gate after each, and after the second one run `test_day_night` and `test_save_v8` twice
-(a save-version bump plus a lighting change is exactly where a flake hides).
+`construction-c2` (villagers build the sites, save version 16) and `daynight-d1` (the
+ten-minute day and night) are merged into `main` (`6e646fe`, `3ac55d0`, then `6e1aee9` for
+D1's version check) and are in the live web build. Their own PROGRESS sections list what was
+not verified (a phone, the look on an iPhone, a full cycle watched in a window). Open
+question from D1: a new game starts with ~3 minutes of faint dawn warmth — plain day at t = 0?
 
 ## Red on purpose — the pacing pass (do not "fix" the tests)
 
-On the taller map (48 x 64, caves along the top at y ≈ 3-6, start `[24,40]`) the northern
-cave sits ~33 tiles from town, so raids arrive late and the defenders always win:
+Re-measured 2026-12-12 (CHECKPOINT has the table). `raid_sim`, `balance_sim` and
+`grow_sim` now **pass**: two were dead fixtures (the Keep at (22,18) is "Too close to a cave"
+on 48 x 64) and one an old map-size literal; `35934e2` moved them like the suites. What is
+still red is one real balance result:
 
-- `raid_sim` — the revenge party reaches town, 6 soldiers intercept, the house takes 0 damage.
-- `map_sim` — the bot climbs to the top caves and dies there on meadow and ashfall.
-- `balance_sim`, `impress_sim` (first level "at never"), `grow_sim` — pacing measured on
-  the old 48 x 40 map.
+- `map_sim` — meadow and ashfall lose all 6 at the first cave; glacier passes.
+- `balance_sim -- --village` — the army of 6 is wiped at Rootdeep Den (3:43).
+- `impress_sim` — first level at 10:02 (want 5:00-8:00), because that cave is not cleared.
+
+The cause: the cave nearest the start `[24,40]` is the one straight north, and on meadow
+(Rootdeep Den) and ashfall (Smoke Vent) that is a **3-wave** cave. On the old 48 x 40 map the
+nearest was the 2-wave Mossy Hollow, cleared with 0 lost. `map_sim` passes exactly where the
+nearest cave has 2 waves (glacier's Fang Hollow).
 
 This is Jamie's stated goal: **ease the player in, then overwhelm them late**. Fix it with
-data (`data/bots.json`, `data/hostile_settlements.json`, raid timings and
-`raid_side_distance`) and with the settlement build pace, not by loosening an expectation.
+data (which cave sits nearest the start, cave waves in `data/maps/*.json`, then
+`data/bots.json`, `data/hostile_settlements.json`, raid timings, `raid_side_distance`) and
+the settlement build pace, not by loosening an expectation. Which cave is the first one is a
+design call: ask Jamie.
 
 ## Running the gate in a cloud container
 
@@ -80,19 +74,22 @@ done
 grep -v ' 0 failed' /tmp/gate/summary.txt
 ```
 
+Keep the loop **sequential**: every suite saves to `user://test_savegame.json`, so suites run
+in parallel can read each other's save (`test_save_v2` went red that way on 2026-12-12).
+
 If the release download 404s, take the same version from godotengine.org/download →
 *All downloads*. If Godot cannot be installed at all, you may edit but must write
 "not run" — never claim a suite passes.
 
 ## Order of work
 
-1. Merge `construction-c2` into `main`, full gate, push (with Jamie's OK).
-2. Merge `daynight-d1`, full gate, push; ask Jamie whether he likes the night look
-   before it goes to the web build.
-3. Web export + deploy: `--export-release "Web" build/web/index.html`, copy the nine
-   `index.*` files into `corner-kingdoms-site/public/game/`, push, wait ~90 s, then
-   confirm the **served** pck size and sha256 match the local export.
+1. ~~Merge `construction-c2`~~, 2. ~~merge `daynight-d1`~~, 3. ~~web export + deploy~~ — all
+   done (live pck 1,557,024 B, served hash verified 2026-12-12).
 4. Pacing pass (see above), then settlements stage 5, then the map editor.
+
+Deploying a gameplay change: `--export-release "Web" build/web/index.html`, copy the nine
+`index.*` files into `corner-kingdoms-site/public/game/`, push, wait ~90 s, then confirm the
+**served** pck size and sha256 match the local export.
 
 ## House rules that have bitten before
 

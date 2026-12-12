@@ -5715,3 +5715,29 @@ The town's 10-minute day. Looks only: no rule, timer or number reads the clock.
 - Nothing blocking. One consequence to look at when you play: starting at the beginning of
   the day means the first ~3 minutes still carry a faint dawn warmth; say if you would
   rather t = 0 be plain day.
+
+## Cloud catch-up and the sims on 48x64 (2026-12-12, Claude, branch `claude/catchup-nb53s3`)
+
+Verified from a cloud container (Godot 4.7.2 Linux, fresh `--import`), no gameplay change:
+
+- `main` `808db60` = `origin/main`. Full gate: **91 suites, 6273 passed, 0 failed**, every rc 0,
+  no `SCRIPT ERROR`. A 3-at-a-time run had `test_save_v2` at 33/4 + one SCRIPT ERROR: suites
+  share `user://test_savegame.json` and another one overwrote the manual save between its save
+  and its load. Alone: 42/0 three times. Run the gate sequentially.
+- Served `/game/index.pck` 1,557,024 B, sha256 `a9056665...3495656` = the site repo's file.
+- `4f3b7bc`: the four `.uid` files C2 left out (a fresh import makes them).
+- `35934e2`: `balance_sim`, `impress_sim`, `raid_sim` (`keep_c` only) and `grow_sim` (the
+  168x164 literal) join the fixture shift. `impress_sim`'s second Farm is (24,36), not
+  (24,35): the lakes stayed where they were and (24,35) is water.
+- Sims after it: `raid_sim` PASS (house lowest 10/40; it was 32/40 with the stale `keep_c`),
+  `balance_sim` PASS (Rootdeep Den 5:29, 4 of 6 lost), `grow_sim` PASS (lands 0-5: 3:19,
+  5:48, 12:37, 19:05, 34:50, 46:12), `north_raid_sim` PASS, `dungeon_sim` PASS;
+  `balance_sim -- --village` FAIL (wiped at Rootdeep Den 3:43), `impress_sim` FAIL (first
+  level 10:02), `map_sim` FAIL (meadow, ashfall; glacier PASS).
+- Baseline on `2fdcf67` (the last 48x40 commit, a throwaway worktree): `balance_sim --village`
+  cleared Mossy Hollow (2 waves) at 3:15 with 0 lost and `impress_sim` PASSED at 5:39. The
+  difference is the first cave: on 48x64 the cave nearest `[24,40]` is the 3-wave one on meadow
+  (Rootdeep Den) and ashfall (Smoke Vent); `map_sim` passes exactly where it has 2 waves. Data
+  and design (Jamie), not a sim to loosen.
+- Not run: `tests/grow_shot.gd` (still checks 168 x 140), any shot script, the web build (no
+  gameplay change), a real window.
