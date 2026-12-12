@@ -387,11 +387,9 @@ func test_pause(main: Node) -> void:
 	await frames(20)
 	check(spark.age == age and foe.flash == flash and foe.kick_t == kick_t, "paused: effects, flash and knockback freeze")
 	check(sfx.play("click"), "paused: UI sounds (menu clicks) still play")
-	for i in SfxScript.WORLD_VOICES + SfxScript.UI_VOICES:   # fill every voice...
-		sfx.voices[i].stream = sfx.streams["wave_start"]
-		sfx.voices[i].play()
-	await frames(1)
-	check(sfx.playing_count() == sfx.voices.size() and sfx.play("menu_close"), "...even with every voice busy (oldest UI sound gives way)")
+	var busy := fill_voices(sfx)   # fill every voice...
+	check(busy == sfx.voices.size(), "...every one of the %d voices busy (%d)" % [sfx.voices.size(), busy])
+	check(sfx.play("menu_close"), "...even with every voice busy (oldest UI sound gives way)")
 	sfx.stop_all()
 	main.menu.close()
 	await create_timer(0.3).timeout
@@ -400,6 +398,18 @@ func test_pause(main: Node) -> void:
 	await create_timer(0.3).timeout
 	army.animate = false
 	main.view.animate = false
+
+
+## Press every voice into playing `wave_start` and report how many were playing
+## at once, counted in the SAME frame. `play()` reports `playing` at once, and
+## the real streams are ~1.3 s, so counting after a frame made this check depend
+## on how long that frame took: one long frame (this PC under a full gate) let
+## the streams finish and the count fell below 16 with no code change.
+func fill_voices(sfx) -> int:
+	for v in sfx.voices:
+		v.stream = sfx.streams["wave_start"]
+		v.play()
+	return sfx.playing_count()
 
 
 func test_shake_setting(main: Node) -> void:
