@@ -212,11 +212,14 @@ func fill_all() -> void:
 
 ## Fills the builder job as far as its slots go, at once and whatever the
 ## Always switch says (Jamie: like the farms, one villager is always ready
-## while a building waits). An idle villager goes first; with nobody idle the
-## job with the most people gives one up, a tie going to the job listed LAST in
-## data/jobs.json (so the farmers are the last to be taken from). When the
-## slots drop to 0 (no site waits) the builder goes back to idle, where the
-## Always filler may hand it a job as it does for anyone. True when anybody moved.
+## while a building waits). Idle villagers go first, every one of them up to the
+## slots (ALIVE stage 2: the player's count); with nobody idle only the FIRST
+## builder is taken from a job: the job with the most people gives one up, a tie
+## going to the job listed LAST in data/jobs.json (so the farmers are the last
+## to be taken from). More builders wait for idle villagers. When the slots drop
+## (no site waits, or the player lowers the count) the extra builders go back to
+## idle, where the Always filler may hand them a job as it does for anyone.
+## True when anybody moved.
 func ensure_builder() -> bool:
 	var want := slots(BUILDER)
 	var moved := false
@@ -226,6 +229,8 @@ func ensure_builder() -> bool:
 	while count(BUILDER) < want:
 		if idle() > 0:
 			assigned[BUILDER] = count(BUILDER) + 1
+		elif count(BUILDER) > 0:
+			break   # the first builder is enough to take from a job
 		else:
 			var from := _biggest_job()
 			if from == "":

@@ -36,6 +36,13 @@ func _initialize() -> void:
 	await _test_save_mid_trip()
 	await _test_v15_site()
 	await _test_no_builder()
+	await _test_crew_at_once()
+	await _test_crew_not_idle()
+	await _test_crew_split()
+	await _test_crew_count()
+	await _test_crew_no_double_pay()
+	await _test_crew_market_faster()
+	await _test_crew_save()
 	await _test_off_by_default()
 	m.queue_free()
 	await frames(2)
@@ -542,6 +549,217 @@ func _test_no_builder() -> void:
 	check(j.count("builder") == 1, "a villager arriving becomes the builder")
 	check(c.state_text(id) != "Needs a builder", "the site stops saying it (%s)" % c.state_text(id))
 	check(run_until(func(): return float(c.record_of(id).done) > 0.5, 60.0), "and the work starts")
+	await drop(old)
+
+
+# --- ALIVE stage 2: the builder count the player sets --------------------------
+
+## The members of the crew working a trip right now (not idle).
+func busy_members() -> int:
+	var n := 0
+	for b in builder().crew:
+		if str(b.state) != "idle":
+			n += 1
+	return n
+
+
+func _test_crew_at_once() -> void:
+	print("ALIVE 2: 3 idle villagers and a count of 3 = three builders at once")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	check(c.wanted == 1, "the count starts at 1 (data/construction.json builders: %d)" % c.wanted)
+	check(c.builders_max() >= 3, "it may go up to builders_max (%d)" % c.builders_max())
+	j.pool = 3
+	build("storehouse", spot(Vector2i(2, 2)))
+	m.town.set_builders_wanted(3)
+	check(c.wanted == 3, "the player set the count to 3 (%d)" % c.wanted)
+	check(j.count("builder") == 0, "no site yet: nobody is a builder")
+	var at := spot(Vector2i(2, 2))
+	check(place("market", at) == "" and is_site(at), "a Market site goes down")
+	check(j.slots("builder") == 3, "a waiting site offers 3 builder slots (%d)" % j.slots("builder"))
+	check(j.count("builder") == 3 and j.idle() == 0, "all three idle villagers became builders at once (%d, idle %d)" % [j.count("builder"), j.idle()])
+	run(0.05)
+	check(builder().crew.size() == 3, "three builders walk out (%d)" % builder().crew.size())
+	check(busy_members() == 3, "all three are on a trip at once (%d)" % busy_members())
+	var id: int = m.model.building_at(at)
+	check(run_until(func(): return builder().workers_at(id) >= 2, 120.0), "two or more work the one site together")
+	check(run_until(func(): return c.count() == 0, 300.0), "the Market goes up")
+	run(0.05)
+	check(j.count("builder") == 0 and j.idle() == 3, "then all three go back to idle (%d)" % j.idle())
+	await drop(old)
+
+
+func _test_crew_not_idle() -> void:
+	print("ALIVE 2: with nobody idle only the first builder is taken from a job")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	for i in 2:
+		build("farm", spot(Vector2i(2, 2)))
+		build("woodcutter", spot(Vector2i(2, 2)))
+	j.pool = 4
+	j.set_count("farmer", 2)
+	j.set_count("woodcutter", 2)
+	m.town.set_builders_wanted(3)
+	var at := spot(Vector2i(2, 2))
+	check(place("house", at) == "" and is_site(at), "a House site goes down")
+	check(j.count("builder") == 1, "only ONE builder (taken from the biggest job): %d" % j.count("builder"))
+	check(j.count("farmer") + j.count("woodcutter") == 3, "the other jobs keep their people (%s)" % str(j.assigned))
+	j.pool = 5   # a newcomer arrives: idle
+	run(0.05)
+	check(j.count("builder") == 2 and j.idle() == 0, "an idle newcomer becomes a builder at once (%d, idle %d)" % [j.count("builder"), j.idle()])
+	await drop(old)
+
+
+func _test_crew_split() -> void:
+	print("ALIVE 2: two builders split two sites")
+	var old := await new_town()
+	var j := jobs()
+	j.pool = 2
+	build("storehouse", spot(Vector2i(2, 2)))
+	m.town.set_builders_wanted(2)
+	var a_at := spot(Vector2i(2, 2))
+	check(place("house", a_at) == "" and is_site(a_at), "a House site")
+	var b_at := spot(Vector2i(2, 2))
+	check(place("house", b_at) == "" and is_site(b_at), "a second House site")
+	var a_id: int = m.model.building_at(a_at)
+	var b_id: int = m.model.building_at(b_at)
+	run(0.05)
+	var sites := []
+	for b in builder().crew:
+		sites.append(int(b.site))
+	sites.sort()
+	var want := [a_id, b_id]
+	want.sort()
+	check(sites == want, "one builder on each site (%s, want %s)" % [str(sites), str(want)])
+	check(run_until(func(): return construction().count() == 0, 200.0), "both go up")
+	await drop(old)
+
+
+func _test_crew_count() -> void:
+	print("ALIVE 2: the count goes 0..builders_max, and 0 means no builder")
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 2
+	check(m.town.set_builders_wanted(99) == c.builders_max(), "clamped to builders_max (%d)" % c.wanted)
+	check(m.town.set_builders_wanted(-4) == 0, "and to 0 (%d)" % c.wanted)
+	var at := spot(Vector2i(2, 2))
+	check(place("house", at) == "" and is_site(at), "a House site goes down")
+	var id: int = m.model.building_at(at)
+	check(j.count("builder") == 0, "count 0: nobody becomes a builder")
+	check(c.state_text(id) == "Needs a builder", "the site says: '%s'" % c.state_text(id))
+	run(3.0)
+	check(absf(c.fraction(id)) < 0.001, "and it makes no progress")
+	m.town.set_builders_wanted(1)
+	check(j.count("builder") == 1, "back to 1: a builder at once (%d)" % j.count("builder"))
+	m.town.set_builders_wanted(2)
+	check(j.count("builder") == 2, "2: another idle villager at once (%d)" % j.count("builder"))
+	m.town.set_builders_wanted(1)
+	run(0.05)
+	check(j.count("builder") == 1 and j.idle() == 1, "down to 1: one goes back to idle (%d, idle %d)" % [j.count("builder"), j.idle()])
+	check(builder().crew.size() == 1, "and leaves the crew (%d)" % builder().crew.size())
+	await drop(old)
+
+
+func _test_crew_no_double_pay() -> void:
+	print("ALIVE 2: three builders on one House pay its 15 Wood once")
+	var old := await new_town()
+	var j := jobs()
+	j.pool = 3
+	build("storehouse", spot(Vector2i(2, 2)))
+	m.town.set_builders_wanted(3)
+	var wood0: float = m.economy.resources.get_amount("wood")
+	var at := spot(Vector2i(2, 2))
+	check(place("house", at) == "" and is_site(at), "a House site goes down")
+	check(run_until(func(): return construction().count() == 0, 200.0), "it goes up")
+	run(0.5)
+	check(absf(wood0 - m.economy.resources.get_amount("wood") - 15.0) < 0.001,
+		"exactly 15 Wood left the stock (%.1f)" % (wood0 - m.economy.resources.get_amount("wood")))
+	await drop(old)
+
+
+## Game seconds a crew of `n` takes for a Market a few tiles from the Storehouse.
+func market_time(n: int) -> float:
+	var old := await new_town()
+	var j := jobs()
+	j.pool = n
+	var st := build("storehouse", spot(Vector2i(2, 2)))
+	m.town.set_builders_wanted(n)
+	var at := Vector2i(-1, -1)
+	var size: Vector2i = m.catalog.get_type("market").size
+	var depot_at: Vector2i = m.model.get_building(st).origin
+	for ring in range(4, 12):
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				var cand := depot_at + Vector2i(dx, dy)
+				if at.x >= 0 or maxi(absi(dx), absi(dy)) != ring or not m.model.can_place(cand, size):
+					continue
+				if place("market", cand) == "":
+					var one: Array[int] = [st]
+					if not m.view.carriers.route_for(m.model.building_at(cand), one).is_empty():
+						at = cand
+					else:
+						m.economy.try_remove(cand)
+	var t := 0.0
+	while t < 600.0 and construction().count() > 0:
+		m.town.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+	await drop(old)
+	return t if at.x >= 0 else -1.0
+
+
+func _test_crew_market_faster() -> void:
+	print("ALIVE 2: a Market goes up faster with three builders than with one")
+	var one := await market_time(1)
+	var three := await market_time(3)
+	check(one > 0.0 and three > 0.0, "both Markets went up (%.1f s, %.1f s)" % [one, three])
+	check(three < one * 0.75, "three builders: %.1f s, one: %.1f s" % [three, one])
+
+
+func _test_crew_save() -> void:
+	print("ALIVE 2: the count and every load in the crew's hands are saved")
+	var old := await new_town()
+	var j := jobs()
+	j.pool = 3
+	var st := build("storehouse", spot(Vector2i(2, 2)))
+	m.town.set_builders_wanted(3)
+	var at := place_far_site(st, 5)
+	check(at != Vector2i(-1, -1), "a House site 5+ tiles off, with a way to it")
+	var at2 := place_far_site(st, 5)
+	check(at2 != Vector2i(-1, -1), "a second House site")
+	var wood0: float = m.economy.resources.get_amount("wood")
+	check(run_until(func():
+		var n := 0
+		for b in builder().crew:
+			if b.carrying():
+				n += 1
+		return n >= 2, 60.0), "(set-up) two builders are carrying a load")
+	var paid: float = wood0 - m.economy.resources.get_amount("wood")
+	var held := 0.0
+	for b in builder().crew:
+		held += float(b.load) if b.carrying() else 0.0
+	var state: Dictionary = m.collect_state()
+	check(int(state.get("builders_wanted", -1)) == 3, "the save says the count: %s" % str(state.get("builders_wanted")))
+	check(state.has("builder") and state.get("builder_crew") is Array, "the lead's load under builder, the others under builder_crew")
+	var fresh := await load_quiet(state)
+	check(fresh.town.construction.wanted == 3, "loaded: the count is 3 (%d)" % fresh.town.construction.wanted)
+	var held2 := 0.0
+	for b in fresh.view.builders.crew:
+		held2 += float(b.load) if b.carrying() else 0.0
+	check(absf(held2 - held) < 0.001, "the loads in their hands came back (%.1f of %.1f)" % [held2, held])
+	check(absf((wood0 - fresh.economy.resources.get_amount("wood")) - paid) < 0.001,
+		"and the stock was not charged again")
+	var t := 0.0
+	while t < 200.0 and fresh.town.construction.count() > 0:
+		fresh.town.tick(1.0 / 60.0)
+		t += 1.0 / 60.0
+	check(fresh.town.construction.count() == 0, "both go up after the load (%.1f s)" % t)
+	check(absf((wood0 - fresh.economy.resources.get_amount("wood")) - 30.0) < 0.001,
+		"in all 30 Wood for two Houses, nothing lost or doubled (%.1f)" % (wood0 - fresh.economy.resources.get_amount("wood")))
+	fresh.queue_free()
+	await frames(2)
 	await drop(old)
 
 

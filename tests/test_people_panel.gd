@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _test_map_ignores_panel()
 	await _test_hint()
 	main.free()
+	await _test_builder_control()
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("people panel tests")
@@ -35,6 +36,54 @@ func place(type: String, at: Vector2i) -> int:
 	if why != "":
 		print("  place %s at %s: %s" % [type, at, why])
 	return main.model.building_at(at)
+
+
+## ALIVE stage 2: the builder count lives on the status row (no new row: the
+## panel keeps its 190 px), with - / + of the job rows' size.
+func _test_builder_control() -> void:
+	var CS := preload("res://scripts/construction.gd")
+	CS.forced = 1
+	main = await new_main()
+	for r in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.caps.erase(r)
+		main.economy.resources.stock[r] = 5000.0
+	place("keep", Vector2i(22, 38))
+	var panel = main.village.people_panel
+	var c = main.town.construction
+	key(KEY_V)
+	await frames(2)
+	check(panel.is_open(), "(construction on) V opens the People panel")
+	check(panel.builders_label != null and panel.builders_minus != null and panel.builders_plus != null,
+		"the panel has a builder count with - and +")
+	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
+	var pr: Rect2 = panel.get_global_rect()
+	check(pr.size.y <= 190.0, "still at most 190 px tall (%d)" % int(pr.size.y))
+	check(win.encloses(pr) and pr.end.y <= main.toolbar.get_global_rect().position.y, "still above the toolbar %s" % str(pr))
+	check(not panel.rows.has(Jobs.BUILDER), "still no builder row")
+	for b in [panel.builders_minus, panel.builders_plus]:
+		var r: Rect2 = b.get_global_rect()
+		check(win.encloses(r) and r.size.x >= 12 and r.size.y >= 10, "a builder button inside the window, at least 12 x 10 (%s)" % str(r))
+	check(panel.builders_label.get_global_rect().position.y < panel.rows["farmer"].row.get_global_rect().position.y,
+		"the count sits above the job rows (on the status row)")
+	check(panel.builders_label.text == "Builders 1", "it says 'Builders 1' (%s)" % panel.builders_label.text)
+	click_control(panel.builders_plus)
+	await frames(2)
+	check(c.wanted == 2 and panel.builders_label.text == "Builders 2", "+ asks for 2 builders (%d, %s)" % [c.wanted, panel.builders_label.text])
+	click_control(panel.builders_minus)
+	click_control(panel.builders_minus)
+	await frames(2)
+	check(c.wanted == 0 and panel.builders_label.text == "Builders 0", "- twice: 0 (%d)" % c.wanted)
+	check(panel.builders_minus.disabled, "- is disabled at 0")
+	main.town.set_builders_wanted(c.builders_max())
+	panel.refresh()
+	check(panel.builders_plus.disabled, "+ is disabled at the most (%d)" % c.builders_max())
+	main.town.set_builders_wanted(1)
+	panel.refresh()
+	panel.builders_plus.mouse_entered.emit()
+	await frames(1)
+	check(panel.info.text.to_lower().contains("builder"), "hovering it explains the count: '%s'" % panel.info.text)
+	main.free()
+	CS.forced = -1
 
 
 func _test_off() -> void:

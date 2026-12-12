@@ -85,7 +85,12 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## (builders.gd). No "builder" = the builder starts its trip again.
 ## Stage D1 adds the optional top-level "day_time" (seconds into the day/night
 ## cycle) with no version bump: a save without it starts at the beginning of the day.
-const VERSION := 16
+## Version 17 (ALIVE stage 2, the builder crew): the optional "builders_wanted"
+## (the player's builder count, 0..builders_max; missing = the data's
+## "builders", 1) and "builder_crew" (the loads in the other builders' hands, one
+## {site, res, load} or {} per builder after the first; "builder" stays the
+## first builder's). A version 16 save loads with one builder, as it was.
+const VERSION := 17
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -248,6 +253,11 @@ static func check_state(state: Dictionary) -> String:
 	if state.has("construction") and not _construction_ok(state.construction):
 		return "Save file is broken"
 	if state.has("builder") and not _builder_ok(state.builder):
+		return "Save file is broken"
+	if state.has("builders_wanted") and not _num(state.builders_wanted):
+		return "Save file is broken"
+	if state.has("builder_crew") and not (state.builder_crew is Array
+			and (state.builder_crew as Array).all(func(d): return _builder_ok(d))):
 		return "Save file is broken"
 	# Day and night (stage D1): the time of day is optional and does NOT change
 	# the version. A number of seconds into the cycle; a save without it starts

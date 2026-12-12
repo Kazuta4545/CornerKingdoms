@@ -64,6 +64,10 @@ var builder = null
 ##   "done": float (game seconds), "need": float, "cost": Dictionary,
 ##   "delivered": Dictionary}
 var sites: Dictionary = {}
+## ALIVE stage 2: how many builders the player wants while a site waits
+## (0..builders_max; the data's "builders" at the start, saved with the game
+## as the city's "builders_wanted").
+var wanted := 1
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
@@ -71,6 +75,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	catalog = p_catalog
 	var d = JSON.parse_string(FileAccess.get_file_as_string(DEFAULT_PATH))
 	cfg = d if d is Dictionary else {}
+	wanted = builder_count()
 	# A method callable, not a lambda: the model must not hold this object
 	# alive (the same rule economy.gd follows).
 	model.building_removed.connect(_on_removed)
@@ -117,10 +122,23 @@ func builds(type: Dictionary) -> bool:
 	return on() and not type.is_empty() and not is_instant(type)
 
 
-## Stage C2: how many villagers the builder job takes while a site waits
-## (data "builders": one for now).
+## Stage C2: how many villagers the builder job takes while a site waits by
+## default (data "builders": 1). ALIVE stage 2: the player's count starts here.
 func builder_count() -> int:
 	return maxi(int(cfg.get("builders", 1)), 0)
+
+
+## ALIVE stage 2: the most builders the player may ask for (data "builders_max").
+func builders_max() -> int:
+	return maxi(int(cfg.get("builders_max", 6)), 1)
+
+
+## ALIVE stage 2: the player's builder count, clamped to 0..builders_max.
+## Returns the count now in force. The town (town.set_builders_wanted) then has
+## the jobs fill or empty the slots at once.
+func set_wanted(n: int) -> int:
+	wanted = clampi(n, 0, builders_max())
+	return wanted
 
 
 ## Stage C2: how much one trip carries at most (data "builder_load": 10).
@@ -128,11 +146,12 @@ func builder_load() -> int:
 	return maxi(int(cfg.get("builder_load", 10)), 1)
 
 
-## Stage C2: the builder job's slots right now: `builders` while any site
-## waits, else 0 (jobs.gd asks this for the job it does not get from a
-## building; with no site the builder goes back to idle).
+## Stage C2: the builder job's slots right now: the player's count (`wanted`,
+## ALIVE stage 2; the data's `builders` until the player changes it) while any
+## site waits, else 0 (jobs.gd asks this for the job it does not get from a
+## building; with no site the builders go back to idle).
 func builder_slots() -> int:
-	return builder_count() if not sites.is_empty() else 0
+	return wanted if not sites.is_empty() else 0
 
 
 ## A site's max HP for a target of `target_id`: the target's hp x
@@ -282,9 +301,18 @@ func can_build(id: int) -> bool:
 	return fraction(id) < delivered_fraction(id) - EPS
 
 
-## True while the town's builder stands at this site working.
+## True while one of the town's builders stands at this site working.
 func builder_here(id: int) -> bool:
 	return builder != null and builder.working_at(id)
+
+
+## How many builders stand at this site working (ALIVE stage 2: each adds).
+func builders_here(id: int) -> int:
+	if builder == null:
+		return 0
+	if builder.has_method("workers_at"):
+		return int(builder.workers_at(id))
+	return 1 if builder.working_at(id) else 0
 
 
 ## True while a villager is the builder at all (nobody -> "Needs a builder").
@@ -363,17 +391,19 @@ func tick(delta: float) -> Array:
 
 
 ## The ONE place that decides how far site `id` gets this tick: it gains the
-## delta only while its builder stands at it working (stage C2: nothing builds
-## itself), and never further than what has been delivered. Returns {} while
-## the site goes on, else what _finish() built.
+## delta for every builder standing at it working (stage C2: nothing builds
+## itself; ALIVE stage 2: two builders build twice as fast), and never further
+## than what has been delivered. Returns {} while the site goes on, else what
+## _finish() built.
 func advance(id: int, delta: float) -> Dictionary:
 	if not sites.has(id):
 		return {}
 	var rec: Dictionary = sites[id]
-	if not builder_here(id):
+	var n := builders_here(id)
+	if n <= 0:
 		return {}   # no builder on it: nothing happens
 	var limit := float(rec.need) * delivered_fraction(id)
-	rec.done = minf(float(rec.done) + delta, minf(float(rec.need), limit))
+	rec.done = minf(float(rec.done) + delta * float(n), minf(float(rec.need), limit))
 	if float(rec.done) < float(rec.need) - EPS:
 		return {}
 	return _finish(id)

@@ -344,7 +344,23 @@ func save_state() -> Dictionary:
 	}.merged(_village_state())
 	if construction != null:   # save version 15: the sites, with how far each got
 		out["construction"] = construction.save_state(building_hp.state)
+		out["builders_wanted"] = construction.wanted   # save version 17: the player's builder count
 	return out
+
+
+## ALIVE stage 2: the player's builder count (0..builders_max). The builder job's
+## slots follow it at once: idle villagers become builders straight away (only
+## the first may come from another job), extra builders go back to idle.
+## Returns the count now in force (0 with construction off).
+func set_builders_wanted(n: int) -> int:
+	if construction == null:
+		return 0
+	var got: int = construction.set_wanted(n)
+	if economy.jobs != null:
+		economy.jobs.ensure_builder()
+	if view.builders != null:
+		view.builders.sync_crew()
+	return got
 
 
 ## Village mode keys of this city (save version 4); {} without village mode.
@@ -363,6 +379,9 @@ func _village_state() -> Dictionary:
 		out["carry"] = view.carriers.save_state()
 	if view.builders != null:   # save version 16: a load the builder holds
 		out["builder"] = view.builders.save_state()
+		var rest: Array = view.builders.save_crew()
+		if not rest.is_empty():   # save version 17: the other builders' loads
+			out["builder_crew"] = rest
 	return out
 
 
@@ -387,5 +406,6 @@ func load_village(s: Dictionary) -> void:
 			trees.generate(TreeGen.all_tiles(self, trees.cfg, int((model.bounds.size.x - 48) / 24)))
 	if view.carriers != null:   # last: its routes need the trees' blocked tiles; no "carry" (a version 9 save) = empty buffers
 		view.carriers.load_state(s.get("carry", {}))
-	if view.builders != null:   # save version 16: a load in the builder's hands
-		view.builders.load_state(s.get("builder", {}))
+	if view.builders != null:   # save version 16: a load in the builder's hands (17: the crew's too)
+		var rest = s.get("builder_crew", [])
+		view.builders.load_state(s.get("builder", {}), rest if rest is Array else [])

@@ -5794,3 +5794,40 @@ builder crew, sites revealed bottom-up, walls that anchor, the wolf as a player-
   Woodcutters plant saplings around themselves; at 1/3 the first Woodcutter has fewer spots,
   not fewer trees once it is planting.
 - Not run: the web build (nothing visible changed).
+
+## ALIVE stage 2: builders the player controls (2026-12-12, Claude, cloud)
+
+The People panel's status row now ends in **"Builders N  -  +"**: how many villagers build
+while a site waits (0..`builders_max` 6, default 1 = `builder_count()`), saved with the game.
+
+- **The crew.** `scripts/builders.gd` is now a crew of `Member`s (one per builder job), each
+  with its own walk, load and site. A member picks the waiting site with the fewest other
+  members (ties to the oldest), so 3 builders and 2 sites split 2 + 1, and 3 builders and
+  1 site all work there: the first one at a site builds, the others fetch what it still
+  lacks (`uncommitted()` = missing minus the loads already on the way, so nothing is paid
+  twice). `construction.advance()` adds `delta x builders at the site`, and still never
+  passes what was delivered.
+- **Who builds.** `jobs.ensure_builder()` takes idle villagers first, up to the count, at
+  once; only when there is no builder at all may it take one from the biggest job (the old
+  rule, kept for the first builder only).
+- **The control** sits on the existing status row (no new row): the panel stays 190 px wide
+  and above the toolbar; buttons 16 x 12 (hit area >= 12 x 10); "-" greys out at 0, "+" at 6;
+  the hover tip says "Builders while a site waits: idle go first".
+- **Save v17.** `builders_wanted` (top level of the city) and `builder_crew` (every member
+  but the lead's load; `builder` is still the lead's, as in v16). A v16 save loads with the
+  count 1 and the builder's load intact: `tests/fixtures/v16/builder_load.json` is a real
+  v16 save written by `5966b0f` (a git worktree at that commit), in a subfolder so
+  `test_construction`'s fixture walk (which expects no sites) does not read it.
+  `SaveGame.check_state` refuses a non-number count and a crew that is not a list of
+  builder states. Version pins 16 -> 17 in 7 suites (the precedent of every bump).
+- **Numbers** (`tests/probe_build_times.gd`, one builder vs a crew of 3, real costs):
+  House 33.7 s -> 17.2 s, **Market 91.8 s -> 33.6 s**, Monument 297.0 s -> 100.8 s. The
+  one-builder times match C2's table exactly.
+- Checks written first and seen red: `test_builders` +7 parts (three at once, none idle while
+  a site waits, the split, the count, no double pay, the Market faster, the crew save), 8
+  `SCRIPT ERROR`s + 2 FAIL before, **171 / 0** after; `test_people_panel` +`_test_builder_control`
+  (red: `SCRIPT ERROR`), **66 / 0**; `test_save_v16` (new, written after the code) **21 / 0**.
+- First gate: 92 suites, 3 failed (the fixture walk above); moved the fixture. **Gate: 92
+  suites, 6,362 passed, 0 failed**, no `SCRIPT ERROR`, every rc 0, 272 s.
+- Shot: `screenshots/alive_s2_sheet.png` (`tests/crew_shot.gd` under xvfb: three builders
+  at a Market and a House site, and the panel with "Builders 3").

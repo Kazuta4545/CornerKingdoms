@@ -32,6 +32,10 @@ const CLOSE_SKIN := Vector2(12, 12)
 const CLOSE_HIT := Vector2(16, 16)
 const PM_SKIN := Vector2(14, 12)      ## - and +
 const PM_HIT := Vector2(16, 22)       ## as tall as a job row allows
+## ALIVE stage 2: the builder count's - / + on the status row: as wide as the
+## job rows' and as tall as the row allows (it must not grow the panel).
+const BUILDERS_HIT := Vector2(16, 12)
+const BUILDERS_TIP := "Builders while a site waits: idle go first"
 const HOLD_DELAY := 0.45
 const HOLD_EVERY := 0.12
 const FLASH_SECONDS := 3.0
@@ -63,6 +67,9 @@ var info: Label
 var close_button: Button
 var auto_button: Button            ## one fill now (AutoJobs.run)
 var latch_button: Button           ## the "Always" switch (AutoJobs.latch)
+var builders_label: Label          ## "Builders 2": the player's builder count (ALIVE stage 2)
+var builders_minus: Button
+var builders_plus: Button
 var impress_row: HBoxContainer     ## star + "Admired 74" + bar toward the next level
 var impress_label: Label
 var impress_bar: Control
@@ -114,9 +121,31 @@ func build(p_main: Node, top: float) -> void:
 	arrival = UiKit.label("")
 	arrival.clip_text = true
 	v.add_child(arrival)
+	# The status row: "Pop 8/10  Idle 2" and, while construction is on (ALIVE
+	# stage 2), the player's builder count with its own - / +. On this row, not
+	# a row of its own: a 6th row would take the panel past its 190 px.
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 2)
+	v.add_child(status_row)
 	status = UiKit.label("")
 	status.clip_text = true
-	v.add_child(status)
+	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_row.add_child(status)
+	builders_label = UiKit.label("Builders 1")
+	builders_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	builders_label.mouse_entered.connect(_set_hover.bind("builders"))
+	status_row.add_child(builders_label)
+	builders_minus = small_button("-", PM_SKIN, BUILDERS_HIT)
+	builders_minus.pressed.connect(_builders_step.bind(-1))
+	builders_minus.mouse_entered.connect(_set_hover.bind("builders"))
+	builders_minus.mouse_exited.connect(_leave.bind("builders"))
+	status_row.add_child(builders_minus)
+	builders_plus = small_button("+", PM_SKIN, BUILDERS_HIT)
+	builders_plus.pressed.connect(_builders_step.bind(1))
+	builders_plus.mouse_entered.connect(_set_hover.bind("builders"))
+	builders_plus.mouse_exited.connect(_leave.bind("builders"))
+	status_row.add_child(builders_plus)
+	_builder_bits_visible(_construction() != null)
 	var jobs: Jobs = _jobs()
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 1)
@@ -161,6 +190,28 @@ func build(p_main: Node, top: float) -> void:
 
 func _jobs() -> Jobs:
 	return main.economy.jobs if main and main.economy else null
+
+
+## construction.gd of the city (null with construction off: no builder count).
+func _construction():
+	if main == null or not ("town" in main) or main.town == null:
+		return null
+	return main.town.construction
+
+
+func _builder_bits_visible(on: bool) -> void:
+	for c in [builders_label, builders_minus, builders_plus]:
+		c.visible = on
+
+
+## - / + on the builder count: the town asks the jobs at once (idle villagers
+## become builders straight away while a site waits).
+func _builders_step(dir: int) -> void:
+	var c = _construction()
+	if c == null:
+		return
+	main.town.set_builders_wanted(int(c.wanted) + dir)
+	refresh()
 
 
 func _row(group: String, with_buttons: bool) -> Control:
@@ -415,9 +466,15 @@ func refresh() -> void:
 		return
 	var e: Economy = main.economy
 	status.text = "Pop %d/%d  Idle %d%s%s" % [e.pop_used(), e.population_capacity(), jobs.idle(),
-		"  Builder %d" % jobs.count(Jobs.BUILDER) if jobs.count(Jobs.BUILDER) > 0 else "",
+		"  Builder %d" % jobs.count(Jobs.BUILDER) if jobs.count(Jobs.BUILDER) > 0 and _construction() == null else "",
 		"  Hungry!" if e.is_hungry() else ""]
 	status.add_theme_color_override("font_color", COL_BAD if e.is_hungry() else UiKit.TEXT_COLOR)
+	var con = _construction()
+	_builder_bits_visible(con != null)
+	if con != null:
+		builders_label.text = "Builders %d" % int(con.wanted)
+		builders_minus.disabled = int(con.wanted) <= 0
+		builders_plus.disabled = int(con.wanted) >= int(con.builders_max())
 	_refresh_arrival(jobs, e)
 	latch_button.set_pressed_no_signal(jobs.auto.latch)
 	latch_button.text = "Always ON" if jobs.auto.latch else "Always OFF"
@@ -548,6 +605,8 @@ func _info_text(jobs: Jobs, e: Economy) -> String:
 		return LATCH_TIP_ON if jobs.auto.latch else LATCH_TIP_OFF
 	if _hover == "close":
 		return CLOSE_TIP
+	if _hover == "builders":
+		return BUILDERS_TIP
 	if _hover == "" or not (rows.has(_hover) or _hover == "impress"):
 		var warn := jobs.auto.food_warning(e)
 		return warn if warn != "" else DEFAULT_TIP

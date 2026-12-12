@@ -1,7 +1,8 @@
 extends SceneTree
-## How long one builder takes (game seconds), on the meadow map, for a House, a
+## How long the builders take (game seconds), on the meadow map, for a House, a
 ## Market and a Monument: a fresh town each time, a Storehouse about 6 tiles
-## from the site, one builder, plenty of stock.
+## from the site, plenty of stock; one builder, then a crew of three (ALIVE
+## stage 2: the player's count, three idle villagers).
 ##   godot --headless --path . -s res://tests/probe_build_times.gd
 
 const Village := preload("res://scripts/village.gd")
@@ -18,15 +19,16 @@ func _run() -> void:
 	SettingsStore.default_path = "user://probe_times.cfg"
 	Village.forced = 1
 	ConstructionScript.forced = 1
-	print("type        seconds  trips  loads  walk+work")
-	for type_id in ["house", "market", "monument"]:
-		await measure(type_id)
+	print("type       crew  seconds  trips  (store, site, tiles apart)")
+	for crew in [1, 3]:
+		for type_id in ["house", "market", "monument"]:
+			await measure(type_id, crew)
 	ConstructionScript.forced = -1
 	Village.forced = -1
 	quit()
 
 
-func measure(type_id: String) -> void:
+func measure(type_id: String, crew := 1) -> void:
 	var m: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(m)
 	await process_frame
@@ -51,7 +53,8 @@ func measure(type_id: String) -> void:
 		if store_at != Vector2i(-1, -1):
 			break
 	var store: int = m.model.place("storehouse", store_at, Vector2i(2, 2))
-	e.jobs.pool = 1
+	e.jobs.pool = crew
+	m.town.set_builders_wanted(crew)
 	var t: Dictionary = m.catalog.get_type(type_id)
 	var site_at := Vector2i(-1, -1)
 	var dist := 0
@@ -82,21 +85,22 @@ func measure(type_id: String) -> void:
 	var site: int = m.model.building_at(site_at)
 	
 	var legs := 0
-	var prev := ""
+	var prev := {}
 	var b = m.view.builders
 	var t0 := 0.0
 	var dt := 1.0 / 60.0
 	while t0 < 2000.0:
 		m.town.tick(dt)
 		t0 += dt
-		if b.state != prev:
-			if b.state == "to_depot":
-				legs += 1
-			prev = b.state
+		for mem in b.crew:
+			if str(prev.get(mem, "")) != mem.state:
+				if mem.state == "to_depot":
+					legs += 1
+				prev[mem] = mem.state
 		var bid: int = m.model.building_at(site_at)
 		if bid != 0 and str(m.model.get_building(bid).type) == type_id:
 			break
-	print("%-10s %7.1f  %5d  %5d  (store %s, site %s, %d tiles)" % [type_id, t0, legs, legs,
+	print("%-10s %4d  %7.1f  %5d  (store %s, site %s, %d tiles)" % [type_id, crew, t0, legs,
 		str(store_at), str(site_at), dist])
 	m.queue_free()
 	await process_frame

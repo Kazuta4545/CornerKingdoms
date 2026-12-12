@@ -1127,6 +1127,10 @@ func apply_save(s: Dictionary) -> void:
 	model.set_next_id(int(s.next_building))
 	if town.construction != null:   # save version 15: the building sites (after the buildings)
 		town.construction.load_state(s.get("construction", []))
+		# Save version 17: the player's builder count, before the jobs load (they
+		# clamp the builder job to its slots); a version 16 save keeps the data's.
+		var bw = s.get("builders_wanted", town.construction.builder_count())
+		town.construction.set_wanted(int(bw) if (bw is int or bw is float) else town.construction.builder_count())
 	impacts.loading = false
 	research.load_state(s.get("research", {}))      # tech effects first (building max HP)
 	building_hp.load_state(s.get("building_hp", {}))
