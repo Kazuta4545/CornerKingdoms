@@ -5770,3 +5770,27 @@ Verified from a cloud container (Godot 4.7.2 Linux, fresh `--import`), no gamepl
 - Texture pass re-checked for Jamie: `make_sprites.check_palette()` over all 704 committed PNGs
   (read-only): PASS; its commits (`712eee0`, `ce04507`, `9cfca10`, `456a7f9`) are in the live
   build.
+
+## ALIVE stage 0-1: the plan, and the tree density mockups (2026-12-12, Claude, cloud)
+
+`docs/ALIVE_PLAN.md` holds the stage table, Jamie's brief, the rules and the decisions taken
+up front for the "calm idle game" pass (ambience node + one Settings toggle, view-space
+particles, a vertex-shader sway on the tree chunks, building loops as small overlays, a
+builder crew, sites revealed bottom-up, walls that anchor, the wolf as a player-side unit).
+
+- **Stage 0.** Godot 4.7.2 Linux (`4.7.2.stable.official.ed1daf0bf`), fresh `--import`,
+  baseline gate on `1cb6353`: **91 suites, 6,274 passed, 0 failed**, no `SCRIPT ERROR`,
+  every rc 0, 264 s, one suite at a time (each run with its own `XDG_DATA_HOME`, so an
+  ad-hoc run can never write the gate's `user://test_savegame.json`). Plan committed as
+  `5966b0f`.
+- **Stage 1.** `tests/density_shot.gd` (a shot script, not a suite; needs a window, run
+  under `xvfb-run` on Mesa's software GL): each played map at the start camera with the HUD,
+  then the same spot at the 0.5x zoom step, the trees generated again from a copy of
+  `data/trees.json` with `tiles_per_tree` 30 / 45 / 90 (same seed). Trees on the base map:
+  **102 / 68 / 34** on all three maps. Sheet: `screenshots/alive_s1_tree_density_sheet.png`,
+  sent to Jamie with the question "3/3, 2/3 or 1/3?". **Nothing in `data/` changed**; stage 6
+  applies his pick.
+- Worth knowing for the pick: a Woodcutter works only with a grown tree within 3 tiles, and
+  Woodcutters plant saplings around themselves; at 1/3 the first Woodcutter has fewer spots,
+  not fewer trees once it is planting.
+- Not run: the web build (nothing visible changed).
