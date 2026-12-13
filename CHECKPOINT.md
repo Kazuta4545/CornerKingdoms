@@ -23,8 +23,13 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
 - **Live web build** (2026-12-13): game `aa75a5a`, pck **1,743,620 B**, sha256
   `9bdcbcd811623a4e695629049198fba236a115920aefb05254168a7cdbc88701`, site `429385e`; the
   **served** file matched size and sha256. Not played in a browser.
-- Running: map editor stage 3 (Hermes, `map-editor-3`). Open for Jamie: the pacing cave,
-  and whether a captured camp piece should refund half its cost (it does, like any building).
+- **Pacing** (Jamie: "Yes, leftmost cave"): the sims' first army goes to the leftmost cave
+  (`cdb667f`). `map_sim` (all 3 maps), `balance_sim` and `balance_sim --village` pass;
+  `impress_sim` reaches its first level at 4:54, 6 s before its 5:00-8:00 window. Gate on
+  `cdb667f`: 98 suites, 7,111 passed, 0 failed (`ck-qa/logs/orch-1213-pacing`).
+- Running: map editor stage 3 (Hermes, `map-editor-3`). Open for Jamie: `impress_sim` at
+  4:54 (leave it or slow the opening in data?), and whether a captured camp piece should
+  refund half its cost (it does, like any building).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
