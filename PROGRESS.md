@@ -6385,3 +6385,42 @@ section 10.
   stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a perk and
   Raise the power? Hunt from the start wrecks nothing (the camp falls before it builds).
   **Jamie (2026-12-13): "yes this is all fine"**: all four stay as built; no change.
+
+## Settlements stage 5: a won camp hands over its base (2026-12-13, Hermes/DeepSeek, branch `settlements-5`)
+
+Plan: `docs/SETTLEMENTS_PLAN.md` stage 5; prompt
+`C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md`. Worktree
+`Projects for Deepseek/ck_settle5`, cut from origin/main `b78a018`.
+
+Design (as decided by the prompt): ownership is the camp's state, not a new field
+— `wall_at()` / `camp_of_cell()` only answer for a living camp (neither won nor
+lost). A won camp's standing pieces stay where they are, same type, as ordinary
+player buildings (demolishable with the normal refund, raiders' loss reads
+"X destroyed!", HP kept); its `built` list stays in the save. `_overrun()` takes
+every standing piece of `built` off the map and empties the list. Save version
+stays 19; no load code for old saves.
+
+### Step 1: import, baselines, probe (done)
+- Import once after the checkout: rc 0.
+- Baselines, each run alone with
+  `APPDATA=Projects for Deepseek/ck-qa/appdata/settle5`:
+  `test_neutral_camps` 58 passed, 0 failed (rc 0); `test_settlement_build`
+  35/0 (rc 0); `test_wolf_unit` 338/0 (rc 0). No `SCRIPT ERROR` in any.
+- Throwaway probe (`tests/_probe_handover.gd`, not committed; deleted at the end)
+  on Meadow, camp `c0` at (15.0, 53.0), ring 5, grown with `camps.tick(every + 1)`:
+
+  | moment | wall_at | camp_of_cell | has_hp | workers_used | pop_cap | pop_used | storage_cap | impress | production |
+  |---|---|---|---|---|---|---|---|---|---|
+  | no pieces | - | - | - | 0 | 0 | 0 | 100.0 | 0.0 | food/wood/stone/gold 0.0 |
+  | 7 pieces (6 walls + farm) | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+  | after the win (won=true) | true | c0 | true | 0 | 4 | 0 | 100.0 | 5.0 | all 0.0 |
+  | overrun fixture, 7 pieces | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+  | after the overrun (lost=true) | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+
+  So a living camp's pieces do NOT feed the player today: no workers, no pop, no
+  storage, no production, no impressiveness (impress.gd counts a building only
+  when its centre tile is not camp land). Nothing for Questions there. What does
+  show is the bug this stage fixes: after the win AND after the overrun the pieces
+  are still `wall_at`/`camp_of_cell` of `c0`, so they cannot be demolished.
+  (The win's pop_cap 4 and impress 5.0 are the Camp Hall, which is a player
+  building already.)
