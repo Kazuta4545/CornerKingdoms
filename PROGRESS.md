@@ -6898,6 +6898,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
 | 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
 | 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | **landed** (exited 11:35) | `ck-qa/logs/orch-1213-review5` 99/7,679/0 | merge `9ab8206` |
+| 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | running (tab c2, pid 27476, from 12:22) | - | - |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7865,3 +7866,17 @@ to the status line), a real write to `data/maps/maps.json`.
 Questions for Jamie (from Hermes, for stage 6, not blocking): a way back from the game to the
 editor? a "Remove from New game list"? the once-only confirm before saving over a shipped map?
 is Play on a map not on the list (a test play) fine?
+
+### Job 8 launched, and a full screen plan (2026-12-13 12:22, Claude local)
+
+Jamie's answers to the stage 6 defaults: the editor window **resizable** (the rest as proposed:
+ask once before saving over a shipped map, wrap long problems, a cave's dungeon name follows
+its dungeon unless typed, re-shoot the screenshots, Play on an unlisted map is fine, no way
+back from the game and no "Remove from list" for now). Brief
+`C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md`. Free RAM at launch 2.6 GB.
+
+He also asked for the GAME: "resizable window for full screen mode too ... and allow player to
+change it back to corner mode", and picked **more of the map** (not a bigger 256 x 256) on
+**web and desktop**. That is a plan of its own: `docs/FULLSCREEN_PLAN.md` (4 stages; the
+switch only appears in stage 4, so stages 1-3 land without the player seeing half a feature).
+Its three defaults are under its "Questions for Jamie". Stage 1 starts after job 8 lands.
