@@ -6295,4 +6295,15 @@ section 10.
   cooldown, none as a Grey Elder. `test_carriers`, `test_economy`, `test_jobs`,
   `test_people_panel`, `test_construction`, `test_builders`, `test_army`, `test_neutral_camps`,
   `test_hostiles`, `test_enemies` green.
-- Next: step 8, save version 19.
+
+### Step 8: save version 19 (done, `078f11f`)
+- `SaveGame.VERSION` 19. The "wolf" key adds job, spirit, form, form_at, the power timers,
+  steal, watered Farms (building ids survive a load; the economy boost is put back), hunt_camp,
+  falling_back and the tallies. The unit's look and bite follow the loaded form. A load held for
+  a site goes back to the stock on load (sites get new ids). A version 18 save loads a Grey
+  Elder, spirit 0, job Free, no timers.
+- Checks (first, seen red: 12 failed): `test_wolf_unit` 329/0. Version pins moved 18 -> 19 in
+  `test_armies`, `test_army_pull`, `test_construction`, `test_day_night`, `test_save_v16`,
+  `test_save_v6`, `test_save_v7`, `test_save_v8`; those and `test_save`, `test_carriers`,
+  `test_auto_jobs`, `test_neutral_camps` green.
+- Next: step 9, wolf_sim with `--job=` on the three maps, and tuning.
