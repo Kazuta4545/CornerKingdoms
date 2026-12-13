@@ -24,6 +24,8 @@ extends SceneTree
 ## game's canvas W x H at pixel size 1 (main.apply_canvas), so the GPU draws W x H
 ## game px - the big canvas's frame time. The canvas is printed on the ALIVE_PERF
 ## line; without the flag the probe is exactly as before.
+## --zoom=0.5: the camera at that zoom (stage 3: 0.5x at 256 x 256 is the most land
+## today's game shows), printed on the ALIVE_PERF line too.
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
@@ -48,6 +50,7 @@ var trees := 0
 var form := ""
 var power := 0
 var canvas := Vector2i.ZERO
+var zoom := 0.0
 
 
 func _initialize() -> void:
@@ -74,6 +77,8 @@ func _initialize() -> void:
 				"canvas":
 					var wh: PackedStringArray = kv[1].split("x")
 					canvas = Vector2i(int(wh[0]), int(wh[1]))
+				"zoom":
+					zoom = float(kv[1])
 	if town > 0:
 		sites = 0   # finished buildings only: no construction
 	_run.call_deferred()
@@ -102,6 +107,10 @@ func _run() -> void:
 		DisplayServer.window_set_size(canvas)
 		main.apply_canvas(canvas)
 		await process_frame
+		# Proof the GPU draws W x H game px: the window, the canvas and the viewport
+		# agree (pixel size 1), as stage 2's shot printed it.
+		print("ALIVE_PERF window=%s canvas=%s viewport=%s" % [str(DisplayServer.window_get_size()),
+			str(main.canvas_size()), str(main.get_viewport().get_visible_rect().size)])
 	main.caves.set_process(false)
 	main.raids.set_process(false)
 	var e: Economy = main.economy
@@ -179,6 +188,8 @@ func _run() -> void:
 	if pulse == 0 and main.get("ambience") != null:
 		main.view.terrain.set_chunk_material(null)
 	main.camera.set_cam(cam * 16)
+	if zoom > 0.0:
+		main.camera.set_zoom_index(main.camera.index_of(zoom))
 	for _i in 30:
 		await process_frame
 	var t0 := Time.get_ticks_usec()
@@ -199,7 +210,16 @@ func _run() -> void:
 	var line := "ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms]
 	if canvas != Vector2i.ZERO:
 		line += " canvas=%dx%d" % [canvas.x, canvas.y]
+	if zoom > 0.0:
+		line += " zoom=%s" % str(main.camera.zoom_factor())
 	print(line)
+	if canvas != Vector2i.ZERO:
+		# What the GPU actually drew on the last frame (stage 3: what grows with the
+		# canvas, and by how much, against the frame time above).
+		print("ALIVE_PERF draws=%d objects=%d primitives=%d" % [
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
 	ConstructionScript.forced = -1
 	Village.forced = -1
 	TreesScript.forced = -1
