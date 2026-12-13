@@ -8615,7 +8615,22 @@ Done so far:
     528)], ...])` and `FAIL: the corner survives a Window round trip ((512, 512) at (1408, 528))`.
   - Restored: `test_window_switch` **61 passed, 0 failed** again, `git status --short` empty.
 
-Next: step 6 - the two screenshots and the README line.
+- Step 6: `tests/window_shot.gd` extended (a real window, ~2 s, ends in Corner): through the
+  switch, Window mode = **window [P: (320, 156), S: (1280, 720)], canvas 640 x 360, mode window,
+  pixel 0** with the Settings page open on "Window" and Size "Auto (640 x 360)"; then the round
+  trip Window -> Full -> Corner **inside one frame** (Full screen is requested and left again before
+  a frame is drawn: no full screen frame is shown or captured on Jamie's desktop) and
+  **corner before [P: (1664, 776), S: (256, 256)] == corner after [P: (1664, 776), S: (256, 256)],
+  canvas 256 x 256, mode corner**. `saved screenshots/fullscreen_s4_window.png (640 x 360)` and
+  `saved screenshots/fullscreen_s4_corner_after.png (256 x 256)`, both looked at: the Window shot
+  has the Settings page centred with "Window [Window]" and "Size [Auto (640 x 360)]", no Reset and
+  no Always on top (they are Corner rows), every bar inside the canvas, nothing cut off; the corner
+  shot is today's game - stock bar, minimap top-right, Keep, toolbar and status line. The
+  regenerated stage 2 shot was put back (only the stage 4 shots are new). README: one "Window
+  modes" paragraph under the controls table (F11, Esc > Settings > Window, Size = pixel size).
+  Commit `full screen: stage 4 screenshots and the README line`.
+
+Next: step 7 - every suite in the brief, one at a time.
 
 Decisions:
 - The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
