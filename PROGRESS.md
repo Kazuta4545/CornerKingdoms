@@ -6897,6 +6897,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
 | 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
+| 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | running (tab c2, pid 13536, from 11:18) | - | - |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7582,3 +7583,16 @@ Gate on `f227d16`: **98 suites, 7,579 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
 Hermes's questions (cosmetic, for stage 6, not blocking): long problems clip with "..." in
 the 300 px list (wrap / tooltip?); changing a cave's dungeon keeps its old dungeon_name
 (MapDoc fills it only when empty); re-shoot the stage 2/3 screenshots at the new width?
+
+### Job 7 launched (2026-12-13 11:18, Claude local)
+
+Jamie: "Yes, start stage 5". Brief `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md`.
+Decided in it: Play and Add to New game list act only on a saved map with no problems (else
+refused with the reason); Play sets `pending_new` and `started_session` like `main.new_game`,
+puts back the game's window (the editor turns content scale, borderless and always-on-top off)
+and changes scene to main.tscn; MapCatalog gets `dir` / `index` vars and `forget()` (the only
+game-file change, default unchanged) so tests use `user://` and Play never reads a stale cached
+map; `MapDoc.add_to_list` keeps `maps.json` byte for byte; a new suite `test_map_editor_play`
+(the gate becomes 99 suites); `tools/edit_maps.sh` + `.bat`; a README section. No test may
+write `data/maps/`. Free RAM at launch 2.0 GB (Jamie's own apps; nothing of mine running).
+Do not relaunch while pid 13536 lives.
