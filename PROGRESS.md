@@ -7582,3 +7582,47 @@ Gate on `f227d16`: **98 suites, 7,579 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
 Hermes's questions (cosmetic, for stage 6, not blocking): long problems clip with "..." in
 the 300 px list (wrap / tooltip?); changing a cave's dungeon keeps its old dungeon_name
 (MapDoc fills it only when empty); re-shoot the stage 2/3 screenshots at the new width?
+
+## Map editor stage 5: ship it to the game (2026-12-13, Hermes/DeepSeek, branch `map-editor-5`)
+
+Plan: `docs/MAP_EDITOR_PLAN.md` stage 5 ("Play, Add to New game list, tools/edit_maps.sh,
+README"); prompt `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md`. Worktree
+`Projects for Deepseek/ck_mapedit5`, cut from `main` after stage 4 (`0fd992e`). Goal: a
+**Play** button that starts the real game (`main.tscn`) on the map being edited, an **Add
+to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.sh`,
+`tools/edit_maps.bat`) and a README section. The player's game does not change.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout: `--headless --path . --import`, rc 0.
+- `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`,
+  `APPDATA=Projects for Deepseek/ck-qa/appdata/mapedit5`, one suite at a time:
+  `test_map_editor_ui` **496 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_map_doc` **199 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_maps` **33 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: step 2, MapDoc `list_ids` / `add_to_list`, test first.
+
+### Step 2: MapDoc list_ids and add_to_list (done; seen red first)
+- `tests/test_map_doc.gd`: new `test_new_game_list()` (15 checks), run straight after the
+  three shipped maps' round trip (so the `user://` folder already holds real map files):
+  `list_ids` on the shipped `maps.json` is meadow, glacier_teeth, ashfall_caldera; a
+  missing list lists nothing; a `user://` copy of the list lists the same three; the
+  writer (`MapDoc._write_list(_list_info, list_ids, path)`) writes the unchanged list
+  **byte for byte** as the shipped file; `add_to_list("islet")` appends the id last and
+  the whole file equals the shipped text with only the last line changed; the info line
+  is kept; already listed / no map file in the folder / empty id / spaces: false and the
+  file's md5 is unchanged; the shipped `maps.json` is never written (it is read into
+  memory and compared).
+- Red, seen: **rc 1**, 5 `SCRIPT ERROR` lines, all the missing statics
+  (`Parse Error: Static function "add_to_list()" / "_list_info()" not found in base
+  "MapDoc"`). A parse error stops the suite before its checks run (the stage 4 lesson
+  was about runtime errors inside a coroutine; here nothing ran).
+- `scripts/map_editor/map_doc.gd`: `list_ids(index_path)` (reads `maps`), `add_to_list(id,
+  index_path)` (empty / already listed / no map file in the list's folder -> false, file
+  untouched; else append and write) and the two private helpers it needs,
+  `_list_info(path)` and `_write_list(info, ids, path)` (`JSON.stringify(..., "  ", false)
+  + "\n"`, which is the shipped file exactly). The test drives `_write_list` /
+  `_list_info` directly for the unchanged round trip — there is no other way to reach
+  the writer without adding an id, and the brief allows only the two public methods.
+- Green: `test_map_doc` **214 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (199 + 15).
+  `git status --porcelain data/` empty.
+- Commit `map editor: MapDoc list_ids and add_to_list (the New game list, byte for byte)`.

@@ -12,6 +12,8 @@ func _initialize() -> void:
 	print("--- the three shipped maps round-trip ---")
 	for id in SHIPPED:
 		test_shipped(str(id))
+	print("--- the New game list ---")
+	test_new_game_list()
 	print("--- a new map ---")
 	test_blank()
 	print("--- painting water and rock ---")
@@ -57,6 +59,44 @@ func test_shipped(id: String) -> void:
 	check(err == "", "%s: saves into the editor folder (%s)" % [id, err])
 	var again := MapDoc.open(id, TMP)
 	check(again != null and again.to_json() == doc.to_json(), "%s: reads back byte for byte" % id)
+
+
+## The New game list (data/maps/maps.json): read it, write it back unchanged
+## byte for byte, add one id to a user:// copy, refuse what cannot be added.
+## data/maps/ is only ever read (the md5 checks in the UI suite prove it).
+func test_new_game_list() -> void:
+	var shipped := "res://data/maps/maps.json"
+	var real := FileAccess.get_file_as_string(shipped)
+	var ids := MapDoc.list_ids(shipped)
+	check(ids == SHIPPED, "the shipped New game list is meadow, glacier_teeth, ashfall_caldera (%s)" % str(ids))
+	check(MapDoc.list_ids(TMP + "no_list.json").is_empty(), "a list that is not there lists nothing")
+	# A user:// copy of the shipped list, with real map files beside it (the three
+	# shipped maps were just saved into TMP by test_shipped; islet is a real map).
+	_write(TMP + "maps.json", real)
+	_write(TMP + "islet.json", FileAccess.get_file_as_string("res://data/maps/greycrag_pass.json"))
+	var copy := TMP + "maps.json"
+	check(MapDoc.list_ids(copy) == SHIPPED, "the user:// copy lists the same three")
+	# Written back unchanged: the shipped file's bytes, indent, key order and
+	# final newline (the same writer add_to_list uses).
+	check(MapDoc._write_list(MapDoc._list_info(copy), MapDoc.list_ids(copy), TMP + "maps_rt.json"),
+		"the list writer takes the list")
+	check(FileAccess.get_file_as_string(TMP + "maps_rt.json") == real,
+		"an unchanged list is written back byte for byte")
+	# Add: the id goes at the end, the rest of the file is exactly as it was.
+	check(MapDoc.add_to_list("islet", copy), "a map file in that folder is added")
+	check(MapDoc.list_ids(copy) == SHIPPED + ["islet"], "the new id is last (%s)" % str(MapDoc.list_ids(copy)))
+	var want := real.replace('"ashfall_caldera"\n', '"ashfall_caldera",\n    "islet"\n')
+	check(FileAccess.get_file_as_string(copy) == want, "only the list's last line changed (byte for byte)")
+	check(MapDoc._list_info(copy) == MapDoc._list_info(shipped), "the info line is kept")
+	# What cannot be added: already listed, no map file, an empty id. Each false,
+	# the file's bytes untouched.
+	var before := FileAccess.get_md5(copy)
+	check(not MapDoc.add_to_list("meadow", copy), "an id already on the list is refused")
+	check(not MapDoc.add_to_list("nowhere", copy), "an id with no map file in the folder is refused")
+	check(not MapDoc.add_to_list("", copy), "an empty id is refused")
+	check(not MapDoc.add_to_list("   ", copy), "an id of spaces is refused")
+	check(FileAccess.get_md5(copy) == before, "the refused adds left the file's bytes alone")
+	check(FileAccess.get_file_as_string(shipped) == real, "the shipped maps.json was never written")
 
 
 func test_blank() -> void:
