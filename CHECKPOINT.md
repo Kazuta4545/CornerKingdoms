@@ -29,9 +29,13 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   `cdb667f`: 98 suites, 7,111 passed, 0 failed (`ck-qa/logs/orch-1213-pacing`).
 - **Map editor stage 3** (Hermes, `map-editor-3`, 5 commits `7910801`..`481c80d`): painting.
   `test_map_editor_ui` 104 -> 267 checks, `test_map_doc` 123 -> 159. Not in the game.
-- Running: the opening's pace (Jamie: "Slow the opening"), see PROGRESS. Open for Jamie: `impress_sim` at
-  4:54 (leave it or slow the opening in data?), and whether a captured camp piece should
-  refund half its cost (it does, like any building).
+- Gate on `4f094e2` (stage 3 merged): **98 suites, 7,310 passed, 0 failed**
+  (`ck-qa/logs/orch-1213-review2`). Pushed.
+- **A slower opening** (Jamie: "Slow the opening"): `data/impress.json` Noticed `at` 45 -> 48.
+  `impress_sim` first level 6:36 (was 4:54; window 5:00-8:00); `map_sim` (3 maps),
+  `balance_sim` and `--village` pass: **every pacing sim is green on the 48 x 64 maps.**
+- Open for Jamie: whether a captured camp piece should refund half its cost (it does, like
+  any building).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 

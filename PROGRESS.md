@@ -6816,9 +6816,8 @@ updated after every step. Work happens in worktree `ck_orch` (branch `orch-1213`
    (Jamie, 2026-12-13); see "Jamie's answer" above.
 2. ~~Pacing: leftmost cave?~~ **Yes** (Jamie, 2026-12-13); done, see "Pacing: the sims'
    first army goes to the leftmost cave". `map_sim` and both `balance_sim` runs pass.
-4. `impress_sim` now reaches its first level at **4:54**, 6 s before its 5:00-8:00 window
-   (was 10:02, cave not cleared). Leave it, or slow the opening a little through the data so
-   it lands inside the window? The window itself stays as it is.
+4. ~~`impress_sim` at 4:54: leave it or slow the opening?~~ **"Slow the opening"** (Jamie):
+   Noticed 45 -> 48, first level 6:36; see "Pacing: a slower opening".
 3. Settlements stage 5 (decided by me, tell me if not): a won camp's walls and supply become
    ordinary player buildings, so demolishing one refunds half its cost like any building
    (`refund_fraction` 0.5). OK, or should captured pieces refund nothing?
@@ -6895,7 +6894,8 @@ the two jobs below, under one gate on the exact tree pushed.
 |---|---|---|---|---|---|---|---|---|
 | 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | **landed** (exited 08:54) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `985e18b`), live |
 | 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
-| 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` | merge `c532f0e` |
+| 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
+| 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | landing | `ck-qa/logs/orch-1213-review3` | see below |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
