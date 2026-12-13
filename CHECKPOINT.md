@@ -59,6 +59,12 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
 - Next: **full screen** (`docs/FULLSCREEN_PLAN.md`, Jamie 2026-12-13: more of the map, web and
   desktop, Corner / Window / Full screen, ~360 px tall, Settings + F11), stage 1 first;
   settlements stage 6.
+- **Full screen stage 1** (Hermes, `fullscreen-1`, `a9cc2b6`..`d89e17d`, merge `4814452`):
+  `WindowMode` (the canvas and pixel size per mode and screen), `main.apply_canvas(size)` (the
+  map area follows), the camera centres a world smaller than the view. Not reachable by a
+  player yet. One visible change in today's game: a dungeon (384 x 320 px) at the 0.5 zoom is
+  now centred instead of pinned top-left. Gate: **100 suites, 7,972 passed, 0 failed**
+  (`ck-qa/logs/orch-1213-review7`). Next: full screen stage 2 (the UI follows the canvas).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 

@@ -6899,7 +6899,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
 | 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | **landed** (exited 11:35) | `ck-qa/logs/orch-1213-review5` 99/7,679/0 | merge `9ab8206` |
 | 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | **landed** (exited 12:34) | `ck-qa/logs/orch-1213-review6` 99/7,928/0 | merge `87fab4d` + `b109a21` |
-| 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | running (tab c2, pid 30792, from 12:44) | - | - |
+| 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | **landed** (exited 12:54) | `ck-qa/logs/orch-1213-review7` 100/7,972/0 | merge `4814452` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8251,3 +8251,20 @@ Not verified: no real window and no web build (headless only, so the window's co
 checked through `get_visible_rect()`); the whole gate (the orchestrator runs it); `zoom_perf`;
 the corner window's pixels (no suite renders them here, but every existing suite is green with
 no fixture change, and `apply_canvas(256, 256)` gives back boot's numbers, checked).
+
+### Job 9 review: full screen stage 1 (Claude, 2026-12-13)
+
+3 commits `a9cc2b6`..`d89e17d`, inside the brief's file list. Diff read: `WindowMode` is pure and
+gives every brief number; `apply_canvas` sets `content_scale_size`, `camera.set_view(c, STRIP)`
+and the deck shield, and leaves `phone_view` alone (setting it misfired the portrait shield, a
+good catch by its own test); `camera_rig.min_cam` / `max_cam` centre an axis where the visible
+world is bigger than the land. My reruns (APPDATA review): `test_window_mode` **44/0**,
+`test_camera` 44/0, `test_camera_zoom` 41/0, `test_dungeon` 155/0, `test_phone_map_area` 32/0,
+`test_big_map` 123/0, no SCRIPT ERROR — same as Hermes.
+
+Found in review (Hermes did not list it): the brief asked which zoom steps make the visible world
+bigger than the land. The main map never is (0.5x in the corner shows 512 x 416 < 768 x 1024), but
+a **dungeon** is 24 x 20 tiles = 384 x 320 px, so at 0.5x in today's corner game the centring now
+applies: a zoomed-out dungeon sits in the middle instead of the top-left. Kept (better, and the
+0.5x dungeon click in `test_camera_zoom` still passes); deployed so the live game matches `main`.
+Gate on `4814452`: **100 suites, 7,972 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
