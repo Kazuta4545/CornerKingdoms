@@ -81,17 +81,18 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
   `test_research` and `test_review` red; a buttonless type goes in a list such as
   `"creatures"` in `data/buildings.json`.
 - Caves get harder **left to right** on every map (Jamie, 2026-12-12; `test_maps` checks it).
-- Balance on the taller map: `map_sim`, `balance_sim -- --village` and `impress_sim` are red
-  because they send the first army to the **nearest** cave, the 3-wave middle one on meadow
-  and ashfall, and it dies there. Whether they should go to the leftmost (easiest) cave is
-  Jamie's call; it is not test repair. `raid_sim`, `balance_sim` and `grow_sim` pass since
-  `35934e2`.
+- Balance on the taller map: the sims send the first army to the **leftmost** (easiest) cave
+  (Jamie, 2026-12-13, `cdb667f`), and the Noticed level is at 48 (`data/impress.json`, "Slow the
+  opening"); `map_sim`, `balance_sim` (both ways) and `impress_sim` pass.
 - `tools/make_maps.py` is the old 48 x 40 map writer: do not run it, it would overwrite the
   48 x 64 maps.
 - Run the gate's suites one at a time: they share `user://test_savegame.json`.
-- Settlements stage 5 (a won camp hands its buildings to the player) and map-editor
-  stage 2 (the window) are done (2026-12-13). Next: settlements stage 6 and map-editor
-  stages 3-6 (painting, then the inspector).
+- Done 2026-12-13: settlements stage 5; the **map editor** (`docs/MAP_EDITOR_PLAN.md`, stages
+  1-6, `tools/edit_maps.sh` / `.bat`); **full screen** (`docs/FULLSCREEN_PLAN.md`, stages 1-4:
+  Esc > Settings > Window = Corner / Window / Full screen on the desktop, Normal / Full screen on
+  the web, F11, `settings.cfg [display] mode / pixel / window_rect`; `WindowSwitch` does every
+  change through one adapter, faked in `test_window_switch`). Next: settlements stage 6 (tuning,
+  a balance pass: Jamie's call).
 
 ## Asking Jamie
 

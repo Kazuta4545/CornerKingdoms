@@ -8712,3 +8712,8 @@ Not verified (Jamie plays it): a real desktop full screen, a hand resize of the 
 the web build in a browser. On the web, browsers usually keep F11 for their own full screen (the
 page then grows and the game follows the page as before); Esc > Settings > Window > Full screen is
 the in-game way. Godot's web full screen request from a menu click was not seen working here.
+
+Live check (14:10, the app's built-in browser, 1024 x 768, the served `/play`): Godot 4.7.2 boots
+with no error in the console, `phone_canvas ... canvas=(256, 256)` (Normal = today's web game), the
+start screen shows, and Esc-menu Settings shows **Window [Normal]** with the page inside the 256
+canvas. Full screen was not clicked (it would take over the screen); Jamie tries it.
