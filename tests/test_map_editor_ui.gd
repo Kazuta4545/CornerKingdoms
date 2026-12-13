@@ -94,6 +94,24 @@ func _initialize() -> void:
 	print("--- t. ship: Play and Add to New game list ---")
 	await test_ship()
 
+	print("--- u. the window layout at three sizes ---")
+	await test_layout()
+
+	print("--- v. saving over a shipped map asks once ---")
+	await test_prompts()
+
+	print("--- w. New and Open on a dirty document ---")
+	await test_discard()
+
+	print("--- x. the shortcuts ---")
+	await test_shortcuts()
+
+	print("--- y. the minimap ---")
+	await test_minimap()
+
+	print("--- z. long problems wrap ---")
+	await test_wrapped()
+
 	check(_snapshot_maps() == shipped, "data/maps/ is exactly as it was when the suite started")
 	finish("map editor ui tests")
 
@@ -126,7 +144,9 @@ func _clean() -> void:
 		d.remove(f)
 
 
-## Open map `id` through the Open menu, as a click would.
+## Open map `id` through the Open menu, as a click would. A dirty document makes
+## Open ask "Discard unsaved changes?" (stage 6): the fixtures answer OK, as the
+## person does; the prompt itself is test_discard's.
 func open_map(id: String) -> void:
 	var popup: PopupMenu = app.open_menu.get_popup()
 	var at := -1
@@ -136,6 +156,13 @@ func open_map(id: String) -> void:
 	check(at >= 0, "the Open menu has %s" % id)
 	if at >= 0:
 		popup.id_pressed.emit(popup.get_item_id(at))
+		confirm_discard()
+
+
+## Answer the discard prompt OK when it is up.
+func confirm_discard() -> void:
+	if app.prompt_pending() == "discard":
+		app.ask.get_ok_button().pressed.emit()
 
 
 # --- a ----------------------------------------------------------------------
@@ -325,6 +352,11 @@ func test_save() -> void:
 	check("*" in app.status.text, "the status line shows * (%s)" % app.status.text)
 
 	click_control(app.save_button)
+	await frames(2)
+	# Stage 6: meadow is a shipped map, so the first Save asks before it writes.
+	check(app.prompt_pending() == "overwrite",
+		"Save on the shipped meadow asks first (%s)" % app.prompt_pending())
+	app.ask.get_ok_button().pressed.emit()
 	await frames(2)
 	check(not app.doc.dirty, "Save clears the dirty flag")
 	check("*" not in app.status.text, "the status line has no * after Save (%s)" % app.status.text)
@@ -1513,3 +1545,405 @@ func test_ship() -> void:
 func ship_press(b: Button) -> void:
 	b.pressed.emit()
 	await frames(2)
+
+
+# --- u: the window layout (stage 6) ------------------------------------------
+
+## The whole window laid out by `layout(size)`: at the minimum 960 x 720, at the
+## window the editor opens with, and at 1920 x 1080. Nothing hangs outside the
+## window, the canvas sits between the palette and the 300 px inspector, and the
+## camera stays clamped to the map at every size.
+func test_layout() -> void:
+	open_map("meadow")
+	key(KEY_1)
+	await frames(2)
+	check(app.MIN_SIZE == Vector2i(960, 720),
+		"the minimum window is 960 x 720 (%s)" % str(app.MIN_SIZE))
+	for s in [Vector2i(960, 720), Vector2i(1268, 1064), Vector2i(1920, 1080)]:
+		var label := "%dx%d" % [s.x, s.y]
+		app.layout(s)
+		await frames(2)
+		check(app.layout_size == s, "%s: the layout takes that size (%s)" % [label, str(app.layout_size)])
+		var pal: Rect2 = Rect2(app.palette.position, app.palette.size)
+		var ins: Rect2 = Rect2(app.panel.position, app.panel.size)
+		check(pal.position.x >= 0.0 and pal.position.y >= 0.0 and pal.end.x <= s.x and pal.end.y <= s.y,
+			"%s: the palette is inside the window (%s)" % [label, str(pal)])
+		check(ins.position.x >= 0.0 and ins.position.y >= 0.0
+			and ins.position.x + ins.size.x <= s.x and ins.position.y + ins.size.y <= s.y,
+			"%s: the inspector is inside the window (%s)" % [label, str(ins)])
+		check(int(ins.size.x) == app.PANEL_WIDTH,
+			"%s: the inspector is %d px wide (%d)" % [label, app.PANEL_WIDTH, int(ins.size.x)])
+		check(ins.position.x >= pal.position.x + pal.size.x,
+			"%s: the inspector is right of the palette (%d after %d)" % [label, int(ins.position.x), int(pal.end.x)])
+		check(app.strip.size.x >= float(s.x) - 0.5 and app.strip.size.y > 0.0,
+			"%s: the bar spans the window (%s)" % [label, str(app.strip.size)])
+		var past: Array = []
+		for b in app.bar_row.get_children():
+			if b is Control and (b.position.x < 0.0 or b.position.x + b.size.x > float(s.x)):
+				past.append(str(b.name))
+		check(past.is_empty(), "%s: no bar control reaches past the window (%s)" % [label, str(past)])
+		# The canvas: between the two, and told its size.
+		check(is_equal_approx(app.view.inset_left, app.palette.position.x + app.palette.size.x + float(app.BAR_PAD)),
+			"%s: the canvas starts after the palette (%s)" % [label, str(app.view.inset_left)])
+		check(is_equal_approx(app.view.inset_right, float(app.PANEL_WIDTH) + float(app.BAR_PAD) * 2.0),
+			"%s: and ends before the inspector (%s)" % [label, str(app.view.inset_right)])
+		var canvas: Vector2 = app.view.canvas_size()
+		check(canvas.x > 400.0 and is_equal_approx(canvas.y, float(s.y)),
+			"%s: the canvas is what is left between them (%s)" % [label, str(canvas)])
+		# The camera: the map never leaves the canvas (when a side of the map is
+		# shorter than the canvas it sits in its middle, as the view always did).
+		var span: Vector2 = Vector2(MapDoc.W * 16, MapDoc.H * 16) * float(app.view.zoom)
+		var want_tl := Vector2(-app.view.inset_left if span.x > canvas.x else (span.x - canvas.x) / 2.0 - app.view.inset_left,
+			0.0 if span.y > canvas.y else (span.y - canvas.y) / 2.0)
+		app.view.set_origin(Vector2(-99999.0, -99999.0))
+		check(is_equal_approx(app.view.origin.x, want_tl.x) and is_equal_approx(app.view.origin.y, want_tl.y),
+			"%s: the camera stops at the map's top-left corner (%s, want %s)" % [label, str(app.view.origin), str(want_tl)])
+		var want_br := Vector2(span.x - canvas.x - app.view.inset_left if span.x > canvas.x else want_tl.x,
+			span.y - canvas.y if span.y > canvas.y else want_tl.y)
+		app.view.set_origin(Vector2(99999.0, 99999.0))
+		check(is_equal_approx(app.view.origin.x, want_br.x) and is_equal_approx(app.view.origin.y, want_br.y),
+			"%s: and at its bottom-right corner (%s, want %s)" % [label, str(app.view.origin), str(want_br)])
+		var left: float = -app.view.origin.x * float(app.view.zoom)
+		if span.x > canvas.x:
+			check(left <= app.view.inset_left + 0.5
+				and left + span.x >= app.view.inset_left + canvas.x - 0.5,
+				"%s: the canvas is always over the map (%s..%s covers %s..%s)" %
+				[label, str(left), str(left + span.x), str(app.view.inset_left),
+				str(app.view.inset_left + canvas.x)])
+		else:
+			check(left >= app.view.inset_left - 0.5
+				and left + span.x <= app.view.inset_left + canvas.x + 0.5,
+				"%s: the whole map sits in the middle of the canvas (%s..%s in %s..%s)" %
+				[label, str(left), str(left + span.x), str(app.view.inset_left),
+				str(app.view.inset_left + canvas.x)])
+	# Back to the headless window: no insets, the real viewport as the canvas.
+	app.layout_reset()
+	await frames(2)
+	check(app.layout_size == Vector2i.ZERO and is_zero_approx(app.view.inset_left)
+		and is_zero_approx(app.view.inset_right) and app.view.view_size == Vector2.ZERO,
+		"layout_reset gives the headless window its canvas back (%s / %s)" % [str(app.view.inset_left), str(app.view.inset_right)])
+
+
+# --- v: the shipped-map prompt (stage 6) -------------------------------------
+
+## Save on a map whose file is shipped asks once, "Overwrite the shipped map
+## '<id>'?"; Cancel writes nothing and says so; after an OK the same map does not
+## ask again this session. Save as to a new id never asks; to a shipped id it
+## asks the same way.
+func test_prompts() -> void:
+	app.save_dir = TMP
+	# test_save (f) already said yes for meadow this session: use another shipped
+	# map here, so the prompt is fresh.
+	var id := "ashfall_caldera"
+	var file := TMP + id + ".json"
+	if FileAccess.file_exists(file):
+		DirAccess.remove_absolute(file)
+	open_map(id)
+	await frames(2)
+	check(app.doc.id() == id and not app.doc.dirty, "the shipped %s opens clean" % id)
+	check(app.doc.set_field("name", "Ashfall Six"), "an edit on the shipped map")
+	app.on_doc_edited()
+	await frames(1)
+	click_control(app.save_button)
+	await frames(2)
+	check(app.prompt_pending() == "overwrite", "Save on a shipped map asks (%s)" % app.prompt_pending())
+	check(app.ask is ConfirmationDialog and app.ask.visible,
+		"the prompt is a ConfirmationDialog on screen (%s)" % str(app.ask))
+	check("Overwrite the shipped map '%s'?" % id in app.ask.dialog_text,
+		"and names the map (%s)" % app.ask.dialog_text)
+	check(not FileAccess.file_exists(file), "nothing is written while it waits")
+	# Cancel: nothing saved, and the status line says so.
+	app.ask.get_cancel_button().pressed.emit()
+	await frames(2)
+	check(not FileAccess.file_exists(file), "Cancel writes nothing")
+	check(app.doc.dirty, "the document is still dirty (%s)" % str(app.doc.dirty))
+	check("nothing was saved" in app.status.text, "the status line says so (%s)" % app.status.text)
+	check(app.prompt_pending() == "" and not app.ask.visible, "the prompt is gone")
+	# A Cancel is not a yes: the next Save asks again.
+	click_control(app.save_button)
+	await frames(2)
+	check(app.prompt_pending() == "overwrite", "a cancelled Save asks again next time")
+	app.ask.get_ok_button().pressed.emit()
+	await frames(2)
+	check(FileAccess.file_exists(file), "OK writes the file")
+	check(not app.doc.dirty, "and the document is clean")
+	var back := MapDoc.open(id, TMP)
+	check(back != null and back.name() == "Ashfall Six", "the file holds the edit (%s)" % str("none" if back == null else back.name()))
+	# Asked once per map: the same map's next Save does not ask.
+	check(app.doc.set_field("name", "Ashfall Six B"), "a second edit")
+	app.on_doc_edited()
+	await frames(1)
+	click_control(app.save_button)
+	await frames(2)
+	check(app.prompt_pending() == "" and not app.ask.visible, "a later Save of that map does not ask")
+	check(not app.doc.dirty and MapDoc.open(id, TMP).name() == "Ashfall Six B", "and saves it")
+	# Save as to a new id never asks.
+	app.save_as_button.pressed.emit()
+	app.save_as_input.text = "s6_copy"
+	app.save_as_input.text_submitted.emit("s6_copy")
+	await frames(2)
+	check(app.prompt_pending() == "" and FileAccess.file_exists(TMP + "s6_copy.json"),
+		"Save as to a new id writes it without asking")
+	# Save as to a shipped id asks the same way; Cancel saves nothing and keeps
+	# the document on its own id.
+	var shipped_as := "greycrag_pass"
+	check(FileAccess.file_exists("res://data/maps/%s.json" % shipped_as), "%s is a shipped file" % shipped_as)
+	if FileAccess.file_exists(TMP + shipped_as + ".json"):
+		DirAccess.remove_absolute(TMP + shipped_as + ".json")
+	app.save_as_button.pressed.emit()
+	app.save_as_input.text = shipped_as
+	app.save_as_input.text_submitted.emit(shipped_as)
+	await frames(2)
+	check(app.prompt_pending() == "overwrite", "Save as to a shipped id asks (%s)" % app.prompt_pending())
+	check("Overwrite the shipped map '%s'?" % shipped_as in app.ask.dialog_text,
+		"with that map's name (%s)" % app.ask.dialog_text)
+	check(not FileAccess.file_exists(TMP + shipped_as + ".json"), "and writes nothing yet")
+	check(app.doc.id() == "s6_copy", "the document keeps its id while it waits (%s)" % app.doc.id())
+	app.ask.get_cancel_button().pressed.emit()
+	await frames(2)
+	check(not FileAccess.file_exists(TMP + shipped_as + ".json") and app.doc.id() == "s6_copy",
+		"Cancel saves nothing and keeps the id")
+	app.save_as_button.pressed.emit()
+	app.save_as_input.text = shipped_as
+	app.save_as_input.text_submitted.emit(shipped_as)
+	await frames(2)
+	check(app.prompt_pending() == "overwrite", "and the next one asks again")
+	app.ask.get_ok_button().pressed.emit()
+	await frames(2)
+	check(FileAccess.file_exists(TMP + shipped_as + ".json") and app.doc.id() == shipped_as,
+		"OK writes it under the shipped id (%s)" % app.doc.id())
+
+
+# --- w: New and Open on a dirty document (stage 6) ---------------------------
+
+func test_discard() -> void:
+	app.save_dir = TMP
+	app.open_map("meadow")
+	await frames(2)
+	# A dirty document: New asks, Cancel keeps it as it is.
+	check(app.doc.set_field("name", "Draft One"), "an edit")
+	app.on_doc_edited()
+	await frames(1)
+	var draft: String = app.doc.to_json()
+	click_control(app.new_button)
+	await frames(2)
+	check(app.prompt_pending() == "discard", "New on a dirty document asks (%s)" % app.prompt_pending())
+	check(app.ask.visible and "Discard unsaved changes?" in app.ask.dialog_text,
+		"with the discard question (%s)" % app.ask.dialog_text)
+	app.ask.get_cancel_button().pressed.emit()
+	await frames(2)
+	check(app.doc.to_json() == draft, "Cancel keeps the document, exactly")
+	check(app.doc.dirty, "still dirty (%s)" % str(app.doc.dirty))
+	check("kept" in app.status.text, "the status line says the map was kept (%s)" % app.status.text)
+	# OK goes on.
+	click_control(app.new_button)
+	await frames(2)
+	check(app.prompt_pending() == "discard", "New asks again")
+	app.ask.get_ok_button().pressed.emit()
+	await frames(2)
+	check(app.doc.id() == "new_map" and app.doc.name() == "New Map" and not app.doc.dirty,
+		"OK opens the New map (%s)" % app.doc.id())
+	# Open asks the same way.
+	check(app.doc.set_field("name", "Draft Two"), "an edit on the New map")
+	app.on_doc_edited()
+	await frames(1)
+	draft = app.doc.to_json()
+	var popup: PopupMenu = app.open_menu.get_popup()
+	var at := -1
+	for i in popup.item_count:
+		if popup.get_item_text(i) == "glacier_teeth":
+			at = i
+	check(at >= 0, "the Open menu has glacier_teeth")
+	popup.id_pressed.emit(popup.get_item_id(at))
+	await frames(1)
+	check(app.prompt_pending() == "discard", "Open on a dirty document asks (%s)" % app.prompt_pending())
+	app.ask.get_cancel_button().pressed.emit()
+	await frames(2)
+	check(app.doc.to_json() == draft, "Cancel keeps that document too")
+	popup.id_pressed.emit(popup.get_item_id(at))
+	await frames(1)
+	app.ask.get_ok_button().pressed.emit()
+	await frames(2)
+	check(app.doc.id() == "glacier_teeth" and not app.doc.dirty,
+		"OK opens glacier_teeth (%s)" % app.doc.id())
+
+
+# --- x: the shortcuts (stage 6) ----------------------------------------------
+
+## Ctrl+S Save, Ctrl+Shift+S Save as, Ctrl+N New, Ctrl+O the Open menu, F5 Play:
+## the same functions as the bar, so the prompts apply, and none of them acts
+## while a text field has the keyboard.
+func test_shortcuts() -> void:
+	app.save_dir = TMP
+	app.open_map("s6_copy", TMP)
+	await frames(2)
+	check(app.doc.id() == "s6_copy", "a map that is not shipped is open (%s)" % app.doc.id())
+	# Ctrl+S saves.
+	check(app.doc.set_field("name", "Saved by Ctrl+S"), "an edit")
+	app.on_doc_edited()
+	await frames(1)
+	ctrl_key(KEY_S)
+	await frames(2)
+	check(not app.doc.dirty, "Ctrl+S saves the map")
+	check(MapDoc.open("s6_copy", TMP).name() == "Saved by Ctrl+S", "and wrote it")
+	# Ctrl+Shift+S is Save as.
+	ctrl_key(KEY_S, true)
+	await frames(2)
+	check(app.save_as_box.visible, "Ctrl+Shift+S asks for the new id")
+	app.save_as_box.visible = false
+	# Ctrl+O opens the Open menu.
+	ctrl_key(KEY_O)
+	await frames(2)
+	check(app.open_menu.get_popup().visible, "Ctrl+O opens the Open menu")
+	app.open_menu.get_popup().hide()
+	await frames(1)
+	# Ctrl+N is New (the map is clean, so nothing to discard).
+	ctrl_key(KEY_N)
+	await frames(2)
+	check(app.doc.id() == "new_map" and app.doc.name() == "New Map", "Ctrl+N is New (%s)" % app.doc.id())
+	check(app.prompt_pending() == "", "and it asked nothing (the map was saved)")
+	# F5 is Play: a dirty map is refused with the bar's own words.
+	app.open_map("s6_copy", TMP)
+	await frames(2)
+	check(app.doc.set_field("name", "Dirty Again"), "an edit")
+	app.on_doc_edited()
+	await frames(1)
+	key(KEY_F5)
+	await frames(2)
+	check("save first" in app.status.text, "F5 is Play, and says save first (%s)" % app.status.text)
+	# A field with the keyboard: no shortcut acts (the document is left dirty on
+	# purpose, so a broken guard would show up as a prompt).
+	var p = app.panel
+	p.name_input.grab_focus()
+	await frames(2)
+	check(p.name_input.has_focus(), "the name field has the keyboard")
+	var json: String = app.doc.to_json()
+	ctrl_key(KEY_S)
+	ctrl_key(KEY_S, true)
+	ctrl_key(KEY_N)
+	ctrl_key(KEY_O)
+	key(KEY_F5)
+	await frames(2)
+	check(app.prompt_pending() == "" and not app.ask.visible, "no prompt opens from a shortcut in a field")
+	check(not app.save_as_box.visible, "Ctrl+Shift+S does nothing there")
+	check(not app.open_menu.get_popup().visible, "Ctrl+O does nothing there")
+	check(app.doc.to_json() == json, "and the document is untouched")
+	p.name_input.release_focus()
+	await frames(2)
+
+
+# --- y: the minimap (stage 6) ------------------------------------------------
+
+## The small whole-map picture at the bottom of the inspector: the biome's
+## minimap colours, the document's caves, objects and Keep; it follows an edit,
+## a click on it centres the view on that tile, and the visible canvas area is
+## outlined and follows the camera.
+func test_minimap() -> void:
+	var p = app.panel
+	check(p.minimap != null and p.minimap is Control, "the inspector has a minimap")
+	if p.minimap == null:
+		return
+	var mini = p.minimap
+	check(mini.get_index() == p.col.get_child_count() - 1,
+		"the minimap is the bottom of the inspector (%d of %d)" % [mini.get_index(), p.col.get_child_count() - 1])
+	app.open_map("meadow")
+	await frames(3)
+	var mm: Dictionary = MapCatalog.biome("meadow").get("minimap", {})
+	var ground := Color(str(mm.get("ground", "")))
+	var liquid := Color(str(mm.get("liquid", "")))
+	# A land tile, a lake tile, the Keep and a cave, as preview_image draws them.
+	var land := Vector2i(-1, -1)
+	var lake := Vector2i(-1, -1)
+	for y in MapDoc.H:
+		for x in MapDoc.W:
+			var t := Vector2i(x, y)
+			if land.x < 0 and not app.doc.is_water(t) and not app.doc.is_obstacle(t) \
+					and app.doc.cave_at(t) < 0 and app.doc.object_at(t) < 0 \
+					and abs(t.x - app.doc.start_tile().x) > 3:
+				land = t
+			if lake.x < 0 and app.doc.is_water(t) and not app.doc.is_obstacle(t):
+				lake = t
+	check(land.x >= 0 and lake.x >= 0, "meadow has a land tile (%s) and a lake tile (%s)" % [str(land), str(lake)])
+	check(mini.tile_colour(land) == ground,
+		"a land tile is the biome's minimap ground (%s vs %s)" % [str(mini.tile_colour(land)), str(ground)])
+	check(mini.tile_colour(lake) == liquid,
+		"a lake tile is its liquid colour (%s vs %s)" % [str(mini.tile_colour(lake)), str(liquid)])
+	check(mini.tile_colour(app.doc.start_tile()) == Color("f4efe2"), "the Keep is white on it")
+	var ct: Array = app.doc.caves()[0].get("tile", [0, 0])
+	check(mini.tile_colour(Vector2i(int(ct[0]), int(ct[1]))) == Color("1a1420"),
+		"a cave is dark on it (%s)" % str(mini.tile_colour(Vector2i(int(ct[0]), int(ct[1])))))
+	check(mini.size.x >= 48.0 * 2.0 and mini.size.y >= 64.0 * 2.0,
+		"it is drawn bigger than 1 px per tile (%s)" % str(mini.size))
+	# It follows an edit.
+	var free := Vector2i(-1, -1)
+	for y in MapDoc.H:
+		for x in MapDoc.W:
+			var t := Vector2i(x, y)
+			if free.x < 0 and not app.doc.is_water(t) and not app.doc.is_obstacle(t) \
+					and app.doc.cave_at(t) < 0 and app.doc.object_at(t) < 0 \
+					and abs(t.x - app.doc.start_tile().x) > 3:
+				free = t
+	app._on_paint_requested("water", Rect2i(free.x, free.y, 1, 1))
+	await frames(2)
+	check(mini.tile_colour(free) == liquid, "the minimap follows a paint (%s)" % str(mini.tile_colour(free)))
+	# A click centres the view on that tile.
+	app.view.set_origin(Vector2.ZERO)
+	await frames(1)
+	var want := Vector2i(40, 12)
+	mini.click_at(mini.point_for_tile(want))
+	await frames(2)
+	var centre: Vector2 = app.view.get_viewport_rect().size / 2.0
+	check(app.view.screen_to_tile(centre) == want,
+		"a click on the minimap centres that tile (%s vs %s)" %
+		[str(app.view.screen_to_tile(centre)), str(want)])
+	# The visible canvas area is outlined and follows the camera.
+	var first: Rect2i = mini.visible_tiles()
+	check(first.size.x > 0 and first.size.y > 0 and mini.tiles_outlined(),
+		"the canvas area it shows is outlined (%s)" % str(first))
+	app.view.set_origin(Vector2(384, 512))
+	await frames(2)
+	var moved: Rect2i = mini.visible_tiles()
+	check(moved != first, "the outline follows the camera (%s -> %s)" % [str(first), str(moved)])
+
+
+# --- z: long problem lines wrap (stage 6) ------------------------------------
+
+func test_wrapped() -> void:
+	var p = app.panel
+	_write(TMP + "s6_long.json", '{"id":"s6_long","name":"Long Problems","biome":"meadow",'
+		+ '"start_camera_tile":[10,40],"water":[[50,70,4,4]],"obstacles":[],'
+		+ '"caves":[{"id":"one","name":"One","tile":[10,50],"waves":[3],"spawn_radius":3,'
+		+ '"leash_radius":7,"reward":{"gold":10},"dungeon":"crypt"}],"objects":[]}')
+	check(app.open_map("s6_long", TMP), "a map with long problems opens")
+	await frames(3)
+	var pl: Array = app.doc.problem_list()
+	check(pl.size() == 2 and p.problem_list.item_count == 2,
+		"its two problems are listed (%d)" % p.problem_list.item_count)
+	check(p.problem_list.get_index() > 0 and p.problem_list.get_index() < p.minimap.get_index(),
+		"the problems sit above the minimap")
+	var whole := true
+	var wrapped := true
+	var tall := true
+	for i in p.problem_list.item_count:
+		var row = p.problem_list.get_child(i)
+		if not (row is Button) or p.problem_list.get_item_text(i) != str(pl[i].get("text", "")):
+			whole = false
+		if row is Button and row.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			wrapped = false
+		if row is Button:
+			var font: Font = row.get_theme_font("font")
+			var line_h: float = font.get_height(row.get_theme_font_size("font_size"))
+			if row.size.y < line_h * 2.0:
+				tall = false
+	check(whole, "every line is the whole problem text, nothing cut")
+	check(wrapped, "each line wraps")
+	check(tall, "and is drawn over several lines (heights %s)" % str(
+		range(p.problem_list.item_count).map(func(i: int) -> float: return p.problem_list.get_child(i).size.y)))
+	# Clicking a line still jumps to its tile.
+	var tile: Vector2i = pl[0].get("tile", Vector2i(-1, -1))
+	app.view.set_origin(Vector2.ZERO)
+	await frames(1)
+	(p.problem_list.get_child(0) as Button).pressed.emit()
+	await frames(2)
+	check(app.view.mark_tile == tile, "a click on the line jumps to its tile (%s vs %s)" %
+		[str(app.view.mark_tile), str(tile)])

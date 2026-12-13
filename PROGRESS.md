@@ -7880,3 +7880,248 @@ change it back to corner mode", and picked **more of the map** (not a bigger 256
 **web and desktop**. That is a plan of its own: `docs/FULLSCREEN_PLAN.md` (4 stages; the
 switch only appears in stage 4, so stages 1-3 land without the player seeing half a feature).
 Its three defaults are under its "Questions for Jamie". Stage 1 starts after job 8 lands.
+
+
+## Map editor stage 6: polish and proof (2026-12-13, Hermes/DeepSeek, branch `map-editor-6`)
+
+Plan: `docs/MAP_EDITOR_PLAN.md` stage 6 ("Polish + proof"); prompt
+`C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md`. Worktree
+`Projects for Deepseek/ck_mapedit6`, cut from `main` after stage 5 (`6797e60`). Goal: a
+resizable window with one `layout(size)`, the once-only save-over-a-shipped-map prompt, the
+discard prompt on New/Open, wrapped problem lines, the dungeon-name rule, undo depth proof,
+the shortcuts (Ctrl+S / Ctrl+Shift+S / Ctrl+N / Ctrl+O / F5), the inspector minimap, fresh
+screenshots and the plan's "Done when" end to end. The player's game does not change.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout (`--headless --path . --import`), rc 0.
+- Same tools as stage 5: `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`,
+  `APPDATA=ck-qa/appdata/mapedit6`, one suite at a time, each its own log there.
+- Baseline: `test_map_editor_ui` **520 passed, 0 failed**; `test_map_editor_play`
+  **52 passed, 0 failed**; `test_map_doc` **214 passed, 0 failed**. Every run rc 0,
+  `SCRIPT ERROR` 0.
+
+### Step 2: MapDoc, the dungeon name and 60 steps of history (done; seen red first)
+- `tests/test_map_doc.gd`: `test_dungeon_name_follows()` (the three dungeons have three
+  names; a new cave is hollow + its default name; changing hollow -> den moves a name that
+  was hollow's default to den's; one undo puts dungeon and name back exactly, one redo sets
+  both; a typed "My Vault" is kept through den -> pit and that is one undo step too; an
+  empty name follows; an unknown dungeon is refused with no undo step and no change; the
+  stack holds 5 steps, not 6) and `test_history_depth()` (`MapDoc.HISTORY` is 60; 60 edits
+  undo in order back to the exact opening `to_json()` text with nothing older; after 61
+  edits 60 undos succeed, the 61st returns false, and the text is exactly the state after
+  the first edit).
+- Red, seen: **rc 1**, `FAIL: the default name follows the dungeon (Hollow Crypt -> Hollow
+  Crypt)` and `FAIL: one redo sets both again` (the history checks were already green: the
+  60 steps are the code as it was). 296 passed, 2 failed, `SCRIPT ERROR` 0.
+- `scripts/map_editor/map_doc.gd`, `set_cave`'s `dungeon` branch only: keep the old name and
+  the old dungeon's default name before the change, then set `dungeon_name` to the new
+  default when the old name was empty or that default; a typed name is left alone. Still one
+  `_snap()`, one undo step.
+- Green: `test_map_doc` **298 passed, 0 failed**, rc 0, `SCRIPT ERROR` 0.
+- Commit `map editor: a cave's dungeon name follows its dungeon unless typed`.
+
+### Next
+- Step 3: the new UI checks and the end-to-end check, then steps 4-8.
+
+### Step 3: the new checks, written first (done; seen red)
+- `tests/test_map_editor_ui.gd`, six new sections after "t. ship": **u. the window layout**
+  (`layout(960x720 / 1268x1064 / 1920x1080)`: palette and inspector inside the window, the
+  inspector 300 px and right of the palette, the bar spanning the window with no control
+  past its end, the canvas insets the palette + inspector, `view.canvas_size()`, the camera
+  clamped at both corners and the canvas always over the map, then `layout_reset()`);
+  **v. the shipped-map prompt** (Save on a shipped map asks `Overwrite the shipped map
+  '<id>'?`, nothing written while it waits, Cancel writes nothing and says `nothing was
+  saved`, a later Save asks again, OK writes and then the same map does not ask again, Save
+  as to a new id never asks, Save as to a shipped id asks and Cancel keeps the doc's id);
+  **w. discard on New/Open** (Cancel keeps the exact document and says the map was kept, OK
+  goes on); **x. the shortcuts** (Ctrl+S saves, Ctrl+Shift+S the id box, Ctrl+N New, Ctrl+O
+  the Open menu, F5 is Play — "save first" — and none of the five acts while the name field
+  has the keyboard); **y. the minimap** (a land tile is the biome's `minimap.ground`, a lake
+  tile its `liquid`, the Keep white, a cave dark, bigger than 1 px per tile, follows a
+  paint, a click centres the view on that tile, the canvas area is outlined and follows the
+  camera); **z. wrapped problems** (a fixture map whose two problems are long: every row is
+  the whole text, wraps, is drawn over several lines, and a click still jumps to its tile).
+- Fixtures moved: `open_map()` (the suite's helper) now answers the discard prompt OK, as a
+  person does — the Open section is unchanged otherwise; `test_save`'s Save on meadow now
+  answers the shipped-map prompt (meadow is a shipped file) and checks it asked.
+- `tests/test_map_editor_play.gd`: **j. the plan's Done when** (a fresh editor: New, the
+  tundra biome through the inspector, a lake and a rock line through the canvas' requests,
+  three caves at 8,44 / 24,44 / 40,44 each given its own waves and gold in the inspector,
+  the start, no problems, Save as `test_three`, Add to the list, Play — the running game has
+  the three caves at those tiles with those waves and golds, and the map is the tundra one)
+  and **k. round trip** (every map file in `data/maps/` saved through MapDoc into `user://`).
+- Red, seen (UI): **rc 1**, 32 `SCRIPT ERROR` lines — `Invalid access to property or key
+  'MIN_SIZE'`, `Nonexistent function 'prompt_pending'`, `Invalid access to property or key
+  'minimap'` — and 2 FAILs, **515 passed, 2 failed**. The play suite's new part was already
+  green at **93 passed, 0 failed** (it uses only stage 5 features; its checks are what the
+  implementation then had to keep green).
+- Not committed red.
+
+### Step 4: layout, the two prompts, wrapped problems, shortcuts, the minimap (done)
+- `scripts/map_editor/editor_app.gd`: `MIN_SIZE` (960 x 720), `BAR_HEIGHT` (40), `strip`
+  kept as a member, one `layout(size)` that places the bar strip, the palette, the
+  300 px inspector (free of its anchors) and the save-as box and tells the view its
+  `view_size` and insets; `_place()` helper; `layout_reset()`; `_size_window()` sets
+  `resizable`, `min_size`, the 1268 x 1064 size and connects `size_changed` to
+  `_on_window_resized()` → `layout(get_window().size)` (nothing under `--headless`);
+  `_sync_insets()` stands down once `layout()` has run. One `ConfirmationDialog` (`ask`),
+  `prompt_pending()`, `is_shipped(id)` (a file in `data/maps/` or an id on the game's own
+  `data/maps/maps.json` — never a user:// list, so a map just added to the list does not
+  start asking), `_save_into()` asks once per shipped id per session (`_asked`), `_write_now()`
+  does the write, `_ask_discard()` for New/Open, `_on_ask_yes/_on_ask_no` (Cancel: "nothing
+  was saved" / "the map was kept"), `_new_now()`. Keys: Ctrl+S, Ctrl+Shift+S, Ctrl+N, Ctrl+O
+  (`open_menu.show_popup()`), F5, all through the same functions, and `_text_focused()` keeps
+  them out of a focused LineEdit / TextEdit / SpinBox.
+- `scripts/map_editor/editor_view.gd`: `view_size` (0 = the real viewport), `_window()`,
+  `canvas_size()`; `_canvas()`/`_view_centre()` read them.
+- `scripts/map_editor/editor_panel.gd`: `problem_list` is now the new
+  `scripts/map_editor/problem_list.gd` (a VBox of autowrapped buttons keeping the ItemList's
+  `clear` / `add_item` / `item_count` / `get_item_text` / `select` / `item_selected`), and
+  the new `scripts/map_editor/minimap.gd` sits at the bottom of the column under a "Map"
+  heading; `refresh()` refreshes the minimap. New `.uid` files came from `--import`.
+- Green: `test_map_editor_ui` **637 passed, 0 failed** (520 + 117), `test_map_editor_play`
+  **93 passed, 0 failed**, `test_map_doc` **298 passed, 0 failed**; every run rc 0,
+  `SCRIPT ERROR` 0. Boot smoke `--headless --path . res://scenes/map_editor.tscn
+  --quit-after 120`: rc 0, `SCRIPT ERROR` 0. `git status --porcelain data/` empty.
+- Fixture moved (test-side, not an assertion): the UI layout section's camera expectations
+  now allow the axis the map is shorter than the canvas on (at 1268 x 1064 and 1920 x 1080
+  the 1024-px map is centred vertically, which is what the view has always done), and `test_shortcuts`'
+  Ctrl+N runs on a saved document (the F5 "save first" case moved after it, leaving the
+  document dirty on purpose for the focused-field check).
+- Commit `map editor: resizable window, save and discard prompts, shortcuts, minimap (stage 6)`.
+
+### Step 5: the end-to-end check green (done)
+- `test_map_editor_play` **93 passed, 0 failed** (52 + 41), rc 0, `SCRIPT ERROR` 0, with
+  sections j and k above; `data/maps/` md5-untouched (the suite's own snapshot).
+- Fixture note on section k: **the three played maps** (meadow, glacier_teeth,
+  ashfall_caldera) round-trip **byte for byte**; `greycrag_pass` does not and cannot — it is
+  a hand-laid-out fixture file (its caves and objects each sit on one line, 1035 bytes) and
+  the editor's writer re-formats it to 1765 bytes with the same values in the same key order,
+  which is what the check asserts for it. Changing either file was out of bounds for this
+  stage, so this is under Questions for Jamie.
+- Commit `map editor: the plan's Done when, end to end`.
+
+### Step 6: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `is_shipped()` made to `return false`, so the shipped-map prompt never
+  asks. `test_map_editor_ui` -> **rc 1**, 12 FAILs, the first of them
+  `FAIL: Save on the shipped meadow asks first ()`, `FAIL: Save on a shipped map asks ()`,
+  `FAIL: nothing is written while it waits`, `FAIL: Save as to a shipped id asks ()`
+  (the suite then wrote the files it should not have). Restored with `git checkout --`.
+- **Mutation 2**: `set_cave`'s dungeon branch back to only following an empty name
+  (`was_name == ""`), so a cave's dungeon name never follows. `test_map_doc` -> **rc 1**,
+  2 FAILs: `FAIL: the default name follows the dungeon (Hollow Crypt -> Hollow Crypt)` and
+  `FAIL: one redo sets both again` (296 passed, 2 failed). Restored with `git checkout --`.
+- After restoring: `git status --porcelain` shows nothing under `scripts/`, `test_map_doc`
+  **298 passed, 0 failed**, `test_map_editor_ui` **637 passed, 0 failed**, both rc 0,
+  `SCRIPT ERROR` 0.
+
+### Step 7: the screenshots and the README (done)
+- `tests/map_editor_shot.gd` (a real window, no `--headless`): the six stage 2/3/4 shots
+  re-taken at the current window (1268 x 1064), then two new ones —
+  `screenshots/map_editor_s6_full.png` (**1920 x 1080**, a `user://` fixture map whose two
+  problems are long sentences, the inspector scrolled to the bottom so the wrapped list and
+  the minimap are both in shot) and `screenshots/map_editor_s6_small.png` (**960 x 720**,
+  meadow at 1x with a cave picked). The 1920 x 1080 shot is taken borderless: with a title
+  bar Windows gave a 1920 x 1071 client area, and the brief asks for 1920 x 1080.
+- Run: rc 0, `SCRIPT ERROR` 0, every size printed as asked (1268x1064 x6, 1920x1080,
+  960x720). **All eight PNGs looked at**: the whole meadow sits between the palette and the
+  inspector at 1268, the problem line in `s4_problem` wraps over two gold lines with the
+  canvas area outlined on the minimap, `s6_full` shows the two wrapped problems and the
+  Overview minimap with nothing clipped, `s6_small` shows the bar's six buttons and the
+  status line ending inside 960 px with the inspector scrolling.
+- Two fixes the first shot run found: `Window` has no `resizable` property in 4.7 (the
+  assignment was a `SCRIPT ERROR` and left the window at its default size) — the app now
+  sets `unresizable = false` and `maximize_disabled = false`; the minimap keeps its 240 px
+  width (`SIZE_SHRINK_CENTER`) instead of stretching, and its heading is "Overview" (a
+  second "Map" heading in the same inspector read as a mistake).
+- `README.md`'s "Map editor" section: the shortcuts, the resizable window and minimum size,
+  wrapped problem lines and the minimap, and the two prompts.
+- Commit `map editor: stage 6 screenshots and the README shortcuts`.
+
+### Step 8: the seven suites and the boot smoke (done)
+Same `APPDATA=ck-qa/appdata/mapedit6`, one Godot process at a time, one suite at a time,
+each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0.
+
+| suite | count | baseline |
+|---|---|---|
+| `test_map_editor_ui` | **637 passed, 0 failed** | 520 |
+| `test_map_editor_play` | **93 passed, 0 failed** | 52 |
+| `test_map_doc` | **298 passed, 0 failed** | 214 |
+| `test_maps` | **42 passed, 0 failed** | 33 |
+| `test_start_screen` | **151 passed, 0 failed** | 151 |
+| `test_menu` | **60 passed, 0 failed** | 60 |
+| `test_scene` | **38 passed, 0 failed** | 38 |
+
+- Headless boot smoke `--headless --path . res://scenes/map_editor.tscn --quit-after 120`:
+  rc **0**, **0** `SCRIPT ERROR`.
+- `git status --porcelain data/` **empty** after all of them (the suites' own md5 snapshots
+  of `data/maps/` are in `test_map_editor_ui` and `test_map_editor_play` too).
+- The full gate was **not** run (the orchestrator runs it).
+
+### Decisions
+- **One `layout(size)`** in `editor_app.gd` places the bar strip, the palette, the
+  inspector (free of its anchors, `_place()`) and the save-as box, and hands the view its
+  `view_size` and insets; the view draws in that size instead of the real viewport, so the
+  suite can lay the editor out at any size in the 256 px headless window. `layout_reset()`
+  puts the headless window's own geometry back. Under `--headless` nothing is laid out at
+  start-up (the stage 2-5 fixtures click the canvas with no insets); a real window lays out
+  at `_ready`, on `size_changed` and at `WINDOW_SIZE` (1268 x 1064, `min_size` 960 x 720,
+  `unresizable` false, `maximize_disabled` false).
+- **`is_shipped()`** reads the game's own `data/maps/` (files and `maps.json`), never
+  `MapCatalog.dir` / `.index` — a map the editor saved into a `user://` folder, or one just
+  added to a `user://` list, is not a shipped map, and the play suite's own Save must not
+  start asking. The prompt is one `ConfirmationDialog` reused for both questions,
+  `prompt_pending()` says which; the "asked" mark is set only by an OK, so a Cancel asks
+  again next time.
+- **Save as to a shipped id defers the id change too**: on Cancel the document keeps its old
+  id and nothing is written (the id would otherwise change before the prompt was answered).
+- **The problems list** is a new `scripts/map_editor/problem_list.gd` (a VBox of
+  autowrapped buttons) keeping the ItemList's tiny API (`clear`, `add_item`, `item_count`,
+  `get_item_text`, `select`, `item_selected`), so the stage 4 checks and the panel's click
+  handler did not move; `ItemList` has no `autowrap_mode` in 4.7 (checked in the engine).
+- **The minimap** (`scripts/map_editor/minimap.gd`) draws the doc itself from the biome's
+  `minimap` colours (`MapCatalog.preview_image` reads by id through `MapCatalog.dir`, so it
+  cannot show an unsaved doc without pointing a static elsewhere; the brief allows drawing
+  from the doc instead). 5 px per tile (240 x 320), caves dark, objects brown, the Keep
+  white — the same colours `preview_image` uses. The visible canvas area is outlined and
+  follows the camera (`_process` compares the visible tiles); a click centres the view. It
+  sits under an "Overview" heading at the bottom of the scrolling inspector.
+- **Shortcuts** call `_on_save` / `_on_save_as` / `_on_new` / `open_menu.show_popup()` /
+  `_on_play`, so every prompt and refusal applies; `_text_focused()` keeps them (and the old
+  tool letters) out of a focused LineEdit / TextEdit / SpinBox.
+- `--import` added the two new scripts' `.uid` files.
+
+### Questions for Jamie
+1. **`greycrag_pass.json` cannot round-trip byte for byte.** It is a hand-laid-out fixture
+   (its caves and objects each on one line, 1035 bytes); the editor's writer produces the
+   same values in the same key order at 1765 bytes. The stage 6 brief asked for "every file
+   in `data/maps/` … byte for byte", which is impossible for that file without either
+   re-formatting `data/maps/greycrag_pass.json` (out of bounds: never write `data/maps/`) or
+   a formatting-preserving writer in `MapDoc` (out of bounds: only the dungeon-name rule).
+   The suite now checks the three played maps byte for byte and `greycrag_pass`'s values and
+   key order. Say if you want the fixture re-formatted (a data change) or the check left as
+   it is.
+2. **A way back from the game to the editor** and a **"Remove from New game list"** button
+   are still not built (your 2026-12-13 decision: not now). Play on a map not on the list is
+   still allowed.
+3. Nothing else in the brief needed your word: the layout numbers, the wording of the two
+   prompts, the minimap size and colours are mine and listed above.
+
+### Not verified
+- **Resizing by hand** (dragging the border, the maximise button): the layout is proven by
+  `layout(960x720 / 1268x1064 / 1920x1080)` in the headless suite and by the two screenshots
+  taken from a real 1920 x 1080 and a real 960 x 720 window; the `size_changed` handler is
+  code, not a drag. `unresizable`/`maximize_disabled` are set, not tried.
+- **The prompts clicked in a real window**: `ask` is a real `ConfirmationDialog` and its
+  OK/Cancel buttons were pressed in the headless suite (`get_ok_button().pressed.emit()`),
+  never with a mouse; the dialog's position on a multi-monitor desktop is untried.
+- **A real Save over a shipped map**: every check points `save_dir`/`MapCatalog` at `user://`
+  copies and `data/` is proven unchanged (`git status --porcelain data/` empty, md5
+  snapshots in two suites). The editor at its own `res://data/maps/` was not asked to
+  overwrite anything.
+- The **minimap's colours on every biome** were only checked on meadow (its ground, liquid,
+  cave, Keep); the other 11 biomes use the same code path and `data/biomes.json` keys.
+- The **Ctrl+O menu** is shown/hidden in headless; whether the native popup takes the click
+  where the mouse is, on a real window, was not tried.
+- The game itself, the web export and the site are untouched (no gameplay change).
+- The full gate, the merge and any deploy are the orchestrator's.

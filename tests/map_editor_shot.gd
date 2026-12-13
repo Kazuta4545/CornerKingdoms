@@ -9,7 +9,10 @@ extends SceneTree
 ## and one rock line through the same mouse / key path the suite drives, and the
 ## stage 4 pair: screenshots/map_editor_s4_cave.png (a cave picked, its numbers
 ## in the inspector) and map_editor_s4_problem.png (a lake over the Keep, that
-## problem clicked, the view on its tile).
+## problem clicked, the view on its tile). Stage 6 re-shoots all six with the
+## resizable window and adds screenshots/map_editor_s6_full.png (1920 x 1080: a
+## map with a wrapped problem and the minimap) and map_editor_s6_small.png
+## (960 x 720, the minimum window).
 
 const MEADOW_SHOT := "screenshots/map_editor_s2_meadow.png"
 const GLACIER_SHOT := "screenshots/map_editor_s2_glacier_x2.png"
@@ -17,6 +20,12 @@ const S3_BEFORE := "screenshots/map_editor_s3_before.png"
 const S3_AFTER := "screenshots/map_editor_s3_after.png"
 const S4_CAVE := "screenshots/map_editor_s4_cave.png"
 const S4_PROBLEM := "screenshots/map_editor_s4_problem.png"
+const S6_FULL := "screenshots/map_editor_s6_full.png"
+const S6_SMALL := "screenshots/map_editor_s6_small.png"
+## A user:// map whose two problems are long sentences (nothing is written into
+## data/maps/).
+const LONG_DIR := "user://screenshots/"
+const LONG_ID := "s6_long"
 
 var app: Node
 var view: Node
@@ -164,4 +173,64 @@ func _run() -> void:
 	print("problem: %s at %s (zoom %s, origin %s)" %
 		[str(app.doc.problems()), str(view.mark_tile), str(view.zoom), str(view.origin)])
 	await shot(S4_PROBLEM)
+
+	# --- stage 6: the resized window -----------------------------------------
+	# 1920 x 1080 on a map whose problems are long sentences, the inspector
+	# scrolled to the bottom so the minimap is in shot.
+	_write_long_fixture()
+	await size_window(Vector2i(1920, 1080), true)
+	app.open_map(LONG_ID, LONG_DIR)
+	view.set_zoom(1.0)
+	view.set_origin(Vector2.ZERO)
+	app.view.set_hover(Vector2i(24, 40))
+	if app.get("panel") != null:
+		app.panel.refresh()
+		app.panel.scroll.scroll_vertical = 99999
+	print("full: window %s viewport %s minimap %s outline %s problems %d" % [
+		str(DisplayServer.window_get_size()), str(view.get_viewport_rect().size),
+		str(app.panel.minimap.size), str(app.panel.minimap.visible_tiles()),
+		app.doc.problems().size()])
+	for _i in 3:
+		await process_frame
+	await shot(S6_FULL)
+
+	# 960 x 720, the minimum window, on meadow at 1x.
+	await size_window(Vector2i(960, 720))
+	app.open_map("meadow")
+	view.set_zoom(1.0)
+	view.set_origin(Vector2.ZERO)
+	app.select_cave(1)
+	if app.get("panel") != null:
+		app.panel.scroll.scroll_vertical = 0
+	print("small: window %s viewport %s palette %s panel %s insets %s/%s" % [
+		str(DisplayServer.window_get_size()), str(view.get_viewport_rect().size),
+		str(app.palette.size), str(app.panel.size), str(view.inset_left), str(view.inset_right)])
+	for _i in 3:
+		await process_frame
+	await shot(S6_SMALL)
 	quit(0)
+
+
+## Resize the real window and lay the editor out for it. `borderless` gives the
+## client area the whole size asked for (a title bar would eat 9 px of height).
+func size_window(s: Vector2i, borderless := false) -> void:
+	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, borderless)
+	DisplayServer.window_set_size(s)
+	app.layout(s)
+	for _i in 4:
+		await process_frame
+
+
+## A user:// map whose two problems are long sentences, so the inspector's list
+## has to wrap them.
+func _write_long_fixture() -> void:
+	DirAccess.make_dir_recursive_absolute(LONG_DIR)
+	var f := FileAccess.open(LONG_DIR + LONG_ID + ".json", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string('{"id":"s6_long","name":"Long Problems","biome":"meadow",'
+		+ '"start_camera_tile":[24,40],"water":[[50,70,4,4],[6,50,4,3]],"obstacles":[[6,46,10,1]],'
+		+ '"caves":[{"id":"one","name":"One","tile":[10,50],"waves":[3],'
+		+ '"spawn_radius":3,"leash_radius":7,"reward":{"gold":10},"dungeon":"crypt"}],'
+		+ '"objects":[]}')
+	f.close()

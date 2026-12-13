@@ -182,7 +182,156 @@ func _initialize() -> void:
 	check(st.size() == 2 and int(st[0]) == 24 and int(st[1]) == 40,
 		"the start is the doc's start (%s)" % str(st))
 	check(MapCatalog.pending_new == "", "the pending map was taken (it is empty again)")
-	await _end(maps_before, main)
+	main.queue_free()
+	current_scene = null
+	await frames(2)
+
+	print("--- j. the plan's Done when, end to end ---")
+	await test_done_when()
+
+	print("--- k. every shipped map still round-trips byte for byte ---")
+	test_round_trip()
+
+	await _end(maps_before)
+
+
+## The plan's "Done when", all through the app: New, a biome, a lake and a rock
+## line, three caves with their own waves and rewards, the start, no problems,
+## Save as a new name, Add to the New game list, Play — and the running game has
+## those three caves with those waves on those tiles.
+func test_done_when() -> void:
+	var a = load(SCENE).instantiate()
+	root.add_child(a)
+	current_scene = a
+	await frames(2)
+	a.save_dir = MAPS
+	click_control(a.new_button)
+	await frames(2)
+	check(a.doc.id() == "new_map" and not a.doc.dirty, "New gives a blank map (%s)" % a.doc.id())
+	# A biome, picked in the inspector.
+	var p = a.panel
+	var bi: int = MapDoc.biome_ids().find("tundra")
+	p.biome_option.select(bi)
+	p.biome_option.item_selected.emit(bi)
+	await frames(2)
+	check(a.doc.biome() == "tundra", "the biome is picked (%s)" % a.doc.biome())
+	# A lake and a rock line, through the canvas' own requests.
+	a._on_paint_requested("water", Rect2i(6, 50, 4, 3))
+	a._on_paint_requested("rock", Rect2i(6, 46, 10, 1))
+	await frames(1)
+	check(a.doc.is_water(Vector2i(6, 50)) and a.doc.is_water(Vector2i(9, 52)),
+		"the lake is painted")
+	check(a.doc.is_obstacle(Vector2i(6, 46)) and a.doc.is_obstacle(Vector2i(15, 46)),
+		"and the rock line")
+	# Three caves, each given its own waves and rewards in the inspector.
+	var tiles := [Vector2i(8, 44), Vector2i(24, 44), Vector2i(40, 44)]
+	for t in tiles:
+		a._on_place_requested("cave", t)
+	await frames(2)
+	check(a.doc.caves().size() == 3, "three caves are placed (%d)" % a.doc.caves().size())
+	var waves := ["3, 4", "5, 6, 7", "8"]
+	var golds := [20, 35, 50]
+	for i in 3:
+		a.select_cave(i)
+		await frames(1)
+		await commit_line(p.waves_input, waves[i])
+		p.reward_spins["gold"].value = golds[i]
+		await frames(2)
+		check(a.doc.caves()[i]["waves"] == Array(waves[i].split(", ")).map(func(s: String) -> int: return int(s)),
+			"cave %d's own waves are in the document (%s)" % [i, str(a.doc.caves()[i]["waves"])])
+		check(int(a.doc.caves()[i]["reward"].get("gold", -1)) == golds[i],
+			"and its own gold reward (%d)" % int(a.doc.caves()[i]["reward"].get("gold", -1)))
+	# The start, no problems, Save as a new name.
+	a._on_place_requested("start", Vector2i(24, 40))
+	await frames(1)
+	check(a.doc.start_tile() == Vector2i(24, 40), "the start is set (%s)" % str(a.doc.start_tile()))
+	check(a.doc.problems().is_empty(), "no problems in the list (%s)" % str(a.doc.problems()))
+	check("problems: 0" in a.status.text, "and the status line says 0 (%s)" % a.status.text)
+	click_control(a.save_as_button)
+	await frames(2)
+	check(a.save_as_box.visible, "Save as asks for the id")
+	a.save_as_input.text = "test_three"
+	a.save_as_input.text_submitted.emit("test_three")
+	await frames(2)
+	check(FileAccess.file_exists(MAPS + "test_three.json"), "Save as writes it into the map folder")
+	check(a.doc.id() == "test_three" and not a.doc.dirty, "and the document is that map, saved")
+	# Add to the New game list.
+	await _press(a.add_list_button)
+	check(a.status.text.contains("added to the New game list"),
+		"Add puts it on the list (%s)" % a.status.text)
+	check(MapDoc.list_ids(INDEX).has("test_three"), "the list names it (%s)" % str(MapDoc.list_ids(INDEX)))
+	# Play it: the real game, on those caves with those waves.
+	await _press(a.play_button)
+	await frames(4)
+	var main = current_scene
+	check(main != null and main != a, "Play leaves the editor")
+	var where := str(main.scene_file_path) if main != null else "no scene"
+	check(main != null and where.ends_with("scenes/main.tscn"),
+		"and starts the real game (%s)" % where)
+	if main == null or main == a:
+		return
+	check(str(main.map_id) == "test_three", "on the map the editor wrote (%s)" % str(main.map_id))
+	check(main.caves != null and main.caves.caves.size() == 3,
+		"with the three caves (%d)" % (main.caves.caves.size() if main.caves != null else -1))
+	var at := []
+	for c in main.caves.caves:
+		at.append([c.tile.x, c.tile.y])
+	var want_at := []
+	for t in tiles:
+		want_at.append([t.x, t.y])
+	var sorted_at: Array = at.duplicate()
+	sorted_at.sort()
+	var sorted_want: Array = want_at.duplicate()
+	sorted_want.sort()
+	check(sorted_at == sorted_want, "at the doc's three tiles (%s)" % str(sorted_at))
+	var by_tile := {}
+	for i in main.caves.caves.size():
+		by_tile[str(at[i])] = [main.caves.caves[i].waves, int(main.caves.caves[i].reward.get("gold", 0))]
+	for i in tiles.size():
+		var key := str([tiles[i].x, tiles[i].y])
+		var want_w: Array = Array(waves[i].split(", ")).map(func(s: String) -> int: return int(s))
+		check(by_tile.has(key) and by_tile[key][0] == want_w and by_tile[key][1] == golds[i],
+			"the cave at %s has its own waves %s and %d gold (got %s)" %
+			[key, str(want_w), golds[i], str(by_tile.get(key, "no cave"))])
+	check(str(main.map_data.get("biome", "")) == "tundra",
+		"and the map is the tundra one (%s)" % str(main.map_data.get("biome", "")))
+	main.queue_free()
+	current_scene = null
+	await frames(2)
+
+
+## Every file in data/maps/ opened and saved through MapDoc is the shipped file,
+## byte for byte — except `greycrag_pass`, which is a hand-laid-out fixture (its
+## caves and objects each sit on one line) that any JSON writer re-formats: its
+## data and key order are checked instead. (Question for Jamie, see PROGRESS.)
+func test_round_trip() -> void:
+	var dir := "res://data/maps/"
+	var played := ["ashfall_caldera", "glacier_teeth", "meadow"]
+	var checked := 0
+	for f in DirAccess.get_files_at(dir):
+		if not f.ends_with(".json") or f == "maps.json":
+			continue
+		var id := f.trim_suffix(".json")
+		var doc := MapDoc.open(id)
+		check(doc != null, "%s opens" % id)
+		if doc == null:
+			continue
+		var err := doc.save(MAPS + "round_trip/")
+		check(err == "", "%s saves into user:// (%s)" % [id, err])
+		var shipped := FileAccess.get_file_as_string(dir + f)
+		var ours := FileAccess.get_file_as_string(MAPS + "round_trip/" + f)
+		if played.has(id):
+			check(ours == shipped, "%s is the shipped file byte for byte (%d vs %d bytes)" %
+				[id, ours.length(), shipped.length()])
+			checked += 1
+		else:
+			var a = JSON.parse_string(shipped)
+			var b = JSON.parse_string(ours)
+			check(b is Dictionary and a is Dictionary and b == a
+				and str(b.keys()) == str(a.keys()),
+				"%s keeps every value in the file's key order (%d vs %d bytes, re-formatted)" %
+				[id, ours.length(), shipped.length()])
+	check(checked == 3, "the three played maps round-trip byte for byte (%d)" % checked)
 
 
 ## Every static this suite changed goes back, then the counts.
@@ -205,6 +354,13 @@ func _end(maps_before: Dictionary, main = null) -> void:
 ## Press a bar button the way a click does, then let the window catch up.
 func _press(b: Button) -> void:
 	b.pressed.emit()
+	await frames(2)
+
+
+## Commit `text` into a LineEdit the way Enter does.
+func commit_line(le: LineEdit, text: String) -> void:
+	le.text = text
+	le.text_submitted.emit(text)
 	await frames(2)
 
 
