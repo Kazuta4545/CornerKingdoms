@@ -236,7 +236,7 @@ func _build_problems() -> void:
 
 ## The small picture of the whole map at the bottom of the inspector (stage 6).
 func _build_minimap() -> void:
-	_heading("Map")
+	_heading("Overview")
 	minimap = MinimapScript.new()
 	minimap.name = "Minimap"
 	col.add_child(minimap)

@@ -33,6 +33,7 @@ var _seen := Rect2i()
 func _ready() -> void:
 	name = "Minimap"
 	custom_minimum_size = Vector2(MapDoc.W * SCALE, MapDoc.H * SCALE)
+	size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	focus_mode = Control.FOCUS_NONE
 

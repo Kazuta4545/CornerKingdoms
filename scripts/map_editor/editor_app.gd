@@ -112,7 +112,8 @@ func _size_window() -> void:
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	win.borderless = false
 	win.always_on_top = false
-	win.resizable = true
+	win.unresizable = false
+	win.maximize_disabled = false
 	win.min_size = MIN_SIZE
 	DisplayServer.window_set_size(WINDOW_SIZE)
 	layout(WINDOW_SIZE)

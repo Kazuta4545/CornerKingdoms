@@ -7998,3 +7998,26 @@ screenshots and the plan's "Done when" end to end. The player's game does not ch
 - After restoring: `git status --porcelain` shows nothing under `scripts/`, `test_map_doc`
   **298 passed, 0 failed**, `test_map_editor_ui` **637 passed, 0 failed**, both rc 0,
   `SCRIPT ERROR` 0.
+
+### Step 7: the screenshots and the README (done)
+- `tests/map_editor_shot.gd` (a real window, no `--headless`): the six stage 2/3/4 shots
+  re-taken at the current window (1268 x 1064), then two new ones —
+  `screenshots/map_editor_s6_full.png` (**1920 x 1080**, a `user://` fixture map whose two
+  problems are long sentences, the inspector scrolled to the bottom so the wrapped list and
+  the minimap are both in shot) and `screenshots/map_editor_s6_small.png` (**960 x 720**,
+  meadow at 1x with a cave picked). The 1920 x 1080 shot is taken borderless: with a title
+  bar Windows gave a 1920 x 1071 client area, and the brief asks for 1920 x 1080.
+- Run: rc 0, `SCRIPT ERROR` 0, every size printed as asked (1268x1064 x6, 1920x1080,
+  960x720). **All eight PNGs looked at**: the whole meadow sits between the palette and the
+  inspector at 1268, the problem line in `s4_problem` wraps over two gold lines with the
+  canvas area outlined on the minimap, `s6_full` shows the two wrapped problems and the
+  Overview minimap with nothing clipped, `s6_small` shows the bar's six buttons and the
+  status line ending inside 960 px with the inspector scrolling.
+- Two fixes the first shot run found: `Window` has no `resizable` property in 4.7 (the
+  assignment was a `SCRIPT ERROR` and left the window at its default size) — the app now
+  sets `unresizable = false` and `maximize_disabled = false`; the minimap keeps its 240 px
+  width (`SIZE_SHRINK_CENTER`) instead of stretching, and its heading is "Overview" (a
+  second "Map" heading in the same inspector read as a mistake).
+- `README.md`'s "Map editor" section: the shortcuts, the resizable window and minimum size,
+  wrapped problem lines and the minimap, and the two prompts.
+- Commit `map editor: stage 6 screenshots and the README shortcuts`.

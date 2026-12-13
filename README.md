@@ -79,10 +79,19 @@ page in the game's start screen.
   paint a rectangle; click to place a cave, an object or the start.
 - **Look around:** `1` / `2` / `3` zoom, `-` / `=` step it, arrow keys or a middle drag
   pan the map. `Ctrl+Z` undo, `Ctrl+Y` redo.
+- **Shortcuts:** `Ctrl+S` Save, `Ctrl+Shift+S` Save as, `Ctrl+N` New, `Ctrl+O` the Open
+  menu, `F5` Play — the same as the bar buttons. None of them acts while a text field has
+  the keyboard.
+- **The window** can be dragged bigger or maximised; it never goes under 960 x 720. The
+  palette stays on the left, the inspector 300 px on the right (it scrolls), and the canvas
+  takes the rest.
 - **Inspector (right side):** the map's id, name, info and biome; the selected cave's
-  waves, radii, rewards and dungeon; the objects list; and the problems list — click a
-  problem to jump to its tile.
-- **Save / Save as:** writes `data\maps\<id>.json` (Save as asks for a new id).
+  waves, radii, rewards and dungeon; the objects list; the problems list (each problem
+  wraps over several lines) — click a problem to jump to its tile — and a small picture of
+  the whole map at the bottom: click it to go to that part of the map.
+- **Save / Save as:** writes `data\maps\<id>.json` (Save as asks for a new id). Saving over
+  one of the game's own maps asks once: "Overwrite the shipped map '…'?". New and Open ask
+  "Discard unsaved changes?" first if the map has unsaved changes.
 - **Play:** starts the real game on the map as saved. A map must have no problems, no
   unsaved changes, and be saved in the game's map folder before Play will run it.
 - **Add to New game list:** puts the saved map on the start screen's New game page
