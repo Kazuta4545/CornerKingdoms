@@ -46,7 +46,7 @@ validates against the game's own data files:
 | 1 | **The document** (done 2026-12-09): load/save/edit/undo/validate in memory, no window | `scripts/map_editor/map_doc.gd` | `tests/test_map_doc.gd` |
 | 2 | The window opens: scene, canvas at 1x-3x, pan, grid, real tiles, the bar, Open/Save wired | `scenes/map_editor.tscn`, `scripts/map_editor/editor_app.gd`, `editor_view.gd` | `tests/test_map_editor_ui.gd` — **done 2026-12-13** (104 checks) |
 | 3 | Painting: drag a rect of water/rock, erase, cave/object/start placement via the palette | `editor_app.gd`, `editor_view.gd` | same file, paint section — **done 2026-12-13** (267 checks; MapDoc `paint_terrain`, `erase_rect`) |
-| 4 | The inspector: cave numbers, objects list, map meta, the problems list jumps to its tile | `editor_panel.gd` | same file, inspector section |
+| 4 | The inspector: cave numbers, objects list, map meta, the problems list jumps to its tile | `editor_panel.gd` | same file, inspector section — **done 2026-12-13** (496 checks; MapDoc `problem_list`; window 1268 x 1064) |
 | 5 | Ship it to the game: Play, Add to New game list, `tools/edit_maps.sh`, README | `editor_app.gd`, `tools/edit_maps.sh`, `README.md` | same file, play section |
 | 6 | Polish + proof: shortcuts, undo depth, minimap, screenshots, PROGRESS, docs | — | all of the above + `test_map_doc` |
 

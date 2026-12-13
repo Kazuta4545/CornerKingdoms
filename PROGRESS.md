@@ -6896,7 +6896,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
 | 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
-| 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | running (tab c2, pid 15160, from 09:56) | - | - |
+| 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7563,3 +7563,22 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
   scene is not in the web export, and nothing was exported or deployed.
 - The counts are from this worktree only; the full gate, the merge and any deploy are the
   orchestrator's.
+
+### Job 6 review: map editor stage 4 (Claude, 2026-12-13)
+
+5 commits `b0ba58b`..`39d050e`, inside the brief's file list (+ Godot's `editor_panel.gd.uid`).
+Diff read: `problem_list()` returns `{text, tile, field}` and `problems()` is its texts, every
+string and its order unchanged (checked line by line); nothing but MapDoc writes `doc.data`
+(no `.data[` / `_snap` outside it). Removed test lines: the stage 3 "a Cave click on a cave is
+refused, status says so" pair, replaced as the brief asked (the click now selects the cave;
+"opened no undo step" kept, a selection check added), and one shot-script comment. Red first
+(MapDoc 163/0 with 7 SCRIPT ERRORs; UI 263/5 + a SCRIPT ERROR), both mutations bite (469/12,
+478/4). My reruns (APPDATA review): `test_map_editor_ui` **496/0**, `test_map_doc` **199/0**,
+`test_maps` 33/0, boot smoke rc 0, no SCRIPT ERROR — same as Hermes. `map_editor_s4_cave.png`
+looked at: 'den' picked with its waves 3,4,5, radii 3/7, rewards 20/0/40/30, "No problems";
+the empty Objects list is right (meadow has no objects; glacier's 3 are checked line by line).
+Gate on `f227d16`: **98 suites, 7,579 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
+
+Hermes's questions (cosmetic, for stage 6, not blocking): long problems clip with "..." in
+the 300 px list (wrap / tooltip?); changing a cave's dungeon keeps its old dungeon_name
+(MapDoc fills it only when empty); re-shoot the stage 2/3 screenshots at the new width?
