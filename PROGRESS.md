@@ -8384,7 +8384,8 @@ SCRIPT ERROR, no fixture change: `test_window_ui` **183/0**, `test_window_mode` 
 `test_wolf_unit` **338/0**. (The last eight are every other suite that preloads a script this
 stage changed - grep of `tests/` for `hud.gd`, `research_panel.gd`, `people_panel.gd`,
 `den_panel.gd`, `tutorial.gd`, `achievements.gd`, `desire_banner.gd`.) `test_achievements` and
-`test_people_panel` unchanged: no fixture moved.
+`test_people_panel` unchanged: no fixture moved. Also run for the same reason:
+`test_phone_hint` **5/0** (the hint banner), `test_shop` **65/0** (the toolbar row).
 
 Questions for Jamie:
 - None for this stage. (Ideas that would GROW on a big canvas - a bigger minimap, a wider
