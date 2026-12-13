@@ -7984,3 +7984,17 @@ screenshots and the plan's "Done when" end to end. The player's game does not ch
   which is what the check asserts for it. Changing either file was out of bounds for this
   stage, so this is under Questions for Jamie.
 - Commit `map editor: the plan's Done when, end to end`.
+
+### Step 6: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `is_shipped()` made to `return false`, so the shipped-map prompt never
+  asks. `test_map_editor_ui` -> **rc 1**, 12 FAILs, the first of them
+  `FAIL: Save on the shipped meadow asks first ()`, `FAIL: Save on a shipped map asks ()`,
+  `FAIL: nothing is written while it waits`, `FAIL: Save as to a shipped id asks ()`
+  (the suite then wrote the files it should not have). Restored with `git checkout --`.
+- **Mutation 2**: `set_cave`'s dungeon branch back to only following an empty name
+  (`was_name == ""`), so a cave's dungeon name never follows. `test_map_doc` -> **rc 1**,
+  2 FAILs: `FAIL: the default name follows the dungeon (Hollow Crypt -> Hollow Crypt)` and
+  `FAIL: one redo sets both again` (296 passed, 2 failed). Restored with `git checkout --`.
+- After restoring: `git status --porcelain` shows nothing under `scripts/`, `test_map_doc`
+  **298 passed, 0 failed**, `test_map_editor_ui` **637 passed, 0 failed**, both rc 0,
+  `SCRIPT ERROR` 0.
