@@ -43,6 +43,7 @@ func _initialize() -> void:
 	await _test_crew_no_double_pay()
 	await _test_crew_market_faster()
 	await _test_crew_save()
+	await _test_pace()
 	await _test_off_by_default()
 	m.queue_free()
 	await frames(2)
@@ -760,6 +761,112 @@ func _test_crew_save() -> void:
 		"in all 30 Wood for two Houses, nothing lost or doubled (%.1f)" % (wood0 - fresh.economy.resources.get_amount("wood")))
 	fresh.queue_free()
 	await frames(2)
+
+
+# --- Part 13: the pace (how long one builder takes) -------------------------
+
+## What one builder takes (game seconds) from placing a site to the building
+## standing, in THIS rig: a fresh town, a Storehouse on the first free 2x2 spot
+## by the Keep, the type's site 6 tiles off it with a walkable way, one builder,
+## plenty of stock. Measured 2026-12-13; the numbers are deterministic (a manual
+## tick clock, no frames), and tests/probe_build_times.gd printed the same shape
+## on its own rig (33.7 / 91.8 / 297.0 s) -- it places the Storehouse at another
+## spot and the site nearer the Keep, so a shorter first walk, 17 s less on a
+## House. Nothing else reads either set, so a builder's pace could drift (a
+## slower walk, a smaller load, a second trip per site) and no check would say
+## so. That is what this part is for: a deliberate pacing change updates the
+## table, an accident fails here.
+const PACE := {"house": 50.6, "market": 130.1, "monument": 452.5}
+## Every build above may move by this share before the pace has really changed.
+const PACE_TOLERANCE := 0.15
+## builders.gd WALK_SPEED (px per second on grass): the walking half of the pace.
+const PACE_WALK_SPEED := 18.0
+
+
+func _test_pace() -> void:
+	print("the pace: one builder's build times stay where they were measured")
+	check(absf(float(builder().WALK_SPEED) - PACE_WALK_SPEED) < 0.001,
+		"the builder still walks at %.0f px/s on grass (%.1f)" % [PACE_WALK_SPEED, builder().WALK_SPEED])
+	for type_id in ["house", "market", "monument"]:
+		await _measure_pace(str(type_id))
+
+
+## A fresh town with a Storehouse, a `type_id` site 6 tiles off and one builder;
+## checks the trips it took, that it was never faster than the work it holds,
+## that the walking half took as long as the ground it covered, and that the
+## whole build lands near the measured time.
+func _measure_pace(type_id: String) -> void:
+	var old := await new_town()
+	var c = construction()
+	var j := jobs()
+	j.pool = 1
+	m.economy.impress_lock = Callable()   # the Monument asks for impressiveness: measure it anyway
+	var t: Dictionary = m.catalog.get_type(type_id)
+	var st_at := spot(Vector2i(2, 2))
+	var st_id := build("storehouse", st_at)
+	check(st_id != 0, "(set-up) a Storehouse stands for the %s" % type_id)
+	var site_at := Vector2i(-1, -1)
+	var dist := 0
+	for want in [6, 5, 7, 4, 3]:
+		for dy in range(-want, want + 1):
+			for dx in range(-want, want + 1):
+				if maxi(absi(dx), absi(dy)) != want:
+					continue
+				var cand := st_at + Vector2i(dx, dy)
+				if not m.model.can_place(cand, t.size):
+					continue
+				if place(type_id, cand) != "":
+					continue
+				var id: int = m.model.building_at(cand)
+				var one: Array[int] = [st_id]
+				if not m.view.carriers.route_for(id, one).is_empty():
+					site_at = cand
+					dist = want
+					break
+			if site_at != Vector2i(-1, -1):
+				break
+		if site_at != Vector2i(-1, -1):
+			break
+	check(site_at != Vector2i(-1, -1), "a %s site %d tiles off, with a way to it" % [type_id, dist])
+	if site_at == Vector2i(-1, -1):
+		await drop(old)
+		return
+	var b := builder()
+	var trips := 0
+	var prev := ""
+	var t0 := 0.0
+	var done := false
+	while t0 < 1200.0 and not done:
+		m.town.tick(1.0 / 60.0)
+		t0 += 1.0 / 60.0
+		if b.state != prev:
+			if b.state == "to_depot":
+				trips += 1
+			prev = b.state
+		var bid: int = m.model.building_at(site_at)
+		done = bid != 0 and str(m.model.get_building(bid).type) == type_id
+	check(done, "the %s goes up (%.1f s)" % [type_id, t0])
+	# The trips follow from the cost and one load: 15 Wood is 2 trips of 10 + 5.
+	var want_trips := 0
+	var load: int = c.builder_load()
+	for r in t.get("cost", {}):
+		want_trips += ceili(float(t.cost[r]) / float(load))
+	check(trips == want_trips, "it took the %d trips its cost needs (%d)" % [want_trips, trips])
+	# Never faster than the work itself: the site cannot advance while it walks.
+	var work: float = c.seconds_for(t)
+	check(t0 >= work, "no faster than the %.1f s of work inside it (%.1f s)" % [work, t0])
+	# The walking half is exactly the ground covered at the builder's speed: one
+	# tick's remainder can be lost at each arrival, and there are 2 per trip + 1.
+	var legs := trips * 2 + 1
+	var walked_s: float = float(b.walked) / PACE_WALK_SPEED
+	var slack := float(legs) / 60.0 + 0.1
+	check(absf((t0 - work) - walked_s) <= slack,
+		"the walking half is the ground it covered (%.2f s of walk for %.1f px, %.2f s)"
+		% [walked_s, float(b.walked), t0 - work])
+	var base: float = float(PACE[type_id])
+	check(absf(t0 - base) <= base * PACE_TOLERANCE,
+		"about %.1f s, as measured, within %d%% (%.1f s)"
+		% [base, int(PACE_TOLERANCE * 100.0), t0])
 	await drop(old)
 
 
