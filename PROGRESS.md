@@ -6943,3 +6943,116 @@ Review branch `review-1213` (worktree `ck_night`): `night-rebase` (`eef200a`) + 
 section, CLAUDE.md "What is open", both plans' tables ticked). Every merge conflicted only
 in PROGRESS.md (appended sections), resolved by keeping both in merge order. Full gate on
 this tree: `ck-qa/logs/orch-1213-review/` (running).
+
+## Map editor stage 3: painting (2026-12-13, Hermes/DeepSeek, branch `map-editor-3`)
+
+Goal (docs/MAP_EDITOR_PLAN.md stage 3): a palette (Water / Rock / Erase / Cave /
+Object / Start), a left-drag paints a rect of water or rock or erases what is in the
+rect, a left-click drops a cave / an object / the start. Every edit goes through
+MapDoc, so Ctrl+Z / Ctrl+Y take it back and redo it and the status line's problem count
+follows. Keys: W R E C O S (1/2/3 stay zoom from stage 2). The player's game does not
+change.
+
+### Step 1: import and baseline (done)
+- Import: `--headless --path . --import`, rc 0.
+- Baselines, each alone with `APPDATA=ck-qa/appdata/mapedit3`:
+  `test_map_editor_ui` **104 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_map_doc` **123 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: step 2, the two new MapDoc methods, test first.
+
+### Step 2: MapDoc `paint_terrain` and `erase_rect` (done; seen red first)
+- `tests/test_map_doc.gd`: two new functions, `test_paint_terrain` (a rock band
+  `[20,30,6,2]` cut by a lake over its left half -> `obstacles == [[23,30,3,2]]`, rock
+  over water clears it, clipped `[44,60,10,10]` -> `[44,60,4,4]`, one `undo()` restores
+  the exact `to_json()`, a `redo()` repaints, refused kind / off-map rect leave
+  `can_undo()` false) and `test_erase_rect` (one rect takes a lake, a rock line, a cave
+  inside it and an object inside it in ONE step, the cave and object outside it stay,
+  one `undo()` restores the exact text; an empty rect and an off-map rect return false
+  and open no undo step; a rect over part of a lake takes that part only, one undo
+  restores it).
+- Red, seen: **125 passed, 0 failed**, rc 0, but TWO `SCRIPT ERROR` lines (so the rest
+  of each function never ran):
+  `SCRIPT ERROR: Invalid call. Nonexistent function 'paint_terrain' in base 'RefCounted (MapDoc)'.`
+  at `test_map_doc.gd:99` and at `:132` (`erase_rect`'s setup calls it too).
+- `scripts/map_editor/map_doc.gd`: `paint_terrain(kind, rect)` (clip, `_snap()` once,
+  append the rect to its kind, `_subtract` it from the other) and `erase_rect(rect)`
+  (clip, compute the two rect lists and the kept caves/objects, return false without
+  `_snap()` when nothing would go, else `_snap()` and write all four lists). Plus one
+  private helper `_in_rect(r, t)`. `paint_rect` untouched.
+- Green: `test_map_doc` **159 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (123 + 36 new).
+- Commit `7910801 map editor: MapDoc paint_terrain and erase_rect, one undo step each`.
+- Next: step 3, the "paint" part of `test_map_editor_ui.gd`, written first.
+
+### Step 3: the "paint" part of `test_map_editor_ui.gd`, written first (done; seen red)
+- New checks h-n, ~150 of them, driving the real nodes through `root.push_input`:
+  the palette's six buttons and the W/R/E/C/O/S keys, the object type row (the
+  game's four ids, one lit, O cycles, a button picks one), a press-move-release
+  over exactly the dragged tiles (+ its border, + one new rect in the document),
+  the drag preview (rect and warning), rock and rock-over-water, a drag off the
+  map edge clipped, Erase over water / rock / an object / a cave, Cave / Object
+  (each of the 4 types) / Start clicks, three refusals (cave on water, object on
+  water, the Keep on water) with `can_undo()` unchanged and the reason in the
+  status, Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z, the same at 2x, `TerrainView` still the
+  same node and the camera still, the grid equal to the doc on every tile, a
+  lake/rock overlap file in `user://` opened through the app showing "rock", and
+  the problem count following a lake on the Keep and its undo.
+- Helpers added to the suite: `aim(tile, at)`, `tile_point(t)`, `drag(from, to)`,
+  `ctrl_key(k, shift)`, `grid_bad()`, `_write(path, text)`. `aim` pans so the
+  tile sits at window (176, 120): inside the 256 x 256 headless window and clear
+  of the bar (bottom y 35) and the palette (x 4-92).
+- Red, seen: **135 passed, 14 failed**, rc 1, first lines:
+  `SCRIPT ERROR: Invalid access to property or key 'tool_buttons' on a base object of type 'Node (editor_app.gd)'.`
+  (h), `SCRIPT ERROR: Invalid access to property or key 'dragging' on a base object of type 'Node2D (EditorView)'.`
+  (i), `SCRIPT ERROR: Invalid access to property or key 'redraws' on a base object of type 'Node2D (Overlay)'.`
+  (k), `FAIL: an object is on the map to erase`, `FAIL: the status line says why (res://data/maps/meadow.json    problems: 0  tile 12,10)`.
+  Two parse errors on the way (`Cannot infer the type of "first" / "json_before"`:
+  `:=` on an untyped `app.*` property, so those are typed) and one duplicated
+  `var origin_before`, fixed before the red run above.
+- Next: step 4, the palette, the tools, the preview, the edits.
+
+### Step 4: the palette, the tools and the edits (done; the suite is green)
+- `scripts/map_editor/editor_app.gd`: `TOOLS`/`TOOL_TEXT`, a `VBoxContainer`
+  palette on the bar's CanvasLayer at (4, 40) — six `toggle_mode` buttons, focus
+  none, one lit (`set_pressed_no_signal`), the object types in an `HBoxContainer`
+  under them shown only with Object (font size 10). `select_tool` (cycles the
+  object type when O comes with Object already chosen) and `select_object_type`;
+  `_size_palette()` (a VBox only takes its children's size when told to).
+  `_unhandled_input`: W/R/E/C/O/S, Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo.
+  `undo`/`redo`/`_after_change` call `view.refresh()` and never move the camera.
+  `_on_paint_requested` (water / rock / erase through `paint_terrain` /
+  `erase_rect`) and `_on_place_requested` (cave / object / start), each refusal
+  naming its reason (`_why_not_cave`, `_why_not_object`, `_why_not_start`).
+  `open_map(id, from_dir := MapDoc.DIR)` so a fixture in `user://` opens through
+  the same path. Status line is now
+  `<path>  <*>  problems: N  tool: <tool[ type]>  tile x,y  <reason>`.
+- `scripts/map_editor/editor_view.gd`: `tool` / `object_type` / `drag_rect` /
+  `drag_valid` / `dragging`, signals `paint_requested` / `place_requested`, a
+  `preview` overlay (green4 `7fa645` for a plain paint, gold2 `e6bf3e` when the
+  rect covers a cave, an object or the Keep: still painted, the problems list
+  says so), `_on_left` (press starts a rect or places at once; the release
+  reports the rect between the press and the release tile, unbounded so MapDoc
+  clips it), `tile_unclamped`, `cancel_drag`, `refresh()` (only the tiles that
+  differ, then the markers again), and the rock-first order in `_rebuild` (and
+  in `refresh`). `Overlay` gained a `redraws` counter (the tests' "the markers
+  moved").
+- Two layout facts found by measuring, not guessing (a temporary print of the
+  rects): the headless window is 256 x 256, the bar strip is y 0-35, and a
+  VERTICAL type list put the last three buttons below y 256 where a click cannot
+  land — hence the type row is horizontal. The suite's stage 2 hover probes
+  ((24, 40) and (48, 48)) also sat under the new palette; they moved to
+  (200, 40) -> tile 12,2 and (200, 100) -> tile 4,2 (same assertions, new point).
+- `glacier_teeth` really has a tile in both the water and the obstacles: **(12,32)**
+  (checked with a script over the four files; meadow, ashfall_caldera and
+  greycrag_pass have none). Stage 2's note "no shipped map has such a tile" was
+  wrong, and its check b compared the canvas to a water-first rule. That loop now
+  uses the game's own rule (rock first) — the assertion ("every tile matches the
+  doc") is unchanged, its expected value is the game's.
+- One test fixture moved: a cave was placed on (12,20), which is inside meadow's
+  lake `[12,17,4,5]`; it is now (12,25), and the erase / preview checks use
+  meadow's own caves at (38,4) and (22,5) because (6,4) sits under the palette.
+- Green: `test_map_editor_ui` **267 passed, 0 failed**, rc 0, no `SCRIPT ERROR`
+  (104 at the stage 2 baseline + 163 new). Headless boot smoke
+  `--headless --path . res://scenes/map_editor.tscn --quit-after 120`: **rc 0**,
+  nothing printed after the banner.
+- Commit `map editor: paint water, rock, caves, objects and the start (stage 3)`.
+- Next: step 5, the two mutation checks.
