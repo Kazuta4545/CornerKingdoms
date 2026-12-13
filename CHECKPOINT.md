@@ -17,7 +17,14 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   opens a window drawing a map with the game's tiles, New / Open / Save / Save as, zoom
   1x-3x, pan, grid, hover tile. New suite `test_map_editor_ui` (104 checks). Not in the game.
 - Workers and launch commands, the local model's calibration (summaries only) and the job
-  table: PROGRESS. The gate, the push and the deploy: below in this section once done.
+  table: PROGRESS.
+- **Gate** on `aa75a5a`: **98 suites, 7,111 passed, 0 failed**, no `SCRIPT ERROR`, rc 0
+  (`ck-qa/logs/orch-1213-review`).
+- **Live web build** (2026-12-13): game `aa75a5a`, pck **1,743,620 B**, sha256
+  `9bdcbcd811623a4e695629049198fba236a115920aefb05254168a7cdbc88701`, site `429385e`; the
+  **served** file matched size and sha256. Not played in a browser.
+- Running: map editor stage 3 (Hermes, `map-editor-3`). Open for Jamie: the pacing cave,
+  and whether a captured camp piece should refund half its cost (it does, like any building).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 

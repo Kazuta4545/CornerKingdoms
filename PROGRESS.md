@@ -6891,8 +6891,10 @@ the two jobs below, under one gate on the exact tree pushed.
 
 | # | job | worker | brief | worktree | branch | state | gate log | landed |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | reviewed, merged into `review-1213` (exited 08:54) | `ck-qa/logs/orch-1213-review` | see "Landing" |
-| 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | reviewed, merged into `review-1213` (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` | see "Landing" |
+| 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | **landed** (exited 08:54) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `985e18b`), live |
+| 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
+| 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | running (tab c2, from ~09:06) | - | - |
+| L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
 Decisions for job 1 (in the brief): ownership follows the camp's state (a piece is the
 camp's only while the camp is living; `wall_at` / `camp_of_cell` skip won and lost
@@ -6942,4 +6944,18 @@ Review branch `review-1213` (worktree `ck_night`): `night-rebase` (`eef200a`) + 
 `map-editor-2` + merge `settlements-5` + merge `orch-1213`, then docs (CHECKPOINT top
 section, CLAUDE.md "What is open", both plans' tables ticked). Every merge conflicted only
 in PROGRESS.md (appended sections), resolved by keeping both in merge order. Full gate on
-this tree: `ck-qa/logs/orch-1213-review/` (running).
+this tree: `ck-qa/logs/orch-1213-review/`: **98 suites, 7,111 passed, 0 failed, SCRIPT_ERROR 0,
+rc 0** (counted by script; `test_builders` 199/0, `test_neutral_camps` 98/0,
+`test_map_editor_ui` 104/0).
+
+- Pushed: local `main` moved to `review-1213` (`git reset --keep`; the pre-rebase night
+  commits are kept on local branch `night-pre-rebase-1213`, ends `15f464f`), then
+  `git push origin main`: `b78a018..aa75a5a`. `main` = `origin/main` = `aa75a5a`.
+- Deploy (settlements stage 5 changes gameplay): `--export-pack "Web" build/web/index.pck`
+  from `ck_night` at `aa75a5a`, rc 0: **1,743,620 B, sha256
+  `9bdcbcd811623a4e695629049198fba236a115920aefb05254168a7cdbc88701`**. Site
+  `corner-kingdoms-site` fast-forwarded to `2151934`, pck copied, `"index.pck":1743620`,
+  pushed as `429385e`. **Served** `/game/index.pck` after ~2.5 min: 1,743,620 B, same
+  sha256 (first try); served `index.html` says 1743620.
+- Not verified: the build was not played in a browser; nobody has watched a won camp's
+  walls change hands or an overrun base come down in a real window (headless only).
