@@ -7324,5 +7324,82 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
   biome, the missing cave), so the counters counted the `field` ones too. The assertion
   is the same; the check now counts only entries with a tile AND a field of "". Then:
 - Green: `test_map_doc` **199 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (159 + 40).
-- Commit `map editor: MapDoc problem_list (each problem's tile or field)`.
-- Next: step 3, the "inspector" part of `test_map_editor_ui.gd`, written first.
+- Commit `b0ba58b map editor: MapDoc problem_list (each problem's tile or field)`.
+
+### Step 3: the "inspector" part of test_map_editor_ui.gd, written first (done; seen red)
+- New parts o-s at the end of the suite, ~215 checks: the panel's place and width,
+  meadow's map fields and lists, each field commit / refusal / same-value commit, the
+  biome redraw with the camera still, each cave's numbers from the document, the waves
+  / radii / rewards / dungeon / id / name edits with Ctrl+Z and Ctrl+Y, the cave id and
+  waves refusals, Delete cave, the objects list + Remove, the problems list (a lake on
+  the Keep and its undo, a problem at the map's edge, field problems focusing their
+  field), typing tool letters into a field, and a click + drag on the panel.
+- Helpers: `panel_shown(on)` (the panel is 300 px on the right and the headless window
+  is 256 x 256, so it covers the canvas: the checks that click the canvas hide it),
+  `depth()` (undo to the start and redo back, so "no undo step" is a count, not a
+  flag), `commit_line`, `waves_text_of`, `only_changed` / `cave_only_changed` (compare
+  parsed `to_json()` around the one key), `typed_key(ch)` (a keypress with its
+  character, as a real keyboard sends it).
+- Panel fields are driven through their own API: LineEdits by setting `text` and
+  emitting `text_submitted` (Enter), SpinBoxes by setting `value`, OptionButtons by
+  `select()` + `item_selected`, ItemLists by `select()` + `item_selected`, and the two
+  buttons (Delete cave, Remove) by `pressed.emit()` because their rows sit below the
+  256-px headless window (the stage 3 lesson). Every canvas click and drag goes through
+  the real `root.push_input` path with the panel hidden for that click.
+- One stage 3 assertion changed by this stage's design, in `test_refusals`: a click on
+  a cave tile with the Cave tool used to say "already has a cave" and is now a
+  *selection* of that cave (the brief's rule), so the check is
+  `app.selected_cave_id() == "den"`; "and there is no second cave there" and "opened
+  no undo step" are unchanged and still there.
+- Red, seen: **263 passed, 5 failed**, rc 1, one `SCRIPT ERROR`:
+  `SCRIPT ERROR: Invalid call. Nonexistent function 'selected_cave_id' in base 'Node (editor_app.gd)'.`
+  (which also cut the four checks after it in `test_refusals` short). The FAIL lines:
+  `FAIL: the window has an inspector panel (is it a PanelContainer?)` and the same for
+  test_inspector_caves / _objects / _problems / _input.
+- Not committed red. Two lessons: a runtime error inside a coroutine aborts the rest of
+  that coroutine, so the panel guard reads `var p = app.get("panel")` (a plain
+  `app.panel` SCRIPT ERROR stopped the whole suite and hung it until the timeout).
+- Next: step 4, `editor_panel.gd`, the wider window and the wiring.
+
+### Step 4: the panel, the wider window, the wiring (done; the suite is green)
+- New file `scripts/map_editor/editor_panel.gd` (`extends PanelContainer`, built in
+  code, stock Controls only, palette colours): a `ScrollContainer` + `VBoxContainer`
+  with four sections. Map: id / name / info LineEdits (commit on Enter and on losing
+  focus, Escape gives the keyboard back), a `biome` OptionButton from
+  `MapDoc.biome_ids()`. Cave: an ItemList of `id  x,y`; the selected cave's id, name,
+  waves ("3, 4, 5"), spawn_radius / leash_radius SpinBoxes (min 1), one SpinBox per
+  `MapDoc.REWARDS` (min 0), a dungeon OptionButton, dungeon_name, "Delete cave".
+  Objects: one `type x,y` line each + "Remove". Problems: one line per
+  `problem_list()` entry in order, "No problems" when empty.
+- 300 px wide, anchored to the window's right edge at y 40, on the bar's CanvasLayer
+  (so its clicks and scroll never reach the canvas). `WINDOW_SIZE` is now
+  **1268 x 1064** (768 + 200 + 300, under the 1280 cap). In the real window the view
+  gets `inset_left` / `inset_right` (the palette's width, the panel's), so the camera
+  keeps the whole map between them at 1x; in headless both are 0, so every stage 2 / 3
+  camera and click check still holds (no fixture moved).
+- `editor_app.gd`: `panel`, `cave_id` (the pick, by id, so an undo that renumbers the
+  caves keeps it), `object_tile`, `_shown_biome`; `on_doc_edited()`, `notice()`,
+  `refresh_panel()`, `select_cave(i)`, `cave_index()`, `selected_cave_id()`,
+  `select_object_at(i)`, `jump_to_tile(t)`; `_after_change()` refreshes the panel too
+  and re-syncs the biome art and the picks. `_bind_doc()` (open / new) clears the picks
+  and refreshes the panel. With the Cave tool a click on an existing cave selects it,
+  and a newly placed cave becomes the selected one.
+- `editor_view.gd`: `inset_left` / `inset_right` and `_view_centre()` so the camera
+  clamps between them; `centre_on_tile()`, `refresh_art()` (rebuild the TerrainView in
+  the document's biome, camera and zoom untouched), `refresh_selection()`;
+  `selected_cave_id` / `selected_object_tile` / `mark_tile` drawn in green4 / gold2.
+- The panel never writes: every edit goes `MapDoc.set_field` / `set_cave` /
+  `remove_cave` / `remove_object_at`, then `app.on_doc_edited()`; a refusal calls
+  `app.notice(why)` and puts the fields back from the document (`refresh()`).
+- Green: `test_map_editor_ui` **482 passed, 0 failed**, rc 0, no `SCRIPT ERROR`
+  (267 at the stage 3 baseline + 215 new). `test_map_doc` unchanged at 199 / 0. Boot
+  smoke `--headless --path . res://scenes/map_editor.tscn --quit-after 120`:
+  **rc 0**, nothing after the banner.
+- Three fixes on the way to green: the Remove button had no `pressed` handler (its
+  three checks failed); the problems part needed `W` (a previous part left the Cave
+  tool on) and now guards `get_item_text(0)` on an empty list; and the typing checks
+  needed keypresses with `unicode` set, because a synthetic `InputEventKey` without a
+  character is not text input, so the LineEdit ignored it and the editor's own
+  `W/R/E/C/O/S` handler took the key (that is why "tool letters into a field" failed).
+- Commit `map editor: the inspector - map fields, caves, objects, problems (stage 4)`.
+- Next: step 5, the two mutation checks.
