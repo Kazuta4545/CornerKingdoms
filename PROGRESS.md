@@ -6385,3 +6385,72 @@ section 10.
   stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a perk and
   Raise the power? Hunt from the start wrecks nothing (the camp falls before it builds).
   **Jamie (2026-12-13): "yes this is all fine"**: all four stay as built; no change.
+
+## Map editor stage 2: the window (2026-12-13, Hermes/DeepSeek, branch `map-editor-2`)
+
+Goal (docs/MAP_EDITOR_PLAN.md stage 2): `godot --path . res://scenes/map_editor.tscn`
+opens a window that draws one real map with the game's own terrain art, a top bar
+whose New / Open / Save / Save as work, a status line, zoom 1x-3x, panning and a live
+hover tile. No painting (stage 3), no inspector (stage 4).
+
+### Step 1: import and baseline (done)
+- Import: `--headless --path . --import`, rc 0 (all assets in place).
+- Baselines, each alone with `APPDATA=ck-qa/appdata/mapedit2`:
+  `test_map_doc` **123 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_maps` **33 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: write `tests/test_map_editor_ui.gd` (checks a-g) and see it red.
+
+### Step 2: the suite, written first (done; seen red)
+- `tests/test_map_editor_ui.gd` (checks a-g, ~60 checks) written against the planned
+  names; `view.terrain.biome` is compared to the biome's sprite folder
+  (`MapCatalog.biome(id).get("ground", "")`), because `scripts/town.gd` passes
+  `biome.ground` to `TerrainView.setup` and meadow's ground is `""` (the grass tiles),
+  not `"meadow"`.
+- Run: **0 passed, 1 failed**, rc from the pipeline not checked (tail last), first
+  errors exactly:
+  `ERROR: Cannot open file 'res://scenes/map_editor.tscn'.` /
+  `ERROR: Failed loading resource: res://scenes/map_editor.tscn.` /
+  `FAIL: the editor scene exists (res://scenes/map_editor.tscn)`.
+- Not committing red; the scene and scripts come next.
+- Next: `scenes/map_editor.tscn`, `editor_app.gd`, `editor_view.gd`.
+
+### Step 3: the scene, the canvas, the bar (done; a, b, c, f, g green)
+- New files: `scenes/map_editor.tscn` (a root `Node` with `editor_app.gd`, like
+  main.tscn), `scripts/map_editor/editor_app.gd`, `scripts/map_editor/editor_view.gd`
+  (+ their `.gd.uid`s from `--import`). No other file changed.
+- The canvas is `EditorView`: one `GridModel(MapDoc.W, MapDoc.H)` filled from the doc
+  ("water" where `doc.is_water`, "rock" where `doc.is_obstacle`, nothing else, in two
+  `set_terrain_many` batches), a `TerrainView` child set up with the biome's sprite
+  folder (meadow's is `""`, so it draws the grass tiles), markers (cave = 2x2 grey box
+  with its id, object = 8x8 brown square, the Keep's 3x3 in white, the map's border),
+  the grid layer and the hover layer. The old TerrainView is freed and the grid rebuilt
+  on every open / new; the view never writes the doc.
+- Camera: `origin` (world point at the window's top-left) and `zoom` become this node's
+  transform; `set_origin` clamps to `[0, map - window]` per axis (a map smaller than the
+  window is centred), `set_zoom` keeps the middle of the window on the same world point,
+  the grid layer is visible at 2x and up.
+- The bar is a `CanvasLayer` with an `HBoxContainer`: New, Open (MenuButton listing the
+  `.json` files in data/maps/ except maps.json, sorted, read from the folder), Save,
+  Save as (a PanelContainer with a LineEdit; Enter or `text_submitted` saves) and the
+  status Label. Buttons are `FOCUS_NONE` so keys always reach the canvas. Save writes
+  to `save_dir` (default `MapDoc.DIR`; the suite points it at `user://`).
+- Status: `<path or "unsaved">  <* when dirty>  problems: <n>  tile x,y`; rebuilt every
+  frame, the Label is only set when the text changes.
+- Suite run: **89 passed, 15 failed**, rc 1, no `SCRIPT ERROR`: exactly checks d and e
+  red (no key / mouse input wired yet; the view's zoom is still 1x), a, b, c, f, g green
+  (all four maps' 3,072 tiles compared tile by tile against the doc; the Open menu; Save
+  and Save as into `user://test_map_editor_ui/`; data/maps/ unchanged byte for byte; New).
+- Next: camera keys / middle-button drag / hover (step 4).
+
+### Decisions
+- The game marks water as terrain `"water"` and obstacles as `"rock"`
+  (`scripts/town.gd` `load_map`), so the editor fills its `GridModel` the same way.
+- Window size: the editor scene sets its own window at run time (content scale mode
+  disabled, 968 x 1064 px) so the 48 x 64 map is usable; skipped under `--headless`.
+  The game scene never does this, so the player's window is unchanged.
+- Status label: `<path or "unsaved">  <* when dirty>  problems: <n>  tile x,y`
+  (`tile -, -` when the mouse is off the map); "unsaved" = the doc's file does not
+  exist on disk yet. Rebuilt each frame and only set when the text changes.
+
+### Not verified
+- Nothing yet (step 1 is baselines only).
