@@ -6272,4 +6272,27 @@ section 10.
 - Checks (first, seen red): `test_wolf_unit` 267/0; `test_ambience`, `test_enemies`,
   `test_finish_walls`, `test_army`, `test_neutral_camps`, `test_hostiles`, `test_construction`,
   `test_builders` green.
-- Next: step 7, the perks and the two powers, checks first.
+
+### Step 7: the perks and the powers (done, `492c49c`)
+- Frost Warden: haul and build loads x1.25 (10 -> 13), work at a tree or rock /1.25 (8 -> 6.4 s),
+  build rate x1.25. Watering: after a haul delivery, the dry Farm nearest it within 10 tiles of
+  the Den gets a 2 s visit and makes +25% Food for 90 s (`economy.boost`, read by
+  `production_rates`, `job_rates` and the carriers' buffers; +1 light). Raise: at its site, when
+  the stock holds everything still missing, the stock pays it and `construction.complete` gives
+  the site its whole build time; the next tick finishes it as any site (dust, news). 150 s
+  cooldown, +3 light.
+- Night Pelt: bite x1.25 (5 -> 6; sweep and stomp too: `army.damage_of` reads `dmg_mult`); life
+  steal 25% of the HP taken, whole HP, the rest kept for the next bite. Dread: with 2+ foes
+  (by `may_hit`) within 2.5 tiles, 6 pulses of 2 over 6 s to each foe in reach; no strike, no
+  flash; life steal and the spirit count it; 30 s cooldown.
+- `scripts/wolf_fx.gd`: six slow dark motes under the Night Pelt during Dread, three blue drops
+  on a watered Farm; off in `-s` scripts, frozen by `army.animate`.
+- Checks (first, seen red): `test_wolf_unit` 308/0 — the loads and times per form, a watered
+  Farm +25% (measured against the same Farm unwatered at the same moment), not watered twice,
+  dry after 90 s; Raise in one go (<= 0.5 s after it got to work, the stock paying exactly the
+  cost), its cooldown, the next site built normally at x1.25; life steal 3 HP off a 12 HP orc;
+  Dread 12 to each foe, the Shieldman beside it untouched, 6 HP stolen, no second Dread on the
+  cooldown, none as a Grey Elder. `test_carriers`, `test_economy`, `test_jobs`,
+  `test_people_panel`, `test_construction`, `test_builders`, `test_army`, `test_neutral_camps`,
+  `test_hostiles`, `test_enemies` green.
+- Next: step 8, save version 19.
