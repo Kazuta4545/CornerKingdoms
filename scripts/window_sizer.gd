@@ -114,6 +114,16 @@ static func placement(wanted: int, saved, current: Rect2i, usables: Array) -> Di
 	return {"scale": s, "pos": corner_position(current, size_for(s))}
 
 
+## Window mode's default rect (full screen stage 4): 1280 x 720 centred on
+## `usable` and kept inside it. A screen smaller than that gets the screen.
+static func default_window_rect(usable: Rect2i) -> Rect2i:
+	var size := Vector2i(1280, 720)
+	if usable.size.x > 0 and usable.size.y > 0:
+		size = Vector2i(mini(size.x, usable.size.x), mini(size.y, usable.size.y))
+		return Rect2i(clamp_in(usable.position + (usable.size - size) / 2, size, usable), size)
+	return Rect2i(usable.position, size)
+
+
 ## Usable area of every screen (empty headless or in a browser).
 static func usable_rects() -> Array:
 	var out := []

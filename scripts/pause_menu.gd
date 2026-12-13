@@ -6,8 +6,10 @@ extends Control
 ##                  replaced). Load buttons are greyed out while there is no
 ##                  such file.
 ##   Settings page: SFX slider, BGM slider (0-100 %, step 5), Screen shake
-##                  on/off, Always on top on/off (desktop only), Window [Reset]
-##                  (desktop only: back to the corner), Difficulty slider (50-200 %, step 25, takes effect
+##                  on/off, Always on top on/off (desktop, Corner only), Window
+##                  [Corner / Window / Full screen] (full screen stage 4; Normal /
+##                  Full screen in a browser) with [Reset] beside it in Corner
+##                  (back to the bottom-right corner), Difficulty slider (50-200 %, step 25, takes effect
 ##                  at once, name under it), Game speed button (x1 / x2 / x3,
 ##                  each click goes up one and wraps, takes effect at once), Phone
 ##                  layout button (Auto / Off: the portrait deck on a phone, or
@@ -62,6 +64,18 @@ var on_ambience_changed: Callable   ## ALIVE stage 4: Settings > Ambience
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
 var on_window_reset: Callable
+## Full screen stage 4 (docs/FULLSCREEN_PLAN.md).
+## func(mode: String): the Window row was set to "corner" / "window" / "full"
+## (main's switch changes the window and the canvas).
+var on_mode_changed: Callable
+## func(pixel: int): the Size row in Window / Full screen (0 = auto).
+var on_pixel_changed: Callable
+## func() -> Array: the modes this build offers (main's switch: Corner / Window /
+## Full screen, or Normal / Full screen in a browser).
+var modes_provider: Callable
+## func() -> Vector2i: the page the pixel sizes are planned on (main's switch:
+## the window's size, or the screen in Full screen).
+var page_provider: Callable
 ## func(map_id: String): start a new game ("" = same map).
 var on_new_game: Callable
 ## Set by open_settings_from_start(): the start screen to go back to. Back and
@@ -110,8 +124,13 @@ var day_night_button: Button
 var ambience_button: Button
 var on_top_button: Button
 var on_top_row: HBoxContainer
-var window_button: Button         ## "Reset": window back to the corner
-var window_row: HBoxContainer
+var window_button: Button         ## "Reset": window back to the corner (Corner only)
+var window_row: HBoxContainer     ## the Reset part of the Window row (hidden in a browser)
+## Full screen stage 4: "Window [Corner]" - the window mode picker (and Reset
+## beside it in the corner), and the Size row's corner / pixel sizes.
+var mode_picker: OptionButton
+var mode_row: HBoxContainer
+var phone_on := false             ## the portrait phone layout owns the canvas: no Window row
 var size_picker: OptionButton
 var panel: PanelContainer
 ## "Your Keep fell" page (raids): Load game, Load autosave, New game, Exit.
@@ -199,9 +218,24 @@ func build(p_settings: SettingsStore) -> void:
 	on_top_button = _toggle_row("Always on top", press_on_top)
 	on_top_row = on_top_button.get_parent()
 	show_on_top()
-	window_button = _toggle_row("Window", func(): if on_window_reset.is_valid(): on_window_reset.call())
-	window_button.text = "Reset"
-	window_row = window_button.get_parent()
+	# Full screen stage 4: the Window row is the mode picker, with Reset beside
+	# it. Reset keeps `window_button` / `window_row` (and so a browser, which
+	# has no corner window, still hides that part of the row); the picker is
+	# there wherever a mode can be picked.
+	mode_row = HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 3)
+	mode_row.add_child(UiKit.label("Window", 0))
+	mode_picker = _picker()
+	_build_mode_items()
+	mode_row.add_child(mode_picker)
+	settings_page.add_child(mode_row)
+	window_button = _button("Reset", func(): if on_window_reset.is_valid(): on_window_reset.call())
+	window_button.custom_minimum_size = Vector2(28, 13)
+	window_row = HBoxContainer.new()
+	window_row.add_theme_constant_override("separation", 3)
+	window_row.add_child(window_button)
+	mode_row.add_child(window_row)
+	show_mode()
 
 	var diff_row := _slider_row("Foes")
 	difficulty_slider = diff_row[0]
@@ -236,15 +270,16 @@ func build(p_settings: SettingsStore) -> void:
 	size_row.add_theme_constant_override("separation", 3)
 	size_row.add_child(UiKit.label("Size", 22))
 	size_picker = _picker()
+	size_picker.item_selected.connect(_on_size_picked)
 	size_row.add_child(size_picker)
 	settings_page.add_child(size_row)
 
-	# In a web browser there is no window to resize and nothing to quit.
+	# In a web browser there is no window to resize and nothing to quit. (Reset
+	# and Always on top are hidden there by show_mode(); the Window row's mode
+	# picker still offers Normal / Full screen.)
 	if WindowSizer.is_web():
 		exit_button.visible = false
 		size_row.visible = false
-		on_top_row.visible = false
-		window_row.visible = false
 
 	back_button = _button("Back", _settings_back)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -398,6 +433,7 @@ func show_settings() -> void:
 	settings_page.visible = true
 	fallen_page.visible = false
 	new_page.visible = false
+	show_mode()
 	refresh_sizes()
 	panel.reset_size()
 
@@ -414,6 +450,7 @@ func open_settings_from_start() -> void:
 	fallen_page.visible = false
 	new_page.visible = false
 	settings_page.visible = true
+	show_mode()
 	refresh_sizes()
 	panel.reset_size()
 	opened.emit()
@@ -532,7 +569,15 @@ func on_settings_page() -> bool:
 
 
 ## Grey out sizes that don't fit the usable screen area; tick the current one.
+## In Corner this is today's row (256 x N); in Window / Full screen it is the
+## pixel size: Auto, then each whole size with the canvas it gives.
 func refresh_sizes() -> void:
+	if _mode() != "corner":
+		_refresh_pixels()
+		return
+	size_picker.clear()
+	for n in range(1, WindowSizer.MAX_SCALE + 1):
+		size_picker.add_item(_size_text(n, true), n)
 	var usable: Rect2i = usable_provider.call()
 	var headless := DisplayServer.get_name() == "headless" and usable.size == Vector2i.ZERO
 	for i in size_picker.item_count:
@@ -541,6 +586,20 @@ func refresh_sizes() -> void:
 		size_picker.set_item_disabled(i, not ok and n != 1)
 		size_picker.set_item_text(i, _size_text(n, ok or n == 1))
 	size_picker.select(clampi(settings.scale, 1, WindowSizer.MAX_SCALE) - 1)
+
+
+## The Size row in Window / Full screen: "Auto (W x H)" then "xS W x H".
+func _refresh_pixels() -> void:
+	var page: Vector2i = page_provider.call() if page_provider.is_valid() else Vector2i(WindowSizer.BASE, WindowSizer.BASE)
+	page = Vector2i(maxi(page.x, 1), maxi(page.y, 1))
+	var auto: Dictionary = WindowMode.plan(_mode(), page, 0)
+	var top: int = WindowMode.max_pixel(page)
+	size_picker.clear()
+	size_picker.add_item("Auto (%d x %d)" % [auto.canvas.x, auto.canvas.y], 0)
+	for s in range(1, top + 1):
+		var c: Vector2i = WindowMode.plan(_mode(), page, s).canvas
+		size_picker.add_item("x%d %d x %d" % [s, c.x, c.y], s)
+	size_picker.select(clampi(int(settings.pixel), 0, top))
 
 
 ## Pick a size by scale (1-4) the same way a click in the dropdown does.
@@ -696,7 +755,93 @@ func show_on_top() -> void:
 	on_top_button.text = "On" if settings.on_top else "Off"
 
 
+# --- Window modes (full screen stage 4) ---------------------------------------
+
+## The mode in force, cleaned: Corner / Window / Full screen.
+func _mode() -> String:
+	return SettingsStore.clean_mode(settings.mode)
+
+
+## The modes this build offers (main's switch: two in a browser).
+func _modes() -> Array:
+	if modes_provider.is_valid():
+		return modes_provider.call()
+	return WindowSwitch.WEB_MODES if WindowSizer.is_web() else WindowSwitch.DESKTOP_MODES
+
+
+## The mode names on this build (the picker's items, in _modes() order).
+func _mode_names() -> Array:
+	return ["Normal", "Full screen"] if WindowSizer.is_web() else ["Corner", "Window", "Full screen"]
+
+
+## The picker's items: the mode names, id = the mode's place in _modes().
+func _build_mode_items() -> void:
+	mode_picker.clear()
+	if mode_picker.item_selected.is_connected(_on_mode_picked):
+		mode_picker.item_selected.disconnect(_on_mode_picked)
+	var names := _mode_names()
+	var ms := _modes()
+	for i in ms.size():
+		mode_picker.add_item(names[i] if i < names.size() else str(ms[i]), i)
+	mode_picker.item_selected.connect(_on_mode_picked)
+
+
+## The rows that follow the mode: the picker's tick, Reset and Always on top
+## (Corner only, and never in a browser), and no Window row on a phone.
+func show_mode() -> void:
+	if mode_picker == null:
+		return
+	var ms := _modes()
+	var names := _mode_names()
+	var stale := mode_picker.item_count != names.size()
+	for i in names.size():
+		if not stale and mode_picker.get_item_text(i) != names[i]:
+			stale = true
+	if stale:
+		_build_mode_items()
+	mode_picker.select(maxi(0, ms.find(_mode())))
+	var corner := _mode() == "corner" and not WindowSizer.is_web()
+	window_row.visible = corner
+	on_top_row.visible = corner
+	mode_row.visible = not phone_on
+
+
+## The player picked a mode in the Window row: main changes the window (its
+## switch saves the mode; the picker and the rows follow).
+func _on_mode_picked(i: int) -> void:
+	var ms := _modes()
+	if i < 0 or i >= ms.size():
+		return
+	settings.mode = SettingsStore.clean_mode(ms[i])
+	if on_mode_changed.is_valid():
+		on_mode_changed.call(settings.mode)
+	show_mode()
+	refresh_sizes()
+	settings.save()
+	if panel != null:
+		panel.reset_size()
+
+
+## The portrait phone layout owns the canvas (main.apply_phone_layout): the
+## Window row goes away while it is on.
+func set_phone(on: bool) -> void:
+	phone_on = on
+	if mode_row != null:
+		mode_row.visible = not on
+
+
 func _on_size_picked(i: int) -> void:
+	if i < 0 or i >= size_picker.item_count:
+		return
+	if _mode() != "corner":
+		# Window / Full screen: the pixel size (0 = auto).
+		var pixel := SettingsStore.clean_pixel(int(size_picker.get_item_id(i)))
+		settings.pixel = pixel
+		if on_pixel_changed.is_valid():
+			on_pixel_changed.call(pixel)
+		settings.save()
+		refresh_sizes()
+		return
 	var used := i + 1
 	if on_scale_changed.is_valid():
 		used = on_scale_changed.call(i + 1)
@@ -822,9 +967,6 @@ func _picker() -> OptionButton:
 	_style_button(o)
 	o.add_theme_icon_override("arrow", load(UI_DIR + "arrow_down.png"))
 	o.add_theme_constant_override("arrow_margin", 3)
-	for n in range(1, WindowSizer.MAX_SCALE + 1):
-		o.add_item(_size_text(n, true), n)
-	o.item_selected.connect(_on_size_picked)
 	var p := o.get_popup()
 	p.add_theme_font_size_override("font_size", FONT_SIZE)
 	p.add_theme_color_override("font_color", TEXT_COLOR)

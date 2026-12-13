@@ -37,6 +37,8 @@ The start screen's **Map** button opens on a random one of the three maps each l
 
 Touch screens: tap = click, hold = right click, two-finger hold = queue a waypoint, two-finger drag = scroll.
 
+**Window modes**: **F11**, or Esc > Settings > **Window**: **Corner** (today's small window in the corner), a resizable **Window**, or **Full screen** (in a browser: Normal / Full screen). The **Size** row picks how many screen pixels each game pixel takes (Auto keeps about 360 game px tall); Reset puts the corner window back in the bottom-right. The mode is saved.
+
 Soldiers are only ever commanded as armies: a soldier can't be selected or ordered on his own. Each army has one kind (Shieldmen or Archers, picked by the building the flag came from), its own colour, and its count above the flag. A military building shows a small flag on its roof with the number of soldiers it can hand over right now; click the building, click it again and drag to pull an army (the drag sets its size, paid for and queued there); drag the flag back onto that building to disband it.
 
 ### Villagers, jobs, impressiveness and desires

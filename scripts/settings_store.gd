@@ -3,6 +3,14 @@ extends RefCounted
 ## Player settings saved to user://settings.cfg (a plain INI-style ConfigFile):
 ##   [audio]   sfx = 0..100, bgm = 0..100   (percent; 0 mutes the bus)
 ##   [display] scale = 1..4                 (window = 256 x scale pixels)
+##             mode = "corner"/"window"/"full"  (full screen stage 4: the window
+##                                          mode; missing or unknown = "corner",
+##                                          so an old file keeps today's game)
+##             pixel = 0..PIXEL_MAX         (Window / Full screen: 0 = auto, else
+##                                          device px per game px; Corner keeps its
+##                                          own scale above and ignores this)
+##             window_rect = Rect2i(x, y, w, h)  (Window mode's last position and
+##                                          size; missing = 1280 x 720 centred)
 ##             shake = true/false           (1 px screen shake on deaths / cave clears)
 ##             on_top = true/false          (window stays above other windows; desktop only)
 ##             window_pos = Vector2i(x, y)  (where the player dragged the window; missing =
@@ -33,6 +41,13 @@ const SFX_BUS := "SFX"
 const BGM_BUS := "BGM"
 const DEFAULT_VOLUME := 80
 const DEFAULT_SCALE := 1
+## Full screen stage 4: the window mode ("corner" = today's game), the pixel size
+## in Window / Full screen (0 = auto) and the Window mode's last rect.
+const DEFAULT_MODE := "corner"
+const DEFAULT_PIXEL := 0
+## The largest pixel size a player can pick; the switch clamps it to what the
+## page allows (WindowMode.max_pixel) when it is applied.
+const PIXEL_MAX := 16
 const DEFAULT_SHAKE := true
 const DEFAULT_ON_TOP := true
 const DEFAULT_DIFFICULTY := 100
@@ -60,6 +75,12 @@ var path: String
 var sfx := DEFAULT_VOLUME
 var bgm := DEFAULT_VOLUME
 var scale := DEFAULT_SCALE
+## Full screen stage 4 (docs/FULLSCREEN_PLAN.md): the window mode, the pixel size
+## and the Window mode's rect. `window_rect` is empty (Rect2i()) until the mode
+## has one: then the switch uses 1280 x 720 centred on the screen.
+var mode := DEFAULT_MODE
+var pixel := DEFAULT_PIXEL
+var window_rect := Rect2i()
 var screen_shake := DEFAULT_SHAKE
 var on_top := DEFAULT_ON_TOP
 var difficulty := DEFAULT_DIFFICULTY
@@ -86,6 +107,9 @@ func load_file() -> bool:
 	bgm = _percent(cfg.get_value("audio", "bgm", DEFAULT_VOLUME))
 	var s = cfg.get_value("display", "scale", DEFAULT_SCALE)
 	scale = clampi(int(s), 1, WindowSizer.MAX_SCALE) if (s is int or s is float) else DEFAULT_SCALE
+	mode = clean_mode(cfg.get_value("display", "mode", DEFAULT_MODE))
+	pixel = clean_pixel(cfg.get_value("display", "pixel", DEFAULT_PIXEL))
+	window_rect = clean_window_rect(cfg.get_value("display", "window_rect", null))
 	var sh = cfg.get_value("display", "shake", DEFAULT_SHAKE)
 	screen_shake = sh if sh is bool else DEFAULT_SHAKE
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
@@ -111,6 +135,10 @@ func save() -> Error:
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("audio", "bgm", bgm)
 	cfg.set_value("display", "scale", scale)
+	cfg.set_value("display", "mode", mode)
+	cfg.set_value("display", "pixel", pixel)
+	if has_window_rect():
+		cfg.set_value("display", "window_rect", window_rect)
 	cfg.set_value("display", "shake", screen_shake)
 	cfg.set_value("display", "on_top", on_top)
 	if WindowSizer.valid_pos(window_pos):
@@ -162,6 +190,39 @@ static func clean_phone_layout(v) -> String:
 	if v is String and PHONE_LAYOUTS.has(v):
 		return v
 	return DEFAULT_PHONE_LAYOUT
+
+
+## Any value -> a legal window mode ("corner" / "window" / "full"; anything
+## else, including an old file with no key, = "corner").
+static func clean_mode(v) -> String:
+	if v is String and WindowMode.MODES.has(v):
+		return v
+	return DEFAULT_MODE
+
+
+## Any value -> a legal pixel size (0 = auto .. PIXEL_MAX; junk = 0).
+static func clean_pixel(v) -> int:
+	if not (v is int or v is float):
+		return DEFAULT_PIXEL
+	return clampi(int(v), 0, PIXEL_MAX)
+
+
+## Any value -> a usable Window mode rect (a Rect2i with a positive size on a
+## real desktop), else the empty rect = "no saved rect, use the default".
+static func clean_window_rect(v) -> Rect2i:
+	if not (v is Rect2i):
+		return Rect2i()
+	var r: Rect2i = v
+	if r.size.x <= 0 or r.size.y <= 0:
+		return Rect2i()
+	if absi(r.position.x) >= 60000 or absi(r.position.y) >= 60000 or r.size.x > 16384 or r.size.y > 16384:
+		return Rect2i()
+	return r
+
+
+## True when the file (or a run) gave Window mode a rect of its own.
+func has_window_rect() -> bool:
+	return window_rect.size.x > 0 and window_rect.size.y > 0
 
 
 ## "Normal", "Hard"... for a difficulty percent.

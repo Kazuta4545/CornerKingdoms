@@ -223,6 +223,9 @@ func _initialize() -> void:
 		"corner on a monitor left of the main one")
 	check(WindowSizer.clamp_scale(Rect2i(0, 0, 1366, 728), 4) == 2, "saved 4x on a laptop starts at 2x")
 
+	# --- Window modes (stage 4) ---------------------------------------------
+	await _test_window_modes(main, menu)
+
 	# --- Exit ---------------------------------------------------------------
 	menu.show_main()
 	await frames(1)
@@ -251,6 +254,68 @@ func _initialize() -> void:
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("menu tests")
+
+
+## The Window mode row and the Size row in each mode, on the real menu inside a
+## running game (stage 4): Corner is today's page, Window / Full screen swap the
+## Size row for the pixel sizes, and the round trip ends back in the corner.
+func _test_window_modes(main: Node, menu: Control) -> void:
+	menu.page_provider = func():
+		return Vector2i(1920, 1080) if main.window_switch.mode == "full" else Vector2i(1280, 720)
+	menu.show_settings()
+	await frames(1)
+	check(menu.mode_row.is_visible_in_tree(), "Settings shows the Window mode row")
+	check(menu.mode_picker.get_item_text(menu.mode_picker.selected) == "Corner",
+		"Corner: the Window row says Corner (%s)" % menu.mode_picker.get_item_text(menu.mode_picker.selected))
+	check(menu.on_top_row.is_visible_in_tree() and menu.window_row.is_visible_in_tree()
+		and menu.window_button.text == "Reset", "Corner: Always on top and Reset show")
+	# The page still fits the 256 x 256 corner canvas with the new row.
+	var vp := Rect2(Vector2.ZERO, Vector2(256, 256))
+	check(vp.encloses(menu.panel.get_global_rect()),
+		"Corner: the Settings page still fits 256 px with the mode row (%s)" % menu.panel.get_global_rect())
+	var cut := []
+	for c in _all_controls(menu.panel):
+		if c.is_visible_in_tree() and not menu.panel.get_global_rect().encloses(c.get_global_rect()):
+			cut.append(c.name)
+	check(cut.is_empty(), "Corner: every control is inside the page %s" % [cut])
+
+	menu._on_mode_picked(1)   # Window
+	await frames(2)
+	check(main.window_switch.mode == "window", "picking Window switches the window (%s)" % main.window_switch.mode)
+	check(not menu.window_row.is_visible_in_tree() and not menu.on_top_row.is_visible_in_tree(),
+		"Window: Reset and Always on top are hidden")
+	check(menu.size_picker.item_count == 3 and menu.size_picker.get_item_text(0) == "Auto (640 x 360)"
+		and menu.size_picker.get_item_text(2) == "x2 640 x 360",
+		"Window at 1280 x 720: Auto, x1 1280 x 720, x2 640 x 360 (%d items: %s)" % [menu.size_picker.item_count,
+			menu.size_picker.get_item_text(0)])
+	menu._on_size_picked(2)   # x2
+	await frames(1)
+	check(main.settings.pixel == 2, "Window: picking x2 saves the pixel size (%d)" % main.settings.pixel)
+	menu._on_size_picked(0)   # Auto
+	await frames(1)
+	check(main.settings.pixel == 0, "Window: Auto saves pixel=0 (%d)" % main.settings.pixel)
+
+	menu._on_mode_picked(2)   # Full screen
+	await frames(2)
+	check(main.window_switch.mode == "full", "picking Full screen switches (%s)" % main.window_switch.mode)
+	check(menu.size_picker.get_item_text(1) == "x1 1920 x 1080" and menu.size_picker.get_item_text(3) == "x3 640 x 360",
+		"Full screen at 1920 x 1080: x1 1920 x 1080 .. x3 640 x 360 (%s / %s)" % [
+			menu.size_picker.get_item_text(1), menu.size_picker.get_item_text(3)])
+
+	menu._on_mode_picked(0)   # Corner
+	await frames(2)
+	check(main.window_switch.mode == "corner" and main.canvas_size() == Vector2i(256, 256),
+		"back in the corner: the 256 x 256 canvas (%s / %s)" % [main.window_switch.mode, main.canvas_size()])
+	check(menu.size_picker.item_count == 4 and menu.size_picker.get_item_text(0) == "256 x 256",
+		"Corner: Size is today's 4 scales again (%d, %s)" % [menu.size_picker.item_count,
+			menu.size_picker.get_item_text(0)])
+	check(menu.window_row.is_visible_in_tree() and menu.on_top_row.is_visible_in_tree(),
+		"Corner again: Reset and Always on top show")
+	var savedmode := SettingsStore.new(PATH)
+	savedmode.load_file()
+	check(savedmode.mode == "corner", "the round trip is saved (%s)" % savedmode.mode)
+	menu.show_main()
+	await frames(1)
 
 
 func _all_controls(n: Node) -> Array:

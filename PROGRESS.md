@@ -8565,3 +8565,126 @@ Esc > Settings > Window picker (+ Reset in Corner), the Size row = pixel size ou
 web Normal / Full only, requested inside the click / key; phone portrait hides it. Real-window
 screenshots must end in Corner; no real full screen shot. Free RAM at launch 3.4 GB. Do not
 relaunch while pid 28164 lives.
+
+
+
+## Full screen stage 4: the switch (2026-12-13, Hermes/DeepSeek, branch `fullscreen-4`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 4): the player picks Corner / Window / Full screen (desktop)
+or Normal / Full screen (web) in Esc > Settings > Window, or presses F11, picks the pixel size,
+and comes back to the corner exactly as before. Saved in settings.cfg. Stages 1-3 built the rule
+(`WindowMode.plan`), `main.apply_canvas` / `canvas_changed` and the UI that follows.
+
+Done so far:
+
+- Step 1 (baseline, APPDATA `ck-qa/appdata/full4`, after one `--headless --import`, one suite at
+  a time): `test_window_mode` **44 passed, 0 failed**; `test_window_ui` **183/0**;
+  `test_window` **52/0**; `test_settings` **19/0**; `test_menu` **60/0**. rc 0, no SCRIPT ERROR.
+
+- Step 2: the three `[display]` keys in `test_settings.gd` (`_test_display_mode`, 16 new
+  checks) written first and seen red: `SCRIPT ERROR: Parse Error: Static function "clean_mode()"
+  not found in base "SettingsStore"` (x4), the same for `clean_pixel()`, `Cannot find member
+  "PIXEL_MAX"`, `ERROR: Failed to load script "res://tests/test_settings.gd" with error "Parse
+  error"`. `scripts/settings_store.gd` then gains `mode` ("corner"/"window"/"full", anything
+  else = "corner"), `pixel` (0 = auto .. `PIXEL_MAX` 16, junk = 0), `window_rect` (a Rect2i or
+  the empty Rect2i = "use the default"), `clean_mode` / `clean_pixel` / `clean_window_rect` /
+  `has_window_rect()`, and the three keys in `load_file` / `save` (a rect written only when there
+  is one). `test_settings` **35 passed, 0 failed** (was 19). Commit `full screen: settings mode,
+  pixel and window_rect`.
+
+- Step 3: `tests/test_window_switch.gd` (new) and the new parts of `test_settings` / `test_menu`
+  written first and seen red. First lines: `SCRIPT ERROR: Parse Error: Preload file
+  "res://scripts/window_switch.gd" does not exist.`, `Parse Error: Identifier "WindowSwitch" not
+  declared in the current scope.`, `ERROR: Failed to load script "res://tests/test_window_switch.gd"
+  with error "Parse error"` (rc 1); in the menu suites no check could run yet:
+  `SCRIPT ERROR: Invalid assignment of property or key 'page_provider' ... on a base object of type
+  'Control (pause_menu.gd)'`, and the suites printed their old counts (35/0, 60/0) because the new
+  part stopped at that line.
+- Step 4: `scripts/window_switch.gd` (new: `WindowSwitch`, the adapter contract, the real adapter
+  `WindowSwitch.Real`, `set_mode` / `toggle_full` / `replan` / `remember_rect` / `before_quit`,
+  `static var test_adapter`), the pause menu's `Window [Corner / Window / Full screen]` row (the
+  picker plus the Reset part, which keeps `window_button` / `window_row` so the existing web check
+  still holds), the Size row in Window / Full screen (`Auto (640 x 360)`, `x1 1920 x 1080`, ...),
+  `main.set_window_mode` / `set_pixel_size` / `_boot_mode` / F11 / the phone flag, and
+  `WindowSizer.default_window_rect`. Counts: `test_window_switch` **61 passed, 0 failed** (new),
+  `test_settings` **48/0** (was 19), `test_menu` **76/0** (was 60), baselines with no fixture
+  change: `test_window_mode` **44/0**, `test_window_ui` **183/0**, `test_window` **52/0**. rc 0, no
+  SCRIPT ERROR. Commit `full screen: the switch - Corner / Window / Full screen, F11 (stage 4)`.
+  One bug the suite caught before it shipped: `set_mode` skipped a boot into the saved mode because
+  `setup()` had already set `mode` from the file (fixed: `mode` starts Corner and main applies the
+  saved mode after the first frame).
+
+- Step 5, mutation checks (each run and seen red, then restored; `git status --short` clean after):
+  - **`toggle_full` forgets the mode before full** (`scripts/window_switch.gd`: the
+    `if want == "full": _before_full = mode` removed from `set_mode`): `window switch tests: 58
+    passed, 3 failed`. Failing lines: `FAIL: leaving Full screen by itself goes back to Window
+    (corner)`, `FAIL: and saves Window (corner)`, `FAIL: F11 from Full: back to Window, not Corner
+    (corner)`.
+  - **Corner does not restore the dragged position** (`_enter_corner`: `settings.window_pos` ->
+    `WindowSizer.NO_POS`): `59 passed, 2 failed`. Failing lines: `FAIL: Full -> Corner: exactly the
+    calls [[...], ["position", (100, 200)], ["canvas", (256, 256)]] (got [[...], ["position", (1408,
+    528)], ...])` and `FAIL: the corner survives a Window round trip ((512, 512) at (1408, 528))`.
+  - Restored: `test_window_switch` **61 passed, 0 failed** again, `git status --short` empty.
+
+- Step 6: `tests/window_shot.gd` extended (a real window, ~2 s, ends in Corner): through the
+  switch, Window mode = **window [P: (320, 156), S: (1280, 720)], canvas 640 x 360, mode window,
+  pixel 0** with the Settings page open on "Window" and Size "Auto (640 x 360)"; then the round
+  trip Window -> Full -> Corner **inside one frame** (Full screen is requested and left again before
+  a frame is drawn: no full screen frame is shown or captured on Jamie's desktop) and
+  **corner before [P: (1664, 776), S: (256, 256)] == corner after [P: (1664, 776), S: (256, 256)],
+  canvas 256 x 256, mode corner**. `saved screenshots/fullscreen_s4_window.png (640 x 360)` and
+  `saved screenshots/fullscreen_s4_corner_after.png (256 x 256)`, both looked at: the Window shot
+  has the Settings page centred with "Window [Window]" and "Size [Auto (640 x 360)]", no Reset and
+  no Always on top (they are Corner rows), every bar inside the canvas, nothing cut off; the corner
+  shot is today's game - stock bar, minimap top-right, Keep, toolbar and status line. The
+  regenerated stage 2 shot was put back (only the stage 4 shots are new). README: one "Window
+  modes" paragraph under the controls table (F11, Esc > Settings > Window, Size = pixel size).
+  Commit `full screen: stage 4 screenshots and the README line`.
+
+- Step 7, every suite in the brief one at a time (APPDATA `ck-qa/appdata/full4`, `--headless`, one
+  Godot at a time), all rc 0, 0 SCRIPT ERROR, no fixture change: `test_window_switch` **61/0**,
+  `test_window_mode` **44/0**, `test_window_ui` **183/0**, `test_window` **52/0**, `test_settings`
+  **48/0**, `test_menu` **76/0**, `test_start_screen` **151/0**, `test_scene` **38/0**,
+  `test_phone_switch` **43/0**, `test_phone_layout` **165/0**, `test_phone_deck` **342/0**,
+  `test_review` **46/0**, `test_save_v2` **42/0**. Also run, because they exercise the rows and
+  panels this stage touched (the menu, the settings store, the Save/Load round trip):
+  `test_pin` **38/0** (Always on top row), `test_sfx` **160/0**, `test_save` **60/0**,
+  `test_save_v16` **21/0**, `test_shop` **65/0**, `test_ui_info` **50/0**,
+  `test_people_panel` **66/0**, `test_achievements` **30/0**, `test_desires` **118/0**,
+  `test_tutorial_quests` **67/0**, `test_phone_text` **121/0**, `test_game_speed` **39/0**. The
+  full gate is the orchestrator's, as the brief says. Commit `PROGRESS: full screen stage 4 after
+  table and suite counts`.
+
+Done. Baseline -> final (one at a time, same APPDATA):
+
+| suite | baseline | final |
+|---|---|---|
+| test_window_switch | - (new) | 61/0 |
+| test_window_mode | 44/0 | 44/0 |
+| test_window_ui | 183/0 | 183/0 |
+| test_window | 52/0 | 52/0 |
+| test_settings | 19/0 | 48/0 |
+| test_menu | 60/0 | 76/0 |
+
+Questions for Jamie: none. One deviation to note: `test_window.gd` (not in this stage's file list)
+checks that a browser hides `window_row`, so the Reset button stayed its own part of the Window row
+(`window_row` inside `mode_row`) and the picker alone shows in a browser; on the desktop they read
+as one row, "Window [Corner] [Reset]".
+
+Not verified: a real full screen (no full screen frame was shown or captured on Jamie's desktop:
+the round trip ran inside one frame), the web build in a browser (the browser's Esc, requestFullscreen
+and the real page size are only covered through `WindowSizer.pretend_web` and the fake adapter), a
+hand resize of the Window mode window (the suite replays `size_changed` on the fake; `window_shot`
+moved the real window only by setting its rect), Windows display scaling other than this PC's, and
+the full gate (the orchestrator runs it).
+
+Decisions:
+- The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
+  row (the Reset button keeps `window_button` / `window_row`, so `test_window.gd`'s web check
+  "Window row hidden" still holds: on the web only the Reset part is hidden, the mode picker
+  shows Normal / Full screen). `test_window.gd` is not in this stage's file list, so its checks
+  may not move.
+
+Questions for Jamie: none yet.
+
+Not verified: a real full screen, the web build, a hand resize (all listed again at the end).

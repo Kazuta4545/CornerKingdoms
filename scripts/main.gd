@@ -100,6 +100,8 @@ var _message_left := 0.0
 var peek_site := 0
 var settings: SettingsStore
 var menu: Control                ## pause_menu.gd
+## Full screen stage 4: the one place a window mode changes (window_switch.gd).
+var window_switch: Node
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
 var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
@@ -160,8 +162,12 @@ func _ready() -> void:
 	var loading := not SaveGame.pending.is_empty()
 	if loading:
 		window_scale = int(SaveGame.pending.get("scale", settings.scale))   # window stays put
-	else:
+	elif settings.mode == "corner":
 		window_scale = set_window_scale(settings.scale)
+	else:
+		# Window / Full screen (stage 4): the switch sizes the window after the
+		# first frame; a corner size here would only flash.
+		window_scale = clampi(settings.scale, 1, WindowSizer.MAX_SCALE)
 	WindowSizer.set_on_top(get_window(), settings.on_top)
 	if WindowSizer.is_web():   # (portrait step 1): 256 x N canvas on an upright phone
 		phone_canvas = PhoneCanvasScript.new()
@@ -319,6 +325,24 @@ func _ready() -> void:
 	menu_layer.add_child(menu)
 	menu.current_map = map_id
 	menu.build(settings)
+
+	# Full screen stage 4: the window mode switch. It owns every mode change
+	# (Corner / Window / Full screen, F11, the Settings Window row) and asks
+	# apply_canvas for the canvas WindowMode.plan gives.
+	window_switch = WindowSwitch.new()
+	window_switch.name = "WindowSwitch"
+	add_child(window_switch)
+	var adapter = WindowSwitch.test_adapter
+	if adapter == null:
+		adapter = WindowSwitch.Real.new(get_window())
+	window_switch.setup(settings, adapter, apply_canvas)
+	window_switch.phone_on = bool(phone_plan.get("on", false))
+	menu.on_mode_changed = set_window_mode
+	menu.on_pixel_changed = set_pixel_size
+	menu.modes_provider = window_switch.modes
+	menu.page_provider = window_switch.page_size
+	menu.set_phone(window_switch.phone_on)
+	menu.show_mode()
 	if village:
 		village.setup_late()   # pages in the pause menu
 		hud_fade.add(village.achievements.toast)   # achievement toast (built here)
@@ -355,6 +379,10 @@ func _ready() -> void:
 	# has been started or loaded this run (those reload the scene).
 	if get_tree().current_scene == self and not StartScreenScript.started_session:
 		show_start_screen()
+	# Full screen stage 4: settings.cfg's mode (Window / Full screen) is applied
+	# after the first frame, once every UI piece exists.
+	if settings.mode != "corner":
+		_boot_mode.call_deferred()
 
 
 ## The start screen (see start_screen.gd): pauses the world until Start / Load.
@@ -661,6 +689,10 @@ func apply_phone_layout(plan: Dictionary) -> void:
 	phone_view = Vector2i(PhoneLayoutScript.BASE, int(plan.height))
 	map_margin = int(plan.deck) if plan.on else STRIP
 	phone_plan = plan
+	if window_switch != null:
+		window_switch.phone_on = bool(plan.on)   # stage 4: the phone keeps its own rule
+	if menu != null:
+		menu.set_phone(bool(plan.on))
 	if camera == null:
 		return   # _ready has not built the camera yet: it starts from these values
 	camera.set_view(phone_view, map_margin)
@@ -960,6 +992,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		KEY_ESCAPE:
 			_on_escape(in_dungeon)
 			get_viewport().set_input_as_handled()
+		KEY_F11:
+			if window_switch != null:
+				window_switch.toggle_full()   # Corner / Window <-> Full screen
 
 
 ## Building button `i` (keys 1-9, the portrait deck's grid): pick it, or say why not.
@@ -1035,6 +1070,8 @@ func open_menu() -> void:
 ## Menu Exit: save, stop every sound, give the audio thread a moment to let go
 ## of them (keeps the log clean), then quit.
 func exit_game() -> void:
+	if window_switch != null:
+		window_switch.before_quit()   # Window mode keeps where the player left it
 	settings.save()
 	sfx.stop_all()
 	# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
@@ -1307,6 +1344,40 @@ func set_on_top(on: bool) -> void:
 	show_message("Always on top: " + ("on" if on else "off"))
 
 
+## Stage 4: a boot in Window / Full screen mode. One frame in, so the start
+## screen, the menu and every bar exist; a Load keeps the mode the same way.
+func _boot_mode() -> void:
+	await get_tree().process_frame
+	if window_switch != null and not phone_deck_owns_canvas():
+		window_switch.set_mode(settings.mode)
+
+
+## True while the portrait phone layout owns the canvas (the switch stays out).
+func phone_deck_owns_canvas() -> bool:
+	return bool(phone_plan.get("on", false))
+
+
+## Esc > Settings > Window: Corner / Window / Full screen (Normal / Full screen
+## in a browser). The switch changes the window and the canvas and saves it.
+func set_window_mode(m: String) -> void:
+	if window_switch == null:
+		return
+	window_switch.set_mode(m)
+	if window_switch.mode == "corner":
+		window_scale = window_switch.corner_scale
+	if menu != null:
+		menu.show_mode()
+		menu.refresh_sizes()
+
+
+## Esc > Settings > Size in Window / Full screen: 0 = auto, else the pixel size.
+func set_pixel_size(pixel: int) -> void:
+	settings.pixel = SettingsStore.clean_pixel(pixel)
+	settings.save()
+	if window_switch != null:
+		window_switch.replan()
+
+
 ## Resize the window to 256 x scale (clamped to what fits the screen). It goes
 ## to the bottom-right corner, or, once the player has dragged it somewhere,
 ## keeps that top-left (moved back fully on screen). Returns the scale used.
@@ -1317,15 +1388,22 @@ func set_window_scale(scale: int) -> int:
 	return window_scale
 
 
-## The grip drag ended at `pos` (already kept on screen): remember it.
+## The grip drag ended at `pos` (already kept on screen): remember it. In Window
+## mode the same grip moves the Window, whose own rect is kept instead (Corner's
+## saved spot is left alone, so going back to it restores it exactly).
 func _on_window_moved(pos: Vector2i) -> void:
+	if window_switch != null and window_switch.mode == "window":
+		window_switch.remember_rect()
+		return
 	settings.window_pos = pos
 	settings.save()
 
 
 ## Esc > Settings > Window [Reset]: back to the bottom-right corner, forget
-## the dragged position.
+## the dragged position. Only shown (and only does anything) in Corner.
 func reset_window_position() -> void:
+	if window_switch != null and window_switch.mode != "corner":
+		return
 	settings.window_pos = WindowSizer.NO_POS
 	settings.save()
 	WindowSizer.apply(get_window(), window_scale)
