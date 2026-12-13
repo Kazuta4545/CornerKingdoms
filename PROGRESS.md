@@ -7078,3 +7078,25 @@ change.
   `test_map_doc` **159 passed, 0 failed**, `test_map_editor_ui` **267 passed,
   0 failed**, rc 0, no `SCRIPT ERROR`.
 - Next: step 6, the two stage 3 screenshots.
+
+### Step 6: the two stage 3 screenshots (done)
+- `tests/map_editor_shot.gd` extended (the stage 2 shots' code untouched): it now
+  also opens meadow at 1x with the origin at the top-left and saves
+  `screenshots/map_editor_s3_before.png`, then picks Water with the W key, drags
+  (14,30) -> (18,33), picks Rock with R, drags (14,38) -> (20,38) — through the
+  same `root.push_input` motion / button / key path the suite drives — and saves
+  `screenshots/map_editor_s3_after.png`. It prints
+  `after: 11 water rects, 6 rock rects, 0 problems` (meadow ships 10 and 5).
+- Run: `--path . --rendering-driver opengl3 -s res://tests/map_editor_shot.gd`,
+  rc 0, four `saved ... (968 x 1064)` lines. Seen with my own eyes: the before
+  shot has the palette down the left (Water / Rock / Erase / Cave / Object /
+  Start, Water lit), the bar with `... problems: 0  tool: water  tile 16,31`, the
+  three caves, the Keep and the hover tile; the after shot has the new lake, the
+  new 7-tile rock line with its dark block edges, `tool: rock`, the dirty `*`,
+  `problems: 0`, Rock lit. PNGs: before 146,768 B, after 147,854 B.
+- The re-run also re-rendered the two stage 2 PNGs (the window now carries the
+  palette and the `tool:` field). The brief says they stay as they are, so they
+  are `git checkout`ed back to their committed bytes (145,015 B and 82,858 B);
+  anyone re-running the script gets them rewritten. Not committed as changed.
+- Commit `map editor: stage 3 screenshots (meadow before and after a lake and a rock line)`.
+- Next: step 7, the six suites and the boot smoke, one at a time.
