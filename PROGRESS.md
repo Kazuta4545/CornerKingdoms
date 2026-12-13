@@ -6385,3 +6385,100 @@ section 10.
   stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a perk and
   Raise the power? Hunt from the start wrecks nothing (the camp falls before it builds).
   **Jamie (2026-12-13): "yes this is all fine"**: all four stay as built; no change.
+
+
+## Orchestration (2026-12-13, Claude local)
+
+Brief: `ORCHESTRATE_LOCAL.md` (the passover prompt for a local Claude routing Hermes on
+DeepSeek 4.1 Flash and a local Qwen/Gemma agent). This section is the run's state; it is
+updated after every step. Work happens in worktree `ck_orch` (branch `orch-1213`, cut from
+`origin/main` `b78a018`); the CornerKingdoms folder itself is not touched (see step 1).
+
+### Step 1: state (08:31)
+
+- `git fetch`: origin/main `b78a018` is 34 commits ahead of local `main`, and **local
+  `main` has commits origin lacks** (7 by 08:31, still growing): Hermes's night shift
+  (desktop app, profile `game-dev`) is committing in the CornerKingdoms folder itself —
+  the sfx busy-voice flake fix, `.uid` files (already upstream), the builders' pace pin
+  (`test_builders` Part 13) and its docs. Its last full gate on its own tree
+  (`ck-qa/logs/night-1213-0813d`): 91 suites, all 0 failed. Per the brief: not
+  fast-forwarded, not rebased, not touched. Question for Jamie below. Everything new is
+  cut from `origin/main` instead.
+- Live at 08:10: that night shift was running a full gate in the main folder and a second
+  Hermes task was patching `god-game` (another project). Both gates had ended by 08:31.
+- Worktrees: 40+ old `ck_*` and `.claude/worktrees/*` folders from earlier jobs, all on
+  branches already merged or abandoned; none has a running job. Left as they are (deleting
+  any that holds unmerged work is Jamie's call).
+- Free RAM at start: ~4.1 GB of 15.5 GB.
+- Queue (CHECKPOINT unchanged): settlements stage 5 -> map editor stage 2-6 -> pacing
+  (needs Jamie) -> small local-agent jobs between stages.
+
+### Questions for Jamie
+
+1. **Local `main` has the night shift's commits that origin/main does not** (sfx flake fix,
+   builders' pace pin, docs; 7+ commits, gate 91/0 on its own tree) and is 34 behind origin.
+   May I rebase those commits onto origin/main and push them? Until you say, they stay only
+   on your local `main`, and all new work is based on origin/main.
+2. Pacing (from the queue): should `map_sim`, `balance_sim -- --village` and `impress_sim`
+   send the first army to the **leftmost** (easiest) cave instead of the nearest (a 3-wave
+   cave on meadow and ashfall)? They stay red until you say.
+3. Settlements stage 5 (decided by me, tell me if not): a won camp's walls and supply become
+   ordinary player buildings, so demolishing one refunds half its cost like any building
+   (`refund_fraction` 0.5). OK, or should captured pieces refund nothing?
+
+### Step 2: how each worker is launched (found on this PC)
+
+- **Hermes** (Hermes Agent desktop app, CLI `hermes` on PATH from WindowsApps). Root
+  config `%LOCALAPPDATA%\hermes\config.yaml`: `model.provider: deepseek`,
+  `model.default: deepseek-flash` (the provider's model list: `deepseek-flash`,
+  `deepseek-v4-pro`), `agent.max_turns: 150`, `agent.run_budget_seconds: 3600`. The
+  launch form from Jamie's PowerShell history, made explicit:
+  `hermes --provider deepseek -m deepseek-flash --in "<worktree>" -z "<prompt>"`
+  (`-z` runs one prompt and exits; `--continue` resumes the last session). One terminal
+  tab per job; Claude starts it with run_in_terminal (cwd must be the CornerKingdoms
+  folder, `--in` points at the worktree).
+- **Local agent**: llama.cpp `llama-server` behind llama-swap at `http://127.0.0.1:8090`
+  (OpenAI-compatible; `D:/LocalLLM/config.yaml`). Models: `gemma-smart` (Gemma 4 E4B,
+  the default), `gemma-agent` (E2B), `qwen-agent` / `qwen-claude` (Qwen 3.5 4B),
+  `qwen-coder-max` / `qwen-coder-fast` (Qwen 2.5 Coder 7B / 3B). No Ollama CLI. Driven
+  two ways: the Agentern MCP tool (`ask_agentern`), or
+  `python -I ck-qa/local_agent.py <model> <prompt_file> <out_file> [files...]`
+  (temperature 0, writes the reply to a file so a script can check it). It has no tools:
+  Claude writes its output to disk and commits it. Unload before a gate:
+  `curl http://127.0.0.1:8090/unload`.
+- Smoke runs in a scratch worktree `ck_scratch` (detached at `b78a018`): Hermes wrote
+  `SMOKE_HERMES.txt` = `hermes ok\n` (10 bytes, ~30 s); Gemma answered `local ok`. Both
+  checked with `od`, then the worktree was removed.
+
+### Step 3: calibration of the local agent (gemma-smart, temperature 0)
+
+| trial | known answer | result |
+|---|---|---|
+| 1. `night-1213-0813d/summary.txt` -> Markdown table + TOTAL line | 91 rows; TOTAL suites=91 passed=6299 failed=0 script_errors=0 | **FAIL**: all 91 rows exact, but TOTAL wrong both runs (`suites=65 passed=2493`, then `suites=77 passed=2778`) |
+| 2. copy of `data/wolf.json`, `respawn_seconds` 90.0 -> 75.0, nothing else | parse + byte compare against the expected file | **PASS**: parses, value-equal and text-identical |
+
+Checked by script (`check_table.py`, a json/difflib compare). Each run ~105 s at ~18 tok/s.
+**Routing from here: summaries only** (the brief's rule for one failed trial). It may copy
+rows into a table or draft prose, but it never does arithmetic: any count or total in its
+output is computed by a script and compared, and no file edits go to it.
+
+### Step 4: baseline gate (running)
+
+On `orch-1213` = origin/main `b78a018`, worktree `ck_orch`, with its own APPDATA
+(`ck-qa/appdata/orch`) so no other run shares its `user://` files. Script:
+`ck-qa/run_suites_wt.sh` = `tools/run_suites.sh` with only the `cd` line changed to
+`cd "${CK_WT}"`. Log: `ck-qa/logs/orch-1213-base/`.
+
+### Jobs
+
+| # | job | worker | brief | worktree | branch | state | gate log | landed |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | running (terminal tab c1, started ~09:05) | - | - |
+| 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | running (tab c2, started ~09:25; alongside job 1: disjoint files, 5.6 GB free, own APPDATA `ck-qa/appdata/mapedit2`) | - | - |
+
+Decisions for job 1 (in the brief): ownership follows the camp's state (a piece is the
+camp's only while the camp is living; `wall_at` / `camp_of_cell` skip won and lost
+camps), no owner field, no save-version bump; a won camp's standing pieces become
+ordinary player buildings (demolish with the normal 0.5 refund); an overrun camp's pieces
+are removed; the wolf's kill counts as a win (Jamie, 2026-12-13). Hermes runs only the
+stage's eleven suites with its own APPDATA (`ck-qa/appdata/settle5`); the full gate is mine.
