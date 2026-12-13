@@ -7402,4 +7402,25 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
   character is not text input, so the LineEdit ignored it and the editor's own
   `W/R/E/C/O/S` handler took the key (that is why "tool letters into a field" failed).
 - Commit `map editor: the inspector - map fields, caves, objects, problems (stage 4)`.
-- Next: step 5, the two mutation checks.
+
+### Step 5: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `_after_change()`'s `refresh_panel()` commented out, so the panel
+  skips its refresh after an undo. `test_map_editor_ui` -> **469 passed, 12 failed**:
+  `FAIL: the field shows the slug (Meadow Renamed!)`,
+  `FAIL: and the waves field shows the old waves (5, 6, 7)`,
+  `FAIL: the SpinBox shows the old value again (5 vs 3)` (spawn_radius),
+  `FAIL: the SpinBox shows the old value again (5 vs 7)` (leash_radius),
+  `FAIL: the SpinBox shows the old food reward (12)`, `...the old wood reward (12)`,
+  `...the old stone reward (12)`, `...the old gold reward (12)`,
+  `FAIL: and the list is whole again (2)` (x2: the cave list and the objects list),
+  `FAIL: with no stale fields`, `FAIL: the problems list shows it (0)`.
+- **Mutation 2**: `_on_problem_selected`'s `app.jump_to_tile(tile)` replaced by `pass`,
+  so a problem click marks nothing and moves nothing. **478 passed, 4 failed**:
+  `FAIL: clicking the problem centres its tile ((8, 8) vs (24, 40))`,
+  `FAIL: and marks it ((-1, -1))`,
+  `FAIL: the camera clamps at the map's bottom-right corner ((40.0, 520.0))`,
+  `FAIL: the clipped corner tile is still on screen ((720.0, 496.0))`.
+- Both restored (`git checkout --`); `git status --short` and `git diff --stat` print
+  nothing for `scripts/`. Green again: `test_map_editor_ui` **482 passed, 0 failed**,
+  rc 0, no `SCRIPT ERROR`. Committed with the step 4 commit's code (no code change).
+- Next: step 6, the two stage 4 screenshots.
