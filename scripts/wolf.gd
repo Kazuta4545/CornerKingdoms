@@ -74,6 +74,11 @@ var delivered := {}            ## resource -> amount it brought in (wolf_sim)
 var job := "free"
 var spirit := 0.0
 var form := "grey"
+var falling_back := false      ## its job had nothing to do at the last pick: free will meanwhile
+var hunt_camp := ""            ## the camp it hunts (camps.gd id; "" = none)
+var wrecked := 0               ## camp buildings it brought down (wolf_sim)
+var _recheck := 0.0            ## while falling back: seconds to the next look for its job's work
+var _self_ask := false         ## on_the_way() leaves its own load out (while it weighs a load)
 var _rng := RandomNumberGenerator.new()
 var _den := 0
 var _den_dirty := true
@@ -91,6 +96,11 @@ func setup(p_town, path := DEFAULT_PATH) -> void:
 	spirit = float(cfg.get("spirit", {}).get("start", 0.0))
 	_rng.seed = hash("%s:wolf" % str(town.map_id))
 	army.wolf_brain = self
+	if town.get("construction") != null:   # Help build: the wolf counts as a builder at its site
+		town.construction.helper_rate = build_rate_at
+	var crew = _crew()
+	if crew != null:   # ...and the crew counts its loads
+		crew.extra_on_the_way = on_the_way
 	army.unit_died.connect(_on_unit_died)
 	army.cleaved.connect(_on_cleaved)
 	model.building_placed.connect(func(_id): _den_dirty = true)
@@ -150,10 +160,55 @@ func set_job(j: String) -> bool:
 		return true
 	job = j
 	var u := unit()
-	if not u.is_empty() and not ["arrive", "leave", "fight", "carry", "drop"].has(str(u.get("wtask", ""))):
+	falling_back = false
+	if j != "hunt":
+		hunt_camp = ""
+	if not u.is_empty() and not ["arrive", "leave", "carry", "drop"].has(str(u.get("wtask", ""))):
 		_drop_fight(u)
-		_set_task(u, "idle")
+		_set_task(u, "idle")   # a load for a site stays in its jaws: _decide takes it there first
 	return true
+
+
+## The job it is doing now: its own, or "free" while that has nothing to do.
+func active_job() -> String:
+	return "free" if job == "free" or falling_back else job
+
+
+## True while it hunts (Hunt, with a camp picked).
+func hunting() -> bool:
+	return active_job() == "hunt" and hunt_camp != ""
+
+
+## True when the wolf counts as an intruder of camp `id` (camps.gd): only the camp it
+## hunts, and not while it walks home to heal.
+func hunts_camp(id: String) -> bool:
+	if not hunting() or id != hunt_camp:
+		return false
+	var u := unit()
+	return not u.is_empty() and not ["retreat", "heal", "arrive", "leave"].has(str(u.get("wtask", "")))
+
+
+## Who the wolf may hit (WOLF_CREATURE_PLAN.md 10.1): an enemy unit always; a camp
+## guard only while it hunts that camp; never a player unit or a map object.
+func may_hit(o: Dictionary) -> bool:
+	if o.is_empty() or o.get("static", false) or str(o.get("side", "")) == "player":
+		return false
+	if str(o.get("side", "")) == "enemy":
+		return true
+	if not o.has("camp") or not hunting() or str(o.camp) != hunt_camp:
+		return false
+	var c := _camp(hunt_camp)
+	return not c.is_empty() and not c.won and not c.get("lost", false)
+
+
+func _camp(id: String) -> Dictionary:
+	var camps = town.get("camps")
+	return camps.get_camp(id) if camps != null and id != "" else {}
+
+
+## Spirit pushes (WOLF_CREATURE_PLAN.md 10.2): `amount` of action `kind`.
+func push(_kind: String, _amount: float) -> void:
+	pass
 
 
 func form_cfg(f := "") -> Dictionary:
@@ -194,18 +249,29 @@ func status_text() -> String:
 		return "The wolf has fallen: back in %d s" % ceili(respawn_left) if respawn_left > 0.0 else "The wolf is coming"
 	var task := str(u.get("wtask", "idle"))
 	var res := str(u.get("carry", ""))
+	var lead := "Nothing to do: free will. " if falling_back else ""
 	match task:
 		"arrive":
 			return "The wolf is coming"
 		"leave":
 			return "The wolf is leaving"
 		"fight":
-			return "Fighting"
+			return lead + "Fighting"
 		"fetch", "gather":
-			return "Fetching %s" % res.capitalize()
+			return lead + "Fetching %s" % res.capitalize()
 		"carry", "drop":
-			return "Carrying %s to the store" % res.capitalize()
-	return "Roaming by the den"
+			return lead + "Carrying %s to the store" % res.capitalize()
+		"load_up":
+			return "Fetching %s for a building" % res.capitalize()
+		"to_site":
+			return "Carrying %s to a building" % res.capitalize()
+		"build":
+			return "Building the %s" % _site_name(int(u.get("site", 0)))
+		"hunt_go", "wreck":
+			return "Hunting %s" % str(_camp(hunt_camp).get("name", "a camp"))
+		"retreat", "heal":
+			return "Back to the den to heal"
+	return lead + "Roaming by the den"
 
 
 # --- Town tick: the Den, the arrival, the return and the leaving ------------------
@@ -365,6 +431,22 @@ func think(u: Dictionary, delta: float) -> void:
 		elif u.path.is_empty():
 			_go(u, _edge_tile(army.tile_of(u)))
 		return
+	if active_job() == "hunt" and not ["retreat", "heal"].has(task) \
+			and float(u.hp) < float(cfg.get("hunt", {}).get("retreat_hp", 0.35)) * float(u.max_hp):
+		_drop_fight(u)   # hurt on the hunt: home to heal first
+		u.erase("wreck")
+		_set_task(u, "retreat")
+		if den != 0:
+			_go(u, _home_tile(den, int(u.uid)))
+		return
+	if falling_back and job != "free":
+		_recheck -= delta
+		if _recheck <= 0.0:
+			_recheck = 2.0
+			if ["roam", "sit", "rest", "fetch"].has(task) and _job_has_work(u, den):
+				falling_back = false   # work for its job again: it goes back to it
+				_set_task(u, "idle")
+				task = "idle"
 	var foe := _foe(u, den)
 	if not foe.is_empty():
 		if task != "fight":
@@ -405,6 +487,36 @@ func think(u: Dictionary, delta: float) -> void:
 		"sit", "rest":
 			if u.wt <= 0.0:
 				_set_task(u, "idle")
+		"retreat":
+			if _arrived(u) or u.path.is_empty() or u.wt <= 0.0:
+				_set_task(u, "heal", 999.0)
+		"heal":
+			if float(u.hp) >= float(cfg.get("hunt", {}).get("return_hp", 0.9)) * float(u.max_hp) or active_job() != "hunt":
+				_set_task(u, "idle")
+		"hunt_go":
+			if _arrived(u) or u.path.is_empty() or u.wt <= 0.0:
+				_set_task(u, "idle")
+		"wreck":
+			_wreck(u)
+		"load_up":
+			if _arrived(u):
+				_take_for_site(u)
+			elif u.wt <= 0.0 or u.path.is_empty():
+				_set_task(u, "idle")
+		"to_site":
+			if not _is_site(int(u.get("site", 0))):
+				_give_back(u)
+				_set_task(u, "idle")
+			elif _arrived(u):
+				_deliver_to_site(u)
+			elif u.wt <= 0.0 or u.path.is_empty():
+				if not _go(u, _site_stand(u, int(u.site))):
+					_give_back(u)
+					_set_task(u, "idle")
+				else:
+					u.wt = TRAVEL_LIMIT
+		"build":
+			_build_tick(u, delta)
 		_:
 			_decide(u, den)
 
@@ -445,6 +557,16 @@ func _face(u: Dictionary, tile: Vector2) -> void:
 ## The foe to fight now, or {}: its current target while still fair game, else
 ## the nearest in reach.
 func _foe(u: Dictionary, den: int) -> Dictionary:
+	var task := str(u.get("wtask", ""))
+	if task == "retreat":
+		return {}   # hurt on the hunt: it runs home
+	var aj := active_job()
+	if aj == "hunt" and task != "heal":
+		var c := _camp(hunt_camp)
+		if not c.is_empty():
+			return _foe_hunt(u, c)
+	if aj == "gather" or aj == "build":
+		return _foe_self_defence(u)
 	var home: Vector2 = _den_center(den) if den != 0 else u.pos
 	var aggro := float(cfg.get("aggro", 7.0)) * TILE
 	var guard := float(cfg.get("guard_radius", 12.0)) * TILE
@@ -458,8 +580,8 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 		if o.get("static", false) or o.side == "player":
 			continue
 		var fair: bool = o.side == "enemy" and (o.has("raid") or str(o.get("cave", "")) == "")
-		if not fair and not (int(o.uid) == hitter and hit_lately):
-			continue
+		if not fair and not (int(o.uid) == hitter and hit_lately and may_hit(o)):
+			continue   # (a camp guard that hit it is not fought back outside a hunt)
 		if o.pos.distance_to(home) > leash:
 			continue
 		var d: float = u.pos.distance_to(o.pos)
@@ -470,6 +592,69 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 		if d < best_d:
 			best_d = d
 			best = o
+	return best
+
+
+## Gather and Help build seek no fight: only a foe that hit it lately (and that it
+## may hit) is bitten back, to the end of that fight (unless the foe gets more than
+## `leash` tiles away), then it goes back to work.
+func _foe_self_defence(u: Dictionary) -> Dictionary:
+	var leash := float(cfg.get("leash", 18.0)) * TILE
+	if str(u.get("wtask", "")) == "fight":
+		var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
+		if may_hit(cur) and u.pos.distance_to(cur.pos) <= leash:
+			return cur
+	if army.time - float(u.get("last_combat", -999.0)) >= 5.0:
+		return {}
+	var o: Dictionary = army.get_unit(int(u.get("last_hit_uid", 0)))
+	if may_hit(o) and u.pos.distance_to(o.pos) <= leash:
+		return o
+	return {}
+
+
+## On the hunt: a guard that hit it lately, then a guard close by, then a raider
+## near it, then (once the camp's buildings are down) any guard on the camp's land.
+## {} = no one: it wrecks a building or walks on (_try_hunt).
+func _foe_hunt(u: Dictionary, c: Dictionary) -> Dictionary:
+	var camps = town.camps
+	var center: Vector2 = Vector2(c.center) * TILE
+	var land := (float(camps.ring()) + float(cfg.get("hunt", {}).get("chase", 3.0))) * TILE
+	var aggro := float(cfg.get("aggro", 7.0)) * TILE
+	var hitter := int(u.get("last_hit_uid", 0))
+	var hit_lately: bool = army.time - float(u.get("last_combat", -999.0)) < 5.0
+	var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
+	var any_building := _camp_building(u, c) != 0
+	var best := {}
+	var best_p := 9
+	var best_d := INF
+	for o in army.units:
+		if not may_hit(o):
+			continue
+		var d: float = u.pos.distance_to(o.pos)
+		var p := 9
+		if o.has("camp"):
+			if o.pos.distance_to(center) > land:
+				continue
+			if not cur.is_empty() and int(o.uid) == int(cur.uid):
+				return o
+			if int(o.uid) == hitter and hit_lately:
+				p = 0
+			elif d <= 2.5 * TILE:
+				p = 1
+			elif not any_building:
+				p = 3
+			else:
+				continue
+		else:
+			if not cur.is_empty() and int(o.uid) == int(cur.uid) and d <= aggro * 1.5:
+				return o
+			if d > aggro and not (int(o.uid) == hitter and hit_lately):
+				continue
+			p = 2
+		if p < best_p or (p == best_p and d < best_d):
+			best = o
+			best_p = p
+			best_d = d
 	return best
 
 
@@ -501,7 +686,7 @@ func _count_in(u: Dictionary, spec: Dictionary, arc: float, dir: Vector2) -> int
 	u.wind_dir = dir
 	var n := 0
 	for o in army.units:
-		if o.side == "enemy" and not o.get("static", false) and army.in_swing(u, o.pos):
+		if may_hit(o) and army.in_swing(u, o.pos):
 			n += 1
 	u.erase("swing")
 	if keep_dir == null:
@@ -533,6 +718,7 @@ func _on_cleaved(u: Dictionary, _hits: Array) -> void:
 
 func _on_unit_died(u: Dictionary) -> void:
 	if u.has("wolf"):
+		_give_back(u)   # a load for a site was paid by the stock: it goes back
 		respawn_left = float(cfg.get("respawn_seconds", 90.0))
 		deaths += 1
 		town.notify("The wolf has fallen. It will return.", 4.0)
@@ -542,6 +728,7 @@ func _on_unit_died(u: Dictionary) -> void:
 		return
 	if int(u.get("last_hit_uid", 0)) == int(w.uid):
 		kills += 1
+		push("kill", 1.0)
 	if str(w.get("wtask", "")) == "fight" and int(w.get("target", 0)) == int(u.uid):
 		_drop_fight(w)   # its foe is down: it looks for the next one or goes back to work
 		_set_task(w, "idle")
@@ -554,15 +741,71 @@ func _decide(u: Dictionary, den: int) -> void:
 		_set_task(u, "sit", 2.0)
 		return
 	if int(u.get("carry_n", 0)) > 0:
+		if int(u.get("site", 0)) != 0:   # a load for a building site
+			if _is_site(int(u.site)) and _go(u, _site_stand(u, int(u.site))):
+				_set_task(u, "to_site")
+			else:
+				_give_back(u)
+				_set_task(u, "idle", 1.0)
+			return
 		_to_store(u)
 		return
+	u.site = 0
+	u.want = 0
+	u.carry = ""
+	falling_back = false
+	match job:
+		"gather":
+			if _try_haul(u, den):
+				return
+		"build":
+			if _try_build(u, den):
+				return
+		"hunt":
+			if _try_hunt(u, den):
+				return
+	if job != "free":
+		falling_back = true   # nothing to do for its job: free will meanwhile
+		_recheck = 2.0
+	if job != "gather" and _try_haul(u, den):
+		return
+	_roam(u, den)
+
+
+## True when its job has something to do now (the look while falling back).
+func _job_has_work(u: Dictionary, den: int) -> bool:
+	if den == 0:
+		return false
+	match job:
+		"gather":
+			for r in _haul_wants():
+				if _source(u, den, r) != NONE:
+					return true
+		"build":
+			return _site_to_help(den) != 0
+		"hunt":
+			return not _hunt_target(den).is_empty()
+	return false
+
+
+## Wood and Stone with room in the stock, the scarcer first.
+func _haul_wants() -> Array:
 	var haul: Dictionary = cfg.get("haul", {})
 	var wants: Array = []
 	for r in haul.get("resources", []):
 		if economy.resources.stock.has(r) and not economy.resources.is_full(r):
 			wants.append(str(r))
 	wants.sort_custom(func(a, b): return economy.resources.get_amount(a) < economy.resources.get_amount(b))
-	for r in wants:
+	return wants
+
+
+## A haul trip (free will and Gather): fetch the scarcer of Wood and Stone. False
+## when nothing can be hauled (the stock is full, or no source in reach).
+func _try_haul(u: Dictionary, den: int) -> bool:
+	var haul: Dictionary = cfg.get("haul", {})
+	if haul.is_empty():
+		return false
+	for r in _haul_wants():
 		var src := _source(u, den, r)
 		if src == NONE:
 			continue
@@ -571,8 +814,8 @@ func _decide(u: Dictionary, den: int) -> void:
 			u.src = src
 			u.carry = r
 			_set_task(u, "fetch")
-			return
-	_roam(u, den)
+			return true
+	return false
 
 
 ## The nearest wood or stone source within haul.radius of the Den.
@@ -623,6 +866,17 @@ func _stand_by(u: Dictionary, src: Vector2i) -> Vector2i:
 
 ## Head for the nearest Storehouse (or the Keep) with the load.
 func _to_store(u: Dictionary) -> void:
+	var best := _store_tile(u)
+	if best == NONE or not _go(u, best):
+		u.carry_n = 0     # nowhere to bring it: it drops the load
+		u.carry = ""
+		_set_task(u, "rest", float(cfg.haul.get("rest_seconds", 6.0)))
+		return
+	_set_task(u, "carry")
+
+
+## A free tile beside the nearest Storehouse (or the Keep), NONE when none.
+func _store_tile(u: Dictionary) -> Vector2i:
 	var all: Dictionary = model.buildings_view()
 	var best := NONE
 	var best_d := INF
@@ -639,12 +893,7 @@ func _to_store(u: Dictionary) -> void:
 		if d < best_d:
 			best_d = d
 			best = tiles[0]
-	if best == NONE or not _go(u, best):
-		u.carry_n = 0     # nowhere to bring it: it drops the load
-		u.carry = ""
-		_set_task(u, "rest", float(cfg.haul.get("rest_seconds", 6.0)))
-		return
-	_set_task(u, "carry")
+	return best
 
 
 func _deliver(u: Dictionary) -> void:
@@ -654,6 +903,7 @@ func _deliver(u: Dictionary) -> void:
 	if res != "" and n > 0.0:
 		added = economy.resources.add(res, n)
 		delivered[res] = int(delivered.get(res, 0)) + int(roundf(added))
+		push("haul_per_unit", added)
 	u.carry_n = 0
 	u.carry = ""
 	if added <= 0.0:
@@ -679,6 +929,328 @@ func _roam(u: Dictionary, den: int) -> void:
 			_set_task(u, "roam")
 			return
 	_set_task(u, "sit", 2.0)
+
+
+# --- Hunt: the nearest unwon camp ---------------------------------------------------
+
+## The camp Hunt goes for ({} = none): the one it hunts while that is still unwon,
+## else the unwon camp nearest the Den within `hunt.radius` tiles.
+func _hunt_target(den: int) -> Dictionary:
+	var camps = town.get("camps")
+	if camps == null or den == 0:
+		return {}
+	var keep := _camp(hunt_camp)
+	if not keep.is_empty() and not keep.won and not keep.get("lost", false):
+		return keep
+	var home := _den_center(den) / TILE
+	var r := float(cfg.get("hunt", {}).get("radius", 40.0))
+	var best := {}
+	var best_d := INF
+	for c in camps.camps:
+		if c.won or c.get("lost", false):
+			continue
+		var d := Vector2(c.center).distance_to(home)
+		if d <= r and d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+## Camp `c`'s standing buildings (its walls and supply), nearest to the wolf first.
+func _camp_buildings(u: Dictionary, c: Dictionary) -> Array:
+	var out: Array = []
+	for p in c.get("built", []):
+		var id := model.building_at(Vector2i(p.get("cell", NONE)))
+		if id != GridModel.NO_BUILDING and not out.has(id):
+			out.append(id)
+	out.sort_custom(func(a, b): return army.building_distance(u.pos, model.get_building(a)) \
+		< army.building_distance(u.pos, model.get_building(b)))
+	return out
+
+
+## The nearest standing building of camp `c`, 0 = none.
+func _camp_building(u: Dictionary, c: Dictionary) -> int:
+	var all := _camp_buildings(u, c)
+	return int(all[0]) if not all.is_empty() else 0
+
+
+## True for a building of the camp it hunts (never one of the player's).
+func _is_hunted_building(id: int) -> bool:
+	var c := _camp(hunt_camp)
+	if c.is_empty() or id == GridModel.NO_BUILDING:
+		return false
+	for p in c.get("built", []):
+		if model.building_at(Vector2i(p.get("cell", NONE))) == id:
+			return true
+	return false
+
+
+## A hunt errand: wreck the nearest camp building it can reach, else walk onto the
+## camp's land (its guards are then fought by _foe_hunt). False with no camp to hunt.
+func _try_hunt(u: Dictionary, den: int) -> bool:
+	var c := _hunt_target(den)
+	if c.is_empty():
+		hunt_camp = ""
+		return false
+	hunt_camp = str(c.id)
+	for id in _camp_buildings(u, c):
+		var info := model.get_building(int(id))
+		var stand: Vector2i = army.building_approach_tile(u, info)
+		if stand != NONE and _go(u, stand):
+			u.wreck = int(id)
+			_set_task(u, "wreck", 20.0)
+			return true
+	var ring := int(town.camps.ring())
+	var tiles: Array[Vector2i] = army.free_tiles_near(Vector2i(Vector2(c.center).floor()) + Vector2i(0, ring - 1), 1, [int(u.uid)])
+	if not tiles.is_empty() and _go(u, tiles[0]):
+		_set_task(u, "hunt_go", 3.0)
+		return true
+	return false
+
+
+## Bite the building it wrecks; walk up to it first.
+func _wreck(u: Dictionary) -> void:
+	var id := int(u.get("wreck", 0))
+	var info := model.get_building(id) if id != 0 else {}
+	if info.is_empty() or not hunting() or not _is_hunted_building(id):
+		u.erase("wreck")
+		_set_task(u, "idle")
+		return
+	if army.building_distance(u.pos, info) <= army.building_range_of(u) * TILE:
+		if not u.path.is_empty():
+			u.path.clear()
+			u.path_modes.clear()
+			u.goal = army.tile_of(u)
+		u.wt = 20.0
+		if float(u.get("cooldown", 0.0)) <= 0.0:
+			_bite_building(u, id, info)
+		return
+	if u.wt <= 0.0 or u.path.is_empty():
+		var stand: Vector2i = army.building_approach_tile(u, info)
+		if stand == NONE or not _go(u, stand):
+			u.erase("wreck")
+			_set_task(u, "idle", 1.0)
+		else:
+			u.wt = 20.0
+
+
+func _bite_building(u: Dictionary, id: int, info: Dictionary) -> void:
+	var hp = town.get("building_hp")
+	var before: int = hp.hp_of(id) if hp != null else 0
+	army._attack_building(u, id, info)
+	if model.get_building(id).is_empty() or (hp != null and not hp.has_hp(id)):
+		push("wreck_per_hp", float(before))
+		wrecked += 1
+		u.erase("wreck")
+		_set_task(u, "idle")
+	elif hp != null:
+		push("wreck_per_hp", float(maxi(0, before - int(hp.hp_of(id)))))
+
+
+# --- Help build: materials from the store to the site, then the work -----------------
+
+func _con():
+	return town.get("construction")
+
+
+func _crew():
+	var view = town.get("view")
+	return view.get("builders") if view != null else null
+
+
+func _is_site(id: int) -> bool:
+	return id != 0 and _con() != null and _con().is_site(id)
+
+
+func _site_name(id: int) -> String:
+	return _con().target_name(id) if _is_site(id) else "building"
+
+
+## What site `id` still needs that nobody brings or went to fetch (the crew's
+## loads and the wolf's own counted).
+func _uncommitted(id: int) -> Dictionary:
+	var crew = _crew()
+	if crew != null and crew.get("construction") != null:
+		return crew.uncommitted(id)
+	var out := {}
+	var miss: Dictionary = _con().missing(id)
+	for r in miss:
+		var left := float(miss[r]) - on_the_way(id, str(r))
+		if left >= 1.0 - 0.0001:
+			out[r] = int(floorf(left + 0.0001))
+	return out
+
+
+## True when it could fetch something for site `id` now (needed and in stock).
+func _fetchable(id: int) -> bool:
+	for r in _uncommitted(id):
+		if economy.resources.get_amount(str(r)) >= 1.0:
+			return true
+	return false
+
+
+## True for a site worth going to: something to fetch, something to build with, or
+## a load of the crew on its way.
+func _wants_site(id: int) -> bool:
+	if not _is_site(id):
+		return false
+	if _fetchable(id) or _con().can_build(id):
+		return true
+	var miss := 0
+	for r in _con().missing(id):
+		miss += int(_con().missing(id)[r])
+	var open := 0
+	var unc := _uncommitted(id)
+	for r in unc:
+		open += int(unc[r])
+	return open < miss   # the crew brings some of it: it goes to build with it
+
+
+## The oldest site within `build.radius` tiles of the Den it can help (0 = none).
+func _site_to_help(den: int) -> int:
+	var con = _con()
+	if con == null or den == 0:
+		return 0
+	var home := _den_center(den) / TILE
+	var r := float(cfg.get("build", {}).get("radius", 30.0))
+	for id in con.sites:
+		var rec: Dictionary = con.sites[id]
+		var at := Vector2(rec.origin) + Vector2(rec.size) / 2.0
+		if at.distance_to(home) <= r and _wants_site(int(id)):
+			return int(id)
+	return 0
+
+
+## A free tile beside site `id` where it stands to work, nearest to it.
+func _site_stand(u: Dictionary, id: int) -> Vector2i:
+	var info := model.get_building(id)
+	return army.building_approach_tile(u, info) if not info.is_empty() else NONE
+
+
+## A Help-build errand: fetch what the site lacks from the store, or go and build.
+## False when no site in reach can use it.
+func _try_build(u: Dictionary, den: int) -> bool:
+	var id := _site_to_help(den)
+	if id == 0:
+		return false
+	u.site = id
+	for r in _uncommitted(id):
+		var want := mini(_build_load(), int(_uncommitted(id)[r]))
+		if economy.resources.get_amount(str(r)) < 1.0 or want <= 0:
+			continue
+		var store := _store_tile(u)
+		if store != NONE and _go(u, store):
+			u.carry = str(r)
+			u.want = want
+			_set_task(u, "load_up")
+			return true
+	var stand := _site_stand(u, id)
+	if stand != NONE and _go(u, stand):
+		_set_task(u, "to_site")
+		return true
+	u.site = 0
+	return false
+
+
+## At the store: the stock pays for the load (never more than is still needed).
+func _take_for_site(u: Dictionary) -> void:
+	var id := int(u.get("site", 0))
+	var r := str(u.get("carry", ""))
+	var n := 0
+	if _is_site(id) and r != "":
+		_self_ask = true
+		var need := int(_uncommitted(id).get(r, 0))
+		_self_ask = false
+		n = int(floorf(minf(float(mini(int(u.get("want", 0)), need)), economy.resources.get_amount(r))))
+	u.want = 0
+	if n <= 0:
+		u.carry = ""
+		_set_task(u, "idle", 1.0)
+		return
+	economy.resources.add(r, -float(n))
+	u.carry_n = n
+	if not _go(u, _site_stand(u, id)):
+		_give_back(u)
+		_set_task(u, "idle", 1.0)
+		return
+	_set_task(u, "to_site")
+
+
+## Its load (for a building, scaled by its form in step 7).
+func _build_load() -> int:
+	return int(cfg.get("build", {}).get("load", 10))
+
+
+## At the site: the load is handed over (what the site no longer needs goes back to
+## the stock), then it builds.
+func _deliver_to_site(u: Dictionary) -> void:
+	var id := int(u.get("site", 0))
+	var r := str(u.get("carry", ""))
+	var n := int(u.get("carry_n", 0))
+	if n > 0 and r != "":
+		var d := mini(n, int(_con().missing(id).get(r, 0)))
+		if d > 0:
+			_con().deliver(id, r, float(d))
+			push("site_per_unit", float(d))
+			town._on_load_delivered(id, r, float(d))
+		if n - d > 0:
+			economy.resources.add(r, float(n - d))
+	u.carry_n = 0
+	u.carry = ""
+	_face(u, Vector2(model.get_building(id).origin))
+	_set_task(u, "build", 5.0)
+
+
+## Working at its site: construction.gd counts it as a builder while it stands
+## there (build_rate_at). With nothing left to build with it fetches more, or waits
+## a few seconds for the crew's loads, then picks again.
+func _build_tick(u: Dictionary, delta: float) -> void:
+	var id := int(u.get("site", 0))
+	if not _is_site(id) or active_job() != "build":
+		u.site = 0
+		_set_task(u, "idle")
+		return
+	if not u.path.is_empty():
+		return
+	if _con().can_build(id):
+		u.wt = 5.0
+		push("build_per_second", delta)
+		return
+	if _fetchable(id) or u.wt <= 0.0:
+		_set_task(u, "idle")
+
+
+## construction.gd's helper: the build rate the wolf adds at site `id` (0 unless it
+## stands there on its "build" task).
+func build_rate_at(id: int) -> float:
+	var u := unit()
+	if u.is_empty() or str(u.get("wtask", "")) != "build" or int(u.get("site", 0)) != id or not u.path.is_empty():
+		return 0.0
+	return float(cfg.get("build", {}).get("rate", 1.0))
+
+
+## builders.gd's helper: what the wolf brings to site `id` of `r` (a load in its
+## jaws, or one it went to fetch), so the crew fetches nothing twice.
+func on_the_way(id: int, r: String) -> float:
+	if _self_ask:
+		return 0.0
+	var u := unit()
+	if u.is_empty() or int(u.get("site", 0)) != id or str(u.get("carry", "")) != r:
+		return 0.0
+	if int(u.get("carry_n", 0)) > 0:
+		return float(u.carry_n)
+	return float(u.get("want", 0)) if str(u.get("wtask", "")) == "load_up" else 0.0
+
+
+## A load the stock paid for a site goes back (the site fell, the wolf fell or the
+## job changed). A haul load (from a tree or a rock) is not the stock's.
+func _give_back(u: Dictionary) -> void:
+	if int(u.get("site", 0)) != 0 and int(u.get("carry_n", 0)) > 0 and str(u.get("carry", "")) != "":
+		economy.resources.add(str(u.carry), float(u.carry_n))
+		u.carry_n = 0
+		u.carry = ""
+	u.want = 0
+	u.site = 0
 
 
 # --- Sounds --------------------------------------------------------------------------

@@ -64,6 +64,9 @@ var builder = null
 ##   "done": float (game seconds), "need": float, "cost": Dictionary,
 ##   "delivered": Dictionary}
 var sites: Dictionary = {}
+## The wolf on Help build (wolf.gd build_rate_at): id -> the build rate it adds at
+## that site while it stands there working (0 elsewhere). Unset = no helper.
+var helper_rate: Callable = Callable()
 ## ALIVE stage 2: how many builders the player wants while a site waits
 ## (0..builders_max; the data's "builders" at the start, saved with the game
 ## as the city's "builders_wanted").
@@ -315,6 +318,11 @@ func builders_here(id: int) -> int:
 	return 1 if builder.working_at(id) else 0
 
 
+## The rate a helper (the wolf) adds at site `id` now (0 = none there).
+func helper_at(id: int) -> float:
+	return maxf(0.0, float(helper_rate.call(id))) if helper_rate.is_valid() else 0.0
+
+
 ## True while a villager is the builder at all (nobody -> "Needs a builder").
 func has_builder() -> bool:
 	return builder != null and builder.assigned()
@@ -339,13 +347,14 @@ func delivered_text(id: int) -> String:
 func state_text(id: int) -> String:
 	if not sites.has(id):
 		return ""
-	if not has_builder():
+	var helped := helper_at(id) > 0.0   # the wolf works here
+	if not has_builder() and not helped:
 		return "Needs a builder"
 	if builder != null:
 		for r in missing(id):
 			if builder.stock_of(str(r)) < 1.0:
 				return "Waiting for %s" % str(r).capitalize()
-	if not builder_here(id):
+	if not builder_here(id) and not helped:
 		return "Builder on the way"
 	return ""
 
@@ -392,18 +401,18 @@ func tick(delta: float) -> Array:
 
 ## The ONE place that decides how far site `id` gets this tick: it gains the
 ## delta for every builder standing at it working (stage C2: nothing builds
-## itself; ALIVE stage 2: two builders build twice as fast), and never further
-## than what has been delivered. Returns {} while the site goes on, else what
+## itself; ALIVE stage 2: two builders build twice as fast; the wolf on Help build
+## adds its own rate, helper_at), and never further than what has been delivered. Returns {} while the site goes on, else what
 ## _finish() built.
 func advance(id: int, delta: float) -> Dictionary:
 	if not sites.has(id):
 		return {}
 	var rec: Dictionary = sites[id]
-	var n := builders_here(id)
-	if n <= 0:
+	var n := float(builders_here(id)) + helper_at(id)
+	if n <= 0.0:
 		return {}   # no builder on it: nothing happens
 	var limit := float(rec.need) * delivered_fraction(id)
-	rec.done = minf(float(rec.done) + delta * float(n), minf(float(rec.need), limit))
+	rec.done = minf(float(rec.done) + delta * n, minf(float(rec.need), limit))
 	if float(rec.done) < float(rec.need) - EPS:
 		return {}
 	return _finish(id)

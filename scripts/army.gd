@@ -2619,8 +2619,8 @@ func _release_swing(u: Dictionary) -> void:
 	var hits := []
 	for o in units:
 		if o.side != u.side and not o.get("static", false) and in_swing(u, o.pos):
-			if u.has("wolf") and o.side != "enemy":
-				continue   # the wolf's swings never touch a calm camp's guards
+			if u.has("wolf") and wolf_brain != null and not wolf_brain.may_hit(o):
+				continue   # the wolf's swings: enemies, and a camp's guards only on its Hunt
 			hits.append(o)
 	for o in hits:
 		if is_alive(o.uid):

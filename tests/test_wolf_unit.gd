@@ -21,6 +21,7 @@ const Village := preload("res://scripts/village.gd")
 const PhoneLayout := preload("res://scripts/phone_layout.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
+const ConstructionScript := preload("res://scripts/construction.gd")
 const PATH := "user://test_wolf_unit.cfg"
 const FILE := "user://test_wolf_unit_save.json"
 const MAP := "glacier_teeth"
@@ -64,8 +65,12 @@ func _initialize() -> void:
 	_test_death_and_return()
 	await _test_save()
 	_test_den_lost()
+	_test_job_gather()
+	_test_job_fallback()
+	_test_job_hunt()
 	m.queue_free()
 	await frames(2)
+	await _test_job_build()
 	await _test_haul_wood()
 	await _test_base_mode()
 	_end()
@@ -76,6 +81,7 @@ func _end() -> void:
 	Village.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
+	ConstructionScript.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	finish("wolf unit tests")
@@ -682,6 +688,221 @@ func _test_den_lost() -> void:
 	check(wolf.dig_den(DEN), "a new Den")
 	advance(DT)
 	check(not w().is_empty() and str(w().wtask) == "arrive", "calls it back at once")
+
+
+# --- 6b. jobs: Gather, Hunt, Help build, and the fall back to free will --------------
+
+func _home() -> Dictionary:
+	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+	clear_enemies()
+	var u := put_wolf(DEN + Vector2i(-1, 2))
+	u.wtask = "idle"
+	u.wt = 0.0
+	return u
+
+
+## Tasks the wolf goes through in `secs` (a set), stopping early when `stop` says so.
+func tasks_for(secs: float, stop: Callable = Callable()) -> Dictionary:
+	var seen := {}
+	advance(secs, func():
+		seen[str(w().get("wtask", ""))] = true
+		return stop.is_valid() and stop.call())
+	return seen
+
+
+func _test_job_gather() -> void:
+	print("Gather: it hauls only; a foe that bites it is bitten back; on Free the same foe is hunted down")
+	var u := _home()
+	m.economy.resources.stock["stone"] = 0.0
+	m.economy.resources.stock["wood"] = 5000.0
+	check(wolf.set_job("gather") and str(wolf.job) == "gather", "the job: Gather")
+	check(not wolf.set_job("dance") and str(wolf.job) == "gather", "an unknown job is refused")
+	# An orc standing still 7 tiles from the Den (stunned: it does nothing), well inside the
+	# Den's guard radius: free will would fight it.
+	var orc: Dictionary = m.army.spawn("orc", DEN + Vector2i(-7, 2))
+	orc.stun = 9999.0
+	var seen := tasks_for(40.0)
+	check(int(orc.hp) == int(orc.max_hp) and int(orc.get("last_hit_uid", 0)) != int(u.uid), "Gather: it leaves the orc alone (%d/%d HP)" % [orc.hp, orc.max_hp])
+	check(not seen.has("fight"), "and never fights (%s)" % str(seen.keys()))
+	check(seen.has("fetch") or seen.has("gather") or seen.has("carry"), "it hauls (%s)" % str(seen.keys()))
+	# Self-defence: the orc bites it, it bites back.
+	m.army.damage(w(), 4, orc)
+	var fought := advance(20.0, func(): return not m.army.is_alive(orc.uid))
+	check(fought, "bitten, it fights back and kills the orc")
+	check(str(wolf.job) == "gather", "and keeps its job")
+	# Free: the same orc is hunted down.
+	var orc2: Dictionary = m.army.spawn("orc", DEN + Vector2i(-7, 2))
+	orc2.stun = 9999.0
+	check(wolf.set_job("free"), "the job: Free")
+	var hunted := advance(30.0, func(): return not m.army.is_alive(orc2.uid))
+	check(hunted, "on Free (today's will) the wolf goes for it")
+	clear_enemies()
+
+
+func _test_job_fallback() -> void:
+	print("fallback: a job with nothing to do turns to free will, and back to the job when work appears")
+	var u := _home()
+	# Gather with a full store: nothing to haul.
+	for r in ["stone", "wood"]:
+		m.economy.resources.caps[r] = 100.0
+		m.economy.resources.stock[r] = 100.0
+	wolf.set_job("gather")
+	var seen := tasks_for(12.0)
+	check(wolf.active_job() == "free" and bool(wolf.falling_back), "Gather, store full: free will (%s)" % wolf.active_job())
+	check(str(wolf.job) == "gather", "the chosen job stays Gather")
+	check(wolf.status_text().to_lower().contains("free will"), "the panel says so: '%s'" % wolf.status_text())
+	check(not seen.has("fetch") and (seen.has("roam") or seen.has("sit") or seen.has("rest")), "it roams (%s)" % str(seen.keys()))
+	m.economy.resources.stock["stone"] = 0.0
+	var back := advance(20.0, func(): return ["fetch", "gather"].has(str(w().get("wtask", ""))))
+	check(back and wolf.active_job() == "gather", "room in the store: back to Gather within 20 s (%s)" % wolf.active_job())
+	for r in ["stone", "wood"]:
+		m.economy.resources.caps.erase(r)
+		m.economy.resources.stock[r] = 5000.0
+	# Hunt with no unwon camp (the fixture marks the camp won, then not).
+	u = _home()
+	var c: Dictionary = m.town.camps.camps[0]
+	c.won = true
+	wolf.set_job("hunt")
+	advance(8.0)
+	check(wolf.active_job() == "free" and str(wolf.hunt_camp) == "", "Hunt with no camp left: free will (%s)" % wolf.active_job())
+	c.won = false
+	var hunting := advance(20.0, func(): return wolf.active_job() == "hunt" and str(wolf.hunt_camp) == str(c.id))
+	check(hunting, "a camp to hunt again: back to Hunt within 20 s")
+	wolf.set_job("free")
+	_home()
+	check(advance(20.0, func(): return not c.hostile), "(the camp calms down)")
+
+
+func _test_job_hunt() -> void:
+	print("Hunt: the nearest unwon camp turns hostile, its guards are fought, its buildings wrecked; nothing of the player's is touched")
+	var camps = m.town.camps
+	var c: Dictionary = camps.camps[0]
+	for _i in 7:
+		camps._build_next(c)   # the camp's base: walls, then a farm (settlements stage 2, at once here)
+	var built := {}
+	for p in c.get("built", []):
+		var id: int = m.model.building_at(Vector2i(p.cell))
+		if id != GridModel.NO_BUILDING:
+			built[id] = true
+	check(built.size() >= 6, "the camp has its base: %d buildings" % built.size())
+	var own_struck := [0]
+	var camp_struck := [0]
+	m.army.building_struck.connect(func(id, src):
+		if src.has("wolf"):
+			if built.has(id):
+				camp_struck[0] += 1
+			else:
+				own_struck[0] += 1)
+	var u := _home()
+	var s: Dictionary = m.army.spawn("melee", DEN + Vector2i(-3, 3))   # a Shieldman of the town
+	s.stun = 9999.0   # standing still (a fixture: it must not walk into the camp itself)
+	var guard: Dictionary = camps.guards(c)[0]
+	check(not c.hostile, "the camp is calm at first")
+	check(wolf.may_hit(raider(DEN + Vector2i(30, 0))), "may_hit: a raider, always")
+	clear_enemies()
+	check(not wolf.may_hit(s), "may_hit: never a player unit")
+	check(not wolf.may_hit(guard), "may_hit: never a camp guard while the job is Free")
+	wolf.set_job("hunt")
+	advance(DT)
+	check(str(wolf.hunt_camp) == str(c.id), "Hunt picks the camp (%s, the nearest unwon one)" % wolf.hunt_camp)
+	check(wolf.may_hit(guard), "may_hit: the hunted camp's guards, on Hunt")
+	check(advance(60.0, func(): return bool(c.hostile)), "it walks onto the camp's land and the camp turns hostile")
+	var uid := int(u.uid)
+	var bit := advance(40.0, func(): return camps.guards(c).any(func(g): return int(g.get("last_hit_uid", 0)) == uid) \
+		or deaths.any(func(d): return d.has("camp") and int(d.get("last_hit_uid", 0)) == uid))
+	check(bit, "it fights the guards")
+	# Retreat: hurt below 35% it goes home to heal, then comes back.
+	if wolf.unit().is_empty():
+		advance(float(wolf.cfg.respawn_seconds) + 60.0, func(): return not w().is_empty() and str(w().wtask) != "arrive")
+	u = w()
+	u.hp = 5
+	advance(1.0)
+	check(str(w().get("wtask", "")) == "retreat", "at 5/%d HP it retreats (%s)" % [int(u.max_hp), w().get("wtask", "")])
+	var home := advance(60.0, func(): return den_gap(m.army.tile_of(w())) <= 2)
+	check(home, "to the Den")
+	var again := advance(90.0, func(): return int(w().hp) >= int(0.9 * float(w().max_hp)) \
+		and ["hunt_go", "wreck", "fight"].has(str(w().get("wtask", ""))))
+	check(again, "healed, it goes back to the hunt (%d HP, %s)" % [int(w().get("hp", 0)), w().get("wtask", "")])
+	# Wrecking: one guard left, stunned in the camp (a fixture): the wolf brings the base down.
+	var gs: Array = camps.guards(c)
+	for i in range(1, gs.size()):
+		m.army.remove_unit(gs[i])
+	var last: Dictionary = gs[0] if not gs.is_empty() else {}
+	if not last.is_empty():
+		last.stun = 9999.0
+	var wrecked := advance(150.0, func():
+		w().hp = w().max_hp   # (kept whole: this part checks the wrecking, not the retreat)
+		return int(wolf.wrecked) >= 2)
+	check(wrecked and camp_struck[0] > 0, "it wrecks the camp's buildings (%d down, %d bites)" % [int(wolf.wrecked), camp_struck[0]])
+	if not last.is_empty():
+		last.stun = 0.0
+	var won := advance(200.0, func():
+		w().hp = w().max_hp
+		return bool(c.won))
+	check(won, "the last guard falls to it: the camp is won (today's rule for a player-side kill)")
+	check(own_struck[0] == 0, "no building of the player's was struck by it (%d)" % own_struck[0])
+	check(int(s.get("last_hit_uid", 0)) != uid, "the Shieldman was never hit by it")
+	check(not swings.any(func(e): return e[0].has("wolf") and e[1].any(func(o): return o.side == "player")), "no swing of it touched a player unit")
+	check(not wolf.may_hit(guard), "a won camp is never hunted again")
+	advance(10.0)
+	check(wolf.active_job() == "free" and str(wolf.hunt_camp) == "", "no camp left: free will (%s)" % wolf.active_job())
+	m.army.remove_unit(s)
+	wolf.set_job("free")
+
+
+func _test_job_build() -> void:
+	print("Help build: it carries the materials from the store to the site and builds there")
+	ConstructionScript.forced = 1
+	m = await fresh()
+	var con = m.town.construction
+	check(con != null, "(construction on)")
+	if con == null:
+		ConstructionScript.forced = -1
+		return
+	con.set_wanted(0)   # no villager builder: the wolf alone
+	check(wolf.dig_den(DEN), "the Den")
+	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+	wolf.set_job("build")
+	advance(8.0)
+	check(wolf.active_job() == "free", "no site: free will (%s)" % wolf.active_job())
+	var res: ResourceManager = m.economy.resources
+	var before := {"wood": res.get_amount("wood"), "stone": res.get_amount("stone"), "food": res.get_amount("food")}
+	var at := DEN + Vector2i(-6, 3)
+	check(m.economy.try_place(m.catalog.get_type("house"), at) == "", "a House placed: a site")
+	var site: int = m.model.building_at(at)
+	check(con.is_site(site), "(it is a building site)")
+	var cost: Dictionary = con.cost_of_site(site)
+	var seen := tasks_for(240.0, func(): return not con.is_site(site))
+	check(not con.is_site(site) and str(m.model.get_building(m.model.building_at(at)).get("type", "")) == "house", "the wolf built it (%s)" % str(seen.keys()))
+	check(seen.has("load_up") and seen.has("to_site") and seen.has("build"), "store, site, build (%s)" % str(seen.keys()))
+	var paid := true
+	for r in cost:
+		if absf(float(before[r]) - res.get_amount(r) - float(cost[r])) > 0.01:
+			paid = false
+	check(paid, "the stock paid exactly the cost %s" % str(cost))
+	# With a villager builder as well: nothing fetched twice.
+	con.set_wanted(1)
+	before = {"wood": res.get_amount("wood"), "stone": res.get_amount("stone"), "food": res.get_amount("food")}
+	var at2 := DEN + Vector2i(-6, 7)
+	check(m.economy.try_place(m.catalog.get_type("house"), at2) == "", "a second House, the crew too")
+	var site2: int = m.model.building_at(at2)
+	var cost2: Dictionary = con.cost_of_site(site2)
+	var helped := [false]
+	var done := advance(240.0, func():
+		if str(w().get("wtask", "")) == "build" and int(w().get("site", 0)) == site2:
+			helped[0] = true
+		return not con.is_site(site2))
+	check(done and helped[0], "built by the crew and the wolf together")
+	paid = true
+	for r in cost2:
+		if absf(float(before[r]) - res.get_amount(r) - float(cost2[r])) > 0.01:
+			paid = false
+	check(paid, "and the stock paid exactly the cost once %s" % str(cost2))
+	advance(10.0)
+	check(wolf.active_job() == "free", "no site left: free will again")
+	m.queue_free()
+	await frames(2)
+	ConstructionScript.forced = -1
 
 
 # --- 7. saving -----------------------------------------------------------------------

@@ -543,7 +543,13 @@ func _on_building_removed(id: int, _info: Dictionary, i = -1) -> void:
 ## A raid knocked building `id` down (building_hp.gd): no refund.
 func _on_building_destroyed(_id: int, info: Dictionary, i = -1) -> void:
 	var bt := catalog.get_type(str(info.type))
-	_town_at(i).notify("%s destroyed!" % bt.get("name", info.type), NEWS_SECONDS)
+	var t := _town_at(i)
+	var camps = t.get("camps")
+	var camp: Dictionary = camps.camp_of_cell(Vector2i(info.get("origin", Vector2i(-1, -1)))) if camps != null else {}
+	if not camp.is_empty():   # a camp's piece (the wolf's Hunt, a raider): not the player's loss
+		t.notify("%s's %s wrecked" % [str(camp.get("name", "The camp")), bt.get("name", info.type)], NEWS_SECONDS)
+		return
+	t.notify("%s destroyed!" % bt.get("name", info.type), NEWS_SECONDS)
 
 
 ## The Keep fell: the game stops on the "Your Keep fell" page (Load / New game).

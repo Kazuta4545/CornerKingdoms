@@ -302,6 +302,21 @@ func _fits(o: Vector2i, size: Vector2i, land: Array) -> bool:
 	return true
 
 
+## True while the town's wolf hunts camp `c` (wolf.gd hunts_camp).
+func _wolf_hunts(c: Dictionary) -> bool:
+	var wolf = town.get("wolf")
+	return wolf != null and wolf.hunts_camp(str(c.id))
+
+
+## The camp whose base holds a piece at `cell` ({} = none: the player's own).
+func camp_of_cell(cell: Vector2i) -> Dictionary:
+	for c in camps:
+		for p in c.get("built", []):
+			if Vector2i(p.get("cell", NO_CELL)) == cell:
+				return c
+	return {}
+
+
 ## True when `cell` holds a piece this camp built (the player's own buildings are
 ## not in any camp's `built` list). Economy.remove_guard asks this before a
 ## demolition: a settlement's wall is not the player's to sell.
@@ -460,8 +475,10 @@ func tick(delta: float) -> void:
 		if c.won or c.get("lost", false):
 			continue
 		var reach := (ring() + 0.5) * TILE
-		# The wolf (wolf.gd) answers to no one: walking through camp land is no intrusion.
-		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" and not u.has("wolf") and u.pos.distance_to(c.center * TILE) <= reach)
+		# The wolf (wolf.gd) answers to no one: walking through camp land is no
+		# intrusion, unless it hunts this camp (its Den's Hunt job).
+		var intruders: Array = town.army.units.filter(func(u): return u.side == "player" \
+			and (not u.has("wolf") or _wolf_hunts(c)) and u.pos.distance_to(c.center * TILE) <= reach)
 		if not intruders.is_empty():
 			c.calm = 0.0
 			_set_hostile(c, true)

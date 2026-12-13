@@ -52,6 +52,9 @@ var impacts: Node = null         ## impacts.gd: the build dust
 var animate := true              ## false = not redrawn (screenshots); the logic never stops
 ## One Member per villager of the builder job, in the order they joined.
 var crew: Array = []
+## The wolf on Help build (wolf.gd on_the_way): (site id, resource) -> what it
+## brings or went to fetch, so nobody fetches the same load twice. Unset = none.
+var extra_on_the_way: Callable = Callable()
 var _items := {}                 ## sprite name -> Texture2D
 
 
@@ -474,6 +477,8 @@ func uncommitted(id: int, me: Member = null) -> Dictionary:
 		for b in crew:
 			if b != me:
 				left -= b.on_the_way(id, str(r))
+		if extra_on_the_way.is_valid():
+			left -= float(extra_on_the_way.call(id, str(r)))
 		if left >= 1.0 - EPS:
 			out[r] = int(floorf(left + EPS))
 	return out
