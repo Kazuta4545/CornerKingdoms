@@ -7707,3 +7707,28 @@ to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.s
   `SCRIPT ERROR`. `git status --porcelain data/` empty. Godot's
   `tests/test_map_editor_play.gd.uid` added by `--import`.
 - Commit `map editor: Play and Add to New game list (stage 5)`.
+
+### Step 6: the launchers and the README section (done)
+- New `tools/edit_maps.sh`: `REPO` = this repo, converted with `cygpath -m` when
+  git-bash provides it (Godot is a native program and refused the `/c/...` path — the
+  first run exited 1 with `Invalid project path specified: "/c/Users/..."`), `GODOT`
+  from the environment or `$REPO/../tools/godot/Godot_v4.7.2-stable_win64.exe`, a
+  two-line "was not found" message and exit 1 when it is not there, then
+  `exec "$GODOT_BIN" --path "$REPO" res://scenes/map_editor.tscn "$@"` — every
+  argument after the script's name goes straight to Godot. Writes nothing.
+- New `tools/edit_maps.bat` for a double-click: `set "REPO=%~dp0.."`, GODOT from the
+  environment or `%REPO%\..\tools\godot\Godot_v4.7.2-stable_win64.exe`, the same
+  "was not found" message followed by `pause` (and `if errorlevel 1 pause` after the
+  run) so the message stays visible, then the same command line with `%*`.
+- **The .sh, run for real:** `tools/edit_maps.sh --headless --quit-after 120` — rc **0**,
+  **0** `SCRIPT ERROR`, only the engine banner printed (the `--headless` is mine: the
+  pass-through is what carries `--quit-after`, and it keeps a window from opening on
+  Jamie's PC during the run). Its "not found" path was run too
+  (`GODOT=/nonexistent/godot tools/edit_maps.sh`): the message printed, rc 1.
+- `README.md`: a "Map editor" section between Build from source and License — how to
+  open it (double-click `tools\edit_maps.bat`, or `tools/edit_maps.sh`), the tools and
+  keys (W/R/E/C/O/S, 1/2/3 and -/= zoom, arrows / middle drag, Ctrl+Z / Ctrl+Y), the
+  inspector, Save / Save as, Play (no problems, nothing unsaved, saved in the game's
+  folder), Add to New game list, and that it writes nothing until you press one of
+  those. No other README change.
+- Commit `map editor: launchers and the README section`.
