@@ -6482,6 +6482,49 @@ hover tile. No painting (stage 3), no inspector (stage 4).
   behaves on a 4K / scaled display; the web build (the editor is not exported).
 - Next: the six suites (step 6).
 
+### Step 6: the six suites, each alone (done)
+Same `APPDATA=ck-qa/appdata/mapedit2`, one Godot process at a time, every suite its own
+run. All six: rc 0, no `SCRIPT ERROR`, no `FAIL`:
+
+| suite | count |
+|---|---|
+| `test_map_editor_ui` | **104 passed, 0 failed** |
+| `test_map_doc` | **123 passed, 0 failed** (baseline, unchanged) |
+| `test_maps` | **33 passed, 0 failed** (baseline, unchanged) |
+| `test_start_screen` | **151 passed, 0 failed** |
+| `test_menu` | **60 passed, 0 failed** |
+| `test_scene` | **38 passed, 0 failed** |
+
+The full gate (`tools/run_suites.sh`) was **not** run: the orchestrator runs it.
+
+### Questions for Jamie
+1. The editor window sizes itself at run time (content scale off, 968 x 1064 px, no
+   border, not always-on-top) because the game's own window is 256 x 256. It is fixed
+   (the project's window is not resizable): do you want it resizable, or a different
+   size? Nothing else depends on this.
+2. **Save over a shipped map is unguarded in this stage**: `save_dir` is
+   `res://data/maps/`, so pressing Save on meadow in the real window rewrites
+   `data/maps/meadow.json` with no "are you sure" (the plan puts the shipped-id warning
+   in a later stage; this stage's prompt says to wire Save to `save_dir` only). Say if
+   you want the warning now instead of in stage 6.
+3. The 1x/2x-3x grid rule is the editor's own bright grid layer. The ground itself
+   keeps the game's faint 10 % tile lines at every zoom (they are part of
+   `terrain_view.gd`'s look, the same as in game). Fine, or should 1x hide those too?
+4. Nothing else in the stage needed a call from you.
+
+### Not verified
+- The window was never used by hand: no real mouse or keyboard in the live window. The
+  camera, bar and status are driven by synthetic `InputEvent`s in
+  `test_map_editor_ui.gd` plus the two real-window screenshots (which I did look at).
+- How the window behaves on a scaled / high-DPI display, on Jamie's own monitor, or on
+  Linux: only 1x scaling on Windows 11 was run.
+- The game itself: untouched (no `main.tscn`, start screen, key, `data/*.json` or balance
+  change); the six suites above are the evidence. The web build was not exported or
+  deployed: the editor scene is not in the web export's paths and stage 2 changes no
+  gameplay.
+- Stage 3 (painting) and 4 (inspector) are not started: no clicks edit anything yet.
+- `MapDoc` was not changed this stage (no stage 1 bug found).
+
 ### Decisions
 - The game marks water as terrain `"water"` and obstacles as `"rock"`
   (`scripts/town.gd` `load_map`), so the editor fills its `GridModel` the same way.
@@ -6493,4 +6536,4 @@ hover tile. No painting (stage 3), no inspector (stage 4).
   exist on disk yet. Rebuilt each frame and only set when the text changes.
 
 ### Not verified
-- Nothing yet (step 1 is baselines only).
+- See the consolidated list at the end of this section.
