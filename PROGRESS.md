@@ -6959,3 +6959,33 @@ rc 0** (counted by script; `test_builders` 199/0, `test_neutral_camps` 98/0,
   sha256 (first try); served `index.html` says 1743620.
 - Not verified: the build was not played in a browser; nobody has watched a won camp's
   walls change hands or an overrun base come down in a real window (headless only).
+
+
+## Pacing: the sims' first army goes to the leftmost cave (2026-12-13, Claude local)
+
+Jamie (2026-12-13): **"Yes, leftmost cave"** — `map_sim`, `balance_sim` and `impress_sim`
+send the first army to the leftmost (easiest) cave instead of the nearest. Caves get harder
+left to right on every map (`test_maps`), so this is the easy first fight the game means.
+Test-only change: a `first_cave(keep_c)` helper in each sim (smallest x; a tie goes to the
+nearer cave) replaces the nearest-cave loop; header comments updated. No game or data file.
+
+Measured on this PC (`ck-qa/run_sims.sh`, own APPDATA), before = `main` `b433058`:
+
+| sim | before (nearest cave) | after (leftmost cave) |
+|---|---|---|
+| `map_sim` meadow | Rootdeep Den [3,4,5]: all 6 lost, FAIL | Mossy Hollow [3,4]: cleared 5:16, 3 lost, **PASS** |
+| `map_sim` glacier_teeth | Fang Hollow [3,4]: cleared 5:26, 4 lost, PASS | same cave (it is the leftmost): **PASS** |
+| `map_sim` ashfall_caldera | Smoke Vent [3,4,5]: all 6 lost, FAIL | Magma Hollow [3,4]: cleared 5:13, 1 lost, **PASS** |
+| `balance_sim` | Rootdeep Den cleared 5:29, 4 lost, PASS | Mossy Hollow cleared 5:14, 2 lost, **PASS** |
+| `balance_sim -- --village` | wiped at Rootdeep Den 3:41, FAIL | Mossy Hollow cleared 3:39, 2 lost, **PASS** |
+| `impress_sim` | first level 10:02 (cave not cleared), FAIL | cave cleared 3:39, first level **4:54**, FAIL (window 5:00-8:00) |
+
+Logs: `ck-qa/logs/pacing-before/`, `ck-qa/logs/pacing-after/`. Every run rc as shown, no
+SCRIPT ERROR.
+
+- `impress_sim` is now red the other way: the town reaches Noticed **6 s early** (the
+  cave's reward lands at 3:39). The window (`FIRST_MIN` 300, `FIRST_MAX` 480) is an
+  assertion and stays; whether to slow the opening a little (data) or call 4:54 fine is a
+  balance choice: **Question for Jamie.**
+- Not run: `impress_sim --latch / --pure / --hand`, `raid_sim`, `grow_sim` (they do not
+  pick a cave this way, or did not change).

@@ -1,8 +1,8 @@
 extends SceneTree
 ## Impressiveness over a normal opening, in village mode, in simulated time
 ## (0.1 s steps, all real game rules): the balance_sim opening (Keep, Houses,
-## Storehouse, Woodcutters, Farm, Quarry, Barracks, six soldiers, the nearest
-## cave cleared) followed by what a player does next (Research hall, Masonry,
+## Storehouse, Woodcutters, Farm, Quarry, Barracks, six soldiers, the leftmost
+## (easiest) cave cleared) followed by what a player does next (Research hall, Masonry,
 ## Market, more Houses, a second Farm), idle villagers being given jobs (see
 ## below). Prints a line every 30 s and when something happens:
 ##   godot --headless --path . -s res://tests/impress_sim.gd
@@ -76,6 +76,19 @@ func tick() -> void:
 		line("")
 
 
+## The cave the first army fights: the LEFTMOST one (smallest x; ties go to the
+## nearer). Caves get harder left to right on every map (test_maps checks it), so
+## this is the easy first fight the game means. Jamie, 2026-12-13: "Yes, leftmost
+## cave" (it was the nearest, a 3-wave cave on meadow and ashfall).
+func first_cave(keep_c: Vector2) -> Dictionary:
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.x < best.center.x or (is_equal_approx(c.center.x, best.center.x) \
+				and c.center.distance_to(keep_c) < best.center.distance_to(keep_c)):
+			best = c
+	return best
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	hold = args.has("--hold")
@@ -119,10 +132,7 @@ func _run() -> void:
 		tick()
 	line("army ready")
 	var keep_c := Vector2(23.5, 39.5)
-	var best: Dictionary = main.caves.caves[0]
-	for c in main.caves.caves:
-		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
-			best = c
+	var best: Dictionary = first_cave(keep_c)
 	var army = main.army
 	army.order_move(army.soldiers(), Vector2i((best.center + (keep_c - best.center).normalized() * 5.0).round()))
 	while army.soldiers().any(func(u): return army.is_moving(u)) and t < LIMIT:

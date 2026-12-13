@@ -1,7 +1,7 @@
 extends SceneTree
 ## Balance check: plays a simple opening from a fresh game in simulated time
 ## (0.1 s steps, all real game rules) and prints when each step happened:
-## Keep -> town -> Barracks -> parties -> walk to the nearest cave -> cleared.
+## Keep -> town -> Barracks -> parties -> walk to the leftmost cave -> cleared.
 ##   godot --headless --path . -s res://tests/balance_sim.gd
 ## Fails if the first cave isn't cleared within LIMIT simulated seconds.
 ## With `-- --village` the same opening is played in village mode (villager
@@ -60,6 +60,19 @@ func _auto_jobs() -> void:
 			j.add(id)
 
 
+## The cave the first army fights: the LEFTMOST one (smallest x; ties go to the
+## nearer). Caves get harder left to right on every map (test_maps checks it), so
+## this is the easy first fight the game means. Jamie, 2026-12-13: "Yes, leftmost
+## cave" (it was the nearest, a 3-wave cave on meadow and ashfall).
+func first_cave(keep_c: Vector2) -> Dictionary:
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.x < best.center.x or (is_equal_approx(c.center.x, best.center.x) \
+				and c.center.distance_to(keep_c) < best.center.distance_to(keep_c)):
+			best = c
+	return best
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	village = args.has("--village")
@@ -114,12 +127,9 @@ func _run() -> void:
 	while main.army.soldier_count() < 6 and t < LIMIT:
 		tick()
 	note("army ready: %d soldiers" % main.army.soldier_count())
-	# March to the nearest cave and fight (soldiers attack anything in range).
+	# March to the leftmost (easiest) cave and fight (soldiers attack anything in range).
 	var keep_c := Vector2(23.5, 39.5)
-	var best: Dictionary = main.caves.caves[0]
-	for c in main.caves.caves:
-		if c.center.distance_to(keep_c) < best.center.distance_to(keep_c):
-			best = c
+	var best: Dictionary = first_cave(keep_c)
 	var army = main.army
 	var dest := Vector2i((best.center + (keep_c - best.center).normalized() * 5.0).round())
 	army.order_move(army.soldiers(), dest)

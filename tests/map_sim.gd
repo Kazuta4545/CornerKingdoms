@@ -4,7 +4,7 @@ extends "res://tests/test_base.gd"
 ## Keep at the map's start tile, then House, Storehouse, 2 Woodcutters
 ## (touching it), Farm, Quarry, House, Barracks, House at the nearest free
 ## spots (one empty tile kept around each building so paths stay open), a
-## Melee + a Ranged party, then march to the nearest cave and fight.
+## Melee + a Ranged party, then march to the leftmost (easiest) cave and fight.
 ## PASS = on every map the first cave is cleared within LIMIT seconds with
 ## the starting resources.
 ##   godot --headless --path . -s res://tests/map_sim.gd [-- --map=<id>]
@@ -81,6 +81,19 @@ func spot_for(type_id: String) -> Vector2i:
 	return best
 
 
+## The cave the first army fights: the LEFTMOST one (smallest x; ties go to the
+## nearer). Caves get harder left to right on every map (test_maps checks it), so
+## this is the easy first fight the game means. Jamie, 2026-12-13: "Yes, leftmost
+## cave" (it was the nearest, a 3-wave cave on meadow and ashfall).
+func first_cave(keep_c: Vector2) -> Dictionary:
+	var best: Dictionary = main.caves.caves[0]
+	for c in main.caves.caves:
+		if c.center.x < best.center.x or (is_equal_approx(c.center.x, best.center.x) \
+				and c.center.distance_to(keep_c) < best.center.distance_to(keep_c)):
+			best = c
+	return best
+
+
 func run_map(id: String) -> Dictionary:
 	MapCatalog.pending_new = id
 	# The rules may only move through tick(): Main's processing is off before
@@ -134,10 +147,7 @@ func run_map(id: String) -> Dictionary:
 		tick()
 	res["army"] = t
 	var kc := Vector2(st[0], st[1]) + Vector2(0.5, 0.5)
-	var best: Dictionary = main.caves.caves[0]
-	for c in main.caves.caves:
-		if c.center.distance_to(kc) < best.center.distance_to(kc):
-			best = c
+	var best: Dictionary = first_cave(kc)
 	res["cave"] = best.name
 	res["waves"] = best.waves
 	var army = main.army
