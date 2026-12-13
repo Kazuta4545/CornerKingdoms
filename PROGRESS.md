@@ -8570,7 +8570,18 @@ Done so far:
   a time): `test_window_mode` **44 passed, 0 failed**; `test_window_ui` **183/0**;
   `test_window` **52/0**; `test_settings` **19/0**; `test_menu` **60/0**. rc 0, no SCRIPT ERROR.
 
-Next: step 2 - the settings keys (`mode`, `pixel`, `window_rect`) with their checks first.
+- Step 2: the three `[display]` keys in `test_settings.gd` (`_test_display_mode`, 16 new
+  checks) written first and seen red: `SCRIPT ERROR: Parse Error: Static function "clean_mode()"
+  not found in base "SettingsStore"` (x4), the same for `clean_pixel()`, `Cannot find member
+  "PIXEL_MAX"`, `ERROR: Failed to load script "res://tests/test_settings.gd" with error "Parse
+  error"`. `scripts/settings_store.gd` then gains `mode` ("corner"/"window"/"full", anything
+  else = "corner"), `pixel` (0 = auto .. `PIXEL_MAX` 16, junk = 0), `window_rect` (a Rect2i or
+  the empty Rect2i = "use the default"), `clean_mode` / `clean_pixel` / `clean_window_rect` /
+  `has_window_rect()`, and the three keys in `load_file` / `save` (a rect written only when there
+  is one). `test_settings` **35 passed, 0 failed** (was 19). Commit `full screen: settings mode,
+  pixel and window_rect`.
+
+Next: step 3 - `tests/test_window_switch.gd` and the menu checks, written first and seen red.
 
 Decisions:
 - The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"

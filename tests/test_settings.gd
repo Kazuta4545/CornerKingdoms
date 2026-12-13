@@ -30,6 +30,7 @@ func _initialize() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	else:
 		_test_store()
+		_test_display_mode()
 		_test_buses()
 	finish("settings tests")
 
@@ -67,6 +68,49 @@ func _test_store() -> void:
 	check(SettingsStore.new().path == PATH, "default_path redirect works")
 	SettingsStore.default_path = old
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+
+
+func _test_display_mode() -> void:
+	# The window mode, the pixel size and the Window mode's rect (stage 4): three
+	# new [display] keys. An old file without them is today's game: Corner, auto.
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	var a := SettingsStore.new(PATH)
+	check(a.load_file() == false, "mode: no file yet")
+	check(a.mode == "corner", "mode: an old file (none) is Corner (%s)" % a.mode)
+	check(a.pixel == 0, "pixel: none is 0 = auto (%d)" % a.pixel)
+	check(not a.has_window_rect(), "window_rect: none is no rect")
+	a.mode = "full"
+	a.pixel = 3
+	a.window_rect = Rect2i(100, 50, 1280, 720)
+	check(a.save() == OK, "mode: save OK")
+	var cfg := ConfigFile.new()
+	check(cfg.load(PATH) == OK, "mode: the file loads")
+	check(cfg.get_value("display", "mode", "") == "full", "mode: written under [display] mode")
+	check(cfg.get_value("display", "pixel", -1) == 3, "pixel: written under [display] pixel")
+	check(cfg.get_value("display", "window_rect", null) == Rect2i(100, 50, 1280, 720),
+		"window_rect: written under [display] window_rect")
+	var b := SettingsStore.new(PATH)
+	check(b.load_file(), "mode: file exists")
+	check(b.mode == "full" and b.pixel == 3 and b.window_rect == Rect2i(100, 50, 1280, 720),
+		"mode: the round trip keeps full / 3 / the rect (%s %d %s)" % [b.mode, b.pixel, b.window_rect])
+
+	# Junk falls back: an unknown mode is Corner, a broken pixel size is auto.
+	cfg = ConfigFile.new()
+	cfg.set_value("display", "mode", "banana")
+	cfg.set_value("display", "pixel", "big")
+	cfg.set_value("display", "window_rect", "nowhere")
+	cfg.save(PATH)
+	var c := SettingsStore.new(PATH)
+	c.load_file()
+	check(c.mode == "corner", "mode: 'banana' falls back to Corner (%s)" % c.mode)
+	check(c.pixel == 0, "pixel: 'big' falls back to auto (%d)" % c.pixel)
+	check(not c.has_window_rect(), "window_rect: 'nowhere' falls back to no rect")
+	check(SettingsStore.clean_mode("window") == "window" and SettingsStore.clean_mode("WINDOW") == "corner"
+		and SettingsStore.clean_mode("full") == "full" and SettingsStore.clean_mode(null) == "corner",
+		"clean_mode: only the three modes, exactly")
+	check(SettingsStore.clean_pixel(-2) == 0 and SettingsStore.clean_pixel(2) == 2
+		and SettingsStore.clean_pixel(99) == SettingsStore.PIXEL_MAX,
+		"clean_pixel: 0..PIXEL_MAX, junk 0")
 
 
 func _test_buses() -> void:
