@@ -8603,7 +8603,19 @@ Done so far:
   `setup()` had already set `mode` from the file (fixed: `mode` starts Corner and main applies the
   saved mode after the first frame).
 
-Next: step 5 - the two mutation checks.
+- Step 5, mutation checks (each run and seen red, then restored; `git status --short` clean after):
+  - **`toggle_full` forgets the mode before full** (`scripts/window_switch.gd`: the
+    `if want == "full": _before_full = mode` removed from `set_mode`): `window switch tests: 58
+    passed, 3 failed`. Failing lines: `FAIL: leaving Full screen by itself goes back to Window
+    (corner)`, `FAIL: and saves Window (corner)`, `FAIL: F11 from Full: back to Window, not Corner
+    (corner)`.
+  - **Corner does not restore the dragged position** (`_enter_corner`: `settings.window_pos` ->
+    `WindowSizer.NO_POS`): `59 passed, 2 failed`. Failing lines: `FAIL: Full -> Corner: exactly the
+    calls [[...], ["position", (100, 200)], ["canvas", (256, 256)]] (got [[...], ["position", (1408,
+    528)], ...])` and `FAIL: the corner survives a Window round trip ((512, 512) at (1408, 528))`.
+  - Restored: `test_window_switch` **61 passed, 0 failed** again, `git status --short` empty.
+
+Next: step 6 - the two screenshots and the README line.
 
 Decisions:
 - The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
