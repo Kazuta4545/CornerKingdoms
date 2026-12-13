@@ -34,6 +34,11 @@ const COLOR_LABEL_BG := Color(0.102, 0.078, 0.125, 0.85)
 ## cave, an object or the Keep (still painted: the problems list says so).
 const COLOR_PAINT_OK := Color("7fa645")  ## green4
 const COLOR_PAINT_WARN := Color("e6bf3e") ## gold2
+## The inspector's picks: the selected cave / object (gold2, which reads on the
+## grass where green4 does not) and the tile of the problem that was clicked
+## (white, the Keep's own outline colour).
+const COLOR_SELECT := Color("e6bf3e")    ## gold2
+const COLOR_MARK := Color("f4efe2")      ## white
 
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
@@ -94,6 +99,16 @@ var origin := Vector2.ZERO
 var zoom := 1.0
 ## The tile under the mouse; (-1, -1) when the mouse is off the map.
 var hover_tile := Vector2i(-1, -1)
+## Window pixels the app's own panels take on each side (the palette on the left,
+## the inspector on the right): the camera keeps the map between them. 0 in a
+## window with no room for them (the headless suite's 256 x 256).
+var inset_left := 0.0
+var inset_right := 0.0
+## What the inspector has picked: a cave's id, an object's tile, and the tile of
+## a problem that was clicked. Drawn, never edited here.
+var selected_cave_id := ""
+var selected_object_tile := Vector2i(-1, -1)
+var mark_tile := Vector2i(-1, -1)
 
 ## The middle button is held: motion drags the map.
 var _dragging := false
@@ -130,17 +145,36 @@ func set_doc(d: MapDoc) -> void:
 	set_origin(centre_on_start())
 
 
-## The map's start tile in the middle of the window.
+## The map's start tile in the middle of the canvas.
 func centre_on_start() -> Vector2:
 	if doc == null:
 		return Vector2.ZERO
-	return Vector2(doc.start_tile()) * TILE + Vector2(TILE, TILE) / 2.0 - _canvas() / (2.0 * zoom)
+	var c := Vector2(doc.start_tile()) * TILE + Vector2(TILE, TILE) / 2.0
+	return c - _view_centre() / zoom
+
+
+## Put tile `t` in the middle of the canvas (the inspector's problems and
+## objects lists): the zoom is unchanged and the camera clamps as always.
+func centre_on_tile(t: Vector2i) -> void:
+	var c := Vector2(t) * TILE + Vector2(TILE, TILE) / 2.0
+	set_origin(c - _view_centre() / zoom)
+
+
+## What the inspector picks; the markers layer draws it.
+func refresh_selection() -> void:
+	if markers != null:
+		markers.queue_redraw()
 
 
 # --- the camera --------------------------------------------------------------
 
 func _canvas() -> Vector2:
-	return get_viewport_rect().size
+	return get_viewport_rect().size - Vector2(inset_left + inset_right, 0.0)
+
+
+## The middle of the canvas in window pixels (between the palette and the panel).
+func _view_centre() -> Vector2:
+	return Vector2(inset_left, 0.0) + _canvas() / 2.0
 
 
 ## The map's size on screen at the current zoom.
@@ -153,14 +187,18 @@ func map_px() -> Vector2:
 func set_origin(p: Vector2) -> void:
 	var canvas := _canvas()
 	var span := map_px()
-	origin = Vector2(_clamp_axis(p.x, canvas.x, span.x), _clamp_axis(p.y, canvas.y, span.y))
+	origin = Vector2(_clamp_axis(p.x, canvas.x, span.x, inset_left),
+		_clamp_axis(p.y, canvas.y, span.y, 0.0))
 	_apply()
 
 
-func _clamp_axis(v: float, canvas: float, span: float) -> float:
+func _clamp_axis(v: float, canvas: float, span: float, inset := 0.0) -> float:
+	# `origin` is the world point at the window's top-left, so screen(world) =
+	# world - origin: the map's left edge sits at -origin and its right edge at
+	# span - origin. Keep both inside the canvas, which starts at `inset`.
 	if span <= canvas:
-		return (span - canvas) / 2.0
-	return clampf(v, 0.0, span - canvas)
+		return (span - canvas) / 2.0 - inset
+	return clampf(v, -inset, span - canvas - inset)
 
 
 ## 1x, 2x or 3x, keeping the middle of the window on the same world point.
@@ -169,9 +207,9 @@ func set_zoom(z: float) -> void:
 	if is_equal_approx(want, zoom):
 		_apply()
 		return
-	var middle := origin + _canvas() / (2.0 * zoom)
+	var middle := origin + _view_centre() / zoom
 	zoom = want
-	set_origin(middle - _canvas() / (2.0 * zoom))
+	set_origin(middle - _view_centre() / zoom)
 
 
 func _apply() -> void:
@@ -398,6 +436,26 @@ func refresh() -> void:
 		markers.queue_redraw()
 
 
+## Redraw the ground in the document's biome without touching the camera (the
+## inspector's biome option, and an undo of it). `set_doc` re-centres; this does
+## not.
+func refresh_art() -> void:
+	if doc == null or model == null:
+		_rebuild()
+		return
+	if terrain != null:
+		remove_child(terrain)
+		terrain.queue_free()
+		terrain = null
+	terrain = TerrainScript.new()
+	terrain.name = "Terrain"
+	add_child(terrain)
+	move_child(terrain, 0)
+	terrain.setup(model, str(MapCatalog.biome(doc.biome()).get("ground", "")))
+	terrain.animate = false
+	_apply()
+
+
 # --- drawing ----------------------------------------------------------------
 
 ## Caves (a 2 x 2 dark box with its id), objects, the Keep's 3 x 3 and the map's
@@ -413,6 +471,8 @@ func draw_markers(ci: CanvasItem) -> void:
 		var r := Rect2(Vector2(int(tl[0]), int(tl[1])) * TILE, Vector2(TILE * 2, TILE * 2))
 		ci.draw_rect(r, COLOR_CAVE)
 		ci.draw_rect(r, COLOR_OUTLINE, false, 1.0)
+		if str(c.get("id", "")) == selected_cave_id and selected_cave_id != "":
+			ci.draw_rect(r.grow(1.0), COLOR_SELECT, false, 2.0)
 		if font != null:
 			var label := str(c.get("id", ""))
 			var at := r.position + Vector2(1, -3)
@@ -426,11 +486,16 @@ func draw_markers(ci: CanvasItem) -> void:
 		var at := Vector2(int(tl[0]), int(tl[1])) * TILE
 		ci.draw_rect(Rect2(at + Vector2(4, 4), Vector2(8, 8)), COLOR_OBJECT)
 		ci.draw_rect(Rect2(at + Vector2(4, 4), Vector2(8, 8)), COLOR_OUTLINE, false, 1.0)
+		if selected_object_tile.x >= 0 and Vector2i(int(tl[0]), int(tl[1])) == selected_object_tile:
+			ci.draw_rect(Rect2(at, Vector2(TILE, TILE)).grow(-1.0), COLOR_SELECT, false, 2.0)
 	var s := doc.start_tile()
 	ci.draw_rect(Rect2(Vector2(s - Vector2i.ONE) * TILE, Vector2(TILE * MapDoc.KEEP_SIDE,
 		TILE * MapDoc.KEEP_SIDE)), COLOR_KEEP, false, 1.0)
 	ci.draw_rect(Rect2(Vector2.ZERO, Vector2(MapDoc.W * TILE, MapDoc.H * TILE)),
 		COLOR_OUTLINE, false, 1.0)
+	if mark_tile.x >= 0 and mark_tile.y >= 0:
+		ci.draw_rect(Rect2(Vector2(mark_tile) * TILE, Vector2(TILE, TILE)).grow(1.0),
+			COLOR_MARK, false, 2.0)
 
 
 ## A line on every tile edge inside the map (2x and up only).

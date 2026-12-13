@@ -1,7 +1,8 @@
 extends Node
-## The map editor's window (stages 2-3 of docs/MAP_EDITOR_PLAN.md). Owns the one
+## The map editor's window (stages 2-4 of docs/MAP_EDITOR_PLAN.md). Owns the one
 ## MapDoc, the top bar (New, Open, Save, Save as), the tool palette on the left,
-## the status line on a CanvasLayer, and the canvas
+## the inspector panel on the right (scripts/map_editor/editor_panel.gd), the
+## status line on a CanvasLayer, and the canvas
 ## (scripts/map_editor/editor_view.gd) under them.
 ## Run it with:
 ##   godot --path . res://scenes/map_editor.tscn
@@ -10,12 +11,19 @@ extends Node
 ## cycles the type), S Start; a left-drag paints a rect of water or rock or
 ## erases, a left-click places; Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo. Every
 ## edit goes through MapDoc, and a refusal changes nothing and says why on the
-## status line. The inspector is stage 4.
+## status line. Stage 4: the inspector on the right shows and edits the map's
+## fields, the selected cave's numbers, the objects and the problems; its edits
+## take the same MapDoc path, so Ctrl+Z / Ctrl+Y take them back and the panel
+## follows.
 
 const EditorViewScript := preload("res://scripts/map_editor/editor_view.gd")
+const EditorPanelScript := preload("res://scripts/map_editor/editor_panel.gd")
 ## Where Save and Save as write (a suite points it at a user:// folder).
 const BAR_PAD := 4
-const WINDOW_SIZE := Vector2i(MapDoc.W * 16 + 200, MapDoc.H * 16 + 40)
+## The inspector's width; the window grows by it, so the whole 48 x 64 map still
+## fits at 1x beside the palette and the panel (1268 x 1064, under 1280).
+const PANEL_WIDTH := 300
+const WINDOW_SIZE := Vector2i(MapDoc.W * 16 + 200 + PANEL_WIDTH, MapDoc.H * 16 + 40)
 ## The palette's tools in order (1 / 2 / 3 / - / = stay the stage 2 zoom keys).
 const TOOLS := ["water", "rock", "erase", "cave", "object", "start"]
 const TOOL_TEXT := {
@@ -43,6 +51,14 @@ var type_buttons := {}          # object id -> Button
 ## The chosen tool and object type; the canvas previews and reports with them.
 var tool := "water"
 var object_type := "rock"
+## The inspector (stage 4): its panel, and what it has picked — a cave by id
+## (survives an undo that moves the caves) and an object by tile.
+var panel: PanelContainer
+var cave_id := ""
+var object_tile := Vector2i(-1, -1)
+## The biome the canvas' ground is drawn in, so a change (and its undo) redraws
+## the art without moving the camera.
+var _shown_biome := ""
 
 var _status_text := ""
 var _notice := ""
@@ -132,6 +148,7 @@ func _build_bar() -> void:
 	save_as_box.offset_top = 40
 	save_as_box.visible = false
 	_build_palette()
+	_build_panel()
 	_refresh_open_menu()
 
 
@@ -235,6 +252,30 @@ func cycle_object_type() -> void:
 func _size_palette() -> void:
 	if palette != null:
 		palette.size = palette.get_combined_minimum_size()
+	_sync_insets()
+
+
+## The panel down the right: the inspector, on the bar's CanvasLayer so a click
+## on it never reaches the canvas (stage 4).
+func _build_panel() -> void:
+	panel = EditorPanelScript.new()
+	panel.name = "Inspector"
+	bar.add_child(panel)
+	panel.setup(self)
+	panel.refresh()
+	_sync_insets()
+
+
+## The camera keeps the map between the palette and the panel in the real
+## window (the headless suite's 256 px window has no room for either: 0 there).
+func _sync_insets() -> void:
+	if view == null or DisplayServer.get_name() == "headless":
+		return
+	if palette == null or panel == null:
+		return
+	view.inset_left = palette.position.x + palette.size.x + BAR_PAD
+	view.inset_right = PANEL_WIDTH + BAR_PAD * 2
+	view.set_origin(view.origin)
 
 
 func _on_tool_button(t: String) -> void:
@@ -290,11 +331,109 @@ func redo() -> void:
 
 
 ## After any document change: the canvas sets only the tiles that differ (no
-## camera move, no rebuilt TerrainView) and the status line's counts follow.
+## camera move, no rebuilt TerrainView), the inspector shows the document again
+## and the status line's counts follow.
 func _after_change() -> void:
 	_notice = ""
+	_sync_biome()
+	_sync_selection()
 	if view != null:
 		view.refresh()
+	refresh_panel()
+	refresh_status()
+
+
+## The inspector edited the document (MapDoc took it): everything catches up.
+func on_doc_edited() -> void:
+	_after_change()
+
+
+## The panel said why it refused: the note rides on the status line.
+func notice(text: String) -> void:
+	_notice = text
+	refresh_status()
+
+
+func refresh_panel() -> void:
+	if panel != null:
+		panel.refresh()
+
+
+## The ground follows the biome (a change, its undo, or another map): redraw the
+## canvas' art in the document's biome, keeping the camera and the zoom.
+func _sync_biome() -> void:
+	if view == null or doc == null:
+		return
+	if _shown_biome != doc.biome():
+		_shown_biome = doc.biome()
+		view.refresh_art()
+
+
+## The picks: a cave that is no longer there is dropped (an undo can take it
+## away), an object too; the canvas outlines what is picked.
+func _sync_selection() -> void:
+	if doc == null:
+		return
+	if cave_index() < 0:
+		cave_id = ""
+	if object_tile.x >= 0 and (object_tile.y < 0 or doc.object_at(object_tile) < 0):
+		object_tile = Vector2i(-1, -1)
+	if view != null:
+		view.selected_cave_id = cave_id
+		view.selected_object_tile = object_tile
+		view.refresh_selection()
+
+
+## The picked cave's index now; -1 when nothing is picked or it is gone.
+func cave_index() -> int:
+	if doc == null or cave_id == "":
+		return -1
+	for i in doc.caves().size():
+		if str(doc.caves()[i].get("id", "")) == cave_id:
+			return i
+	return -1
+
+
+func selected_cave_id() -> String:
+	return cave_id if cave_index() >= 0 else ""
+
+
+## Pick cave `i` (the inspector's list, a click with the Cave tool, or a new
+## cave); -1 or a missing cave clears the pick.
+func select_cave(i: int) -> void:
+	if doc == null:
+		return
+	if i >= 0 and i < doc.caves().size() and str(doc.caves()[i].get("id", "")) != "":
+		cave_id = str(doc.caves()[i].get("id", ""))
+	else:
+		cave_id = ""
+	_sync_selection()
+	refresh_panel()
+	refresh_status()
+
+
+## Pick object `i`: the view goes to it, the canvas outlines it.
+func select_object_at(i: int) -> void:
+	if doc == null or i < 0 or i >= doc.objects().size():
+		return
+	var tl: Array = doc.objects()[i].get("tile", [])
+	if tl.size() < 2:
+		return
+	object_tile = Vector2i(int(tl[0]), int(tl[1]))
+	_sync_selection()
+	if view != null:
+		view.centre_on_tile(object_tile)
+	refresh_panel()
+	refresh_status()
+
+
+## The inspector's problem click: the view moves to the tile, marked, zoom kept.
+func jump_to_tile(t: Vector2i) -> void:
+	if view == null:
+		return
+	view.centre_on_tile(t)
+	view.mark_tile = t
+	view.refresh_selection()
 	refresh_status()
 
 
@@ -319,9 +458,15 @@ func _on_place_requested(tool_id: String, t: Vector2i) -> void:
 	var done := false
 	match tool_id:
 		"cave":
-			if doc.add_cave(t) < 0:
+			var there := doc.cave_at(t)
+			if there >= 0:
+				select_cave(there)          # stage 4: a click selects it
+				return
+			var made := doc.add_cave(t)
+			if made < 0:
 				_notice = _why_not_cave(t)
 			else:
+				select_cave(made)           # the new cave is the selected one
 				done = true
 		"object":
 			if doc.add_object(object_type, t) < 0:
@@ -399,11 +544,19 @@ static func map_ids() -> Array:
 	return out
 
 
-## Show `d` and redraw the canvas from it.
+## Show `d` and redraw the canvas from it (open, new): the picks clear, the
+## panel shows the new document.
 func _bind_doc() -> void:
-	view.set_doc(doc)
-	view.cancel_drag()
+	cave_id = ""
+	object_tile = Vector2i(-1, -1)
+	_shown_biome = doc.biome() if doc != null else ""
+	if view != null:
+		view.mark_tile = Vector2i(-1, -1)
+		view.set_doc(doc)
+		view.cancel_drag()
+	_sync_selection()
 	_notice = ""
+	refresh_panel()
 	refresh_status()
 
 

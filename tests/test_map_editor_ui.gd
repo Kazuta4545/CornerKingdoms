@@ -26,6 +26,12 @@ func _initialize() -> void:
 	root.add_child(app)
 	await frames(2)
 	view = app.view
+	# The inspector sits on the right, 300 px wide: in the headless 256 x 256
+	# window it covers the canvas, so the stage 2 / 3 checks that click the
+	# canvas run with it hidden (the inspector part shows it again).
+	var panel = app.get("panel")
+	if panel != null:
+		panel.visible = false
 
 	print("--- a. the window ---")
 	test_window()
@@ -69,6 +75,21 @@ func _initialize() -> void:
 
 	print("--- n. the problem count follows an edit ---")
 	await test_problems()
+
+	print("--- o. the inspector: the map's fields ---")
+	await test_inspector_map()
+
+	print("--- p. the inspector: the caves ---")
+	await test_inspector_caves()
+
+	print("--- q. the inspector: the objects ---")
+	await test_inspector_objects()
+
+	print("--- r. the inspector: the problems list ---")
+	await test_inspector_problems()
+
+	print("--- s. the inspector: the keys and the clicks it keeps ---")
+	await test_inspector_input()
 
 	check(_snapshot_maps() == shipped, "data/maps/ is exactly as it was when the suite started")
 	finish("map editor ui tests")
@@ -745,8 +766,9 @@ func test_refusals() -> void:
 	await frames(2)
 	check(app.doc.cave_at(Vector2i(22, 5)) >= 0, "meadow's 'den' is still on 22,5")
 	check(app.doc.caves().size() == 3, "and there is no second cave there (%d)" % app.doc.caves().size())
-	check("already has a cave" in app.status.text, "the status line says so (%s)" % app.status.text)
-	check(app.doc.can_undo() == can, "the refused cave opened no undo step")
+	check(app.selected_cave_id() == "den",
+		"the Cave tool selects the cave that is already there (%s)" % app.selected_cave_id())
+	check(app.doc.can_undo() == can, "the click on it opened no undo step")
 	# And a refused placement keeps Ctrl+Z on the last real edit.
 	ctrl_key(KEY_Z)
 	await frames(2)
@@ -806,3 +828,616 @@ func test_problems() -> void:
 	await frames(2)
 	check(app.doc.problems().is_empty(), "undo clears the problem (%s)" % str(app.doc.problems()))
 	check("problems: 0" in app.status.text, "and the status line follows (%s)" % app.status.text)
+
+
+# --- o-s: stage 4, the inspector ---------------------------------------------
+#
+# The panel hangs on the bar's CanvasLayer on the right. In the headless window
+# (256 x 256) a 300 px panel covers the canvas, so the checks that click the
+# canvas hide it for the click (`panel_shown(false)`) and show it again after;
+# the panel's own fields are driven through their API (set `text` + emit
+# `text_submitted`, set a SpinBox `value`, `select()` + emit `item_selected`,
+# `pressed.emit()` for its buttons, whose rows sit below the 256-px window).
+
+## Show or hide the inspector for the next clicks on the canvas.
+func panel_shown(on: bool) -> void:
+	var p = app.get("panel")
+	if p != null:
+		p.visible = on
+	await frames(1)
+
+
+## How many undo steps the document holds (undo all of them, then redo back).
+func depth() -> int:
+	var n := 0
+	while app.doc.undo():
+		n += 1
+	while app.doc.redo():
+		pass
+	view.refresh()
+	if app.panel != null:
+		app.panel.refresh()
+	app.refresh_status()
+	return n
+
+
+## A printable keypress as a keyboard sends it, character included, so a
+## focused LineEdit takes it and the editor never sees it.
+func typed_key(ch: String) -> void:
+	for pressed in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = OS.find_keycode_from_string(ch.to_upper())
+		e.unicode = ch.unicode_at(0)
+		e.pressed = pressed
+		root.push_input(e)
+
+
+## Commit `text` into a LineEdit the way Enter does.
+func commit_line(le: LineEdit, text: String) -> void:
+	le.text = text
+	le.text_submitted.emit(text)
+	await frames(2)
+
+
+## "3, 4, 5" for a cave's waves.
+func waves_text_of(c: Dictionary) -> String:
+	var out: Array = []
+	for w in c.get("waves", []):
+		out.append(str(int(w)))
+	return ", ".join(out)
+
+
+func _parse(text: String) -> Dictionary:
+	var d = JSON.parse_string(text)
+	return d if d is Dictionary else {}
+
+
+## Does `after` differ from `before` in exactly the top-level `key`?
+func only_changed(before: String, after: String, key: String) -> bool:
+	var a := _parse(before)
+	var b := _parse(after)
+	if not b.has(key) or a == b:
+		return false
+	a[key] = b[key]
+	return a == b
+
+
+## Does `after` differ from `before` in exactly cave `i`'s `key`?
+func cave_only_changed(before: String, after: String, i: int, key: String) -> bool:
+	var a := _parse(before)
+	var b := _parse(after)
+	if a == b:
+		return false
+	var ca: Array = a.get("caves", [])
+	var cb: Array = b.get("caves", [])
+	if i < 0 or i >= ca.size() or i >= cb.size() or not (cb[i] is Dictionary) or not cb[i].has(key):
+		return false
+	ca[i][key] = cb[i][key]
+	return a == b
+
+
+func _biome_index(id: String) -> int:
+	return MapDoc.biome_ids().find(id)
+
+
+# --- o ----------------------------------------------------------------------
+
+func test_inspector_map() -> void:
+	var p = app.get("panel")
+	if p == null or not (p is PanelContainer):
+		check(false, "the window has an inspector panel (is it a PanelContainer?)")
+		return
+	await panel_shown(true)
+	check(app.bar.is_ancestor_of(p), "the panel is on the bar's CanvasLayer")
+	check(p.size.x >= 280.0 and p.size.x <= 320.0,
+		"the panel is 280-320 px wide (%d)" % int(p.size.x))
+	check(app.WINDOW_SIZE.x <= 1280, "the window stays at most 1280 px wide (%d)" % app.WINDOW_SIZE.x)
+	var room: float = app.WINDOW_SIZE.x - (app.palette.size.x + 12.0) - (p.size.x + 12.0)
+	check(room >= float(MapDoc.W * 16),
+		"at 1x the whole 48-tile map fits between the palette and the panel (%d px)" % int(room))
+
+	open_map("meadow")
+	await frames(2)
+	check(p.id_input.text == "meadow", "opening meadow fills the id (%s)" % p.id_input.text)
+	check(p.name_input.text == "Green Meadow", "and the name (%s)" % p.name_input.text)
+	var bi := _biome_index("meadow")
+	check(bi >= 0 and p.biome_option.selected == bi,
+		"and the biome (%s)" % p.biome_option.get_item_text(p.biome_option.selected))
+	check(p.biome_option.item_count == MapDoc.biome_ids().size(),
+		"the biome list holds the game's %d biomes (%d)" % [MapDoc.biome_ids().size(), p.biome_option.item_count])
+	check(p.info_input.text == str(app.doc.data.get("info", "")),
+		"and the info (%s)" % p.info_input.text)
+	check(p.cave_list.item_count == 3, "it lists meadow's 3 caves (%d)" % p.cave_list.item_count)
+	check(p.cave_list.get_item_text(0) == "hollow  6,4",
+		"each cave row is its id and tile (%s)" % p.cave_list.get_item_text(0))
+	check(p.object_list.item_count == 0, "and meadow's no objects (%d)" % p.object_list.item_count)
+	check(not p.cave_box.visible, "no cave is selected until one is")
+	check(p.no_problems.visible and not p.problem_list.visible,
+		"with no problems the panel says 'No problems'")
+
+	# Each map field commits, through set_field.
+	var before: String = app.doc.to_json()
+	await commit_line(p.name_input, "Meadow Renamed")
+	check(app.doc.name() == "Meadow Renamed", "the name field commits (%s)" % app.doc.name())
+	check(only_changed(before, app.doc.to_json(), "name"), "and changes exactly the name")
+	check(p.name_input.text == "Meadow Renamed", "the field shows it")
+	before = app.doc.to_json()
+	await commit_line(p.info_input, "Edited by the suite")
+	check(str(app.doc.data.get("info", "")) == "Edited by the suite", "the info field commits")
+	check(only_changed(before, app.doc.to_json(), "info"), "and changes exactly the info")
+	before = app.doc.to_json()
+	await commit_line(p.id_input, "Meadow Renamed!")
+	check(app.doc.id() == "meadow_renamed", "the id field commits and is slugged (%s)" % app.doc.id())
+	check(only_changed(before, app.doc.to_json(), "id"), "and changes exactly the id")
+	check(p.id_input.text == "meadow_renamed", "the field shows the slug (%s)" % p.id_input.text)
+
+	# A same-value commit opens no undo step.
+	var d0 := depth()
+	await commit_line(p.name_input, "Meadow Renamed")
+	await commit_line(p.id_input, "meadow_renamed")
+	await commit_line(p.id_input, "Meadow Renamed")
+	var d1 := depth()
+	check(d1 == d0, "committing the value the map already has opens no undo step (%d -> %d)" % [d0, d1])
+
+	# A refused id changes nothing, puts the old value back and says why.
+	before = app.doc.to_json()
+	d0 = depth()
+	await commit_line(p.id_input, "!!!")
+	check(app.doc.id() == "meadow_renamed", "a refused id changes nothing (%s)" % app.doc.id())
+	check(p.id_input.text == "meadow_renamed", "the field shows the old id again (%s)" % p.id_input.text)
+	d1 = depth()
+	check(app.doc.to_json() == before and d1 == d0,
+		"and opens no undo step (%d -> %d)" % [d0, d1])
+	check("letter or number" in app.status.text, "the status line says why (%s)" % app.status.text)
+
+	# A biome change redraws the ground in the new biome and leaves the camera.
+	open_map("meadow")
+	key(KEY_1)
+	await frames(2)
+	var origin_before: Vector2 = view.origin
+	var zoom_before: float = view.zoom
+	var tundra_ground := str(MapCatalog.biome("tundra").get("ground", ""))
+	var meadow_ground := str(MapCatalog.biome("meadow").get("ground", ""))
+	var ti := _biome_index("tundra")
+	p.biome_option.select(ti)
+	p.biome_option.item_selected.emit(ti)
+	await frames(2)
+	check(app.doc.biome() == "tundra", "the biome option changes the biome (%s)" % app.doc.biome())
+	check(view.terrain != null and view.terrain.biome == tundra_ground,
+		"the ground is redrawn in the tundra's art ('%s', got '%s')" %
+		[tundra_ground, str(view.terrain.biome) if view.terrain != null else "no terrain"])
+	check(view.origin.is_equal_approx(origin_before),
+		"the camera did not move (%s -> %s)" % [str(origin_before), str(view.origin)])
+	check(is_equal_approx(view.zoom, zoom_before), "and the zoom is unchanged (%s)" % view.zoom)
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.biome() == "meadow", "Ctrl+Z takes the biome back (%s)" % app.doc.biome())
+	check(view.terrain != null and view.terrain.biome == meadow_ground,
+		"and the ground is meadow art again (%s)" %
+		[str(view.terrain.biome) if view.terrain != null else "no terrain"])
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(app.doc.biome() == "tundra", "Ctrl+Y sets it again (%s)" % app.doc.biome())
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.biome() == "meadow", "and back to meadow (%s)" % app.doc.biome())
+	check(view.terrain != null and view.terrain.biome == meadow_ground, "with meadow art")
+
+
+# --- p ----------------------------------------------------------------------
+
+func test_inspector_caves() -> void:
+	var p = app.get("panel")
+	if p == null:
+		check(false, "the window has an inspector panel (test_inspector_caves)")
+		return
+	open_map("meadow")
+	key(KEY_1)
+	await frames(2)
+	for i in app.doc.caves().size():
+		p.cave_list.select(i)
+		p.cave_list.item_selected.emit(i)
+		await frames(1)
+		var c: Dictionary = app.doc.caves()[i]
+		var label := "cave %d (%s)" % [i, str(c.get("id", ""))]
+		check(app.cave_index() == i, "%s: the list selects it (%d)" % [label, app.cave_index()])
+		check(p.cave_list.get_item_text(i) == "%s  %d,%d" %
+			[str(c.get("id", "")), int(c.get("tile", [0, 0])[0]), int(c.get("tile", [0, 0])[1])],
+			"%s: its row is its id and tile" % label)
+		check(p.cave_box.visible, "%s: its fields show" % label)
+		check(p.cave_id_input.text == str(c.get("id", "")), "%s: the id (%s)" % [label, p.cave_id_input.text])
+		check(p.cave_name_input.text == str(c.get("name", "")), "%s: the name (%s)" % [label, p.cave_name_input.text])
+		check(p.waves_input.text == waves_text_of(c), "%s: the waves (%s vs %s)" %
+			[label, p.waves_input.text, waves_text_of(c)])
+		check(int(p.spawn_spin.value) == int(c.get("spawn_radius", 0)),
+			"%s: spawn_radius (%d)" % [label, int(p.spawn_spin.value)])
+		check(int(p.leash_spin.value) == int(c.get("leash_radius", 0)),
+			"%s: leash_radius (%d)" % [label, int(p.leash_spin.value)])
+		var rw: Dictionary = c.get("reward", {})
+		for r in MapDoc.REWARDS:
+			check(int(p.reward_spins[str(r)].value) == int(rw.get(str(r), 0)),
+				"%s: the %s reward (%d vs %d)" % [label, str(r), int(p.reward_spins[str(r)].value), int(rw.get(str(r), 0))])
+		check(p.dungeon_option.item_count == MapDoc.dungeon_ids().size(),
+			"%s: the dungeon list holds the game's %d layouts (%d)" %
+			[label, MapDoc.dungeon_ids().size(), p.dungeon_option.item_count])
+		check(p.dungeon_option.selected >= 0 and p.dungeon_option.get_item_text(p.dungeon_option.selected) == str(c.get("dungeon", "")),
+			"%s: the dungeon (%s)" % [label, p.dungeon_option.get_item_text(p.dungeon_option.selected)])
+		check(p.dungeon_name_input.text == str(c.get("dungeon_name", "")),
+			"%s: the dungeon name (%s)" % [label, p.dungeon_name_input.text])
+		check(view.selected_cave_id == str(c.get("id", "")),
+			"%s: the canvas outlines it (%s)" % [label, view.selected_cave_id])
+
+	# meadow's 'den': waves [3, 4, 5], radii 3 / 7, stone 40 gold 30 food 20.
+	var i := 1
+	p.cave_list.select(i)
+	p.cave_list.item_selected.emit(i)
+	await frames(1)
+	check(str(app.doc.caves()[i].get("id", "")) == "den", "cave 1 is den")
+	var before: String = app.doc.to_json()
+	await commit_line(p.waves_input, "5, 6, 7")
+	check(app.doc.caves()[i]["waves"] == [5, 6, 7], "the waves commit (%s)" % str(app.doc.caves()[i]["waves"]))
+	check(cave_only_changed(before, app.doc.to_json(), i, "waves"), "and change exactly that cave's waves")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z with the canvas focused restores the exact document")
+	check(p.waves_input.text == "3, 4, 5", "and the waves field shows the old waves (%s)" % p.waves_input.text)
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(app.doc.caves()[i]["waves"] == [5, 6, 7], "Ctrl+Y redoes it")
+	check(p.waves_input.text == "5, 6, 7", "and the field follows (%s)" % p.waves_input.text)
+
+	# Waves that are not whole numbers of at least 1 are refused.
+	var d0 := depth()
+	for bad in ["0", "abc", "", "3, x", "3,, 4"]:
+		await commit_line(p.waves_input, bad)
+		check(app.doc.caves()[i]["waves"] == [5, 6, 7],
+			"waves '%s' are refused (%s)" % [bad, str(app.doc.caves()[i]["waves"])])
+		check(p.waves_input.text == "5, 6, 7", "waves '%s': the field shows the old waves (%s)" % [bad, p.waves_input.text])
+		check("waves" in app.status.text, "waves '%s': the status line says why (%s)" % [bad, app.status.text])
+	var d1 := depth()
+	check(d1 == d0, "the refused waves opened no undo step (%d -> %d)" % [d0, d1])
+
+	# Both radii: one key, one step, the field follows an undo.
+	for key_name in ["spawn_radius", "leash_radius"]:
+		before = app.doc.to_json()
+		var spin: SpinBox = p.spawn_spin if key_name == "spawn_radius" else p.leash_spin
+		spin.value = 5
+		await frames(2)
+		check(int(app.doc.caves()[i][key_name]) == 5,
+			"the %s SpinBox commits (%d)" % [key_name, int(app.doc.caves()[i][key_name])])
+		check(cave_only_changed(before, app.doc.to_json(), i, key_name), "and changes exactly that key")
+		ctrl_key(KEY_Z)
+		await frames(2)
+		check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (%s)" % key_name)
+		check(int(spin.value) == int(app.doc.caves()[i][key_name]),
+			"the SpinBox shows the old value again (%d vs %d)" % [int(spin.value), int(app.doc.caves()[i][key_name])])
+		ctrl_key(KEY_Y)
+		await frames(2)
+		check(int(app.doc.caves()[i][key_name]) == 5, "Ctrl+Y redoes it (%s)" % key_name)
+
+	# Each reward.
+	for r in MapDoc.REWARDS:
+		before = app.doc.to_json()
+		var sb: SpinBox = p.reward_spins[str(r)]
+		sb.value = 12
+		await frames(2)
+		check(int(app.doc.caves()[i]["reward"].get(str(r), -1)) == 12,
+			"the %s reward SpinBox commits (%s)" % [str(r), str(app.doc.caves()[i]["reward"])])
+		check(cave_only_changed(before, app.doc.to_json(), i, "reward"),
+			"and changes only that cave's reward (%s)" % str(r))
+		ctrl_key(KEY_Z)
+		await frames(2)
+		check(app.doc.to_json() == before, "Ctrl+Z restores it exactly (%s)" % str(r))
+		check(int(sb.value) == int(app.doc.caves()[i]["reward"].get(str(r), 0)),
+			"the SpinBox shows the old %s reward (%d)" % [str(r), int(sb.value)])
+		ctrl_key(KEY_Y)
+		await frames(2)
+		check(int(app.doc.caves()[i]["reward"].get(str(r), -1)) == 12, "Ctrl+Y redoes the %s reward" % str(r))
+
+	# The dungeon name, then the dungeon (a cave with a name keeps it).
+	before = app.doc.to_json()
+	await commit_line(p.dungeon_name_input, "Meadow Vault")
+	check(str(app.doc.caves()[i].get("dungeon_name", "")) == "Meadow Vault", "the dungeon name commits")
+	check(cave_only_changed(before, app.doc.to_json(), i, "dungeon_name"), "and changes exactly that key")
+	before = app.doc.to_json()
+	var di := MapDoc.dungeon_ids().find("pit")
+	p.dungeon_option.select(di)
+	p.dungeon_option.item_selected.emit(di)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("dungeon", "")) == "pit",
+		"the dungeon option commits (%s)" % str(app.doc.caves()[i].get("dungeon", "")))
+	check(cave_only_changed(before, app.doc.to_json(), i, "dungeon"), "and changes exactly the dungeon")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (dungeon)")
+	check(p.dungeon_option.selected >= 0 and p.dungeon_option.get_item_text(p.dungeon_option.selected) == "den",
+		"the dungeon option shows the old dungeon (%s)" % p.dungeon_option.get_item_text(p.dungeon_option.selected))
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("dungeon", "")) == "pit", "Ctrl+Y redoes the dungeon")
+
+	# The cave's id and name.
+	before = app.doc.to_json()
+	await commit_line(p.cave_id_input, "Den Two")
+	check(str(app.doc.caves()[i].get("id", "")) == "den_two",
+		"the cave id commits and is slugged (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(cave_only_changed(before, app.doc.to_json(), i, "id"), "and changes exactly the id")
+	check(p.cave_id_input.text == "den_two", "the field shows the slug (%s)" % p.cave_id_input.text)
+	check(app.selected_cave_id() == "den_two",
+		"the selection follows the new id (%s)" % app.selected_cave_id())
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (the cave id)")
+	check(str(app.doc.caves()[i].get("id", "")) == "den", "the old id is back (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(p.cave_list.get_item_text(i) == "den  22,5",
+		"and the cave list follows (%s)" % p.cave_list.get_item_text(i))
+	check(app.selected_cave_id() == "", "the pick went with the id it held (%s)" % app.selected_cave_id())
+	app.select_cave(i)               # pick it again to see the field
+	await frames(1)
+	check(p.cave_id_input.text == "den", "the field shows the old id again (%s)" % p.cave_id_input.text)
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("id", "")) == "den_two", "Ctrl+Y redoes it (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(app.selected_cave_id() == "", "and the pick stays cleared with the id it held (%s)" % app.selected_cave_id())
+	app.select_cave(i)               # pick it again by its new id for the name
+	await frames(1)
+	check(app.selected_cave_id() == "den_two", "the cave can be picked again (%s)" % app.selected_cave_id())
+	before = app.doc.to_json()
+	await commit_line(p.cave_name_input, "Rootdeep Den II")
+	check(str(app.doc.caves()[i].get("name", "")) == "Rootdeep Den II", "the cave name commits")
+	check(cave_only_changed(before, app.doc.to_json(), i, "name"), "and changes exactly the name")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (the cave name)")
+	check(p.cave_name_input.text == "Rootdeep Den",
+		"the name field shows the old name (%s)" % p.cave_name_input.text)
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("name", "")) == "Rootdeep Den II", "Ctrl+Y redoes the name")
+
+	# A cave id another cave has is refused.
+	var other := str(app.doc.caves()[0].get("id", ""))
+	before = app.doc.to_json()
+	d0 = depth()
+	await commit_line(p.cave_id_input, other)
+	check(str(app.doc.caves()[i].get("id", "")) == "den_two",
+		"an id another cave has is refused (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(p.cave_id_input.text == "den_two", "the field shows the old id again (%s)" % p.cave_id_input.text)
+	d1 = depth()
+	check(d1 == d0 and app.doc.to_json() == before, "and opened no undo step (%d -> %d)" % [d0, d1])
+	check("already has the id" in app.status.text, "the status line says so (%s)" % app.status.text)
+
+	# Delete cave: one undo step, and the selection goes with the cave.
+	app.select_cave(2)
+	await frames(2)
+	before = app.doc.to_json()
+	d0 = depth()
+	p.delete_button.pressed.emit()
+	await frames(2)
+	check(app.doc.caves().size() == 2, "Delete cave removes it (%d)" % app.doc.caves().size())
+	d1 = depth()
+	check(d1 == d0 + 1, "as exactly one undo step (%d -> %d)" % [d0, d1])
+	check(app.selected_cave_id() == "", "the selection clears with it (%s)" % app.selected_cave_id())
+	check(not p.cave_box.visible and p.cave_id_input.text == "", "and the fields go, with no stale numbers")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "one Ctrl+Z puts the cave back, exactly")
+	check(p.cave_list.item_count == 3, "and the list is whole again (%d)" % p.cave_list.item_count)
+
+	# The Cave tool selects the cave under the click; a new cave is selected.
+	await panel_shown(false)
+	open_map("meadow")
+	key(KEY_1)
+	key(KEY_C)
+	await frames(2)
+	aim(Vector2i(22, 5))
+	click(MOUSE_BUTTON_LEFT, tile_point(Vector2i(22, 5)))
+	await frames(2)
+	await panel_shown(true)
+	check(app.selected_cave_id() == "den",
+		"the Cave tool selects the cave it clicked (%s)" % app.selected_cave_id())
+	check(app.doc.caves().size() == 3, "and puts nothing on top of it (%d)" % app.doc.caves().size())
+	check(p.cave_box.visible and p.cave_id_input.text == "den",
+		"its numbers are in the panel (%s)" % p.cave_id_input.text)
+	await panel_shown(false)
+	check(not app.doc.is_solid(Vector2i(10, 52)) and app.doc.cave_at(Vector2i(10, 52)) < 0,
+		"the free tile is free")
+	aim(Vector2i(10, 52))
+	click(MOUSE_BUTTON_LEFT, tile_point(Vector2i(10, 52)))
+	await frames(2)
+	await panel_shown(true)
+	check(app.doc.caves().size() == 4, "a click with Cave drops a cave (%d)" % app.doc.caves().size())
+	var new_id := str(app.doc.caves()[3].get("id", ""))
+	check(new_id != "" and app.selected_cave_id() == new_id,
+		"the new cave becomes the selected one (%s vs %s)" % [app.selected_cave_id(), new_id])
+	check(p.cave_box.visible and p.cave_id_input.text == new_id,
+		"and its numbers show (%s)" % p.cave_id_input.text)
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.caves().size() == 3, "Ctrl+Z takes the new cave back")
+	check(app.selected_cave_id() == "", "and the selection clears (%s)" % app.selected_cave_id())
+	check(not p.cave_box.visible and p.cave_id_input.text == "", "with no stale fields")
+
+
+# --- q ----------------------------------------------------------------------
+
+func test_inspector_objects() -> void:
+	var p = app.get("panel")
+	if p == null:
+		check(false, "the window has an inspector panel (test_inspector_objects)")
+		return
+	open_map("glacier_teeth")
+	key(KEY_1)
+	await frames(2)
+	check(p.object_list.item_count == 3, "glacier's 3 objects are listed (%d)" % p.object_list.item_count)
+	check(p.object_list.get_item_text(0) == "rock 30,14",
+		"each line is its type and tile (%s)" % p.object_list.get_item_text(0))
+	var t0 := Vector2i(30, 14)
+	p.object_list.select(0)
+	p.object_list.item_selected.emit(0)
+	await frames(2)
+	check(app.object_tile == t0, "the line selects that object (%s)" % str(app.object_tile))
+	check(view.selected_object_tile == t0, "the canvas outlines it (%s)" % str(view.selected_object_tile))
+	var canvas: Vector2 = view.get_viewport_rect().size
+	check(view.screen_to_tile(canvas / 2.0) == t0,
+		"and the view moves to it (%s vs %s)" % [str(view.screen_to_tile(canvas / 2.0)), str(t0)])
+	var before: String = app.doc.to_json()
+	var d0 := depth()
+	p.remove_object_button.pressed.emit()
+	await frames(2)
+	check(app.doc.object_at(t0) < 0, "Remove takes the object off the map")
+	check(app.doc.objects().size() == 2, "one fewer (%d)" % app.doc.objects().size())
+	var d1 := depth()
+	check(d1 == d0 + 1, "as exactly one undo step (%d -> %d)" % [d0, d1])
+	check(p.object_list.item_count == 2, "and the list follows (%d)" % p.object_list.item_count)
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "one Ctrl+Z puts it back, exactly")
+	check(p.object_list.item_count == 3, "and the list is whole again (%d)" % p.object_list.item_count)
+
+
+# --- r ----------------------------------------------------------------------
+
+func test_inspector_problems() -> void:
+	var p = app.get("panel")
+	if p == null:
+		check(false, "the window has an inspector panel (test_inspector_problems)")
+		return
+	open_map("meadow")
+	key(KEY_1)
+	key(KEY_W)
+	await frames(2)
+	check(p.no_problems.visible and p.problem_list.item_count == 0,
+		"meadow has no problems and the panel says so")
+
+	# A lake over the Keep: the list gains it, Ctrl+Z takes it away again.
+	await panel_shown(false)
+	var s: Vector2i = app.doc.start_tile()
+	aim(s)
+	await frames(1)
+	await drag(s, s)
+	await panel_shown(true)
+	check(app.doc.problems().size() == 1, "a lake over the Keep is one problem (%s)" % str(app.doc.problems()))
+	check(not p.no_problems.visible and p.problem_list.item_count == 1,
+		"the problems list shows it (%d)" % p.problem_list.item_count)
+	if p.problem_list.item_count == 1:
+		check(p.problem_list.get_item_text(0) == str(app.doc.problems()[0]),
+			"with the text problems() gives (%s)" % p.problem_list.get_item_text(0))
+	var pl: Array = app.doc.problem_list()
+	var tile: Vector2i = pl[0].get("tile", Vector2i(-1, -1)) if pl.size() == 1 else Vector2i(-1, -1)
+	# The click: the view goes to the problem's tile and marks it.
+	view.set_origin(Vector2.ZERO)
+	await frames(1)
+	var canvas: Vector2 = view.get_viewport_rect().size
+	p.problem_list.select(0)
+	p.problem_list.item_selected.emit(0)
+	await frames(2)
+	check(view.screen_to_tile(canvas / 2.0) == tile,
+		"clicking the problem centres its tile (%s vs %s)" %
+		[str(view.screen_to_tile(canvas / 2.0)), str(tile)])
+	check(view.mark_tile == tile, "and marks it (%s)" % str(view.mark_tile))
+	check(is_equal_approx(view.zoom, 1.0), "the zoom is unchanged (%s)" % view.zoom)
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.problems().is_empty(), "Ctrl+Z clears the problem (%s)" % str(app.doc.problems()))
+	check(p.no_problems.visible and p.problem_list.item_count == 0,
+		"and the list is empty and says 'No problems'")
+
+	# A problem at the map's edge: the camera clamps, the tile stays on screen.
+	_write(TMP + "edge.json", '{"id":"edge","name":"Edge","biome":"meadow",'
+		+ '"start_camera_tile":[10,40],"water":[[50,70,4,4]],"obstacles":[],'
+		+ '"caves":[{"id":"one","name":"One","tile":[10,50],"waves":[3],"spawn_radius":3,'
+		+ '"leash_radius":7,"reward":{"gold":10},"dungeon":"hollow"}],"objects":[]}')
+	check(app.open_map("edge", TMP), "a map with a rect off the edge opens")
+	await frames(2)
+	check(p.problem_list.item_count == 1, "its one problem is listed (%d)" % p.problem_list.item_count)
+	p.problem_list.select(0)
+	p.problem_list.item_selected.emit(0)
+	await frames(2)
+	var span: Vector2 = Vector2(MapDoc.W * 16, MapDoc.H * 16) * view.zoom
+	canvas = view.get_viewport_rect().size
+	check(is_equal_approx(view.origin.x, maxf(0.0, span.x - canvas.x))
+		and is_equal_approx(view.origin.y, maxf(0.0, span.y - canvas.y)),
+		"the camera clamps at the map's bottom-right corner (%s)" % str(view.origin))
+	var tip := tile_point(Vector2i(47, 63))
+	check(tip.x >= 0.0 and tip.y >= 0.0 and tip.x < canvas.x and tip.y < canvas.y,
+		"the clipped corner tile is still on screen (%s)" % str(tip))
+
+	# A problem about a map field focuses that field.
+	_write(TMP + "nofield.json", '{"id":"!!!","name":"","biome":"meadow",'
+		+ '"start_camera_tile":[10,40],"water":[],"obstacles":[],'
+		+ '"caves":[{"id":"one","name":"One","tile":[10,50],"waves":[3],"spawn_radius":3,'
+		+ '"leash_radius":7,"reward":{"gold":10},"dungeon":"hollow"}],"objects":[]}')
+	check(app.open_map("nofield", TMP), "a map with an empty id and name opens")
+	await frames(2)
+	check(p.problem_list.item_count == 2, "its two field problems are listed (%d)" % p.problem_list.item_count)
+	p.problem_list.select(0)
+	p.problem_list.item_selected.emit(0)
+	await frames(1)
+	check(p.id_input.has_focus(), "an id problem focuses the id field")
+	p.problem_list.select(1)
+	p.problem_list.item_selected.emit(1)
+	await frames(1)
+	check(p.name_input.has_focus(), "a name problem focuses the name field")
+	p.name_input.release_focus()
+	await frames(1)
+
+
+# --- s ----------------------------------------------------------------------
+
+func test_inspector_input() -> void:
+	var p = app.get("panel")
+	if p == null:
+		check(false, "the window has an inspector panel (test_inspector_input)")
+		return
+	open_map("meadow")
+	key(KEY_1)
+	key(KEY_W)
+	await frames(2)
+	# An edit to undo, so "Ctrl+Z in the field did nothing to the document" bites.
+	await panel_shown(false)
+	aim(Vector2i(12, 10))
+	await drag(Vector2i(12, 10), Vector2i(12, 10))
+	await panel_shown(true)
+	check(app.doc.can_undo(), "there is an edit to take back")
+	var json_before: String = app.doc.to_json()
+
+	# Typing tool letters into a field changes no tool and no document.
+	p.name_input.grab_focus()
+	await frames(1)
+	check(p.name_input.has_focus(), "the name field takes the keyboard")
+	for ch in ["r", "e", "c", "o", "s"]:
+		typed_key(ch)
+		await frames(1)
+	check(app.tool == "water", "tool letters typed into the field change no tool (%s)" % app.tool)
+	check(p.name_input.text != "Green Meadow", "the letters went into the field (%s)" % p.name_input.text)
+	check(app.doc.to_json() == json_before, "and changed no document")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == json_before, "Ctrl+Z inside the field is the field's, not the map's")
+	# Escape gives the keyboard back, and the keys work again.
+	key(KEY_ESCAPE)
+	await frames(2)
+	check(not p.name_input.has_focus(), "Escape leaves the field")
+	check(app.doc.name() != "Green Meadow", "leaving the field commits what was typed (%s)" % app.doc.name())
+	key(KEY_R)
+	await frames(2)
+	check(app.tool == "rock", "and R picks Rock again (%s)" % app.tool)
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == json_before, "Ctrl+Z takes the typed name back")
+
+	# A click and a drag on the panel never reach the canvas under it.
+	key(KEY_W)
+	await frames(1)
+	json_before = app.doc.to_json()
+	var r: Rect2 = p.get_global_rect()
+	var at := Vector2(r.position.x + r.size.x * 0.5, r.position.y + 8.0)
+	motion(at)
+	button(MOUSE_BUTTON_LEFT, at, true)
+	motion(at - Vector2(30.0, 50.0))
+	button(MOUSE_BUTTON_LEFT, at - Vector2(30.0, 50.0), false)
+	await frames(2)
+	check(app.doc.to_json() == json_before, "a click and a drag on the panel paint nothing")
+	check(not view.dragging and view.drag_rect.size == Vector2i.ZERO, "and start no drag on the canvas")
+	check(app.doc.can_undo(), "the edit before it is still the last step")

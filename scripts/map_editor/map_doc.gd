@@ -396,70 +396,98 @@ func can_redo() -> bool:
 ## Everything wrong with this map, in the player's words. Empty = the game can load it.
 func problems() -> Array:
 	var out: Array = []
+	for p in problem_list():
+		out.append(str(p["text"]))
+	return out
+
+
+## The same list as `problems()`, one Dictionary per problem:
+## `{"text": String, "tile": Vector2i, "field": String}`. `tile` is where the
+## problem stands (the first bad Keep cell, the cave's or object's tile, a rect's
+## corner clipped into the map) and (-1, -1) when it has no place; `field` is the
+## map field it is about ("id", "name", "biome") or "" when it is about the map's
+## ground. The order and every text are `problems()`'s.
+func problem_list() -> Array:
+	var out: Array = []
 	if slug(id()) == "":
-		out.append("the map needs an id (a-z, 0-9, _)")
+		out.append(_problem("the map needs an id (a-z, 0-9, _)", Vector2i(-1, -1), "id"))
 	if name().strip_edges() == "":
-		out.append("the map needs a name")
+		out.append(_problem("the map needs a name", Vector2i(-1, -1), "name"))
 	if not biome_ids().has(biome()):
-		out.append("unknown biome '%s' (pick one of %s)" % [biome(), ", ".join(biome_ids())])
+		out.append(_problem("unknown biome '%s' (pick one of %s)" % [biome(), ", ".join(biome_ids())],
+			Vector2i(-1, -1), "biome"))
 	for key in ["water", "obstacles"]:
 		for item in data.get(key, []):
 			if not _rect_inside(item):
-				out.append("%s rect %s is outside the %d x %d map" % [key, str(item), W, H])
+				out.append(_problem("%s rect %s is outside the %d x %d map" % [key, str(item), W, H],
+					_clip_tile(Vector2i(int(item[0]), int(item[1]))), ""))
 	var s := start_tile()
 	if not inside(s):
-		out.append("the start tile %s is outside the map" % str(s))
+		out.append(_problem("the start tile %s is outside the map" % str(s), _clip_tile(s), ""))
 	else:
 		for cell in footprint(s, KEEP_SIDE):
 			if is_water(cell) or is_obstacle(cell):
-				out.append("the Keep needs %d x %d clear tiles at the start: %s is %s" %
-					[KEEP_SIDE, KEEP_SIDE, str(cell), "water" if is_water(cell) else "rock"])
+				out.append(_problem("the Keep needs %d x %d clear tiles at the start: %s is %s" %
+					[KEEP_SIDE, KEEP_SIDE, str(cell), "water" if is_water(cell) else "rock"],
+					cell, ""))
 				break
 	if caves().is_empty():
-		out.append("the map needs at least one cave (clearing them grows the land)")
+		out.append(_problem("the map needs at least one cave (clearing them grows the land)",
+			Vector2i(-1, -1), ""))
 	var seen := {}
 	for i in caves().size():
 		var c: Dictionary = caves()[i]
 		var cid := str(c.get("id", ""))
-		if cid == "":
-			out.append("cave %d has no id" % (i + 1))
-		elif seen.has(cid):
-			out.append("two caves share the id '%s'" % cid)
-		seen[cid] = true
 		var t := _tile_of(c)
+		var at := _clip_tile(t)
+		if cid == "":
+			out.append(_problem("cave %d has no id" % (i + 1), at, ""))
+		elif seen.has(cid):
+			out.append(_problem("two caves share the id '%s'" % cid, at, ""))
+		seen[cid] = true
 		if not inside(t):
-			out.append("cave '%s' is outside the map" % cid)
+			out.append(_problem("cave '%s' is outside the map" % cid, at, ""))
 		elif is_solid(t):
-			out.append("cave '%s' stands on %s" % [cid, "water" if is_water(t) else ("rock" if is_obstacle(t) else "an object")])
+			out.append(_problem("cave '%s' stands on %s" % [cid, "water" if is_water(t) else ("rock" if is_obstacle(t) else "an object")], at, ""))
 		var j := cave_at(t)
 		if j >= 0 and j != i:
-			out.append("cave '%s' and cave '%d' share the tile %s" % [cid, j + 1, str(t)])
+			out.append(_problem("cave '%s' and cave '%d' share the tile %s" % [cid, j + 1, str(t)], at, ""))
 		var waves: Array = c.get("waves", [])
 		if waves.is_empty():
-			out.append("cave '%s' has no waves" % cid)
+			out.append(_problem("cave '%s' has no waves" % cid, at, ""))
 		for w in waves:
 			if int(w) < 1:
-				out.append("cave '%s' has a wave of %d enemies" % [cid, int(w)])
+				out.append(_problem("cave '%s' has a wave of %d enemies" % [cid, int(w)], at, ""))
 				break
 		var rw: Dictionary = c.get("reward", {})
 		for k in rw:
 			if not REWARDS.has(str(k)):
-				out.append("cave '%s' rewards '%s', which is not a resource" % [cid, str(k)])
+				out.append(_problem("cave '%s' rewards '%s', which is not a resource" % [cid, str(k)], at, ""))
 			if int(rw[k]) < 0:
-				out.append("cave '%s' has a negative %s reward" % [cid, str(k)])
+				out.append(_problem("cave '%s' has a negative %s reward" % [cid, str(k)], at, ""))
 		if not dungeon_ids().has(str(c.get("dungeon", ""))):
-			out.append("cave '%s' points at dungeon '%s' (one of %s)" %
-				[cid, str(c.get("dungeon", "")), ", ".join(dungeon_ids())])
+			out.append(_problem("cave '%s' points at dungeon '%s' (one of %s)" %
+				[cid, str(c.get("dungeon", "")), ", ".join(dungeon_ids())], at, ""))
 	for i in objects().size():
 		var o: Dictionary = objects()[i]
-		if not object_ids().has(str(o.get("type", ""))):
-			out.append("object %d is a '%s' (one of %s)" % [i + 1, str(o.get("type", "")), ", ".join(object_ids())])
 		var t := _tile_of(o)
+		var at := _clip_tile(t)
+		if not object_ids().has(str(o.get("type", ""))):
+			out.append(_problem("object %d is a '%s' (one of %s)" % [i + 1, str(o.get("type", "")), ", ".join(object_ids())], at, ""))
 		if not inside(t):
-			out.append("object %d is outside the map" % (i + 1))
+			out.append(_problem("object %d is outside the map" % (i + 1), at, ""))
 		elif is_water(t) or is_obstacle(t) or cave_at(t) >= 0:
-			out.append("object %d stands on something else at %s" % [i + 1, str(t)])
+			out.append(_problem("object %d stands on something else at %s" % [i + 1, str(t)], at, ""))
 	return out
+
+
+static func _problem(text: String, tile: Vector2i, field: String) -> Dictionary:
+	return {"text": text, "tile": tile, "field": field}
+
+
+## `t` brought inside the 48 x 64 map (a problem's mark must be drawable).
+static func _clip_tile(t: Vector2i) -> Vector2i:
+	return Vector2i(clampi(t.x, 0, W - 1), clampi(t.y, 0, H - 1))
 
 
 func is_valid() -> bool:

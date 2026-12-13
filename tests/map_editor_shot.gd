@@ -6,12 +6,17 @@ extends SceneTree
 ## screenshots/map_editor_s2_glacier_x2.png (glacier_teeth, 2x, the grid on),
 ## then the stage 3 pair: screenshots/map_editor_s3_before.png and
 ## map_editor_s3_after.png, meadow at 1x before and after painting one new lake
-## and one rock line through the same mouse / key path the suite drives.
+## and one rock line through the same mouse / key path the suite drives, and the
+## stage 4 pair: screenshots/map_editor_s4_cave.png (a cave picked, its numbers
+## in the inspector) and map_editor_s4_problem.png (a lake over the Keep, that
+## problem clicked, the view on its tile).
 
 const MEADOW_SHOT := "screenshots/map_editor_s2_meadow.png"
 const GLACIER_SHOT := "screenshots/map_editor_s2_glacier_x2.png"
 const S3_BEFORE := "screenshots/map_editor_s3_before.png"
 const S3_AFTER := "screenshots/map_editor_s3_after.png"
+const S4_CAVE := "screenshots/map_editor_s4_cave.png"
+const S4_PROBLEM := "screenshots/map_editor_s4_problem.png"
 
 var app: Node
 var view: Node
@@ -120,4 +125,43 @@ func _run() -> void:
 	print("after: %d water rects, %d rock rects, %d problems" % [app.doc.data["water"].size(),
 		app.doc.data["obstacles"].size(), app.doc.problems().size()])
 	await shot(S3_AFTER)
+
+	# --- stage 4: the inspector ---------------------------------------------
+	# Meadow at 1x with its 'den' cave picked: its numbers fill the panel.
+	app.open_map("meadow")
+	view.set_zoom(1.0)
+	view.set_origin(Vector2.ZERO)
+	app.select_cave(1)
+	view.set_hover(Vector2i(23, 6))
+	print("layout: window %s viewport %s origin %s zoom %s insets %s/%s palette %s panel %s" % [
+		str(app.WINDOW_SIZE), str(view.get_viewport_rect().size), str(view.origin), str(view.zoom),
+		str(view.inset_left), str(view.inset_right), str(app.palette.size), str(app.panel.size)])
+	for _i in 3:
+		await process_frame
+	print("cave: %s, waves %s, problems %d" % [str(app.doc.caves()[1].get("id")),
+		app.panel.waves_text(app.doc.caves()[1].get("waves", [])),
+		app.doc.problems().size()])
+	await shot(S4_CAVE)
+
+	# A lake painted over the Keep through the real drag path, then its problem
+	# clicked in the list: the view jumps to the tile and marks it.
+	app.open_map("meadow")
+	view.set_zoom(1.0)
+	view.set_origin(Vector2.ZERO)
+	key(KEY_W)
+	await process_frame
+	await drag(Vector2i(24, 40), Vector2i(24, 40))
+	# 2x, so the click's camera move is visible (at 1x the whole map fits and the
+	# camera can only hold still).
+	view.set_zoom(2.0)
+	var pl: Array = app.doc.problem_list()
+	if not pl.is_empty():
+		app.panel.problem_list.select(0)
+		app.panel.problem_list.item_selected.emit(0)
+	view.set_hover(Vector2i(25, 41))
+	for _i in 3:
+		await process_frame
+	print("problem: %s at %s (zoom %s, origin %s)" %
+		[str(app.doc.problems()), str(view.mark_tile), str(view.zoom), str(view.origin)])
+	await shot(S4_PROBLEM)
 	quit(0)
