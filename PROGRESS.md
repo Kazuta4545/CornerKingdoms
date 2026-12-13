@@ -6612,3 +6612,173 @@ The full gate (`tools/run_suites.sh`) was **not** run: the orchestrator runs it.
 
 ### Not verified
 - See the consolidated list at the end of this section.
+
+
+## Settlements stage 5: a won camp hands over its base (2026-12-13, Hermes/DeepSeek, branch `settlements-5`)
+
+Plan: `docs/SETTLEMENTS_PLAN.md` stage 5; prompt
+`C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md`. Worktree
+`Projects for Deepseek/ck_settle5`, cut from origin/main `b78a018`.
+
+Design (as decided by the prompt): ownership is the camp's state, not a new field
+— `wall_at()` / `camp_of_cell()` only answer for a living camp (neither won nor
+lost). A won camp's standing pieces stay where they are, same type, as ordinary
+player buildings (demolishable with the normal refund, raiders' loss reads
+"X destroyed!", HP kept); its `built` list stays in the save. `_overrun()` takes
+every standing piece of `built` off the map and empties the list. Save version
+stays 19; no load code for old saves.
+
+### Step 1: import, baselines, probe (done)
+- Import once after the checkout: rc 0.
+- Baselines, each run alone with
+  `APPDATA=Projects for Deepseek/ck-qa/appdata/settle5`:
+  `test_neutral_camps` 58 passed, 0 failed (rc 0); `test_settlement_build`
+  35/0 (rc 0); `test_wolf_unit` 338/0 (rc 0). No `SCRIPT ERROR` in any.
+- Throwaway probe (`tests/_probe_handover.gd`, not committed; deleted at the end)
+  on Meadow, camp `c0` at (15.0, 53.0), ring 5, grown with `camps.tick(every + 1)`:
+
+  | moment | wall_at | camp_of_cell | has_hp | workers_used | pop_cap | pop_used | storage_cap | impress | production |
+  |---|---|---|---|---|---|---|---|---|---|
+  | no pieces | - | - | - | 0 | 0 | 0 | 100.0 | 0.0 | food/wood/stone/gold 0.0 |
+  | 7 pieces (6 walls + farm) | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+  | after the win (won=true) | true | c0 | true | 0 | 4 | 0 | 100.0 | 5.0 | all 0.0 |
+  | overrun fixture, 7 pieces | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+  | after the overrun (lost=true) | true | c0 | true | 0 | 0 | 0 | 100.0 | 0.0 | all 0.0 |
+
+  So a living camp's pieces do NOT feed the player today: no workers, no pop, no
+  storage, no production, no impressiveness (impress.gd counts a building only
+  when its centre tile is not camp land). Nothing for Questions there. What does
+  show is the bug this stage fixes: after the win AND after the overrun the pieces
+  are still `wall_at`/`camp_of_cell` of `c0`, so they cannot be demolished.
+  (The win's pop_cap 4 and impress 5.0 are the Camp Hall, which is a player
+  building already.)
+
+### Step 2: the new checks, red on today's code (done)
+Checks a-e are in `tests/test_neutral_camps.gd` (`_test_handover_win` a+d,
+`_test_handover_wolf` b, `_test_handover_overrun` c, `_test_handover_old_states` e),
+each on its own fresh Meadow game, the camp grown on its own clock
+(`camps.tick(Bots.build_every() + 1)`, real `data/bots.json` /
+`data/settlements_build.json`). Run on `b78a018` + tests only: **86 passed,
+12 failed** (rc 1). The twelve FAIL lines, all for the right reason:
+
+```
+FAIL: the won base is the player's: no camp claims it (0 of 7)          (a: wall_at/camp_of_cell still c0)
+FAIL: the player may demolish every piece (0 of 7)                      (a: check_remove "The camp's wall")
+FAIL: and still the player's: none claimed (0), all removable (0)       (d: same after load)
+FAIL: demolishing a handed wall works                                   (a: try_remove refused)
+FAIL: and it is gone
+FAIL: and it refunds like any wall (+2 wood)
+FAIL: and the won camp is no longer its hunt (c0)                       (b: wolf still hunts the won camp)
+FAIL: no handed piece is a hunt target (7 of 7)                         (b: _is_hunted_building true)
+FAIL: the base is the player's: none claimed (0), all removable (0)     (b)
+FAIL: no piece of its base is left on the map (4 of 4)                  (c: _overrun leaves them)
+FAIL: and its built list is empty (4)                                   (c)
+FAIL: the freed cells are walkable for the army (4 of 4 solid)          (c)
+```
+
+Passing already (so not weakened): the pieces stay at their cells with the same
+type and their HP, the save carries the won camp's `built`, a camp state with no
+`built` key still loads and wins, and a won camp with `built == []` still loads.
+
+### Step 3: the code (done, `a566930`)
+- `scripts/camps.gd`, design rule 1: `camp_of_cell()` and `wall_at()` skip a camp
+  that is won or lost, so a handover piece is the player's (economy may demolish
+  it, main.gd's raider message reads "X destroyed!", no camp claims it).
+  Doc comments on both and on `wall_count()` say so. `wall_count()` itself is
+  unchanged (it already skipped them).
+- design rule 3: `_overrun()` now `model.remove_at()`s every standing piece of
+  `built`, empties `built`, and calls `army.rebuild_nav_full()` when anything
+  came off the map (the cheap `rebuild_nav()` would keep the old solid points;
+  `rebuild_nav_full()` clears them first — once per camp, so the cost is fine).
+- one decision beyond the two rules, inside rule 2: `_win()` clears
+  `wolf.hunt_camp` when the town's wolf was hunting the camp it just won. Without
+  it wolf.gd's `_is_hunted_building()` keeps returning true for the handed
+  `built` list (it only reads `camps`), so the wolf would go on wrecking the
+  player's new buildings and `may_hit()`/`hunting()` would stay true for a camp
+  the design says is nobody's quarry. No wolf.gd edit; the hunt target is
+  dropped, which is what `_hunt_target()` does on its next look anyway.
+- `test_neutral_camps`: **98 passed, 0 failed**, rc 0 (up from 58/0: 40 new
+  checks). Run alone with the suite `APPDATA`.
+
+### Step 4: mutation check (done)
+- Undone rule 1: removed the `if c.won or c.get("lost", false): continue` from
+  `camp_of_cell()` and `wall_at()` (both back to looking at every camp). 91
+  passed, **7 failed**, rc 1 — exactly the a/b/d checks:
+
+```
+FAIL: the won base is the player's: no camp claims it (0 of 7)          (a)
+FAIL: the player may demolish every piece (0 of 7)                      (a)
+FAIL: and still the player's: none claimed (0), all removable (0)       (d)
+FAIL: demolishing a handed wall works                                   (a)
+FAIL: and it is gone                                                    (a)
+FAIL: and it refunds like any wall (+2 wood)                            (a)
+FAIL: the base is the player's: none claimed (0), all removable (0)     (b)
+```
+
+- Undone rule 3: removed `_overrun()`'s `remove_at()` loop, `c["built"] = []`
+  and the `rebuild_nav_full()` call. 95 passed, **3 failed**, rc 1 — exactly c:
+
+```
+FAIL: no piece of its base is left on the map (4 of 4)                  (c)
+FAIL: and its built list is empty (4)                                   (c)
+FAIL: the freed cells are walkable for the army (4 of 4 solid)          (c)
+```
+
+- Both restored (`git checkout -- scripts/camps.gd`): `git diff` empty for
+  `scripts/`, `test_neutral_camps` **98 passed, 0 failed**, rc 0 again.
+
+### Step 5: the eleven suites, each alone (done, all green)
+Every suite run on its own, `APPDATA=Projects for Deepseek/ck-qa/appdata/settle5`,
+one Godot process at a time, no `SCRIPT ERROR` line in any:
+
+| suite | count | rc |
+|---|---|---|
+| test_neutral_camps | 98 passed, 0 failed (58 before) | 0 |
+| test_settlement_build | 35 / 0 | 0 |
+| test_hostiles | 30 / 0 | 0 |
+| test_wolf_unit | 338 / 0 | 0 |
+| test_building_hp | 45 / 0 | 0 |
+| test_save | 60 / 0 | 0 |
+| test_save_v2 | 42 / 0 | 0 |
+| test_army | 77 / 0 | 0 |
+| test_bots | 34 / 0 | 0 |
+| test_raids | 42 / 0 | 0 |
+| test_review | 46 / 0 | 0 |
+
+The throwaway probe `tests/_probe_handover.gd` is deleted (never committed).
+
+### Decisions made
+- Rule 1 and rule 3 exactly as the prompt states; no owner field, no new file,
+  save version untouched (19), `built` stays in the save for a won camp.
+- `_overrun()` uses `army.rebuild_nav_full()` (not `rebuild_nav()`): a removal
+  makes tiles walkable again and `rebuild_nav()` keeps the old solid points.
+  Once per camp, so the cost does not matter.
+- `_win()` drops the wolf's `hunt_camp` when it was hunting the camp just won
+  (reason in step 3). This is the one thing beyond the two rules.
+- The test grows a camp with `camps.tick(Bots.build_every() + 1)` (the camp's own
+  clock, real `data/bots.json`), kills guards through `army.damage()` so
+  `last_hit_side` is set: a player soldier → won, the wolf unit → won, an orc →
+  overrun. The wolf fixture digs its Den with `wolf.dig_den()` (no 180 s wait)
+  and sets `hunt_camp` itself; no test-only shortcut in the game code.
+
+### Questions for Jamie
+1. The wolf clearing its own hunt when a camp is won lives in `camps.gd::_win()`
+   (one line, `wolf.hunt_camp = ""`), because the prompt's file list leaves
+   `scripts/wolf.gd` alone. Without it the wolf keeps wrecking the base it just
+   handed you (`_is_hunted_building()` reads `built`, which stays in the save).
+   Say if you would rather that rule lived in wolf.gd.
+2. Nothing else: no balance number changed, no art, no toolbar, no save version.
+   `docs/SETTLEMENTS_PLAN.md`, `CHECKPOINT.md` and `CLAUDE.md` are NOT updated
+   (the prompt allows only the three files above) — stage 5 needs a line in
+   `CHECKPOINT.md` and the plan's table wants a "done" tick when you fold this in.
+
+### Not verified
+- Not played in a real window and not exported: no look at the overrun's base
+  coming down, the player's demolition of a handed wall, or the raider message
+  reading "X destroyed!" for a won camp's piece (the code path is
+  `main.gd::_on_building_destroyed` → `camp_of_cell()`, which the checks cover,
+  but no frame was drawn).
+- The full gate (`tools/run_suites.sh`) was NOT run, as the prompt says; the
+  eleven suites above are the whole of what was run. `test_walls`,
+  `test_impress`, `wolf_sim`, `map_sim` etc. were not run here.
+- Nothing checked on the web build or a phone.

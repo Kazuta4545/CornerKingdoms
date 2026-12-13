@@ -309,19 +309,28 @@ func _wolf_hunts(c: Dictionary) -> bool:
 
 
 ## The camp whose base holds a piece at `cell` ({} = none: the player's own).
+## Only a living camp (neither won nor lost) owns what it built: once the camp
+## is won its pieces are the player's, and an overrun camp has lost them
+## (settlements stage 5, docs/SETTLEMENTS_PLAN.md).
 func camp_of_cell(cell: Vector2i) -> Dictionary:
 	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
 		for p in c.get("built", []):
 			if Vector2i(p.get("cell", NO_CELL)) == cell:
 				return c
 	return {}
 
 
-## True when `cell` holds a piece this camp built (the player's own buildings are
-## not in any camp's `built` list). Economy.remove_guard asks this before a
-## demolition: a settlement's wall is not the player's to sell.
+## True when `cell` holds a piece a living camp built (the player's own
+## buildings are not in any camp's `built` list). Economy.remove_guard asks this
+## before a demolition: a living settlement's wall is not the player's to sell.
+## A won camp's pieces ARE the player's (you may demolish them), and an overrun
+## camp's are gone.
 func wall_at(cell: Vector2i) -> bool:
 	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
 		for p in c.get("built", []):
 			if Vector2i(p.get("cell", NO_CELL)) == cell:
 				return true
@@ -407,10 +416,9 @@ func guards(c: Dictionary) -> Array:
 	return town.army.units.filter(func(u): return str(u.get("camp", "")) == str(c.id))
 
 
-## Wall sections standing on living camps (neither won nor overrun). A won camp
-## hands its land — and the walls on it — to the player; an overrun camp has no
-## hall or guards left and its built list is no longer pruned by tick(), so
-## neither one feeds the clan.
+## Wall sections standing on living camps (neither won nor overrun): the same
+## rule as `wall_at`. A won camp hands its land — and the walls on it — to the
+## player, so they feed no clan; an overrun camp has lost its base.
 func wall_count() -> int:
 	var n := 0
 	for c in camps:
@@ -549,10 +557,18 @@ func _defend(c: Dictionary, intruders: Array) -> void:
 		g.repath = 0.0
 
 
-## Every guard is dead: the camp joins the city.
+## Every guard is dead: the camp joins the city. What it built stays where it
+## stands and is the player's from now on (wall_at / camp_of_cell stop knowing
+## it, stage 5), so it can be demolished and a raider's loss reads like any of
+## the player's.
 func _win(c: Dictionary) -> void:
 	c.won = true
 	c.hostile = false
+	# The wolf that won it hunts no more: a won camp is nobody's quarry, and
+	# wolf.gd's _is_hunted_building reads `built`, which stays in the save.
+	var wolf = town.get("wolf")
+	if wolf != null and str(wolf.hunt_camp) == str(c.id):
+		wolf.hunt_camp = ""
 	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
 		town.model.set_terrain(cell, "")
 	town.army.leash.erase(leash_id(c))
@@ -571,17 +587,26 @@ func _win(c: Dictionary) -> void:
 
 
 ## A hostile party defeated the neutral garrison: remove the camp without
-## granting its player capture reward or placing its hall.
+## granting its player capture reward or placing its hall. Its base goes too —
+## every piece still standing comes off the grid and the list is emptied
+## (stage 5): an overrun camp leaves nothing for the player to inherit.
 func _overrun(c: Dictionary) -> void:
 	c.lost = true
 	c.hostile = false
 	c.calm = 0.0
 	for guard in guards(c).duplicate():
 		town.army.remove_unit(guard)
+	var taken := 0
+	for p in c.get("built", []):
+		if town.model.remove_at(Vector2i(p.get("cell", NO_CELL))):
+			taken += 1
+	c["built"] = []
 	for cell in town.model.footprint(c.origin, Vector2i(2, 2)):
 		town.model.set_terrain(cell, "")
 	town.army.leash.erase(leash_id(c))
 	town.army.update_cells(town.model.footprint(c.origin, Vector2i(2, 2)))   # only the hall's tiles
+	if taken > 0:
+		town.army.rebuild_nav_full()   # the freed tiles open up (once per camp: the cheap way is enough)
 	_sync()
 	town.notify("%s was overrun!" % c.name, 5.0)
 	queue_redraw()
