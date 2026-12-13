@@ -6415,10 +6415,8 @@ updated after every step. Work happens in worktree `ck_orch` (branch `orch-1213`
 
 ### Questions for Jamie
 
-1. **Local `main` has the night shift's commits that origin/main does not** (sfx flake fix,
-   builders' pace pin, docs; 7+ commits, gate 91/0 on its own tree) and is 34 behind origin.
-   May I rebase those commits onto origin/main and push them? Until you say, they stay only
-   on your local `main`, and all new work is based on origin/main.
+1. ~~May I rebase the night shift's local commits onto origin/main and push?~~ **Yes**
+   (Jamie, 2026-12-13); see "Jamie's answer" above.
 2. Pacing (from the queue): should `map_sim`, `balance_sim -- --village` and `impress_sim`
    send the first army to the **leftmost** (easiest) cave instead of the nearest (a 3-wave
    cave on meadow and ashfall)? They stay red until you say.
@@ -6462,12 +6460,28 @@ Checked by script (`check_table.py`, a json/difflib compare). Each run ~105 s at
 rows into a table or draft prose, but it never does arithmetic: any count or total in its
 output is computed by a script and compared, and no file edits go to it.
 
-### Step 4: baseline gate (running)
+### Step 4: baseline gate (done, matches the cloud)
 
 On `orch-1213` = origin/main `b78a018`, worktree `ck_orch`, with its own APPDATA
 (`ck-qa/appdata/orch`) so no other run shares its `user://` files. Script:
 `ck-qa/run_suites_wt.sh` = `tools/run_suites.sh` with only the `cd` line changed to
 `cd "${CK_WT}"`. Log: `ck-qa/logs/orch-1213-base/`.
+**97 suites, 6,938 passed, 0 failed, SCRIPT_ERROR 0, rc 0** (counted by script from
+`summary.txt`): exactly the last cloud gate on `28fbe69`. Windows does not differ. It ran
+while job 1 ran its own suites with another APPDATA; no suite flaked.
+
+### Jamie's answer: rebase the night shift and push (2026-12-13)
+
+Jamie: "Yes, rebase and push". Done in worktree `ck_night` (branch `night-rebase`, from
+local `main` `15f464f`), not in the CornerKingdoms folder: `git rebase origin/main`.
+`6a585d5` (.uid files) dropped as already upstream. Conflicts, all resolved by keeping
+both sides: PROGRESS.md (upstream's sections first, then the night shift's), CHECKPOINT.md
+"Next" (upstream items 4-5 kept, item 6 the sfx flake marked done), and
+`tests/test_builders.gd` twice (upstream's ALIVE stage 2 crew tests and the night shift's
+Part 13 pace test are independent; order now Part 11, crew, Part 12, Part 13, and the
+runner calls the crew tests, then `_test_pace`, then `_test_off_by_default`). Result: 6
+commits on `b78a018`, `fd62fac`..`7f536eb`. Gate on it: `ck-qa/logs/orch-1213-night/`
+(running). Only if green: local `main` fast-forwards to it and it is pushed.
 
 ### Jobs
 
