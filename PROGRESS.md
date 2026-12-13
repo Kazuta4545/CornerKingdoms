@@ -8148,3 +8148,32 @@ Gate on review6 (merge `87fab4d` + `b109a21`): **99 suites, 7,928 passed, 0 fail
 ERROR, rc 0. The map editor plan is complete. No deploy (no gameplay change).
 
 Not verified by anyone: the editor window resized by hand, the prompts clicked in a real window.
+
+## Full screen stage 1: the canvas follows a size (2026-12-13, Hermes/DeepSeek, branch `fullscreen-1`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 1): a pure `WindowMode` rule (mode + screen px ->
+canvas W x H + pixel size S) and `main.apply_canvas(size)` that makes the camera, map
+clicks and the selection-box limit work on any landscape canvas, with a map smaller than
+the view centred. Nothing a player can reach changes: corner mode is today's game.
+
+Done so far:
+- Step 1 (baseline, APPDATA full1, one suite at a time, after `--import`): `test_camera`
+  **44 passed, 0 failed**; `test_camera_zoom` **41/0**; `test_phone_map_area` **32/0**;
+  `test_window` **52/0**. No SCRIPT ERROR, rc 0.
+- Step 2: `tests/test_window_mode.gd` Part 1 written first and seen red (preload of the
+  missing `res://scripts/window_mode.gd`: "Parse Error: Preload file ... does not exist",
+  "Failed to load script ... Parse error", rc 1). `scripts/window_mode.gd` written
+  (auto_pixel / max_pixel / plan, corner = 256 x 256 at the corner scale 1..4): Part 1
+  green, **17 passed, 0 failed**.
+
+Next: Part 2 of `tests/test_window_mode.gd` (a booted Main at 256 x 256, 480 x 270,
+640 x 360, 683 x 384, 960 x 540, zoom 1 and 0.5x), then camera centring + `apply_canvas`.
+
+Decisions:
+- The rule is `class_name WindowMode`, static functions, no instance (PhoneLayout's shape).
+
+UI pieces seen out of place on a big canvas (for stage 2): not looked at yet.
+
+Questions for Jamie: none yet.
+
+Not verified: nothing player-facing can be reached yet (by design); no real window, no web.
