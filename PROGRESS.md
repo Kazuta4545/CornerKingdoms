@@ -6459,3 +6459,156 @@ said so. That was the small job CHECKPOINT named next; it is `test_builders.gd` 
 - **Not verified**: nothing here on a real window — the check is headless by design; the
   numbers are this PC's, though they come from a manual clock so load should not move them
   (one run was made with the machine quiet).
+
+
+## Map editor stage 2: the window (2026-12-13, Hermes/DeepSeek, branch `map-editor-2`)
+
+Goal (docs/MAP_EDITOR_PLAN.md stage 2): `godot --path . res://scenes/map_editor.tscn`
+opens a window that draws one real map with the game's own terrain art, a top bar
+whose New / Open / Save / Save as work, a status line, zoom 1x-3x, panning and a live
+hover tile. No painting (stage 3), no inspector (stage 4).
+
+### Step 1: import and baseline (done)
+- Import: `--headless --path . --import`, rc 0 (all assets in place).
+- Baselines, each alone with `APPDATA=ck-qa/appdata/mapedit2`:
+  `test_map_doc` **123 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_maps` **33 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: write `tests/test_map_editor_ui.gd` (checks a-g) and see it red.
+
+### Step 2: the suite, written first (done; seen red)
+- `tests/test_map_editor_ui.gd` (checks a-g, ~60 checks) written against the planned
+  names; `view.terrain.biome` is compared to the biome's sprite folder
+  (`MapCatalog.biome(id).get("ground", "")`), because `scripts/town.gd` passes
+  `biome.ground` to `TerrainView.setup` and meadow's ground is `""` (the grass tiles),
+  not `"meadow"`.
+- Run: **0 passed, 1 failed**, rc from the pipeline not checked (tail last), first
+  errors exactly:
+  `ERROR: Cannot open file 'res://scenes/map_editor.tscn'.` /
+  `ERROR: Failed loading resource: res://scenes/map_editor.tscn.` /
+  `FAIL: the editor scene exists (res://scenes/map_editor.tscn)`.
+- Not committing red; the scene and scripts come next.
+- Next: `scenes/map_editor.tscn`, `editor_app.gd`, `editor_view.gd`.
+
+### Step 3: the scene, the canvas, the bar (done; a, b, c, f, g green)
+- New files: `scenes/map_editor.tscn` (a root `Node` with `editor_app.gd`, like
+  main.tscn), `scripts/map_editor/editor_app.gd`, `scripts/map_editor/editor_view.gd`
+  (+ their `.gd.uid`s from `--import`). No other file changed.
+- The canvas is `EditorView`: one `GridModel(MapDoc.W, MapDoc.H)` filled from the doc
+  ("water" where `doc.is_water`, "rock" where `doc.is_obstacle`, nothing else, in two
+  `set_terrain_many` batches), a `TerrainView` child set up with the biome's sprite
+  folder (meadow's is `""`, so it draws the grass tiles), markers (cave = 2x2 grey box
+  with its id, object = 8x8 brown square, the Keep's 3x3 in white, the map's border),
+  the grid layer and the hover layer. The old TerrainView is freed and the grid rebuilt
+  on every open / new; the view never writes the doc.
+- Camera: `origin` (world point at the window's top-left) and `zoom` become this node's
+  transform; `set_origin` clamps to `[0, map - window]` per axis (a map smaller than the
+  window is centred), `set_zoom` keeps the middle of the window on the same world point,
+  the grid layer is visible at 2x and up.
+- The bar is a `CanvasLayer` with an `HBoxContainer`: New, Open (MenuButton listing the
+  `.json` files in data/maps/ except maps.json, sorted, read from the folder), Save,
+  Save as (a PanelContainer with a LineEdit; Enter or `text_submitted` saves) and the
+  status Label. Buttons are `FOCUS_NONE` so keys always reach the canvas. Save writes
+  to `save_dir` (default `MapDoc.DIR`; the suite points it at `user://`).
+- Status: `<path or "unsaved">  <* when dirty>  problems: <n>  tile x,y`; rebuilt every
+  frame, the Label is only set when the text changes.
+- Suite run: **89 passed, 15 failed**, rc 1, no `SCRIPT ERROR`: exactly checks d and e
+  red (no key / mouse input wired yet; the view's zoom is still 1x), a, b, c, f, g green
+  (all four maps' 3,072 tiles compared tile by tile against the doc; the Open menu; Save
+  and Save as into `user://test_map_editor_ui/`; data/maps/ unchanged byte for byte; New).
+- Next: camera keys / middle-button drag / hover (step 4).
+
+### Step 4: zoom, pan, grid, hover (done; the whole suite green)
+- `editor_view.gd` `_unhandled_input`: `1`/`2`/`3` set 1x/2x/3x, `-`/`=` step the
+  zoom by one (clamped 1-3, the middle of the window stays on the same world point),
+  arrows pan one tile per press, the middle button drags the map (it follows the hand;
+  the delta comes from the last mouse position, so a synthetic motion without
+  `relative` still drags), motion sets `hover_tile` through `screen_to_tile`
+  (`floor(world / 16)`, `(-1, -1)` outside the map). Buttons are `FOCUS_NONE`, so no
+  Control ever eats those keys.
+- `test_map_editor_ui`: **104 passed, 0 failed**, rc 0, no `SCRIPT ERROR`. d: 1x/2x/3x,
+  `-`/`=`, the grid hidden at 1x and shown at 2x/3x, 400 arrow presses stopping exactly
+  at `origin.x` 512 (the map's right edge) then 0, `origin.y` 768 then 0, and a middle
+  drag with a plain motion after the release not panning. e: `(24,40)` -> tile 1,2 at
+  1x, `(48,48)` -> tile 1,1 at 3x, a point past the right edge -> `(-1,-1)`, the status
+  line following each.
+- Headless boot smoke: `--headless --path . res://scenes/map_editor.tscn --quit-after
+  120` -> **rc 0**, nothing printed after the engine banner, no `SCRIPT ERROR`.
+- Next: `tests/map_editor_shot.gd` and the two screenshots (step 5).
+
+### Step 5: the screenshots (done)
+- `tests/map_editor_shot.gd` (a `SceneTree` script, a real window like
+  `tests/zoom_shot.gd`): opens the editor scene, meadow at 1x with the origin at the
+  top-left (the 48 x 64 map fits the 968 x 1064 editor window), then glacier_teeth at
+  2x with the grid, centred on its first cave, and saves the viewport.
+- Wrote `screenshots/map_editor_s2_meadow.png` and
+  `screenshots/map_editor_s2_glacier_x2.png`, both **968 x 1064**, 145,015 B and 82,858 B
+  (the shots after the two fixes below), rc 0. Seen with my
+  own eyes: meadow shows the whole map (grass, four lakes, the rock patches, the three
+  caves "hollow" / "den" / "pit" as dark 2x2 boxes with labels, the white 3x3 Keep
+  outline with the hover tile inside) and the status line
+  `res://data/maps/meadow.json    problems: 0  tile 24,40`; glacier shows the tundra
+  ground with the grid on, the "fang" cave box and label, its rock bands and a brown
+  object square, status `res://data/maps/glacier_teeth.json    problems: 0  tile 9,6`.
+- Two fixes seen in the first takes: the bar had no background (its text sat over the
+  map at 2x and was hard to read) so it is now an opaque strip
+  (`PanelContainer`, palette `1a1420`); cave ids were white on white snow, so each id
+  now has a dark backdrop. Suite re-run after both: **104 passed, 0 failed**, rc 0.
+- Not verified: any of this by hand in the window (the shots are the evidence); how it
+  behaves on a 4K / scaled display; the web build (the editor is not exported).
+- Next: the six suites (step 6).
+
+### Step 6: the six suites, each alone (done)
+Same `APPDATA=ck-qa/appdata/mapedit2`, one Godot process at a time, every suite its own
+run. All six: rc 0, no `SCRIPT ERROR`, no `FAIL`:
+
+| suite | count |
+|---|---|
+| `test_map_editor_ui` | **104 passed, 0 failed** |
+| `test_map_doc` | **123 passed, 0 failed** (baseline, unchanged) |
+| `test_maps` | **33 passed, 0 failed** (baseline, unchanged) |
+| `test_start_screen` | **151 passed, 0 failed** |
+| `test_menu` | **60 passed, 0 failed** |
+| `test_scene` | **38 passed, 0 failed** |
+
+The full gate (`tools/run_suites.sh`) was **not** run: the orchestrator runs it.
+
+### Questions for Jamie
+1. The editor window sizes itself at run time (content scale off, 968 x 1064 px, no
+   border, not always-on-top) because the game's own window is 256 x 256. It is fixed
+   (the project's window is not resizable): do you want it resizable, or a different
+   size? Nothing else depends on this.
+2. **Save over a shipped map is unguarded in this stage**: `save_dir` is
+   `res://data/maps/`, so pressing Save on meadow in the real window rewrites
+   `data/maps/meadow.json` with no "are you sure" (the plan puts the shipped-id warning
+   in a later stage; this stage's prompt says to wire Save to `save_dir` only). Say if
+   you want the warning now instead of in stage 6.
+3. The 1x/2x-3x grid rule is the editor's own bright grid layer. The ground itself
+   keeps the game's faint 10 % tile lines at every zoom (they are part of
+   `terrain_view.gd`'s look, the same as in game). Fine, or should 1x hide those too?
+4. Nothing else in the stage needed a call from you.
+
+### Not verified
+- The window was never used by hand: no real mouse or keyboard in the live window. The
+  camera, bar and status are driven by synthetic `InputEvent`s in
+  `test_map_editor_ui.gd` plus the two real-window screenshots (which I did look at).
+- How the window behaves on a scaled / high-DPI display, on Jamie's own monitor, or on
+  Linux: only 1x scaling on Windows 11 was run.
+- The game itself: untouched (no `main.tscn`, start screen, key, `data/*.json` or balance
+  change); the six suites above are the evidence. The web build was not exported or
+  deployed: the editor scene is not in the web export's paths and stage 2 changes no
+  gameplay.
+- Stage 3 (painting) and 4 (inspector) are not started: no clicks edit anything yet.
+- `MapDoc` was not changed this stage (no stage 1 bug found).
+
+### Decisions
+- The game marks water as terrain `"water"` and obstacles as `"rock"`
+  (`scripts/town.gd` `load_map`), so the editor fills its `GridModel` the same way.
+- Window size: the editor scene sets its own window at run time (content scale mode
+  disabled, 968 x 1064 px) so the 48 x 64 map is usable; skipped under `--headless`.
+  The game scene never does this, so the player's window is unchanged.
+- Status label: `<path or "unsaved">  <* when dirty>  problems: <n>  tile x,y`
+  (`tile -, -` when the mouse is off the map); "unsaved" = the doc's file does not
+  exist on disk yet. Rebuilt each frame and only set when the text changes.
+
+### Not verified
+- See the consolidated list at the end of this section.
