@@ -301,16 +301,18 @@ func test_done_when() -> void:
 
 
 ## Every file in data/maps/ opened and saved through MapDoc is the shipped file,
-## byte for byte — except `greycrag_pass`, which is a hand-laid-out fixture (its
-## caves and objects each sit on one line) that any JSON writer re-formats: its
-## data and key order are checked instead. (Question for Jamie, see PROGRESS.)
+## byte for byte (the plan's "Done when"). `greycrag_pass`, the hand-laid-out
+## fixture, was re-saved once through MapDoc's own writer (2026-12-13: same values,
+## same key order, checked) so that it round-trips like the played maps.
 func test_round_trip() -> void:
 	var dir := "res://data/maps/"
 	var played := ["ashfall_caldera", "glacier_teeth", "meadow"]
 	var checked := 0
+	var files := 0
 	for f in DirAccess.get_files_at(dir):
 		if not f.ends_with(".json") or f == "maps.json":
 			continue
+		files += 1
 		var id := f.trim_suffix(".json")
 		var doc := MapDoc.open(id)
 		check(doc != null, "%s opens" % id)
@@ -320,18 +322,19 @@ func test_round_trip() -> void:
 		check(err == "", "%s saves into user:// (%s)" % [id, err])
 		var shipped := FileAccess.get_file_as_string(dir + f)
 		var ours := FileAccess.get_file_as_string(MAPS + "round_trip/" + f)
-		if played.has(id):
-			check(ours == shipped, "%s is the shipped file byte for byte (%d vs %d bytes)" %
-				[id, ours.length(), shipped.length()])
+		check(ours == shipped, "%s is the shipped file byte for byte (%d vs %d bytes)" %
+			[id, ours.length(), shipped.length()])
+		var a = JSON.parse_string(shipped)
+		var b = JSON.parse_string(ours)
+		check(b is Dictionary and a is Dictionary and b == a
+			and str(b.keys()) == str(a.keys()),
+			"%s keeps every value in the file's key order" % id)
+		if ours == shipped:
 			checked += 1
-		else:
-			var a = JSON.parse_string(shipped)
-			var b = JSON.parse_string(ours)
-			check(b is Dictionary and a is Dictionary and b == a
-				and str(b.keys()) == str(a.keys()),
-				"%s keeps every value in the file's key order (%d vs %d bytes, re-formatted)" %
-				[id, ours.length(), shipped.length()])
-	check(checked == 3, "the three played maps round-trip byte for byte (%d)" % checked)
+	for id in played:
+		check(FileAccess.file_exists(dir + id + ".json"), "the played map %s is in data/maps" % id)
+	check(files >= 4 and checked == files,
+		"every map file round-trips byte for byte (%d of %d)" % [checked, files])
 
 
 ## Every static this suite changed goes back, then the counts.
