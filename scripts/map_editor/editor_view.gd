@@ -97,6 +97,9 @@ var dragging := false
 ## World point at the window's top-left.
 var origin := Vector2.ZERO
 var zoom := 1.0
+## The window size the app laid the canvas out for (stage 6). Zero means "the
+## real viewport", which is what the headless suite's 256 x 256 window uses.
+var view_size := Vector2.ZERO
 ## The tile under the mouse; (-1, -1) when the mouse is off the map.
 var hover_tile := Vector2i(-1, -1)
 ## Window pixels the app's own panels take on each side (the palette on the left,
@@ -169,7 +172,21 @@ func refresh_selection() -> void:
 # --- the camera --------------------------------------------------------------
 
 func _canvas() -> Vector2:
-	return get_viewport_rect().size - Vector2(inset_left + inset_right, 0.0)
+	return _window() - Vector2(inset_left + inset_right, 0.0)
+
+
+## The window the canvas is drawn in: the app's laid-out size when it has one
+## (stage 6), else the real viewport.
+func _window() -> Vector2:
+	if view_size != Vector2.ZERO:
+		return view_size
+	return get_viewport_rect().size
+
+
+## The canvas' size in window pixels — what is left between the palette and the
+## inspector (the suites and the minimap read it).
+func canvas_size() -> Vector2:
+	return _canvas()
 
 
 ## The middle of the canvas in window pixels (between the palette and the panel).

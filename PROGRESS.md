@@ -7906,3 +7906,70 @@ screenshots and the plan's "Done when" end to end. The player's game does not ch
 
 ### Next
 - Step 3: the new UI checks and the end-to-end check, then steps 4-8.
+
+### Step 3: the new checks, written first (done; seen red)
+- `tests/test_map_editor_ui.gd`, six new sections after "t. ship": **u. the window layout**
+  (`layout(960x720 / 1268x1064 / 1920x1080)`: palette and inspector inside the window, the
+  inspector 300 px and right of the palette, the bar spanning the window with no control
+  past its end, the canvas insets the palette + inspector, `view.canvas_size()`, the camera
+  clamped at both corners and the canvas always over the map, then `layout_reset()`);
+  **v. the shipped-map prompt** (Save on a shipped map asks `Overwrite the shipped map
+  '<id>'?`, nothing written while it waits, Cancel writes nothing and says `nothing was
+  saved`, a later Save asks again, OK writes and then the same map does not ask again, Save
+  as to a new id never asks, Save as to a shipped id asks and Cancel keeps the doc's id);
+  **w. discard on New/Open** (Cancel keeps the exact document and says the map was kept, OK
+  goes on); **x. the shortcuts** (Ctrl+S saves, Ctrl+Shift+S the id box, Ctrl+N New, Ctrl+O
+  the Open menu, F5 is Play — "save first" — and none of the five acts while the name field
+  has the keyboard); **y. the minimap** (a land tile is the biome's `minimap.ground`, a lake
+  tile its `liquid`, the Keep white, a cave dark, bigger than 1 px per tile, follows a
+  paint, a click centres the view on that tile, the canvas area is outlined and follows the
+  camera); **z. wrapped problems** (a fixture map whose two problems are long: every row is
+  the whole text, wraps, is drawn over several lines, and a click still jumps to its tile).
+- Fixtures moved: `open_map()` (the suite's helper) now answers the discard prompt OK, as a
+  person does — the Open section is unchanged otherwise; `test_save`'s Save on meadow now
+  answers the shipped-map prompt (meadow is a shipped file) and checks it asked.
+- `tests/test_map_editor_play.gd`: **j. the plan's Done when** (a fresh editor: New, the
+  tundra biome through the inspector, a lake and a rock line through the canvas' requests,
+  three caves at 8,44 / 24,44 / 40,44 each given its own waves and gold in the inspector,
+  the start, no problems, Save as `test_three`, Add to the list, Play — the running game has
+  the three caves at those tiles with those waves and golds, and the map is the tundra one)
+  and **k. round trip** (every map file in `data/maps/` saved through MapDoc into `user://`).
+- Red, seen (UI): **rc 1**, 32 `SCRIPT ERROR` lines — `Invalid access to property or key
+  'MIN_SIZE'`, `Nonexistent function 'prompt_pending'`, `Invalid access to property or key
+  'minimap'` — and 2 FAILs, **515 passed, 2 failed**. The play suite's new part was already
+  green at **93 passed, 0 failed** (it uses only stage 5 features; its checks are what the
+  implementation then had to keep green).
+- Not committed red.
+
+### Step 4: layout, the two prompts, wrapped problems, shortcuts, the minimap (done)
+- `scripts/map_editor/editor_app.gd`: `MIN_SIZE` (960 x 720), `BAR_HEIGHT` (40), `strip`
+  kept as a member, one `layout(size)` that places the bar strip, the palette, the
+  300 px inspector (free of its anchors) and the save-as box and tells the view its
+  `view_size` and insets; `_place()` helper; `layout_reset()`; `_size_window()` sets
+  `resizable`, `min_size`, the 1268 x 1064 size and connects `size_changed` to
+  `_on_window_resized()` → `layout(get_window().size)` (nothing under `--headless`);
+  `_sync_insets()` stands down once `layout()` has run. One `ConfirmationDialog` (`ask`),
+  `prompt_pending()`, `is_shipped(id)` (a file in `data/maps/` or an id on the game's own
+  `data/maps/maps.json` — never a user:// list, so a map just added to the list does not
+  start asking), `_save_into()` asks once per shipped id per session (`_asked`), `_write_now()`
+  does the write, `_ask_discard()` for New/Open, `_on_ask_yes/_on_ask_no` (Cancel: "nothing
+  was saved" / "the map was kept"), `_new_now()`. Keys: Ctrl+S, Ctrl+Shift+S, Ctrl+N, Ctrl+O
+  (`open_menu.show_popup()`), F5, all through the same functions, and `_text_focused()` keeps
+  them out of a focused LineEdit / TextEdit / SpinBox.
+- `scripts/map_editor/editor_view.gd`: `view_size` (0 = the real viewport), `_window()`,
+  `canvas_size()`; `_canvas()`/`_view_centre()` read them.
+- `scripts/map_editor/editor_panel.gd`: `problem_list` is now the new
+  `scripts/map_editor/problem_list.gd` (a VBox of autowrapped buttons keeping the ItemList's
+  `clear` / `add_item` / `item_count` / `get_item_text` / `select` / `item_selected`), and
+  the new `scripts/map_editor/minimap.gd` sits at the bottom of the column under a "Map"
+  heading; `refresh()` refreshes the minimap. New `.uid` files came from `--import`.
+- Green: `test_map_editor_ui` **637 passed, 0 failed** (520 + 117), `test_map_editor_play`
+  **93 passed, 0 failed**, `test_map_doc` **298 passed, 0 failed**; every run rc 0,
+  `SCRIPT ERROR` 0. Boot smoke `--headless --path . res://scenes/map_editor.tscn
+  --quit-after 120`: rc 0, `SCRIPT ERROR` 0. `git status --porcelain data/` empty.
+- Fixture moved (test-side, not an assertion): the UI layout section's camera expectations
+  now allow the axis the map is shorter than the canvas on (at 1268 x 1064 and 1920 x 1080
+  the 1024-px map is centred vertically, which is what the view has always done), and `test_shortcuts`'
+  Ctrl+N runs on a saved document (the F5 "save first" case moved after it, leaving the
+  document dirty on purpose for the focused-field check).
+- Commit `map editor: resizable window, save and discard prompts, shortcuts, minimap (stage 6)`.

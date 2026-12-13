@@ -17,6 +17,9 @@ const WIDTH := 300
 const HEAD_COLOR := "f4efe2"      ## palette white
 const TEXT_COLOR := "b8b2bd"      ## palette grey1, for the small captions
 
+const ProblemListScript := preload("res://scripts/map_editor/problem_list.gd")
+const MinimapScript := preload("res://scripts/map_editor/minimap.gd")
+
 ## The editor app (editor_app.gd); it owns the one MapDoc and the canvas.
 var app: Node
 var scroll: ScrollContainer
@@ -51,8 +54,10 @@ var object_list: ItemList
 var remove_object_button: Button
 
 # --- problems ----------------------------------------------------------------
-var problem_list: ItemList
+var problem_list: Control
 var no_problems: Label
+# --- the minimap (stage 6) ---------------------------------------------------
+var minimap: Control
 
 
 ## Build the panel for `a` (called by the app once the panel is in the tree).
@@ -222,11 +227,20 @@ func _build_problems() -> void:
 	no_problems.add_theme_font_size_override("font_size", 10)
 	no_problems.add_theme_color_override("font_color", Color(TEXT_COLOR))
 	col.add_child(no_problems)
-	problem_list = ItemList.new()
-	problem_list.name = "ProblemList"
+	problem_list = ProblemListScript.new()
 	problem_list.custom_minimum_size = Vector2(0, 96)
 	problem_list.item_selected.connect(_on_problem_selected)
 	col.add_child(problem_list)
+	_build_minimap()
+
+
+## The small picture of the whole map at the bottom of the inspector (stage 6).
+func _build_minimap() -> void:
+	_heading("Map")
+	minimap = MinimapScript.new()
+	minimap.name = "Minimap"
+	col.add_child(minimap)
+	minimap.app = app
 
 
 ## Escape gives the keyboard back to the editor (so W / R / ... and Ctrl+Z work
@@ -253,6 +267,8 @@ func refresh() -> void:
 	_refresh_caves(d)
 	_refresh_objects(d)
 	_refresh_problems(d)
+	if minimap != null:
+		minimap.refresh()
 	_refreshing = false
 
 

@@ -26,10 +26,14 @@ const EditorPanelScript := preload("res://scripts/map_editor/editor_panel.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
 ## Where Save and Save as write (a suite points it at a user:// folder).
 const BAR_PAD := 4
+## The bar strip's height: the palette and the inspector start under it.
+const BAR_HEIGHT := 40.0
 ## The inspector's width; the window grows by it, so the whole 48 x 64 map still
 ## fits at 1x beside the palette and the panel (1268 x 1064, under 1280).
 const PANEL_WIDTH := 300
 const WINDOW_SIZE := Vector2i(MapDoc.W * 16 + 200 + PANEL_WIDTH, MapDoc.H * 16 + 40)
+## Stage 6: the window can be dragged smaller and bigger, never under this.
+const MIN_SIZE := Vector2i(960, 720)
 ## The palette's tools in order (1 / 2 / 3 / - / = stay the stage 2 zoom keys).
 const TOOLS := ["water", "rock", "erase", "cave", "object", "start"]
 const TOOL_TEXT := {
@@ -41,6 +45,7 @@ var save_dir := MapDoc.DIR
 var doc: MapDoc
 var view: Node2D
 var bar: CanvasLayer
+var strip: PanelContainer
 var bar_row: HBoxContainer
 var new_button: Button
 var open_menu: MenuButton
@@ -72,6 +77,15 @@ var _shown_biome := ""
 
 var _status_text := ""
 var _notice := ""
+## Stage 6: the window layout the app last made (`layout()`), the prompt that is
+## up ("overwrite" / "discard" / ""), what waits behind it, and the shipped maps
+## this session has already been told it may overwrite.
+var layout_size := Vector2i.ZERO
+var ask: ConfirmationDialog
+var _pending := ""
+var _pending_save := {}
+var _pending_open := ""
+var _asked := {}
 
 
 func _ready() -> void:
@@ -82,10 +96,15 @@ func _ready() -> void:
 	_build_view()
 	_build_bar()
 	_bind_doc()
+	if DisplayServer.get_name() != "headless":
+		layout(get_window().size)
 
 
 ## The editor gets a usable window of its own (the game's 256 x 256 is for
-## playing); under --headless there is no window to size.
+## playing) that can be dragged bigger or smaller, never under MIN_SIZE; every
+## resize lays the canvas, the bar, the palette and the inspector out again.
+## Under --headless there is no window to size (the layout suites call `layout()`
+## with a size of their own).
 func _size_window() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
@@ -93,7 +112,84 @@ func _size_window() -> void:
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	win.borderless = false
 	win.always_on_top = false
+	win.resizable = true
+	win.min_size = MIN_SIZE
 	DisplayServer.window_set_size(WINDOW_SIZE)
+	layout(WINDOW_SIZE)
+	if not win.size_changed.is_connected(_on_window_resized):
+		win.size_changed.connect(_on_window_resized)
+
+
+func _on_window_resized() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	layout(get_window().size)
+
+
+## Lay the whole window out for `size` (stage 6): the bar spans the top, the
+## palette hangs under its left end, the inspector is PANEL_WIDTH wide on the
+## right, and the canvas takes what is left, with the camera clamped to the map.
+## One function, so a suite can lay the editor out at 960 x 720, 1268 x 1064 or
+## 1920 x 1080 in the headless window (which has no real size of its own).
+func layout(size: Vector2i) -> void:
+	layout_size = size
+	var w := float(size.x)
+	var h := float(size.y)
+	var pad := float(BAR_PAD)
+	if strip != null:
+		_place(strip, Vector2.ZERO, Vector2(w, BAR_HEIGHT))
+	if palette != null:
+		palette.size = palette.get_combined_minimum_size()
+		palette.position = Vector2(pad, BAR_HEIGHT)
+	if panel != null:
+		_place(panel, Vector2(w - float(PANEL_WIDTH) - pad, BAR_HEIGHT),
+			Vector2(float(PANEL_WIDTH), maxf(0.0, h - BAR_HEIGHT - pad)))
+	if save_as_box != null:
+		_place(save_as_box, Vector2((w - save_as_box.get_combined_minimum_size().x) / 2.0,
+			BAR_HEIGHT + pad), save_as_box.get_combined_minimum_size())
+	if view != null:
+		view.view_size = Vector2(w, h)
+		view.inset_left = (palette.position.x + palette.size.x + pad) if palette != null else 0.0
+		view.inset_right = float(PANEL_WIDTH) + pad * 2.0
+		view.set_origin(view.origin)
+
+
+## Put a control at `at` with `size`, free of its anchors (so a laid-out size
+## holds in the 256 px headless window too).
+func _place(c: Control, at: Vector2, size: Vector2) -> void:
+	c.anchor_left = 0.0
+	c.anchor_top = 0.0
+	c.anchor_right = 0.0
+	c.anchor_bottom = 0.0
+	c.offset_left = at.x
+	c.offset_top = at.y
+	c.offset_right = at.x + size.x
+	c.offset_bottom = at.y + size.y
+
+
+## Back to the window the headless suite drives: anchors as they were built, no
+## insets, the real viewport as the canvas.
+func layout_reset() -> void:
+	layout_size = Vector2i.ZERO
+	if view != null:
+		view.view_size = Vector2.ZERO
+		view.inset_left = 0.0
+		view.inset_right = 0.0
+		view.set_origin(view.origin)
+	if panel != null:
+		panel.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+		panel.offset_left = -(float(PANEL_WIDTH) + float(BAR_PAD))
+		panel.offset_right = -float(BAR_PAD)
+		panel.offset_top = BAR_HEIGHT
+		panel.offset_bottom = -float(BAR_PAD)
+	if strip != null:
+		strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	if palette != null:
+		palette.size = palette.get_combined_minimum_size()
+		palette.position = Vector2(float(BAR_PAD), BAR_HEIGHT)
+	if save_as_box != null:
+		save_as_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		save_as_box.offset_top = BAR_HEIGHT
 
 
 func _build_view() -> void:
@@ -109,7 +205,7 @@ func _build_bar() -> void:
 	bar.name = "Bar"
 	add_child(bar)
 	# An opaque strip, so the bar's text stays readable over the map at 2x / 3x.
-	var strip := PanelContainer.new()
+	strip = PanelContainer.new()
 	strip.name = "Strip"
 	bar.add_child(strip)
 	var style := StyleBoxFlat.new()
@@ -159,12 +255,26 @@ func _build_bar() -> void:
 	col.add_child(save_as_input)
 	save_as_input.text_submitted.connect(_on_save_as_submitted)
 	save_as_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	save_as_box.offset_top = 40
+	save_as_box.offset_top = BAR_HEIGHT
 	save_as_box.visible = false
+	_build_ask()
 	_build_palette()
 	_build_panel()
 	_refresh_open_menu()
 	_refresh_ship_buttons()
+
+
+## The one ConfirmationDialog the editor asks with (stage 6): over a shipped
+## map's file before it is overwritten, and before New / Open throw unsaved
+## changes away. `prompt_pending()` says which question is up.
+func _build_ask() -> void:
+	ask = ConfirmationDialog.new()
+	ask.name = "Ask"
+	ask.title = "Map editor"
+	ask.dialog_autowrap = true
+	ask.confirmed.connect(_on_ask_yes)
+	ask.canceled.connect(_on_ask_no)
+	add_child(ask)
 
 
 ## The tool palette down the left of the window (stage 3), on the bar's
@@ -283,8 +393,9 @@ func _build_panel() -> void:
 
 ## The camera keeps the map between the palette and the panel in the real
 ## window (the headless suite's 256 px window has no room for either: 0 there).
+## When `layout()` has laid the window out, its insets stand.
 func _sync_insets() -> void:
-	if view == null or DisplayServer.get_name() == "headless":
+	if view == null or DisplayServer.get_name() == "headless" or layout_size != Vector2i.ZERO:
 		return
 	if palette == null or panel == null:
 		return
@@ -304,9 +415,15 @@ func _on_type_button(t: String) -> void:
 # --- the editor's keys -------------------------------------------------------
 
 ## W / R / E / C / O / S pick a tool; Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo.
-## The player's game keys are untouched: this scene never runs in the game.
+## Stage 6 adds the bar's own shortcuts: Ctrl+S Save, Ctrl+Shift+S Save as,
+## Ctrl+N New, Ctrl+O the Open menu, F5 Play. They call the same functions the
+## buttons do, so the prompts apply, and none of them acts while a text field in
+## the inspector has the keyboard (its own Ctrl+Z / typing stay its own). The
+## player's game keys are untouched: this scene never runs in the game.
 func _unhandled_input(e: InputEvent) -> void:
 	if not (e is InputEventKey) or not e.pressed or e.echo:
+		return
+	if _text_focused():
 		return
 	var k: Key = e.keycode
 	if e.ctrl_pressed:
@@ -314,6 +431,18 @@ func _unhandled_input(e: InputEvent) -> void:
 			undo()
 		elif k == KEY_Y or (k == KEY_Z and e.shift_pressed):
 			redo()
+		elif k == KEY_S:
+			if e.shift_pressed:
+				_on_save_as()
+			else:
+				_on_save()
+		elif k == KEY_N:
+			_on_new()
+		elif k == KEY_O:
+			open_menu.show_popup()
+		return
+	if k == KEY_F5:
+		_on_play()
 		return
 	match k:
 		KEY_W:
@@ -591,6 +720,13 @@ func open_map(id: String, from_dir := MapDoc.DIR) -> bool:
 
 
 func _on_new() -> void:
+	if doc != null and doc.dirty:
+		_ask_discard("__new__")
+		return
+	_new_now()
+
+
+func _new_now() -> void:
 	doc = MapDoc.blank()
 	_bind_doc()
 
@@ -599,7 +735,11 @@ func _on_open_id(i: int) -> void:
 	var popup := open_menu.get_popup()
 	if i < 0 or i >= popup.item_count:
 		return
-	open_map(popup.get_item_text(i))
+	var id := popup.get_item_text(i)
+	if doc != null and doc.dirty:
+		_ask_discard(id)
+		return
+	open_map(id)
 
 
 func _on_save() -> void:
@@ -618,11 +758,92 @@ func _on_save_as_submitted(text: String) -> void:
 	_save_into(save_dir, text.strip_edges())
 
 
+## Save (as) into `to_dir` — but first, when the file it would write is one of
+## the game's own maps, ask once this session: "Overwrite the shipped map
+## '<id>'?". A Save as to a new id never asks.
 func _save_into(to_dir: String, as_id := "") -> void:
+	var target := MapDoc.slug(as_id) if as_id != "" else (doc.id() if doc != null else "")
+	if target == "":
+		notice("'%s' is not a usable id (a-z, 0-9, _)" % as_id)
+		return
+	if is_shipped(target) and not _asked.has(target):
+		_pending = "overwrite"
+		_pending_save = {"dir": to_dir, "as": as_id, "id": target}
+		ask.dialog_text = "Overwrite the shipped map '%s'?" % target
+		ask.popup_centered()
+		return
+	_write_now(to_dir, as_id)
+
+
+## The write itself (Save, Save as, or the OK on the shipped-map prompt).
+func _write_now(to_dir: String, as_id: String) -> void:
 	var err := doc.save(to_dir) if as_id == "" else doc.save_as(as_id, to_dir)
 	_notice = "" if err == "" else err
 	refresh_status()
 	_refresh_ship_buttons()
+
+
+# --- the prompts (stage 6) ---------------------------------------------------
+
+## Which question is up: "overwrite", "discard" or "" for none.
+func prompt_pending() -> String:
+	return _pending
+
+
+## Is `id` one of the game's own maps — a file in its map folder, or an id on
+## its New game list? Both are read from the game's own data/maps/, never from
+## wherever a suite or Play points MapCatalog (a map the editor saved into a
+## user:// folder is not a shipped map, and a map just added to a user:// list
+## must not start asking).
+func is_shipped(id: String) -> bool:
+	if str(id) == "":
+		return false
+	return map_ids().has(str(id)) or MapDoc.list_ids(MapDoc.DIR + "maps.json").has(str(id))
+
+
+## Ask before New / Open throws unsaved changes away.
+func _ask_discard(what: String) -> void:
+	_pending = "discard"
+	_pending_open = what
+	ask.dialog_text = "Discard unsaved changes?"
+	ask.popup_centered()
+
+
+func _on_ask_yes() -> void:
+	var kind := _pending
+	_pending = ""
+	if kind == "overwrite":
+		var s := _pending_save
+		_pending_save = {}
+		_asked[str(s.get("id", ""))] = true
+		_write_now(str(s.get("dir", save_dir)), str(s.get("as", "")))
+	elif kind == "discard":
+		var what := _pending_open
+		_pending_open = ""
+		if what == "__new__":
+			_new_now()
+		elif what != "":
+			open_map(what)
+
+
+func _on_ask_no() -> void:
+	var kind := _pending
+	_pending = ""
+	_pending_save = {}
+	_pending_open = ""
+	if kind == "overwrite":
+		notice("nothing was saved")
+	elif kind == "discard":
+		notice("the map was kept")
+
+
+## Does a text field in the inspector have the keyboard? Then the editor's keys
+## are the field's (typing, its own Ctrl+Z), not the editor's.
+func _text_focused() -> bool:
+	if not is_inside_tree():
+		return false
+	var f := get_viewport().gui_get_focus_owner()
+	return f is LineEdit or f is TextEdit or f is SpinBox
 
 
 # --- ship it to the game (stage 5) ------------------------------------------
