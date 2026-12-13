@@ -6253,4 +6253,23 @@ section 10.
 - Checks (written first, seen red: 183/2 plus missing functions): `test_wolf_unit` 220/0;
   `test_neutral_camps` 58/0, `test_hostiles` 30/0, `test_construction` 159/0, `test_builders`
   171/0, `test_army` 77/0, `test_building_hp` 45/0, `test_settlement_build` 35/0, `test_walls` 48/0.
-- Next: steps 5-6, the spirit, the forms and their looks (B and C art), checks first.
+
+### Steps 5-6: the spirit, the forms, the looks (done, `5f5e288`)
+- `push(kind, amount)` moves the spirit by `spirit.push[kind]` per unit: hauling +0.35 a unit,
+  a site load +0.35 a unit, build work +0.15 a second; damage dealt -0.3 an HP (army.damage
+  calls `wolf.on_dealt`, only for a foe it may hit), a kill -2, a camp building -0.12 an HP.
+  Drift 1 a minute toward 0 (never past it) while the wolf is about. Tallies in `wolf.pushed`.
+- Forms: Frost Warden at +60, back to grey at +35; Night Pelt at -60, back at -35. The change
+  sets the unit's `look` (`army.sprite_of`), howls once, one dust puff, one line of news;
+  nothing flashes. A killed wolf returns in its form.
+- Art: `units/wolf_frost_0..3` = look C (pale, blue stripes, tail curled), `units/wolf_night_0..3`
+  = look B (black, hackles up), with flash frames; palette check PASS; looked at at 6x beside a
+  Shieldman on grass and snow (`screenshots/wolf_forms_sheet_6x.png`).
+- Found: the Hunt's wrecking check was flaky (the army's unseeded randomness): sometimes the
+  wolf was still fighting the one guard the fixture stuns, killed it, and the camp was won
+  before any building fell. Fixed in both: the fixture ends that fight first, and a stunned
+  guard no longer draws the wolf off its wrecking.
+- Checks (first, seen red): `test_wolf_unit` 267/0; `test_ambience`, `test_enemies`,
+  `test_finish_walls`, `test_army`, `test_neutral_camps`, `test_hostiles`, `test_construction`,
+  `test_builders` green.
+- Next: step 7, the perks and the two powers, checks first.
