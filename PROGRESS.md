@@ -7732,3 +7732,94 @@ to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.s
   folder), Add to New game list, and that it writes nothing until you press one of
   those. No other README change.
 - Commit `map editor: launchers and the README section`.
+
+### Step 7: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `_on_play`'s `MapCatalog.forget()` commented out, so Play starts the
+  game on the cached map. `test_map_editor_play` -> **51 passed, 1 failed**, rc 1:
+  `FAIL: at the doc's tiles ([[8, 44], [40, 44]])` (the suite cached the map with the
+  cave at (8,44), moved it to (10,44) and saved; without `forget()` Main read the old
+  copy). Restored with `git checkout --`.
+- **Mutation 2**: `_write_list`'s indent `"  "` changed to `"\t"`, so the list is
+  written in another shape. `test_map_doc` -> **212 passed, 2 failed**, rc 1:
+  `FAIL: an unchanged list is written back byte for byte` and `FAIL: only the list's
+  last line changed (byte for byte)`. Restored with `git checkout --`.
+- After restoring: `git diff --stat scripts/` empty, `test_map_doc` **214 passed, 0
+  failed**, `test_map_editor_play` **52 passed, 0 failed**, both rc 0, no `SCRIPT ERROR`.
+
+### Step 8: the nine suites and the boot smoke (done)
+Same `APPDATA=ck-qa/appdata/mapedit5`, one Godot process at a time, one suite at a
+time, each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0:
+
+| suite | count | baseline |
+|---|---|---|
+| `test_map_editor_ui` | **520 passed, 0 failed** | 496 |
+| `test_map_editor_play` | **52 passed, 0 failed** | new |
+| `test_map_doc` | **214 passed, 0 failed** | 199 |
+| `test_maps` | **42 passed, 0 failed** | 33 |
+| `test_start_screen` | **151 passed, 0 failed** | 151 |
+| `test_menu` | **60 passed, 0 failed** | 60 |
+| `test_scene` | **38 passed, 0 failed** | 38 |
+| `test_save_v2` | **42 passed, 0 failed** | 42 |
+| `test_new_land` | **36 passed, 0 failed** | 36 |
+
+- Headless boot smoke `--headless --path . res://scenes/map_editor.tscn --quit-after
+  120`: rc **0**, **0** `SCRIPT ERROR`, nothing after the banner.
+- `git status --porcelain data/` empty after all of them (the suites' own md5 snapshots
+  of `data/maps/` are in `test_map_editor_ui` and `test_map_editor_play` too).
+- The full gate was **not** run (the orchestrator runs it).
+
+### Decisions
+- The bar's two new buttons come after Save as in this order: **Play**, then **Add to
+  New game list** (`_bar_button`, so FOCUS_NONE like the rest).
+- One gate, `ship_refusal()`, serves both buttons, in the brief's order: problems
+  ("fix N problem(s) first", singular for 1), then "save first", then "save it in the
+  map folder first" when `MapCatalog.dir + id + ".json"` does not exist. Both act on
+  the map as saved, so nothing is auto-saved.
+- Add greys itself out by reading `MapDoc.list_ids(MapCatalog.index)`; refreshed on
+  bar build, open/new, every edit and every save (not every frame: it is a file read).
+- `MapDoc._write_list` / `_list_info` are private helpers of `add_to_list`; the suite
+  calls them for the "written back unchanged" check because there is no other way to
+  reach the writer without adding an id and the brief allows only the two public
+  methods.
+- Play restores the window from `project_window()` (the game's own
+  `display/window/*` settings: viewport content scale, 256 x 256, borderless, always
+  on top) only when there is a real window; the suite checks the values.
+- The play suite guards missing bar members with `app.get(prop) == null` so a red run
+  reports a FAIL and finishes instead of hanging (the stage 4 lesson, learned again:
+  the first red run hung because the error fired inside `_initialize`).
+- `tools/edit_maps.sh` converts its own path with `cygpath -m` when git-bash provides
+  it: Godot is a native program and rejected the MSYS `/c/...` path. Committed as
+  mode 755 (`git update-index --chmod=+x`).
+- The play suite uses `--headless`-friendly evidence only; nothing in the stage needed
+  a screenshot.
+
+### Questions for Jamie
+1. **A way back from the game to the editor** is not in this stage (the brief rules it
+   out): Play leaves the editor and a relaunch is the only way back. Do you want a
+   "back to the editor" path in stage 6 (a key, or Play remembering the map id)?
+2. **A "Remove from New game list"** button was not built (the brief rules it out). The
+   list can only be edited through Add right now. Say if you want Remove.
+3. **Saving over a shipped map asks nothing** (the same note as stage 2, "Save over a
+   shipped map is unguarded"): `save_dir` is `res://data/maps/`, so Save on a map
+   opened from there rewrites the shipped file straight away; the plan puts the
+   shipped-id warning in a later stage and this stage's design did not include it. Do
+   you want the once-only confirm in stage 6?
+4. Play is allowed on a map that is not on the New game list (a test play, the brief's
+   rule), so the game can run a map the start screen never offers. Fine as is?
+
+### Not verified
+- **Play was never pressed by hand in a real window.** The evidence is
+  `test_map_editor_play` in `--headless` (the scene change, `main.tscn` on the written
+  map, its caves and start) and the boot smoke; the window restore is checked as the
+  values `project_window()` would set, not on a live window.
+- The **.bat was not double-clicked** (checked by reading it); the `.sh` was run with
+  `--headless --quit-after 120` (rc 0), so no real editor window was opened on this PC.
+- The two new bar buttons at the real 1268 x 1064 window: "Add to New game list" is a
+  long label on a row that also holds the status line — nobody has looked at it on a
+  screen (no screenshots this stage). The headless window (256 px) clips it; the UI
+  suite only checks its state.
+- The real write into `res://data/maps/maps.json` (and a Save over a shipped map) was
+  never exercised: every check uses `user://` copies, and `data/` is proven unchanged.
+- The game after Play was not played (no build, no mouse). The web export and the site
+  are untouched, as required.
+- The full gate, the merge and any deploy are the orchestrator's.
