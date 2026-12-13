@@ -6902,7 +6902,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | **landed** (exited 12:54) | `ck-qa/logs/orch-1213-review7` 100/7,972/0 | merge `4814452` |
 | 10 | Full screen stage 2: the UI follows the canvas | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\02-ui-follows-hermes.md` | `ck_full2` | `fullscreen-2` (from `f4570b0`) | **landed** (13:04-13:14) | `ck-qa/logs/orch-1213-review8` 101/8,155/0 | merge `c2a838f` |
 | 11 | Full screen stage 3: frame time on a big canvas | Hermes (measure + cull, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\03-fast-hermes.md` | `ck_full3` | `fullscreen-3` (from `621047f`) | **landed** (exited 13:31) | `ck-qa/logs/orch-1213-review9` 101/8,155/0 | merge `0635898` |
-| 12 | Full screen stage 4: the switch (Corner / Window / Full screen, F11) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\04-switch-hermes.md` | `ck_full4` | `fullscreen-4` (from `11f3975`) | running (tab c2, pid 28164, from 13:39) | - | - |
+| 12 | Full screen stage 4: the switch (Corner / Window / Full screen, F11) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\04-switch-hermes.md` | `ck_full4` | `fullscreen-4` (from `11f3975`) | **landed, live** (13:39-13:56) | `ck-qa/logs/orch-1213-review10` 102/8,261/0 | merge `e6b7b59` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8688,3 +8688,27 @@ Decisions:
 Questions for Jamie: none yet.
 
 Not verified: a real full screen, the web build, a hand resize (all listed again at the end).
+
+### Job 12 review: full screen stage 4, the switch (Claude, 2026-12-13)
+
+6 commits `534a0de`..`91f97b3`, inside the brief's file list. Diff read: `scripts/window_switch.gd`
+(new: `set_mode`, `toggle_full`, re-plan on resize, "left full screen by other means -> the mode
+before", Window rect kept; `WindowSwitch.Real` is a thin adapter around `get_window()`), settings
+`mode` / `pixel` / `window_rect` (unknown mode = corner), the pause menu's Window picker + Reset
+(Corner only), the Size row per mode, F11 in `main._unhandled_input`, a saved Window / Full mode
+applied one frame after boot. Corner keeps every old path (`settings.mode == "corner"` -> the old
+branch). Removed lines were only the old Window row / Size picker, rebuilt in place. Deviation
+(Hermes's own): Reset stays a separate part of the Window row, because `test_window` hides it in a
+browser. `fullscreen_s4_window.png` looked at: 640 x 360 Window mode, Settings on "Window [Window]",
+"Size Auto (640 x 360)", nothing cut off. My reruns (APPDATA review): `test_window_switch` **61/0**,
+`test_settings` 48/0, `test_menu` 76/0, `test_window` 52/0, `test_window_ui` 183/0,
+`test_start_screen` 151/0, `test_phone_switch` 43/0, `test_save_v2` 42/0, no SCRIPT ERROR — same as
+Hermes. Gate on `e6b7b59`: **102 suites, 8,261 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
+
+Deployed: export rc 0, `index.pck` **1,802,976 B**, sha256 `b58d5329...e9f3e8a5`, site `bc65fd1`
+(`"index.pck":1802976` in index.html); the **served** file matched after 3 polls.
+
+Not verified (Jamie plays it): a real desktop full screen, a hand resize of the Window window, and
+the web build in a browser. On the web, browsers usually keep F11 for their own full screen (the
+page then grows and the game follows the page as before); Esc > Settings > Window > Full screen is
+the in-game way. Godot's web full screen request from a menu click was not seen working here.

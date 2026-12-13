@@ -80,6 +80,18 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   ~2.0 ms (budget 1.6 x and 16.7 ms); draw calls flat at 146-147 (ground and trees are per-chunk and
   culled). My own runs: 1.889 vs 2.013 ms. Web not measured (no Playwright here: Question 5). Gate:
   **101 suites, 8,155 passed, 0 failed** (`ck-qa/logs/orch-1213-review9`). Next: stage 4, the switch.
+- **Full screen stage 4, the switch** (Hermes, `fullscreen-4`, `534a0de`..`91f97b3`, merge `e6b7b59`):
+  Esc > Settings > **Window** = Corner / Window / Full screen (desktop), Normal / Full screen (web);
+  Reset only in Corner; **Size** = today's window scale in Corner, the pixel size (Auto 640 x 360,
+  x1, x2 ...) elsewhere (hidden on the web, as before); **F11** toggles Full screen and back to the
+  mode it came from; `settings.cfg [display] mode / pixel / window_rect` (missing = Corner, so old
+  files are today's game). `WindowSwitch` does every change through one adapter (a recording fake in
+  `test_window_switch`, 61 checks). Gate: **102 suites, 8,261 passed, 0 failed**
+  (`ck-qa/logs/orch-1213-review10`). **The full screen plan is complete.**
+- **Live build** (2026-12-13 14:07): game `e6b7b59`, `index.pck` **1,802,976 B**, sha256
+  `b58d53298e27b6d9b3ff4a10e4c1674d7e8cd11a7aa9d0690e4368c5e9f3e8a5`, site `bc65fd1`; the **served**
+  file matched size and sha256. Not played in a browser; a real full screen, the browser's full
+  screen and a hand resize were never seen (Jamie plays it).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
