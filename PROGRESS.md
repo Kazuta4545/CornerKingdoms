@@ -6897,7 +6897,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
 | 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
-| 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | running (tab c2, pid 13536, from 11:18) | - | - |
+| 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | **landed** (exited 11:35) | `ck-qa/logs/orch-1213-review5` 99/7,679/0 | merge `9ab8206` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7838,3 +7838,30 @@ time, each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0:
 - The game after Play was not played (no build, no mouse). The web export and the site
   are untouched, as required.
 - The full gate, the merge and any deploy are the orchestrator's.
+
+### Job 7 review: map editor stage 5 (Claude, 2026-12-13)
+
+5 commits `3b5d38e`..`20df691`, inside the brief's file list (+ the new suite's `.uid`). Diff
+read: MapCatalog's only change is `ids()` / `load_map()` reading `index` / `dir` (vars that
+default to the old consts) and `forget()`; `add_to_list` writes `JSON.stringify(..., "  ",
+false) + "\n"`, proven byte for byte against the shipped `maps.json`; Play refuses (problems,
+unsaved, never saved in the map folder) before touching anything, then `forget()`,
+`pending_new`, `started_session`, the project window back, `change_scene_to_file`. Removed
+lines: only the two const reads and an old header comment. The play suite pre-caches the map,
+moves a cave and saves, presses Play and finds the moved cave in the running game — so the
+`forget()` mutation (51/1) is a real bite. My reruns (APPDATA review): `test_map_editor_play`
+**52/0**, `test_map_editor_ui` **520/0**, `test_map_doc` **214/0**, `test_maps` **42/0**,
+`test_start_screen` 151/0, `test_new_land` 36/0, `tools/edit_maps.sh --headless --quit-after
+120` rc 0; no SCRIPT ERROR; `git status --porcelain data/` empty. The `.bat`'s default Godot
+(`..\tools\godot\Godot_v4.7.2-stable_win64.exe`) exists on this PC. Gate on `9ab8206`:
+**99 suites, 7,679 passed, 0 failed**, 0 SCRIPT ERROR, rc 0, `data/` untouched.
+No deploy: no gameplay change. Hermes also wrote two lessons (cygpath for native Godot,
+guarding a suite's `_initialize`) into its own `godot` skill, outside this repo.
+
+Not verified: Play pressed by hand in a real window, the `.bat` double-clicked, the bar with
+the two new buttons in the real 1268 px window (the long "Add to New game list" label next
+to the status line), a real write to `data/maps/maps.json`.
+
+Questions for Jamie (from Hermes, for stage 6, not blocking): a way back from the game to the
+editor? a "Remove from New game list"? the once-only confirm before saving over a shipped map?
+is Play on a map not on the list (a test play) fine?

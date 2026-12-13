@@ -43,7 +43,13 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   inspector on the right (map fields, cave numbers, objects, problems that jump to their
   tile). `test_map_editor_ui` 267 -> 496, `test_map_doc` 159 -> 199. Gate: **98 suites,
   7,579 passed, 0 failed** (`ck-qa/logs/orch-1213-review4`). Not in the game, no deploy.
-  Next: map editor stage 5 (Play, the New game list), settlements stage 6.
+- **Map editor stage 5** (Hermes, `map-editor-5`, `3b5d38e`..`20df691`, merge `9ab8206`): Play
+  (the real game on the saved map), Add to New game list (`maps.json` byte for byte),
+  `tools/edit_maps.bat` / `.sh`, a README section; MapCatalog reads `dir` / `index` vars
+  (default = the old consts) and has `forget()`. New suite `test_map_editor_play`. Gate:
+  **99 suites, 7,679 passed, 0 failed** (`ck-qa/logs/orch-1213-review5`). No gameplay change,
+  no deploy (the live pck predates the MapCatalog refactor, which changes no behaviour).
+  Next: map editor stage 6 (polish + proof), settlements stage 6.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
@@ -289,9 +295,9 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
    the 48 x 64 maps (the JSON in `data/maps/` is the source now).
 1. ~~Stage 5 of the settlements plan~~ — **done 2026-12-13** (top section). Next: stage 6
    (tuning + an ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
-2. **Map editor, stages 5-6** (`docs/MAP_EDITOR_PLAN.md`; stages 1-4 done: the document, the
-   window, painting with a W/R/E/C/O/S palette and Ctrl+Z / Ctrl+Y, the inspector). Next is
-   Play + the New game list (stage 5). The editor draws a lake/rock overlap as rock, like the game; glacier_teeth has
+2. **Map editor, stage 6** (`docs/MAP_EDITOR_PLAN.md`; stages 1-5 done: the document, the
+   window, painting, the inspector, Play + the New game list + launchers). Next is polish and
+   proof (stage 6); its open design choices are Jamie's questions in PROGRESS (stages 2-5). The editor draws a lake/rock overlap as rock, like the game; glacier_teeth has
    one such tile, (12,32). Painting one kind clears the other, so the editor makes no new ones.
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
