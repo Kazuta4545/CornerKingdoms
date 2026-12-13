@@ -71,14 +71,12 @@ switch, and only then is it exported and deployed.
 - No new toolbar building, no balance number changes. Original content only.
 - Each stage: its suites alone, then the full gate on the merged tree by the orchestrator.
 
-## Questions for Jamie (defaults used until he says otherwise)
+## Jamie's answers (2026-12-13)
 
-1. A resizable **Window** mode on desktop besides Corner and Full screen: built (default), or
-   only Corner and Full screen?
-2. Default pixel size: about **360 game px tall** (1080p shows 640 x 360, 2.5 x today's
-   width). Bigger pixels (less map) or smaller (more map)?
-3. Web full screen button: in Esc > Settings only (default), or also a small button on the
-   page / the HUD?
+1. Desktop modes: **all three** — Corner, a resizable Window, Full screen.
+2. Default pixel size: **about 360 game px tall** (the "largest S giving at least 320 px tall"
+   rule: 1080p and 1440p both show 640 x 360). Changeable in Settings.
+3. Web full screen switch: **Esc > Settings and F11** only; nothing new on the game screen.
 
 ## Done when
 
