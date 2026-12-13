@@ -6895,7 +6895,7 @@ the two jobs below, under one gate on the exact tree pushed.
 |---|---|---|---|---|---|---|---|---|
 | 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | **landed** (exited 08:54) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `985e18b`), live |
 | 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
-| 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | running (tab c2, from ~09:06) | - | - |
+| 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` | merge `c532f0e` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7214,3 +7214,21 @@ count 0. The full gate was **not** run (the orchestrator runs it).
   stage 2 note already flagged.
 - The counts are from this worktree only; the full gate, the merge and any deploy
   are the orchestrator's.
+
+
+### Job 3 review: map editor stage 3 (Claude, 2026-12-13)
+
+5 commits `7910801`..`481c80d`, inside the brief's file list (`map_doc.gd` +50, `editor_app.gd`,
+`editor_view.gd`, three test files, two screenshots, PROGRESS). Diff read: the view only emits
+`paint_requested` / `place_requested`; the app edits through MapDoc; `refresh()` diffs the
+grid against the doc and keeps the TerrainView node and the camera; `paint_terrain` and
+`erase_rect` each take one undo step and `erase_rect` opens none when nothing is there; the
+overlap rule is now rock-wins like `town.gd`. Removed test lines: the stage 2 overlap order
+(water-first, now rock-wins on purpose: glacier_teeth (12,32) is in both — my stage 2 note
+"no shipped map has one" was wrong) and the hover checks, moved to screen points clear of the
+new palette (same assertions). Red first (MapDoc: SCRIPT ERRORs for the missing methods; UI
+135/14), both mutations bite. My reruns: `test_map_editor_ui` **267/0**, `test_map_doc`
+**159/0**, `test_maps` 33/0, boot smoke rc 0, no SCRIPT ERROR: the same as Hermes's report.
+`map_editor_s3_after.png` looked at: palette, a new lake and a rock line, status `*`.
+Hermes's questions (object types in one row, re-shooting the stage 2 shots) are cosmetic:
+kept as built.

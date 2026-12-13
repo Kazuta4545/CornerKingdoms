@@ -27,7 +27,9 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   (`cdb667f`). `map_sim` (all 3 maps), `balance_sim` and `balance_sim --village` pass;
   `impress_sim` reaches its first level at 4:54, 6 s before its 5:00-8:00 window. Gate on
   `cdb667f`: 98 suites, 7,111 passed, 0 failed (`ck-qa/logs/orch-1213-pacing`).
-- Running: map editor stage 3 (Hermes, `map-editor-3`). Open for Jamie: `impress_sim` at
+- **Map editor stage 3** (Hermes, `map-editor-3`, 5 commits `7910801`..`481c80d`): painting.
+  `test_map_editor_ui` 104 -> 267 checks, `test_map_doc` 123 -> 159. Not in the game.
+- Running: the opening's pace (Jamie: "Slow the opening"), see PROGRESS. Open for Jamie: `impress_sim` at
   4:54 (leave it or slow the opening in data?), and whether a captured camp piece should
   refund half its cost (it does, like any building).
 
@@ -275,11 +277,10 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
    the 48 x 64 maps (the JSON in `data/maps/` is the source now).
 1. ~~Stage 5 of the settlements plan~~ — **done 2026-12-13** (top section). Next: stage 6
    (tuning + an ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
-2. **Map editor, stages 3-6** (`docs/MAP_EDITOR_PLAN.md`; stage 1 `map_doc.gd` and stage 2 the
-   window are done). Next is painting (stage 3). For its brief: where a tile is both a lake
-   and an obstacle the game ends up "rock" (town.gd writes water, then rock), but
-   `editor_view.gd _rebuild` shows water; make the editor match the game when painting can
-   create that overlap.
+2. **Map editor, stages 4-6** (`docs/MAP_EDITOR_PLAN.md`; stages 1-3 done: the document, the
+   window, painting with a W/R/E/C/O/S palette and Ctrl+Z / Ctrl+Y). Next is the inspector
+   (stage 4). The editor draws a lake/rock overlap as rock, like the game; glacier_teeth has
+   one such tile, (12,32). Painting one kind clears the other, so the editor makes no new ones.
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
    whether supply should also feed the clan (more party, faster builds) or stay decorative.
