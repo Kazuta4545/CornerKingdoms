@@ -7,6 +7,7 @@ extends "res://tests/test_base.gd"
 ## Uses user://test_settings.cfg, never the real user://settings.cfg.
 
 const PATH := "user://test_settings.cfg"
+const PauseMenuScript := preload("res://scripts/pause_menu.gd")
 
 
 func _initialize() -> void:
@@ -31,6 +32,7 @@ func _initialize() -> void:
 	else:
 		_test_store()
 		_test_display_mode()
+		await _test_window_rows()
 		_test_buses()
 	finish("settings tests")
 
@@ -111,6 +113,83 @@ func _test_display_mode() -> void:
 	check(SettingsStore.clean_pixel(-2) == 0 and SettingsStore.clean_pixel(2) == 2
 		and SettingsStore.clean_pixel(99) == SettingsStore.PIXEL_MAX,
 		"clean_pixel: 0..PIXEL_MAX, junk 0")
+
+
+func _test_window_rows() -> void:
+	# The Settings page's Window mode row, the Size row in each mode, and the
+	# rows that only mean something in the corner (stage 4). Built on its own,
+	# so no game is needed: main hands the menu its callables and page size.
+	SettingsStore.default_path = PATH
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
+	var s := SettingsStore.new(PATH)
+	var menu: Control = PauseMenuScript.new()
+	root.add_child(menu)
+	menu.build(s)
+	menu.visible = true
+	await process_frame      # inside the tree: is_visible_in_tree() means something
+	menu.show_settings()
+	menu.page_provider = func():
+		return Vector2i(1920, 1080) if s.mode == "full" else Vector2i(1280, 720)
+	var texts := func():
+		var out := []
+		for i in menu.mode_picker.item_count:
+			out.append(menu.mode_picker.get_item_text(i))
+		return out
+	check(texts.call() == ["Corner", "Window", "Full screen"],
+		"desktop: the Window row offers %s" % [texts.call()])
+	check(menu.mode_row.is_visible_in_tree() and menu.window_row.is_visible_in_tree()
+		and menu.on_top_row.is_visible_in_tree(), "Corner: the row, Reset and Always on top show")
+	check(menu.size_picker.item_count == 4 and menu.size_picker.get_item_text(0) == "256 x 256",
+		"Corner: Size is today's 4 window scales (%d, %s)" % [menu.size_picker.item_count, menu.size_picker.get_item_text(0)])
+
+	s.mode = "window"
+	menu.show_mode()
+	menu.refresh_sizes()
+	check(not menu.window_row.is_visible_in_tree() and not menu.on_top_row.is_visible_in_tree(),
+		"Window: Reset and Always on top are hidden")
+	check(menu.mode_picker.get_item_text(menu.mode_picker.selected) == "Window",
+		"Window: the row says Window (%s)" % menu.mode_picker.get_item_text(menu.mode_picker.selected))
+	var sizes := []
+	for i in menu.size_picker.item_count:
+		sizes.append(menu.size_picker.get_item_text(i))
+	check(sizes == ["Auto (640 x 360)", "x1 1280 x 720", "x2 640 x 360"],
+		"Window at 1280 x 720: Auto, then each pixel size with its canvas (%s)" % [sizes])
+
+	s.mode = "full"
+	menu.show_mode()
+	menu.refresh_sizes()
+	sizes = []
+	for i in menu.size_picker.item_count:
+		sizes.append(menu.size_picker.get_item_text(i))
+	check(sizes == ["Auto (640 x 360)", "x1 1920 x 1080", "x2 960 x 540", "x3 640 x 360", "x4 480 x 270"],
+		"Full screen on 1920 x 1080: Auto, then x1..x4 with their canvases (%s)" % [sizes])
+	var asked := []
+	menu.on_pixel_changed = func(p): asked.append(p)
+	menu._on_size_picked(2)   # x2 960 x 540
+	check(asked == [2] and s.pixel == 2, "picking x2 stores pixel=2 and tells main (%s / %d)" % [asked, s.pixel])
+	s.pixel = 0
+	menu.refresh_sizes()
+	check(menu.size_picker.selected == 0 and menu.size_picker.get_item_text(0) == "Auto (640 x 360)",
+		"auto is the first item and is ticked when pixel=0")
+
+	# The web: Normal / Full screen only, and no window rows at all.
+	WindowSizer.pretend_web = true
+	s.mode = "corner"
+	menu.show_mode()
+	check(texts.call() == ["Normal", "Full screen"], "web: the row offers %s" % [texts.call()])
+	check(not menu.window_row.is_visible_in_tree() and not menu.on_top_row.is_visible_in_tree(),
+		"web: Reset and Always on top are hidden")
+	WindowSizer.pretend_web = false
+	# The portrait phone keeps its own rule: no mode row.
+	menu.show_mode()
+	menu.set_phone(true)
+	check(not menu.mode_row.is_visible_in_tree(), "phone portrait: the Window row is hidden")
+	menu.set_phone(false)
+	check(menu.mode_row.is_visible_in_tree(), "wide screen: the Window row is back")
+	root.remove_child(menu)
+	menu.free()
+	SettingsStore.default_path = "user://settings.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 
 
 func _test_buses() -> void:

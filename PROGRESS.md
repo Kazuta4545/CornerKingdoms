@@ -8581,7 +8581,29 @@ Done so far:
   is one). `test_settings` **35 passed, 0 failed** (was 19). Commit `full screen: settings mode,
   pixel and window_rect`.
 
-Next: step 3 - `tests/test_window_switch.gd` and the menu checks, written first and seen red.
+- Step 3: `tests/test_window_switch.gd` (new) and the new parts of `test_settings` / `test_menu`
+  written first and seen red. First lines: `SCRIPT ERROR: Parse Error: Preload file
+  "res://scripts/window_switch.gd" does not exist.`, `Parse Error: Identifier "WindowSwitch" not
+  declared in the current scope.`, `ERROR: Failed to load script "res://tests/test_window_switch.gd"
+  with error "Parse error"` (rc 1); in the menu suites no check could run yet:
+  `SCRIPT ERROR: Invalid assignment of property or key 'page_provider' ... on a base object of type
+  'Control (pause_menu.gd)'`, and the suites printed their old counts (35/0, 60/0) because the new
+  part stopped at that line.
+- Step 4: `scripts/window_switch.gd` (new: `WindowSwitch`, the adapter contract, the real adapter
+  `WindowSwitch.Real`, `set_mode` / `toggle_full` / `replan` / `remember_rect` / `before_quit`,
+  `static var test_adapter`), the pause menu's `Window [Corner / Window / Full screen]` row (the
+  picker plus the Reset part, which keeps `window_button` / `window_row` so the existing web check
+  still holds), the Size row in Window / Full screen (`Auto (640 x 360)`, `x1 1920 x 1080`, ...),
+  `main.set_window_mode` / `set_pixel_size` / `_boot_mode` / F11 / the phone flag, and
+  `WindowSizer.default_window_rect`. Counts: `test_window_switch` **61 passed, 0 failed** (new),
+  `test_settings` **48/0** (was 19), `test_menu` **76/0** (was 60), baselines with no fixture
+  change: `test_window_mode` **44/0**, `test_window_ui` **183/0**, `test_window` **52/0**. rc 0, no
+  SCRIPT ERROR. Commit `full screen: the switch - Corner / Window / Full screen, F11 (stage 4)`.
+  One bug the suite caught before it shipped: `set_mode` skipped a boot into the saved mode because
+  `setup()` had already set `mode` from the file (fixed: `mode` starts Corner and main applies the
+  saved mode after the first frame).
+
+Next: step 5 - the two mutation checks.
 
 Decisions:
 - The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
