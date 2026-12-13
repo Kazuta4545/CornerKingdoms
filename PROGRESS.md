@@ -6498,3 +6498,59 @@ FAIL: the freed cells are walkable for the army (4 of 4 solid)          (c)
 
 - Both restored (`git checkout -- scripts/camps.gd`): `git diff` empty for
   `scripts/`, `test_neutral_camps` **98 passed, 0 failed**, rc 0 again.
+
+### Step 5: the eleven suites, each alone (done, all green)
+Every suite run on its own, `APPDATA=Projects for Deepseek/ck-qa/appdata/settle5`,
+one Godot process at a time, no `SCRIPT ERROR` line in any:
+
+| suite | count | rc |
+|---|---|---|
+| test_neutral_camps | 98 passed, 0 failed (58 before) | 0 |
+| test_settlement_build | 35 / 0 | 0 |
+| test_hostiles | 30 / 0 | 0 |
+| test_wolf_unit | 338 / 0 | 0 |
+| test_building_hp | 45 / 0 | 0 |
+| test_save | 60 / 0 | 0 |
+| test_save_v2 | 42 / 0 | 0 |
+| test_army | 77 / 0 | 0 |
+| test_bots | 34 / 0 | 0 |
+| test_raids | 42 / 0 | 0 |
+| test_review | 46 / 0 | 0 |
+
+The throwaway probe `tests/_probe_handover.gd` is deleted (never committed).
+
+### Decisions made
+- Rule 1 and rule 3 exactly as the prompt states; no owner field, no new file,
+  save version untouched (19), `built` stays in the save for a won camp.
+- `_overrun()` uses `army.rebuild_nav_full()` (not `rebuild_nav()`): a removal
+  makes tiles walkable again and `rebuild_nav()` keeps the old solid points.
+  Once per camp, so the cost does not matter.
+- `_win()` drops the wolf's `hunt_camp` when it was hunting the camp just won
+  (reason in step 3). This is the one thing beyond the two rules.
+- The test grows a camp with `camps.tick(Bots.build_every() + 1)` (the camp's own
+  clock, real `data/bots.json`), kills guards through `army.damage()` so
+  `last_hit_side` is set: a player soldier → won, the wolf unit → won, an orc →
+  overrun. The wolf fixture digs its Den with `wolf.dig_den()` (no 180 s wait)
+  and sets `hunt_camp` itself; no test-only shortcut in the game code.
+
+### Questions for Jamie
+1. The wolf clearing its own hunt when a camp is won lives in `camps.gd::_win()`
+   (one line, `wolf.hunt_camp = ""`), because the prompt's file list leaves
+   `scripts/wolf.gd` alone. Without it the wolf keeps wrecking the base it just
+   handed you (`_is_hunted_building()` reads `built`, which stays in the save).
+   Say if you would rather that rule lived in wolf.gd.
+2. Nothing else: no balance number changed, no art, no toolbar, no save version.
+   `docs/SETTLEMENTS_PLAN.md`, `CHECKPOINT.md` and `CLAUDE.md` are NOT updated
+   (the prompt allows only the three files above) — stage 5 needs a line in
+   `CHECKPOINT.md` and the plan's table wants a "done" tick when you fold this in.
+
+### Not verified
+- Not played in a real window and not exported: no look at the overrun's base
+  coming down, the player's demolition of a handed wall, or the raider message
+  reading "X destroyed!" for a won camp's piece (the code path is
+  `main.gd::_on_building_destroyed` → `camp_of_cell()`, which the checks cover,
+  but no frame was drawn).
+- The full gate (`tools/run_suites.sh`) was NOT run, as the prompt says; the
+  eleven suites above are the whole of what was run. `test_walls`,
+  `test_impress`, `wolf_sim`, `map_sim` etc. were not run here.
+- Nothing checked on the web build or a phone.
