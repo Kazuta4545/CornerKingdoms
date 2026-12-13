@@ -6188,3 +6188,10 @@ mockups and enemy camp placement".
 - **Gate: 97 suites, 6,737 passed, 0 failed**, every rc 0, no `SCRIPT ERROR` (320 s).
 - The six balance sims were not rerun: they run with trees and the wolf off (the switches
   are -1 in a script), so neither number reaches them.
+- Web: game `2dff979`, pck **1,684,416 B**, sha256 `58121b5dd741bfe03154e326360c8b5f3111bf4d732659467028972fdce443d4`;
+  headless Chromium on the local copy: 0 console errors, a Keep placed, fewer trees round it.
+  Site `049262e`; the **served** pck matched size and sha256 (5th poll) and the served
+  `index.html` says 1684416.
+- Not verified: nobody has played a game with the thinner woods (how far Woodcutters now
+  walk, whether wood runs short early); the wolf's 0.4 hide was seen only in the soldier-less
+  sim, not beside an army.

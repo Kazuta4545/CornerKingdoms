@@ -8,10 +8,13 @@ Jamie's brief: make the game feel alive like a calm idle game, and add the wolf.
 the stage table and the decisions are in `docs/ALIVE_PLAN.md`; each stage has a PROGRESS
 section ("ALIVE stage N"). Stages 0-7 are done, pushed to `main` and the branch, and live.
 
-- The last game commit on `main` is `df06e74` (the docs commits after it change no game
-  file). Gate on it: **97 suites, 6,733 passed, 1 failed (the wall-clock check in `test_army_group_route`; the same timing as on stage 6), no `SCRIPT ERROR`**.
-- Live web build: game `df06e74`, pck **1,684,160 B**, sha256 `8891b94b680140fffaa44ea1aff3ae723b2ad6db2b5e09c10e2bbaf14a3b706c`, site `3d30ccc`;
-  the **served** file matched size and sha256.
+- The last game commit on `main` is `2dff979` (Jamie's answers; the docs commits after it
+  change no game file). Stage 7 ended at `df06e74` (gate 97 / 6,733 / 1: the wall-clock check
+  in `test_army_group_route`, the same timing as on stage 6).
+- Live web build (2026-12-13, Jamie's answers): game `2dff979`, pck **1,684,416 B**, sha256
+  `58121b5dd741bfe03154e326360c8b5f3111bf4d732659467028972fdce443d4`, site `049262e`; the
+  **served** file matched size and sha256. Gate on `2dff979`: **97 suites, 6,737 passed,
+  0 failed**, no `SCRIPT ERROR`.
 - What the stages added:
   - Builders the player sets (stage 2); sites that rise from the ground with a dust puff (3);
     a morning breeze, swaying trees and living floors per biome (4); one small loop per

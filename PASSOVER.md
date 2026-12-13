@@ -16,11 +16,14 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
 
 ## Where things stand (verified by hash, not memory)
 
-- The last game commit on `main` is `df06e74` (2026-12-12; docs commits follow it): the ALIVE pass, stages 0-7 (`docs/ALIVE_PLAN.md`;
-  one PROGRESS section per stage). `claude/corner-kingdoms-alive-0vt3jp` holds the same
-  commits as `main`. Gate on it: **97 suites, 6,733 passed, 1 failed (the wall-clock check in `test_army_group_route`; the same timing as on stage 6), no `SCRIPT ERROR`**.
-- Live web build (2026-12-12): game `df06e74`, pck **1,684,160 B**, sha256 `8891b94b680140fffaa44ea1aff3ae723b2ad6db2b5e09c10e2bbaf14a3b706c`,
-  served by `corner-kingdoms-site` (`3d30ccc`) and byte-identical to its
+- The last game commit on `main` is `2dff979` (2026-12-13, Jamie's answers; docs commits
+  follow it): the ALIVE pass, stages 0-7 (`docs/ALIVE_PLAN.md`; one PROGRESS section per
+  stage), then a third of the trees and the wolf's hide 0.4.
+  `claude/corner-kingdoms-alive-0vt3jp` holds the same commits as `main`.
+- Live web build (2026-12-13, with Jamie's answers): game `2dff979`, pck **1,684,416 B**,
+  sha256 `58121b5dd741bfe03154e326360c8b5f3111bf4d732659467028972fdce443d4`, served by
+  `corner-kingdoms-site` (`049262e`), gate on `2dff979` 97 suites, 6,737 passed, 0 failed,
+  and byte-identical to its
   `public/game/index.pck`. Exported in a cloud container with `--export-pack "Web"` (no
   templates needed; only the pck changes, so only it and the size in
   `public/game/index.html` are copied).
