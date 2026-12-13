@@ -6471,3 +6471,30 @@ type and their HP, the save carries the won camp's `built`, a camp state with no
   dropped, which is what `_hunt_target()` does on its next look anyway.
 - `test_neutral_camps`: **98 passed, 0 failed**, rc 0 (up from 58/0: 40 new
   checks). Run alone with the suite `APPDATA`.
+
+### Step 4: mutation check (done)
+- Undone rule 1: removed the `if c.won or c.get("lost", false): continue` from
+  `camp_of_cell()` and `wall_at()` (both back to looking at every camp). 91
+  passed, **7 failed**, rc 1 — exactly the a/b/d checks:
+
+```
+FAIL: the won base is the player's: no camp claims it (0 of 7)          (a)
+FAIL: the player may demolish every piece (0 of 7)                      (a)
+FAIL: and still the player's: none claimed (0), all removable (0)       (d)
+FAIL: demolishing a handed wall works                                   (a)
+FAIL: and it is gone                                                    (a)
+FAIL: and it refunds like any wall (+2 wood)                            (a)
+FAIL: the base is the player's: none claimed (0), all removable (0)     (b)
+```
+
+- Undone rule 3: removed `_overrun()`'s `remove_at()` loop, `c["built"] = []`
+  and the `rebuild_nav_full()` call. 95 passed, **3 failed**, rc 1 — exactly c:
+
+```
+FAIL: no piece of its base is left on the map (4 of 4)                  (c)
+FAIL: and its built list is empty (4)                                   (c)
+FAIL: the freed cells are walkable for the army (4 of 4 solid)          (c)
+```
+
+- Both restored (`git checkout -- scripts/camps.gd`): `git diff` empty for
+  `scripts/`, `test_neutral_camps` **98 passed, 0 failed**, rc 0 again.
