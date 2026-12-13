@@ -6442,6 +6442,24 @@ hover tile. No painting (stage 3), no inspector (stage 4).
   and Save as into `user://test_map_editor_ui/`; data/maps/ unchanged byte for byte; New).
 - Next: camera keys / middle-button drag / hover (step 4).
 
+### Step 4: zoom, pan, grid, hover (done; the whole suite green)
+- `editor_view.gd` `_unhandled_input`: `1`/`2`/`3` set 1x/2x/3x, `-`/`=` step the
+  zoom by one (clamped 1-3, the middle of the window stays on the same world point),
+  arrows pan one tile per press, the middle button drags the map (it follows the hand;
+  the delta comes from the last mouse position, so a synthetic motion without
+  `relative` still drags), motion sets `hover_tile` through `screen_to_tile`
+  (`floor(world / 16)`, `(-1, -1)` outside the map). Buttons are `FOCUS_NONE`, so no
+  Control ever eats those keys.
+- `test_map_editor_ui`: **104 passed, 0 failed**, rc 0, no `SCRIPT ERROR`. d: 1x/2x/3x,
+  `-`/`=`, the grid hidden at 1x and shown at 2x/3x, 400 arrow presses stopping exactly
+  at `origin.x` 512 (the map's right edge) then 0, `origin.y` 768 then 0, and a middle
+  drag with a plain motion after the release not panning. e: `(24,40)` -> tile 1,2 at
+  1x, `(48,48)` -> tile 1,1 at 3x, a point past the right edge -> `(-1,-1)`, the status
+  line following each.
+- Headless boot smoke: `--headless --path . res://scenes/map_editor.tscn --quit-after
+  120` -> **rc 0**, nothing printed after the engine banner, no `SCRIPT ERROR`.
+- Next: `tests/map_editor_shot.gd` and the two screenshots (step 5).
+
 ### Decisions
 - The game marks water as terrain `"water"` and obstacles as `"rock"`
   (`scripts/town.gd` `load_map`), so the editor fills its `GridModel` the same way.

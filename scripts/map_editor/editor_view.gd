@@ -62,6 +62,11 @@ var zoom := 1.0
 ## The tile under the mouse; (-1, -1) when the mouse is off the map.
 var hover_tile := Vector2i(-1, -1)
 
+## The middle button is held: motion drags the map.
+var _dragging := false
+## Window point of the last mouse event (a drag moves by the difference).
+var _last_mouse := Vector2.ZERO
+
 
 func _ready() -> void:
 	markers = _overlay("markers")
@@ -155,6 +160,44 @@ func set_hover(t: Vector2i) -> void:
 	hover_tile = t
 	if hover_mark != null:
 		hover_mark.queue_redraw()
+
+
+# --- input -------------------------------------------------------------------
+
+## Keys and the mouse only move the camera and the hover mark (painting is
+## stage 3): 1 / 2 / 3 = zoom, - / = step it, arrows pan a tile at a time, the
+## middle button drags the map, motion moves the hover tile.
+func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion:
+		var step: Vector2 = e.position - _last_mouse
+		_last_mouse = e.position
+		if _dragging:
+			set_origin(origin - step / zoom)   # the map follows the hand
+		set_hover(screen_to_tile(e.position))
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
+		_dragging = e.pressed
+		_last_mouse = e.position
+		get_viewport().set_input_as_handled()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		match e.keycode:
+			KEY_1, KEY_KP_1:
+				set_zoom(1.0)
+			KEY_2, KEY_KP_2:
+				set_zoom(2.0)
+			KEY_3, KEY_KP_3:
+				set_zoom(3.0)
+			KEY_MINUS, KEY_KP_SUBTRACT:
+				set_zoom(zoom - 1.0)
+			KEY_EQUAL, KEY_KP_ADD:
+				set_zoom(zoom + 1.0)
+			KEY_LEFT:
+				set_origin(origin + Vector2(-PAN_STEP, 0))
+			KEY_RIGHT:
+				set_origin(origin + Vector2(PAN_STEP, 0))
+			KEY_UP:
+				set_origin(origin + Vector2(0, -PAN_STEP))
+			KEY_DOWN:
+				set_origin(origin + Vector2(0, PAN_STEP))
 
 
 # --- the grid from the doc ---------------------------------------------------
