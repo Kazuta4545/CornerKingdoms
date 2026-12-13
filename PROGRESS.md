@@ -7100,3 +7100,65 @@ change.
   anyone re-running the script gets them rewritten. Not committed as changed.
 - Commit `map editor: stage 3 screenshots (meadow before and after a lake and a rock line)`.
 - Next: step 7, the six suites and the boot smoke, one at a time.
+
+### Step 7: the six suites and the boot smoke (done)
+Same `APPDATA=ck-qa/appdata/mapedit3`, one Godot process at a time, each suite its
+own run and its own log (`ck-qa/appdata/mapedit3/s7/`). Every line: `SCRIPT ERROR` 0,
+rc 0, no `FAIL`:
+
+| suite | count |
+|---|---|
+| `test_map_editor_ui` | **267 passed, 0 failed** (104 at the stage 2 baseline) |
+| `test_map_doc` | **159 passed, 0 failed** (123 at the baseline) |
+| `test_maps` | **33 passed, 0 failed** (baseline, unchanged) |
+| `test_start_screen` | **151 passed, 0 failed** (baseline, unchanged) |
+| `test_menu` | **60 passed, 0 failed** (baseline, unchanged) |
+| `test_scene` | **38 passed, 0 failed** (baseline, unchanged) |
+
+Headless boot smoke `--headless --path . res://scenes/map_editor.tscn
+--quit-after 120`: **rc 0**, nothing printed but the engine banner, `SCRIPT ERROR`
+count 0. The full gate was **not** run (the orchestrator runs it).
+
+### Decisions
+- The palette's object types are one **HBox row** under the six tool buttons, not
+  a stacked second list. Reason (measured): the tool column already ends at y 202
+  in a 256-px window, so a stacked list put rock / crate / barrel / door at y 226,
+  257, 288, 319 — three of the four below the window and impossible to click, which
+  is three of the stage's own checks. Reported under Questions as a deviation.
+- The view never writes: a left press/release only emits `paint_requested` /
+  `place_requested`; the app calls MapDoc and then `view.refresh()`. So undo/redo
+  and painting take the same path and there is one writer.
+- The status line gained a `tool:` field (`tool: object crate` for Object) and
+  shows the last refusal. Stage 2 checks that look for `problems: N` and `tile x,y`
+  still read it.
+- Painting over a cave / object / Keep is allowed (the brief says so): the preview
+  turns gold and `problems()` then lists what the paint broke; the cave in water
+  check in `test_map_doc` and the UI suite both cover that it is not silently lost.
+
+### Questions for Jamie
+1. **The object type row is horizontal, not a stacked second row** (reason above,
+   and it is what makes the four type buttons clickable in the 256-px test window).
+   Say the word if you want it stacked in the tall real window; the suite would then
+   need a different way to reach the lower buttons.
+2. `glacier_teeth.json` has a tile in both the water and the obstacles: **(12,32)**
+   (checked over all four files; the other three have none). The game draws it as
+   rock and the editor now does the same, so nothing is broken — but the file is
+   inconsistent and you may want it cleaned in stage 6. I did not touch `data/maps/`.
+3. Re-running `tests/map_editor_shot.gd` also re-renders the two stage 2 PNGs (the
+   window now carries the palette and the `tool:` field). They are restored to the
+   committed bytes now, as the brief says they stay as they are; say if you would
+   rather they were re-shot with the palette.
+4. `docs/MAP_EDITOR_PLAN.md`'s stage table still shows stage 3 as open: it is not in
+   this brief's file list, so I left it for the orchestrator.
+
+### Not verified
+- The window was never used by hand: the evidence is the suite (synthetic
+  `push_input` events) and the four screenshots, not a real mouse or keyboard.
+- A drag that leaves the **right** edge is checked (tile 45 -> 60 clipped to
+  [45,30,3,2]); the left / top / bottom edges are not exercised.
+- Painting at 3x (1x and 2x are), the Object tool's own drag path (it places on the
+  press, and `cancel_drag()` drops a rect when the tool changes), undo history
+  beyond a handful of steps (HISTORY is still 60), and the 4K / scaled display the
+  stage 2 note already flagged.
+- The counts are from this worktree only; the full gate, the merge and any deploy
+  are the orchestrator's.
