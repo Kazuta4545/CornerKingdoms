@@ -7056,3 +7056,25 @@ change.
   nothing printed after the banner.
 - Commit `map editor: paint water, rock, caves, objects and the start (stage 3)`.
 - Next: step 5, the two mutation checks.
+
+### Step 5: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `editor_view.refresh()` made a no-op (`return` as its first
+  line). `test_map_editor_ui` -> **258 passed, 9 failed**:
+  `FAIL: the canvas grid equals the doc on every tile (6 wrong)`,
+  `FAIL: and the canvas follows (6 wrong)`,
+  `FAIL: the canvas follows redo too (10 wrong)`,
+  `FAIL: the canvas shows rock there (10 wrong)`,
+  `FAIL: and the canvas matches (14 wrong)`,
+  `FAIL: the canvas matches the doc after the erases (6 wrong)`,
+  `FAIL: and the canvas matches (12 wrong)`,
+  `FAIL: the marker layer was drawn again`,
+  `FAIL: and the whole grid still matches (2 wrong)`.
+- **Mutation 2**: `erase_rect`'s "nothing there" return disabled
+  (`if false and ...`), so it always opened an undo step. `test_map_doc` ->
+  **157 passed, 2 failed**: `FAIL: erasing empty land returns false`,
+  `FAIL: neither opened an undo step`.
+- Both restored; `git diff --stat` and `git status --short` print nothing (the
+  tree's `scripts/` is exactly the committed code). Green again:
+  `test_map_doc` **159 passed, 0 failed**, `test_map_editor_ui` **267 passed,
+  0 failed**, rc 0, no `SCRIPT ERROR`.
+- Next: step 6, the two stage 3 screenshots.
