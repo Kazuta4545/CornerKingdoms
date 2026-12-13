@@ -374,8 +374,12 @@ func set_cave(i: int, key: String, value) -> bool:
 		if not dungeon_ids().has(str(value)):
 			return false
 		_snap()
+		var was_name := str(c.get("dungeon_name", ""))
+		var was_default: String = dungeon_name(str(c.get("dungeon", "")))
 		c["dungeon"] = str(value)
-		if str(c.get("dungeon_name", "")) == "":
+		# The name follows the dungeon unless the player typed one: an empty
+		# name, or the old dungeon's own default name, becomes the new default.
+		if was_name == "" or was_name == was_default:
 			c["dungeon_name"] = dungeon_name(str(value))
 		return true
 	if key == "id":

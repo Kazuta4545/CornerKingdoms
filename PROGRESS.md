@@ -7865,3 +7865,44 @@ to the status line), a real write to `data/maps/maps.json`.
 Questions for Jamie (from Hermes, for stage 6, not blocking): a way back from the game to the
 editor? a "Remove from New game list"? the once-only confirm before saving over a shipped map?
 is Play on a map not on the list (a test play) fine?
+
+## Map editor stage 6: polish and proof (2026-12-13, Hermes/DeepSeek, branch `map-editor-6`)
+
+Plan: `docs/MAP_EDITOR_PLAN.md` stage 6 ("Polish + proof"); prompt
+`C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md`. Worktree
+`Projects for Deepseek/ck_mapedit6`, cut from `main` after stage 5 (`6797e60`). Goal: a
+resizable window with one `layout(size)`, the once-only save-over-a-shipped-map prompt, the
+discard prompt on New/Open, wrapped problem lines, the dungeon-name rule, undo depth proof,
+the shortcuts (Ctrl+S / Ctrl+Shift+S / Ctrl+N / Ctrl+O / F5), the inspector minimap, fresh
+screenshots and the plan's "Done when" end to end. The player's game does not change.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout (`--headless --path . --import`), rc 0.
+- Same tools as stage 5: `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`,
+  `APPDATA=ck-qa/appdata/mapedit6`, one suite at a time, each its own log there.
+- Baseline: `test_map_editor_ui` **520 passed, 0 failed**; `test_map_editor_play`
+  **52 passed, 0 failed**; `test_map_doc` **214 passed, 0 failed**. Every run rc 0,
+  `SCRIPT ERROR` 0.
+
+### Step 2: MapDoc, the dungeon name and 60 steps of history (done; seen red first)
+- `tests/test_map_doc.gd`: `test_dungeon_name_follows()` (the three dungeons have three
+  names; a new cave is hollow + its default name; changing hollow -> den moves a name that
+  was hollow's default to den's; one undo puts dungeon and name back exactly, one redo sets
+  both; a typed "My Vault" is kept through den -> pit and that is one undo step too; an
+  empty name follows; an unknown dungeon is refused with no undo step and no change; the
+  stack holds 5 steps, not 6) and `test_history_depth()` (`MapDoc.HISTORY` is 60; 60 edits
+  undo in order back to the exact opening `to_json()` text with nothing older; after 61
+  edits 60 undos succeed, the 61st returns false, and the text is exactly the state after
+  the first edit).
+- Red, seen: **rc 1**, `FAIL: the default name follows the dungeon (Hollow Crypt -> Hollow
+  Crypt)` and `FAIL: one redo sets both again` (the history checks were already green: the
+  60 steps are the code as it was). 296 passed, 2 failed, `SCRIPT ERROR` 0.
+- `scripts/map_editor/map_doc.gd`, `set_cave`'s `dungeon` branch only: keep the old name and
+  the old dungeon's default name before the change, then set `dungeon_name` to the new
+  default when the old name was empty or that default; a typed name is left alone. Still one
+  `_snap()`, one undo step.
+- Green: `test_map_doc` **298 passed, 0 failed**, rc 0, `SCRIPT ERROR` 0.
+- Commit `map editor: a cave's dungeon name follows its dungeon unless typed`.
+
+### Next
+- Step 3: the new UI checks and the end-to-end check, then steps 4-8.

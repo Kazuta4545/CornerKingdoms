@@ -38,6 +38,10 @@ func _initialize() -> void:
 	test_refusals()
 	print("--- files the game must not load ---")
 	test_bad_files()
+	print("--- a cave's dungeon name follows its dungeon ---")
+	test_dungeon_name_follows()
+	print("--- the history: %d steps, the next edit drops the oldest ---" % MapDoc.HISTORY)
+	test_history_depth()
 	finish("map doc tests")
 
 
@@ -456,6 +460,84 @@ func test_bad_files() -> void:
 	check(MapDoc.biome_ids().size() == 12, "the 12 biomes are offered (%d)" % MapDoc.biome_ids().size())
 	check(MapDoc.dungeon_ids() == ["hollow", "den", "pit"], "the 3 dungeon layouts (%s)" % str(MapDoc.dungeon_ids()))
 	check(MapDoc.object_ids().size() == 4, "the 4 map objects (%d)" % MapDoc.object_ids().size())
+
+
+# --- a cave's dungeon name follows its dungeon -------------------------------
+
+## Changing a cave's dungeon sets its dungeon_name to the new dungeon's default
+## name when the old name was empty or the old dungeon's own default; a name the
+## player typed is kept. One undo step either way.
+func test_dungeon_name_follows() -> void:
+	var hollow: String = MapDoc.dungeon_name("hollow")
+	var den: String = MapDoc.dungeon_name("den")
+	var pit: String = MapDoc.dungeon_name("pit")
+	check(hollow != den and den != pit and hollow != pit,
+		"the three dungeons have three different names (%s / %s / %s)" % [hollow, den, pit])
+	var b := MapDoc.blank("names_map", "Names Map")
+	var i := b.add_cave(Vector2i(8, 20))
+	check(b.caves()[i]["dungeon"] == "hollow" and str(b.caves()[i]["dungeon_name"]) == hollow,
+		"a new cave starts as hollow with its default name (%s)" % str(b.caves()[i]))
+	# The old name is the old dungeon's default: it follows.
+	var before := b.to_json()
+	check(b.set_cave(i, "dungeon", "den"), "the dungeon changes")
+	check(b.caves()[i]["dungeon"] == "den" and str(b.caves()[i]["dungeon_name"]) == den,
+		"the default name follows the dungeon (%s -> %s)" % [hollow, str(b.caves()[i]["dungeon_name"])])
+	check(b.can_undo() and b.undo() and b.to_json() == before,
+		"one undo puts the dungeon and its name back, exactly")
+	check(b.redo() and str(b.caves()[i]["dungeon_name"]) == den, "one redo sets both again")
+	# A typed name is the player's: it stays.
+	check(b.set_cave(i, "dungeon_name", "My Vault"), "a name is typed")
+	before = b.to_json()
+	check(b.set_cave(i, "dungeon", "pit"), "the dungeon changes again")
+	check(str(b.caves()[i]["dungeon_name"]) == "My Vault",
+		"the typed name is kept (%s)" % str(b.caves()[i]["dungeon_name"]))
+	check(b.can_undo() and b.undo() and b.to_json() == before,
+		"that is one undo step too, the name included")
+	# The name as it was when the dungeon was last defaulted: an empty name follows.
+	check(b.set_cave(i, "dungeon_name", ""), "the name goes empty")
+	check(b.set_cave(i, "dungeon", "hollow"), "the dungeon changes once more")
+	check(str(b.caves()[i]["dungeon_name"]) == hollow,
+		"an empty name follows the dungeon (%s)" % str(b.caves()[i]["dungeon_name"]))
+	# A refused dungeon changes neither the dungeon nor its name.
+	before = b.to_json()
+	check(not b.set_cave(i, "dungeon", "crypt"), "an unknown dungeon is refused")
+	check(b.to_json() == before, "and changed nothing, the name included")
+	var steps := 0
+	while b.undo():
+		steps += 1
+	check(steps == 5, "the refused one opened no undo step (%d steps)" % steps)
+
+
+# --- the history depth -------------------------------------------------------
+
+## HISTORY edits can all be undone, in order, back to the exact text the map
+## opened with; the next edit after that drops the oldest step.
+func test_history_depth() -> void:
+	check(MapDoc.HISTORY == 60, "the history holds 60 steps (%d)" % MapDoc.HISTORY)
+	var b := MapDoc.blank("history_map", "History Map")
+	var opening := b.to_json()
+	for n in MapDoc.HISTORY:
+		check(b.set_field("name", "Step %d" % (n + 1)), "edit %d is taken" % (n + 1))
+	var undone := 0
+	while b.undo():
+		undone += 1
+	check(undone == MapDoc.HISTORY, "all %d edits undo (%d)" % [MapDoc.HISTORY, undone])
+	check(b.to_json() == opening, "and the document is the text it opened with, exactly")
+	check(not b.can_undo(), "there is nothing older to take back")
+	# One edit too many: the oldest step falls off the front.
+	var c := MapDoc.blank("history_map", "History Map")
+	c.set_field("name", "Step 1")
+	var after_first := c.to_json()
+	for n in range(1, MapDoc.HISTORY + 1):
+		c.set_field("name", "Step %d" % (n + 1))
+	undone = 0
+	while c.undo():
+		undone += 1
+	check(undone == MapDoc.HISTORY, "the %dth edit leaves %d steps" % [MapDoc.HISTORY + 1, MapDoc.HISTORY])
+	check(not c.undo(), "the %dth undo returns false (the oldest step is gone)" % (MapDoc.HISTORY + 1))
+	check(c.to_json() != opening and c.name() == "Step 1",
+		"it stops at the second state, not the opening one (%s)" % c.name())
+	check(c.to_json() == after_first, "which is exactly the text after the first edit")
 
 
 # --- helpers ----------------------------------------------------------------
