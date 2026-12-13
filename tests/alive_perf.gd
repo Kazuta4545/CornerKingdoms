@@ -20,6 +20,10 @@ extends SceneTree
 ## --form=grey|frost|night (with --den=1): the wolf in that form (its spirit set on
 ## the line); --power=1 with it: the Frost Warden's watered Farm (its drops) or the
 ## Night Pelt's Dread (its motes) on for the whole run (wolf_fx.gd turned on).
+## --canvas=WxH (full screen stage 3): the real window exactly W x H pixels and the
+## game's canvas W x H at pixel size 1 (main.apply_canvas), so the GPU draws W x H
+## game px - the big canvas's frame time. The canvas is printed on the ALIVE_PERF
+## line; without the flag the probe is exactly as before.
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
@@ -43,6 +47,7 @@ var den := 0
 var trees := 0
 var form := ""
 var power := 0
+var canvas := Vector2i.ZERO
 
 
 func _initialize() -> void:
@@ -66,6 +71,9 @@ func _initialize() -> void:
 				"cam":
 					var xy: PackedStringArray = kv[1].split(",")
 					cam = Vector2i(int(xy[0]), int(xy[1]))
+				"canvas":
+					var wh: PackedStringArray = kv[1].split("x")
+					canvas = Vector2i(int(wh[0]), int(wh[1]))
 	if town > 0:
 		sites = 0   # finished buildings only: no construction
 	_run.call_deferred()
@@ -87,6 +95,13 @@ func _run() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	if canvas != Vector2i.ZERO:
+		# Full screen stage 3: the real window IS the canvas at pixel size 1, so the
+		# GPU draws W x H game px (the big canvas's frame time, not a scaled picture).
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+		DisplayServer.window_set_size(canvas)
+		main.apply_canvas(canvas)
+		await process_frame
 	main.caves.set_process(false)
 	main.raids.set_process(false)
 	var e: Economy = main.economy
@@ -181,7 +196,10 @@ func _run() -> void:
 			float(wf.dread_left), wf.watered.size(), str(wf.fx.busy() and WolfFxScript.on())])
 	if trees == 1:
 		print("ALIVE_PERF trees=%d" % (main.towns[0].trees.trees.size() if main.towns[0].trees else 0))
-	print("ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms])
+	var line := "ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms]
+	if canvas != Vector2i.ZERO:
+		line += " canvas=%dx%d" % [canvas.x, canvas.y]
+	print(line)
 	ConstructionScript.forced = -1
 	Village.forced = -1
 	TreesScript.forced = -1
