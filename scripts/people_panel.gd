@@ -64,6 +64,8 @@ var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row di
 var status: Label
 var arrival: Label                 ## "Next villager in 12 s" or why nobody comes
 var info: Label
+## The row under the stock bar (build's `top`): place() keeps it on every canvas.
+var _top := 0.0
 var close_button: Button
 var auto_button: Button            ## one fill now (AutoJobs.run)
 var latch_button: Button           ## the "Always" switch (AutoJobs.latch)
@@ -184,8 +186,15 @@ func build(p_main: Node, top: float) -> void:
 	info.add_theme_color_override("font_color", COL_DIM)
 	info.clip_text = true
 	v.add_child(info)
-	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+	_top = top
+	place(Vector2i(get_viewport_rect().size))
 	refresh()
+
+
+## Full screen stage 2: centred on the canvas's real width, its own size
+## unchanged, under the stock bar. 256 x 256 gives x 22, today's place.
+func place(canvas: Vector2i) -> void:
+	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
 func _jobs() -> Jobs:

@@ -68,6 +68,11 @@ const STRIP := 48             ## toolbar strip at the bottom of a desktop / land
 ## (scripts/day_night.gd LAYER = 1 and OVERLAY_LAYER = 2), never tinted.
 const UI_LAYER := 3
 
+## Full screen stage 2: the game's canvas changed (main.apply_canvas). Every UI
+## piece that places itself by number listens and re-places itself; the bars and
+## the pause menu / start screen are anchored to the viewport and follow alone.
+signal canvas_changed(size: Vector2i)
+
 var model: GridModel
 var catalog: BuildingCatalog
 var view: Node2D
@@ -132,6 +137,9 @@ var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tint
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
 var map_margin := STRIP
+## The game's canvas (main.apply_canvas): 256 x 256 - today's corner game - until
+## a landscape canvas is applied. `canvas_size()` reads it.
+var _canvas := Vector2i(WindowMode.BASE, WindowMode.BASE)
 var phone_view := Vector2i.ZERO       ## portrait plan's canvas (256 x N); ZERO = the viewport's size
 var deck_shield: Control              ## covers the deck in portrait: taps there never reach the map
 var phone_deck: Control                 ## phone_deck.gd: the portrait deck (hidden unless the layout is on)
@@ -250,6 +258,7 @@ func _ready() -> void:
 	for c in hud.blockers():
 		view.ui_blockers.append(c)
 	hud.set_phone(bool(phone_plan.get("on", false)))   # a phone that starts upright (phone_canvas ran before the HUD existed)
+	canvas_changed.connect(func(s: Vector2i): hud.place(s))   # full screen stage 2: flush with the canvas's right edge
 	phone_deck.refresh()
 	if phone_canvas != null:
 		phone_canvas.refresh()   # the deck is here now: the spike's coloured band is not needed
@@ -272,14 +281,17 @@ func _ready() -> void:
 	research_panel.build(research, economy, stock_label.get_combined_minimum_size().y + 2)
 	research_panel.start_pressed.connect(_on_research_start)
 	view.ui_blockers.append(research_panel)
+	canvas_changed.connect(func(s: Vector2i): research_panel.place(s))   # full screen stage 2: centred
 	den_panel = DenPanelScript.new()   # the Wolf Den's jobs (WOLF_CREATURE_PLAN.md section 10.6)
 	ui.add_child(den_panel)
 	den_panel.build(stock_label.get_combined_minimum_size().y + 2, sfx)
 	add_ui_blocker(den_panel)
+	canvas_changed.connect(func(s: Vector2i): den_panel.place(s))   # full screen stage 2: centred
 	if VillageScript.on():
 		village = VillageScript.new()
 		add_child(village)
 		village.setup(self)
+		canvas_changed.connect(func(s: Vector2i): village.people_panel.place(s))   # full screen stage 2: centred
 		hud_fade.add(village.quest_panel)          # top-left overlay
 		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
 	_on_soldiers_changed(0)
@@ -670,12 +682,20 @@ func apply_phone_layout(plan: Dictionary) -> void:
 ## (apply_phone_layout); nothing calls this yet (stage 4 adds the switch).
 func apply_canvas(canvas: Vector2i) -> void:
 	var c := Vector2i(maxi(canvas.x, WindowMode.BASE), maxi(canvas.y, WindowMode.BASE))
+	_canvas = c
 	get_window().content_scale_size = c
 	map_margin = STRIP
 	if camera == null:
 		return   # _ready has not built the camera yet: it starts from these values
 	camera.set_view(c, map_margin)
 	_place_deck_shield()
+	canvas_changed.emit(c)
+
+
+## The game's canvas in game pixels: what apply_canvas() set, or today's corner
+## game (256 x 256) when none was (anything a player can reach: stage 4).
+func canvas_size() -> Vector2i:
+	return _canvas
 
 
 ## The toolbar shows when the player wants it and the portrait deck is not there instead.

@@ -44,6 +44,7 @@ func setup(p_main: Node, p_village: Node, path := DEFAULT_PATH) -> void:
 	banner.add_child(label)
 	banner.visible = false
 	main.stock_label.get_parent().add_child(banner)
+	main.canvas_changed.connect(func(_s: Vector2i): refresh_banner())   # stage 2: centred on the real width
 
 
 static func word_count(text: String) -> int:

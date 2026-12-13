@@ -84,6 +84,7 @@ func setup(p_main: Node, p_town: RefCounted) -> void:
 	visible = false
 	_build_panel()
 	main.add_ui_blocker(panel)
+	main.canvas_changed.connect(func(_s: Vector2i): if panel.visible: _place_panel())   # stage 2
 
 
 func is_content() -> bool:
