@@ -43,10 +43,10 @@ forms" (one entry per step). Pushed to the branch and to `main`, and live.
   **served** file matched size and sha256. Headless Chromium: /play loads, a game starts and
   runs 30 s, 0 console errors (the wolf itself was not reached in the browser: it comes 3 min
   after a Keep).
-- **Waiting on Jamie:** does a camp whose last guard the wolf kills count as won (today
-  yes: reward and Camp Hall; overlaps settlements stage 5)? Is Hunt hunting raiders once
-  the camp is gone what he wants? Watering is a perk and Raise the power (a design call).
-  A Hunt from the start rarely wrecks anything: the camp falls before it has built.
+- **Jamie's answers (2026-12-13): all as built.** A camp whose last guard the wolf kills
+  counts as won (reward and Camp Hall, today's rule; settlements stage 5 builds on it); Hunt
+  hunts raiders once its camp is gone; watering is the Frost Warden's perk and Raise its
+  power; a Hunt from the start wrecking nothing (the camp falls before it builds) is fine.
 
 ## ALIVE pass (2026-12-12, Claude, cloud; branch `claude/corner-kingdoms-alive-0vt3jp`)
 

@@ -169,11 +169,16 @@ Woodcutter.
 
 ## 9. Questions for Jamie
 
-1. **Which look?** Three designs on one sheet (`screenshots/alive_s7_wolf_looks.png`,
-   sent again 2026-12-13). A is in the game until he picks. Open.
+1. **Which look?** Answered 2026-12-13 by the jobs-and-forms brief: **all three**, one per
+   form (A Grey Elder, C Frost Warden, B Night Pelt; section 10).
 2. **How is it summoned?** Answered 2026-12-13: **the wolf digs its own Den** (3 minutes
    after the Keep, no button).
 3. **How tough?** Answered 2026-12-13: **hide 0.4**.
+4. **Does a camp whose last guard the wolf kills count as won?** Answered 2026-12-13:
+   **yes**, today's rule (reward, Camp Hall); settlements stage 5 builds on it.
+5. **Hunt with no camp left hunts raiders (step 9); watering a perk, Raise the power; Hunt
+   from the start wrecks nothing (the camp falls before it builds)?** Answered 2026-12-13:
+   **all fine as built**.
 
 ## 10. Jobs, forms and powers (2026-12-13, Jamie's decisions; design before code)
 

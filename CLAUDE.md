@@ -69,9 +69,9 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
   .. +100 light). The three looks are the three forms: Grey Elder (A), Frost Warden (C:
   waters Farms, Raise finishes a site), Night Pelt (B: life steal, Dread). Every number is
   in `data/wolf.json`; `tests/wolf_sim.gd -- --job=` measures the pace. Save version 19.
-  Open for Jamie: does a camp whose last guard the wolf kills count as won (today: yes,
-  reward and Camp Hall; overlaps settlements stage 5); Hunt with no camp left also hunts
-  raiders within 28 tiles of the Den (added so Hunt is not out of work after 90 s).
+  Jamie OK'd it as built (2026-12-13): a camp whose last guard the wolf kills counts as
+  won (reward, Camp Hall); Hunt with no camp left hunts raiders within 28 tiles of the Den;
+  watering is a perk and Raise the power.
 - Test switches: `TreesScript.forced`, `Village.forced`, `WolfScript.forced`,
   `WolfFxScript.forced` (the forms' motes and drops) are -1 (the real rule: on only in the
   real game), 0 off, 1 on. Suites and sims run without trees,

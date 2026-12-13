@@ -6381,7 +6381,7 @@ section 10.
   tuned pushes, the pace), `CHECKPOINT.md`, `CLAUDE.md` "What is open".
 - Not verified: the wolf in the browser build (the smoke test does not place a Keep and wait
   3 min); any of it on a phone or on Jamie's GTX 1050 Ti; a whole played game with each job.
-- Open for Jamie: does a camp whose last guard the wolf kills count as won (today yes; overlaps
-  settlements stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a
-  perk and Raise the power (a design call). Hunt from the start wrecks nothing (the camp falls
-  before it builds).
+- Asked Jamie: does a camp whose last guard the wolf kills count as won (overlaps settlements
+  stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a perk and
+  Raise the power? Hunt from the start wrecks nothing (the camp falls before it builds).
+  **Jamie (2026-12-13): "yes this is all fine"**: all four stay as built; no change.
