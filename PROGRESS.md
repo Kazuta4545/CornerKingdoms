@@ -8555,3 +8555,30 @@ says, no drawing code changed. My own runs (one each, 900 frames, same scene): 2
 `tests/window_shot.gd.uid` uncommitted (Hermes saw them and left them alone): added in the review
 branch. Gate on review9: **101 suites, 8,155 passed, 0 failed**, 0 SCRIPT ERROR, rc 0. Test-only:
 no deploy.
+
+
+## Full screen stage 4: the switch (2026-12-13, Hermes/DeepSeek, branch `fullscreen-4`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 4): the player picks Corner / Window / Full screen (desktop)
+or Normal / Full screen (web) in Esc > Settings > Window, or presses F11, picks the pixel size,
+and comes back to the corner exactly as before. Saved in settings.cfg. Stages 1-3 built the rule
+(`WindowMode.plan`), `main.apply_canvas` / `canvas_changed` and the UI that follows.
+
+Done so far:
+
+- Step 1 (baseline, APPDATA `ck-qa/appdata/full4`, after one `--headless --import`, one suite at
+  a time): `test_window_mode` **44 passed, 0 failed**; `test_window_ui` **183/0**;
+  `test_window` **52/0**; `test_settings` **19/0**; `test_menu` **60/0**. rc 0, no SCRIPT ERROR.
+
+Next: step 2 - the settings keys (`mode`, `pixel`, `window_rect`) with their checks first.
+
+Decisions:
+- The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
+  row (the Reset button keeps `window_button` / `window_row`, so `test_window.gd`'s web check
+  "Window row hidden" still holds: on the web only the Reset part is hidden, the mode picker
+  shows Normal / Full screen). `test_window.gd` is not in this stage's file list, so its checks
+  may not move.
+
+Questions for Jamie: none yet.
+
+Not verified: a real full screen, the web build, a hand resize (all listed again at the end).
