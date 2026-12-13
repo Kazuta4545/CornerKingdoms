@@ -37,6 +37,7 @@ extends RefCounted
 ## key; without it the dig waits its full time).
 
 signal arrived
+signal form_changed(old: String, new: String)
 
 const DEFAULT_PATH := "res://data/wolf.json"
 
@@ -78,6 +79,8 @@ var falling_back := false      ## its job had nothing to do at the last pick: fr
 var hunt_camp := ""            ## the camp it hunts (camps.gd id; "" = none)
 var wrecked := 0               ## camp buildings it brought down (wolf_sim)
 var _recheck := 0.0            ## while falling back: seconds to the next look for its job's work
+var pushed := {}               ## push kind -> spirit it moved in all (wolf_sim; + light, - dark)
+var form_at := 0.0             ## army.time when it took its form
 var _self_ask := false         ## on_the_way() leaves its own load out (while it weighs a load)
 var _rng := RandomNumberGenerator.new()
 var _den := 0
@@ -206,9 +209,72 @@ func _camp(id: String) -> Dictionary:
 	return camps.get_camp(id) if camps != null and id != "" else {}
 
 
-## Spirit pushes (WOLF_CREATURE_PLAN.md 10.2): `amount` of action `kind`.
-func push(_kind: String, _amount: float) -> void:
-	pass
+## Spirit pushes (WOLF_CREATURE_PLAN.md 10.2): `amount` of action `kind` moves the
+## spirit by `spirit.push[kind]` each (light +, dark -), within +/- `spirit.max`.
+func push(kind: String, amount: float) -> void:
+	var k := float(cfg.get("spirit", {}).get("push", {}).get(kind, 0.0))
+	if k == 0.0 or amount <= 0.0:
+		return
+	pushed[kind] = float(pushed.get(kind, 0.0)) + k * amount
+	set_spirit(spirit + k * amount)
+
+
+## Set the spirit (clamped) and let the form follow it.
+func set_spirit(v: float) -> void:
+	var mx := float(cfg.get("spirit", {}).get("max", 100.0))
+	spirit = clampf(v, -mx, mx)
+	_update_form()
+
+
+## The form follows the spirit with a gap: it turns Frost Warden at `frost_at` and
+## leaves it at `frost_leave`; Night Pelt at `night_at`, leaving at `night_leave`.
+## From one form to the other it passes through grey.
+func _update_form() -> void:
+	var sp: Dictionary = cfg.get("spirit", {})
+	var next := form
+	if form == "frost" and spirit <= float(sp.get("frost_leave", 35.0)):
+		next = "grey"
+	elif form == "night" and spirit >= float(sp.get("night_leave", -35.0)):
+		next = "grey"
+	if next != form:
+		_set_form(next)
+	if form == "grey":
+		if spirit >= float(sp.get("frost_at", 60.0)):
+			_set_form("frost")
+		elif spirit <= float(sp.get("night_at", -60.0)):
+			_set_form("night")
+
+
+## Take form `f`: its sprite, a howl, a small dust puff and the news. Nothing flashes.
+func _set_form(f: String) -> void:
+	var old := form
+	form = f
+	form_at = army.time
+	var u := unit()
+	if not u.is_empty():
+		_apply_look(u)
+		_howl(u)
+		if town.impacts != null:
+			town.impacts.spawn("puff", u.pos + Vector2(0, 3))
+	var news := {"frost": "The wolf has grown into a Frost Warden.", "night": "The wolf has grown into a Night Pelt.",
+		"grey": "The wolf has faded back to a Grey Elder."}
+	town.notify(str(news.get(f, "")), 4.0)
+	form_changed.emit(old, f)
+
+
+## The unit's sprite for its form (army.sprite_of reads "look"; grey = its own).
+func _apply_look(u: Dictionary) -> void:
+	if form == "grey" or str(form_cfg().get("sprite", "")) == "":
+		u.erase("look")
+	else:
+		u.look = str(form_cfg().sprite)
+
+
+## army.damage: the wolf took `hp` HP from `t` (a foe it may hit).
+func on_dealt(_src: Dictionary, t: Dictionary, hp: int) -> void:
+	if hp <= 0 or not may_hit(t):
+		return
+	push("damage_per_hp", float(hp))
 
 
 func form_cfg(f := "") -> Dictionary:
@@ -294,6 +360,9 @@ func tick(delta: float) -> void:
 		_spawn(den)
 		return
 	var task := str(u.get("wtask", "idle"))
+	if task != "arrive" and task != "leave" and spirit != 0.0:   # the spirit drifts back toward 0
+		var drift := float(cfg.get("spirit", {}).get("drift_per_minute", 1.0)) / 60.0 * delta
+		set_spirit(signf(spirit) * maxf(0.0, absf(spirit) - drift))
 	if den == 0 and task != "leave":
 		_drop_fight(u)
 		_set_task(u, "leave")
@@ -368,6 +437,7 @@ func _spawn(den: int) -> void:
 	var u: Dictionary = army.spawn(KIND, start, {"wolf": true, "wtask": "arrive", "wt": TRAVEL_LIMIT * 2.0,
 		"carry": "", "carry_n": 0, "src": NONE, "sweep_cd": 0.0, "stomp_cd": 0.0})
 	u.face = 1 if home.x >= start.x else -1
+	_apply_look(u)   # it comes back in the form it had
 	_go(u, home)
 
 
@@ -612,8 +682,9 @@ func _foe_self_defence(u: Dictionary) -> Dictionary:
 	return {}
 
 
-## On the hunt: a guard that hit it lately, then a guard close by, then a raider
-## near it, then (once the camp's buildings are down) any guard on the camp's land.
+## On the hunt: a guard that hit it lately, then a guard close by (either one able
+## to act: a stunned guard does not draw it off its wrecking), then a raider near
+## it, then (once the camp's buildings are down) any guard on the camp's land.
 ## {} = no one: it wrecks a building or walks on (_try_hunt).
 func _foe_hunt(u: Dictionary, c: Dictionary) -> Dictionary:
 	var camps = town.camps
@@ -637,9 +708,10 @@ func _foe_hunt(u: Dictionary, c: Dictionary) -> Dictionary:
 				continue
 			if not cur.is_empty() and int(o.uid) == int(cur.uid):
 				return o
-			if int(o.uid) == hitter and hit_lately:
+			var acts := float(o.get("stun", 0.0)) <= 0.0
+			if acts and int(o.uid) == hitter and hit_lately:
 				p = 0
-			elif d <= 2.5 * TILE:
+			elif acts and d <= 2.5 * TILE:
 				p = 1
 			elif not any_building:
 				p = 3

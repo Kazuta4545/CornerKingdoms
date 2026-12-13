@@ -68,6 +68,7 @@ func _initialize() -> void:
 	_test_job_gather()
 	_test_job_fallback()
 	_test_job_hunt()
+	_test_spirit_and_forms()
 	m.queue_free()
 	await frames(2)
 	await _test_job_build()
@@ -830,6 +831,11 @@ func _test_job_hunt() -> void:
 	var last: Dictionary = gs[0] if not gs.is_empty() else {}
 	if not last.is_empty():
 		last.stun = 9999.0
+	var wu := w()   # (and the wolf's fight with it, if any, is over: it starts afresh)
+	wu.order = "idle"
+	wu.target = 0
+	wu.wtask = "idle"
+	wu.wt = 0.0
 	var wrecked := advance(150.0, func():
 		w().hp = w().max_hp   # (kept whole: this part checks the wrecking, not the retreat)
 		return int(wolf.wrecked) >= 2)
@@ -844,6 +850,8 @@ func _test_job_hunt() -> void:
 	check(int(s.get("last_hit_uid", 0)) != uid, "the Shieldman was never hit by it")
 	check(not swings.any(func(e): return e[0].has("wolf") and e[1].any(func(o): return o.side == "player")), "no swing of it touched a player unit")
 	check(not wolf.may_hit(guard), "a won camp is never hunted again")
+	check(float(wolf.pushed.get("wreck_per_hp", 0.0)) < 0.0 and float(wolf.pushed.get("kill", 0.0)) < 0.0 and float(wolf.spirit) < 0.0,
+		"the hunt pushed its spirit dark (%+.1f: wrecking %+.1f, kills %+.1f)" % [wolf.spirit, float(wolf.pushed.get("wreck_per_hp", 0.0)), float(wolf.pushed.get("kill", 0.0))])
 	advance(10.0)
 	check(wolf.active_job() == "free" and str(wolf.hunt_camp) == "", "no camp left: free will (%s)" % wolf.active_job())
 	m.army.remove_unit(s)
@@ -880,6 +888,12 @@ func _test_job_build() -> void:
 		if absf(float(before[r]) - res.get_amount(r) - float(cost[r])) > 0.01:
 			paid = false
 	check(paid, "the stock paid exactly the cost %s" % str(cost))
+	var units := 0
+	for r in cost:
+		units += int(cost[r])
+	var light := float(wolf.cfg.spirit.push.site_per_unit) * units
+	check(float(wolf.pushed.get("site_per_unit", 0.0)) >= light - 0.01 and float(wolf.pushed.get("build_per_second", 0.0)) > 0.0 and float(wolf.spirit) > 0.0,
+		"carrying and building pushed it light (%+.1f: loads %+.1f, work %+.1f)" % [wolf.spirit, float(wolf.pushed.get("site_per_unit", 0.0)), float(wolf.pushed.get("build_per_second", 0.0))])
 	# With a villager builder as well: nothing fetched twice.
 	con.set_wanted(1)
 	before = {"wood": res.get_amount("wood"), "stone": res.get_amount("stone"), "food": res.get_amount("food")}
@@ -903,6 +917,121 @@ func _test_job_build() -> void:
 	m.queue_free()
 	await frames(2)
 	ConstructionScript.forced = -1
+
+
+# --- 6c. the spirit and the forms ------------------------------------------------------
+
+func _test_spirit_and_forms() -> void:
+	print("spirit: hauling pushes it light, killing dark; forms past +/-60 leave at +/-35; a howl and a puff at the change")
+	var sp: Dictionary = wolf.cfg.get("spirit", {})
+	var forms: Dictionary = wolf.cfg.get("forms", {})
+	check(not sp.is_empty() and forms.has("grey") and forms.has("frost") and forms.has("night"), "the spirit and the three forms are in data/wolf.json")
+	var push: Dictionary = sp.get("push", {})
+	var u := _home()
+	wolf.set_job("gather")
+	wolf.set_spirit(0.0)
+	check(str(wolf.form) == "grey" and is_equal_approx(float(wolf.spirit), 0.0), "it starts a balanced Grey Elder")
+	# Hauling: light, by the units delivered.
+	m.economy.resources.stock["stone"] = 0.0
+	m.economy.resources.stock["wood"] = 5000.0
+	var d0 := int(wolf.delivered.get("stone", 0))
+	advance(90.0, func(): return int(wolf.delivered.get("stone", 0)) > d0)
+	var got := int(wolf.delivered.get("stone", 0)) - d0
+	var want := float(push.get("haul_per_unit", 0.0)) * got
+	check(got > 0 and float(wolf.spirit) > 0.0 and absf(float(wolf.spirit) - want) <= 1.6,
+		"a load of %d Stone: spirit %+.2f (%.2f a unit, drift aside: %+.2f)" % [got, wolf.spirit, float(push.get("haul_per_unit", 0.0)), want])
+	check(float(wolf.pushed.get("haul_per_unit", 0.0)) > 0.0, "tallied as hauling")
+	# Killing: dark, by the HP it took and the kill.
+	wolf.set_job("free")
+	clear_enemies()
+	u = put_wolf(DEN + Vector2i(-1, 2))
+	u.wtask = "idle"
+	wolf.set_spirit(0.0)
+	var orc: Dictionary = m.army.spawn("orc", DEN + Vector2i(-4, 2))
+	orc.stun = 9999.0
+	var ohp := int(orc.max_hp)
+	var dead := advance(30.0, func(): return not m.army.is_alive(orc.uid))
+	want = float(push.get("damage_per_hp", 0.0)) * ohp + float(push.get("kill", 0.0))
+	check(dead and float(wolf.spirit) < 0.0 and absf(float(wolf.spirit) - want) <= 0.6,
+		"an orc of %d HP bitten to death: spirit %+.2f (want %+.2f)" % [ohp, wolf.spirit, want])
+	check(float(wolf.pushed.get("kill", 0.0)) < 0.0 and float(wolf.pushed.get("damage_per_hp", 0.0)) < 0.0, "tallied as damage and a kill")
+	# The forms and the hysteresis.
+	for r in ["stone", "wood"]:
+		m.economy.resources.caps[r] = 100.0
+		m.economy.resources.stock[r] = 100.0   # a full store: nothing to haul in the checks below
+	u = _home()
+	var fa := float(sp.get("frost_at", 60.0))
+	var fl := float(sp.get("frost_leave", 35.0))
+	var na := float(sp.get("night_at", -60.0))
+	var nl := float(sp.get("night_leave", -35.0))
+	var changes: Array = []
+	wolf.form_changed.connect(func(a, b): changes.append([a, b]))
+	m.sfx.clear_log()
+	var puffs0 := _puffs()
+	wolf.set_spirit(fa - 0.1)
+	check(str(wolf.form) == "grey" and wolf.lean_text() == "leans light", "%.1f: still the Grey Elder, leaning light" % (fa - 0.1))
+	w().flash = 0   # (a hit's flash from an earlier section: the suite does not run _process)
+	wolf.set_spirit(fa)
+	check(str(wolf.form) == "frost" and str(w().get("look", "")) == str(forms.frost.sprite), "%.0f: the Frost Warden (%s)" % [fa, w().get("look", "")])
+	check(changes.size() == 1 and changes[0] == ["grey", "frost"], "form_changed once (%s)" % str(changes))
+	check(m.sfx.count("howl") == 1 and _puffs() == puffs0 + 1, "with a howl and a dust puff (%d, %d)" % [m.sfx.count("howl"), _puffs() - puffs0])
+	check(m.toolbar._status.text.contains("Frost Warden"), "and the news: '%s'" % m.toolbar._status.text)
+	check(int(w().get("flash", 0)) == 0 and float(w().get("rank_flash", 0.0)) == 0.0, "nothing flashes (flash %s, rank_flash %s)" % [w().get("flash", 0), w().get("rank_flash", 0.0)])
+	for f in 4:
+		for tail in ["", "_w"]:
+			var path := "res://assets/sprites/units/%s_%d%s.png" % [str(forms.frost.sprite), f, tail]
+			check(ResourceLoader.exists(path), "the Frost Warden frame %s" % path.get_file())
+			path = "res://assets/sprites/units/%s_%d%s.png" % [str(forms.night.sprite), f, tail]
+			check(ResourceLoader.exists(path), "the Night Pelt frame %s" % path.get_file())
+	check(m.army.sprite_of(w()) == str(forms.frost.sprite), "the army draws it with its form's sprite (%s)" % m.army.sprite_of(w()))
+	m.den_panel.open(wolf, m.model.building_at(DEN))
+	m.den_panel.refresh()
+	check(m.den_panel.form_text() == "Frost Warden" and m.den_panel.lean_text() == "light", "the Den's panel: Frost Warden, light (%s, %s)" % [m.den_panel.form_text(), m.den_panel.lean_text()])
+	wolf.set_spirit(fl + 5.0)
+	check(str(wolf.form) == "frost" and wolf.lean_text() == "fading to grey", "%.0f: still the Frost Warden, fading to grey" % (fl + 5.0))
+	wolf.set_spirit(fl + 0.1)
+	check(str(wolf.form) == "frost", "%.1f: still the Frost Warden" % (fl + 0.1))
+	wolf.set_spirit(fl)
+	check(str(wolf.form) == "grey" and not w().has("look") and m.army.sprite_of(w()) == "wolf", "%.0f: back to the Grey Elder (its own sprite)" % fl)
+	check(m.sfx.count("howl") == 2 and changes.size() == 2, "with a howl again")
+	wolf.set_spirit(na + 0.1)
+	check(str(wolf.form) == "grey" and wolf.lean_text() == "leans dark", "%.1f: the Grey Elder, leaning dark" % (na + 0.1))
+	wolf.set_spirit(na)
+	check(str(wolf.form) == "night" and str(w().get("look", "")) == str(forms.night.sprite), "%.0f: the Night Pelt (%s)" % [na, w().get("look", "")])
+	m.den_panel.refresh()
+	check(m.den_panel.form_text() == "Night Pelt" and m.den_panel.lean_text() == "dark", "the panel: Night Pelt, dark")
+	wolf.set_spirit(nl - 0.1)
+	check(str(wolf.form) == "night", "%.1f: still the Night Pelt" % (nl - 0.1))
+	wolf.set_spirit(nl)
+	check(str(wolf.form) == "grey", "%.0f: back to grey" % nl)
+	wolf.set_spirit(fa + 10.0)
+	wolf.set_spirit(na - 10.0)
+	check(str(wolf.form) == "night" and changes.back() == ["grey", "night"], "from light straight to dark: by way of grey (%s)" % str(changes.slice(-2)))
+	wolf.set_spirit(1000.0)
+	check(is_equal_approx(float(wolf.spirit), float(sp.get("max", 100.0))) and str(wolf.form) == "frost", "the spirit stops at +%.0f" % float(sp.get("max", 100.0)))
+	m.den_panel.close()
+	# Drift: toward 0 while the wolf is about, never past it.
+	u = _home()
+	for start in [20.0, -20.0, 0.5]:
+		wolf.set_spirit(start)
+		advance(60.0)
+		var to := signf(start) * maxf(0.0, absf(start) - float(sp.get("drift_per_minute", 1.0)))
+		check(absf(float(wolf.spirit) - to) < 0.05, "a minute of nothing: %+.1f -> %+.2f (want %+.2f)" % [start, wolf.spirit, to])
+	# The form outlives a death.
+	wolf.set_spirit(fa + 5.0)
+	m.army.damage(w(), 9999)
+	wolf.respawn_left = 0.1
+	advance(1.0)
+	check(not w().is_empty() and str(w().get("look", "")) == str(forms.frost.sprite), "killed as a Frost Warden, it comes back as one")
+	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+	wolf.set_spirit(0.0)
+	for r in ["stone", "wood"]:
+		m.economy.resources.caps.erase(r)
+		m.economy.resources.stock[r] = 5000.0
+
+
+func _puffs() -> int:
+	return m.town.impacts.effects.filter(func(e): return str(e.get("name", "")) == "puff").size()
 
 
 # --- 7. saving -----------------------------------------------------------------------

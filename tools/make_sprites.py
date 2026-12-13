@@ -4252,9 +4252,16 @@ def _wolf_den() -> Canvas:
     return cv
 
 
+# The forms the wolf grows into (WOLF_CREATURE_PLAN.md section 10): the light
+# Frost Warden is look C, the black Night Pelt look B; the Grey Elder is WOLF_LOOK.
+WOLF_FORMS = {"wolf_frost": "C", "wolf_night": "B"}
+
+
 def make_wolf():
     files = [wolf_frame(WOLF_LOOK, f).save(f"units/wolf_{f}.png") for f in range(4)]
-    files += flash_frames([("wolf", 4)])
+    for name, look in WOLF_FORMS.items():
+        files += [wolf_frame(look, f).save(f"units/{name}_{f}.png") for f in range(4)]
+    files += flash_frames([("wolf", 4)] + [(name, 4) for name in WOLF_FORMS])
     files.append(_wolf_den().save("buildings/wolf_den.png"))
     files += make_building_flash(["wolf_den"])   # (no toolbar icon: the Den has no build button)
     return files

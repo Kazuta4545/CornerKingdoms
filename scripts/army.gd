@@ -1329,6 +1329,8 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 		amount = maxi(1, roundi(amount * hide))   # a thick hide (the wolf): HP stays a small whole number
 	var before := int(t.hp)
 	t.hp = maxi(0, before - amount)
+	if before > t.hp and wolf_brain != null and src.has("wolf"):
+		wolf_brain.on_dealt(src, t, before - int(t.hp))   # the wolf's spirit (and its life steal)
 	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
 	# kill can share the XP out by it. A camp guard counts from the FIRST hit:
 	# this same call makes a neutral camp hostile a few lines down.
@@ -2810,6 +2812,12 @@ static func _bar_shown(u: Dictionary) -> bool:
 	return not u.get("static", false) or u.hp < u.max_hp
 
 
+## The sprite set a unit is drawn with: its own "look" (the wolf's form, wolf.gd),
+## else its kind's.
+func sprite_of(u: Dictionary) -> String:
+	return str(u.get("look", def_of(u).get("sprite", u.kind)))
+
+
 func _draw() -> void:
 	var sorted := units.duplicate()
 	sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
@@ -2821,7 +2829,7 @@ func _draw() -> void:
 	for u in sorted:
 		if u.get("static", false):
 			continue
-		var st := Tex.tex(UNIT_DIR + "%s_0.png" % str(def_of(u).get("sprite", u.kind)))
+		var st := Tex.tex(UNIT_DIR + "%s_0.png" % sprite_of(u))
 		if st:
 			var sp: Vector2 = elevated_pos(u).round() + kick_offset(u)
 			var sfoot := 1 if u.get("elevated", false) else 5
@@ -2834,7 +2842,7 @@ func _draw() -> void:
 			var m := Tex.tex(FX_DIR + ("select.png" if u.selected else "target.png"))
 			if m:
 				draw_texture(m, p + Vector2(-6, 2))
-		var sprite := str(def_of(u).get("sprite", u.kind))
+		var sprite := sprite_of(u)
 		var f := (int(u.walked / 4.0) % 2) if is_moving(u) else 0
 		if u.cooldown > float(def_of(u).get("cooldown", 1.0)) - 0.25:
 			f = 2   # attack pose for a moment after each hit
