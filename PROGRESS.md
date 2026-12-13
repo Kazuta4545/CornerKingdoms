@@ -6347,4 +6347,41 @@ section 10.
   | Ashfall Caldera | **10.0** (331 W + 311 S; 3 kills) | **8.8** (446 units, 23 sites, 2 Raises) | **16.6** (33 kills, 1 camp, 6 Dreads) |
 
 - `test_wolf_unit` 338/0.
-- Next: step 10, frame time (alive_perf per form and power), the full gate, push, export, deploy.
+
+### Step 10: frame time, gate, push, deploy (done)
+- `tests/alive_perf.gd -- --den=1 --trees=1 [--form=grey|frost|night --power=1]`, xvfb on
+  software GL, interleaved runs; "before" is a worktree at `37eec86` (game `2dff979`):
+
+  | Run | ms per frame | vs before |
+  |---|---|---|
+  | before (6 runs) | 5.283, 4.777, 5.087, 5.231, 5.128, 4.946: mean **5.075** | |
+  | grey (6 runs) | 5.516, 5.051, 5.114, 5.070, 5.046, 4.997: mean **5.132** | +0.06 |
+  | Frost Warden, a watered Farm (its drops) (3) | 5.412, 5.137, 5.112: mean **5.220** | +0.15 |
+  | Night Pelt, Dread on (its motes) (3) | 5.218, 5.075, 4.931: mean **5.075** | +0.00 |
+
+  Run-to-run noise is about +/-0.3 ms; every mean is within +0.2.
+- Gate on `28fbe69`: **97 suites, 6,938 passed, 0 failed**, every rc 0, no `SCRIPT ERROR`
+  (sequential, own `XDG_DATA_HOME` each). `main` fast-forwarded `37eec86` -> `28fbe69`.
+- Export `--export-pack "Web"`: **1,729,728 B**, sha256 `d3e84d1b00887f959cf226c8d5ac7917
+  4451e2654801f5e3973c4e29e9c6019e` (two exports, the same bytes). Site `2151934` on `main`
+  and the branch; Vercel served it after about 2 min, and the **served** file matched size
+  and sha256. Headless Chromium on /play: the game loads, "Start game" opens Meadow, 30 s
+  of play, 0 console errors, the pck 200.
+
+### Step 11: shots and docs (done)
+- `tests/den_shot.gd --part=panel|forms|powers` (xvfb): `screenshots/wolf_jobs_panel(_phone)`
+  (Gather marked, "Fetching Wood", leans light; the phone bar one page), `wolf_jobs_forms` (the
+  three forms by the Den), `wolf_jobs_raise`, `wolf_jobs_water`, `wolf_jobs_dread`, each with a
+  3x copy; `wolf_forms_sheet_6x.png` (the art beside a Shieldman). Two fixture fixes seen in the
+  first takes: the Dread shot froze a bite's hit flash and the form change's puff (it now warms
+  Dread up on the town's clock only), and the panel shot caught the wolf before its first
+  decision (the store was over its cap, so Gather had fallen back: the shot now leaves room).
+  Sent to Jamie.
+- Docs: this section, `WOLF_CREATURE_PLAN.md` section 10 (Hunt's raiders, `defend_reach`, the
+  tuned pushes, the pace), `CHECKPOINT.md`, `CLAUDE.md` "What is open".
+- Not verified: the wolf in the browser build (the smoke test does not place a Keep and wait
+  3 min); any of it on a phone or on Jamie's GTX 1050 Ti; a whole played game with each job.
+- Open for Jamie: does a camp whose last guard the wolf kills count as won (today yes; overlaps
+  settlements stage 5)? Is Hunt hunting raiders once its camp is gone what he wants? Watering a
+  perk and Raise the power (a design call). Hunt from the start wrecks nothing (the camp falls
+  before it builds).

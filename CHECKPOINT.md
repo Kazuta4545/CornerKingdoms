@@ -1,6 +1,52 @@
-# CHECKPOINT — Corner Kingdoms, 2026-12-12 (Claude, cloud; the sections after "ALIVE pass" are from 2026-12-09 to 12-12)
+# CHECKPOINT — Corner Kingdoms, 2026-12-13 (Claude, cloud; the sections after "Wolf jobs and forms" are from 2026-12-09 to 12-13)
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
+
+## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
+
+Jamie's brief: the great wolf takes jobs from its Den and grows into what it is used for.
+Design: `WOLF_CREATURE_PLAN.md` section 10; history and numbers: PROGRESS "Wolf jobs and
+forms" (one entry per step). Pushed to the branch and to `main`, and live.
+
+- **Jobs.** Tap the Den (desktop and phone): Free (default, today's will), Gather (hauls
+  only), Help build (carries materials from the store to sites within 30 tiles of the Den
+  and builds there), Hunt (the nearest unwon camp: hostile, guards fought, buildings
+  wrecked; with no camp left, raiders within 28 tiles of the Den). Nothing to do: free
+  will, and back to the job when work appears. The panel shows the four jobs (the chosen
+  one gold), the form, which way it leans and what it is doing. No toolbar button: the
+  phone bar is still one page.
+- **Who it may hit** (`wolf.gd may_hit`): enemies always; a camp's guards and buildings
+  only on Hunt, only that camp, only while it is not won; never the player's side.
+  camps.gd counts the wolf as an intruder only for the camp it hunts.
+- **Spirit** -100 (dark) .. +100 (light), drift 1/min toward 0. Light: hauling, carrying to
+  sites, building, watering, Raise. Dark: damage to foes, kills, wrecking. Frost Warden at
+  +60 (leaves at +35), Night Pelt at -60 (leaves at -35). The change: a howl and a dust
+  puff, nothing flashes. Looks: Grey Elder = A, Frost Warden = C (`wolf_frost_*`), Night
+  Pelt = B (`wolf_night_*`), from `tools/make_sprites.py`.
+- **Forms.** Frost Warden: loads, work and building +25%; waters a Farm near the Den after
+  a haul (+25% for 90 s); **Raise** finishes the site it builds in one go, paying what is
+  missing (every 150 s). Night Pelt: bite +25%, life steal 25%; **Dread**: with 2+ foes
+  within 2.5 tiles, 2 damage to each every 1 s for 6 s (every 30 s). Numbers in
+  `data/wolf.json`.
+- **Save version 19** (job, spirit, form, timers, watered Farms). A version 18 save loads
+  a Grey Elder, spirit 0, job Free.
+- **Pace** (`tests/wolf_sim.gd -- --map= --job=`; minutes after the wolf comes at 3:08):
+  Gather 9.7-11.9, Help build 8.8-11.5, Hunt 13.0-16.6, on all three maps; no hit on the
+  player's buildings in any run.
+- **Frame time** (`alive_perf --den=1 --trees=1`, xvfb, software GL): before 5.075 ms
+  (6 runs); grey 5.132 (+0.06); Frost Warden watering 5.220 (+0.15, 3 runs); Night Pelt
+  Dread 5.075 (+0.00, 3 runs).
+- **Gate** on `28fbe69`: **97 suites, 6,938 passed, 0 failed**, every rc 0, no `SCRIPT ERROR`
+  (`test_wolf_unit` 338/0; `test_army_group_route` 23/0 this time).
+- **Live web build** (2026-12-13): game `28fbe69` (`main`), pck **1,729,728 B**, sha256
+  `d3e84d1b00887f959cf226c8d5ac79174451e2654801f5e3973c4e29e9c6019e`, site `2151934`; the
+  **served** file matched size and sha256. Headless Chromium: /play loads, a game starts and
+  runs 30 s, 0 console errors (the wolf itself was not reached in the browser: it comes 3 min
+  after a Keep).
+- **Waiting on Jamie:** does a camp whose last guard the wolf kills count as won (today
+  yes: reward and Camp Hall; overlaps settlements stage 5)? Is Hunt hunting raiders once
+  the camp is gone what he wants? Watering is a perk and Raise the power (a design call).
+  A Hunt from the start rarely wrecks anything: the camp falls before it has built.
 
 ## ALIVE pass (2026-12-12, Claude, cloud; branch `claude/corner-kingdoms-alive-0vt3jp`)
 
@@ -11,7 +57,7 @@ section ("ALIVE stage N"). Stages 0-7 are done, pushed to `main` and the branch,
 - The last game commit on `main` is `2dff979` (Jamie's answers; the docs commits after it
   change no game file). Stage 7 ended at `df06e74` (gate 97 / 6,733 / 1: the wall-clock check
   in `test_army_group_route`, the same timing as on stage 6).
-- Live web build (2026-12-13, Jamie's answers): game `2dff979`, pck **1,684,416 B**, sha256
+- Web build after the ALIVE pass (2026-12-13, Jamie's answers; replaced by the wolf jobs build above): game `2dff979`, pck **1,684,416 B**, sha256
   `58121b5dd741bfe03154e326360c8b5f3111bf4d732659467028972fdce443d4`, site `049262e`; the
   **served** file matched size and sha256. Gate on `2dff979`: **97 suites, 6,737 passed,
   0 failed**, no `SCRIPT ERROR`.
