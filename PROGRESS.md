@@ -7973,3 +7973,14 @@ screenshots and the plan's "Done when" end to end. The player's game does not ch
   Ctrl+N runs on a saved document (the F5 "save first" case moved after it, leaving the
   document dirty on purpose for the focused-field check).
 - Commit `map editor: resizable window, save and discard prompts, shortcuts, minimap (stage 6)`.
+
+### Step 5: the end-to-end check green (done)
+- `test_map_editor_play` **93 passed, 0 failed** (52 + 41), rc 0, `SCRIPT ERROR` 0, with
+  sections j and k above; `data/maps/` md5-untouched (the suite's own snapshot).
+- Fixture note on section k: **the three played maps** (meadow, glacier_teeth,
+  ashfall_caldera) round-trip **byte for byte**; `greycrag_pass` does not and cannot — it is
+  a hand-laid-out fixture file (its caves and objects each sit on one line, 1035 bytes) and
+  the editor's writer re-formats it to 1765 bytes with the same values in the same key order,
+  which is what the check asserts for it. Changing either file was out of bounds for this
+  stage, so this is under Questions for Jamie.
+- Commit `map editor: the plan's Done when, end to end`.
