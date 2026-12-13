@@ -65,6 +65,9 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   player yet. One visible change in today's game: a dungeon (384 x 320 px) at the 0.5 zoom is
   now centred instead of pinned top-left. Gate: **100 suites, 7,972 passed, 0 failed**
   (`ck-qa/logs/orch-1213-review7`). Next: full screen stage 2 (the UI follows the canvas).
+- **Live build** (2026-12-13): game `f4570b0`, `index.pck` **1,790,276 B**, sha256
+  `1b3f922da39a7fe8502996c5962ec09e2e72f42dc301d119ff20cff169b0a780`, site `fd3e051`; the
+  **served** file matched size and sha256. Not played in a browser.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 

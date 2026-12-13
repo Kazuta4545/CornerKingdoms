@@ -8268,3 +8268,10 @@ a **dungeon** is 24 x 20 tiles = 384 x 320 px, so at 0.5x in today's corner game
 applies: a zoomed-out dungeon sits in the middle instead of the top-left. Kept (better, and the
 0.5x dungeon click in `test_camera_zoom` still passes); deployed so the live game matches `main`.
 Gate on `4814452`: **100 suites, 7,972 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
+
+### Deploy: full screen stage 1 (2026-12-13, Claude local)
+
+Exported from `f4570b0` (rc 0, no errors): `index.pck` **1,790,276 B**, sha256
+`1b3f922da39a7fe8502996c5962ec09e2e72f42dc301d119ff20cff169b0a780` (+36 KB since `d67dd4d`: the map
+editor's scripts; no art). Site `fd3e051`; the **served** file matched size and sha256 on the second
+poll, served index.html says 1790276. Not played in a browser.
