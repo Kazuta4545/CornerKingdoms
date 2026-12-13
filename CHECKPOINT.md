@@ -34,8 +34,8 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
 - **A slower opening** (Jamie: "Slow the opening"): `data/impress.json` Noticed `at` 45 -> 48.
   `impress_sim` first level 6:36 (was 4:54; window 5:00-8:00); `map_sim` (3 maps),
   `balance_sim` and `--village` pass: **every pacing sim is green on the 48 x 64 maps.**
-- Open for Jamie: whether a captured camp piece should refund half its cost (it does, like
-  any building).
+- Captured camp pieces keep the normal half refund (Jamie, 2026-12-13). No question for
+  Jamie is open from this run.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 

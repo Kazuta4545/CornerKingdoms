@@ -6818,9 +6818,9 @@ updated after every step. Work happens in worktree `ck_orch` (branch `orch-1213`
    first army goes to the leftmost cave". `map_sim` and both `balance_sim` runs pass.
 4. ~~`impress_sim` at 4:54: leave it or slow the opening?~~ **"Slow the opening"** (Jamie):
    Noticed 45 -> 48, first level 6:36; see "Pacing: a slower opening".
-3. Settlements stage 5 (decided by me, tell me if not): a won camp's walls and supply become
-   ordinary player buildings, so demolishing one refunds half its cost like any building
-   (`refund_fraction` 0.5). OK, or should captured pieces refund nothing?
+3. ~~Settlements stage 5: should captured camp pieces refund half or nothing?~~ **"Keep half
+   refund"** (Jamie, 2026-12-13): a won camp's pieces stay ordinary player buildings with the
+   normal `refund_fraction` 0.5. No change.
 
 ### Step 2: how each worker is launched (found on this PC)
 
