@@ -32,6 +32,11 @@ func _initialize() -> void:
 	await _test_save_won()
 	main.free()
 	await _test_save_hostile_and_upgrade()
+	main = null
+	await _test_handover_win()
+	await _test_handover_wolf()
+	await _test_handover_overrun()
+	await _test_handover_old_states()
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_achievements.json"))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -236,6 +241,267 @@ func _test_win() -> void:
 	main.village.achievements.check()
 	check(main.village.achievements.is_unlocked("open_hand"), "Open Hand achievement")
 	check(not main.economy.check_remove(c.origin).is_empty(), "the Camp Hall can't be demolished")
+
+
+# --- Stage 5 (docs/SETTLEMENTS_PLAN.md): a won camp hands over the base it built ----
+
+const HANDOVER_SAVE := "user://test_camps_handover.json"
+
+
+## A fresh village game on Meadow, stepped by hand: no cave, raid or dungeon
+## clock and no town tick, so a camp grows only when a check says so.
+func fresh_map() -> Node:
+	MapCatalog.pending_new = "meadow"
+	var m: Node = await new_main()
+	m.set_process(false)
+	m.army.animate = false
+	m.caves.set_process(false)
+	m.dungeons.set_process(false)
+	m.raids.set_process(false)
+	return m
+
+
+## Grow camp `c` to `n` pieces on its own clock (real data/bots.json).
+func grow_camp(c: Dictionary, n: int) -> void:
+	var every: float = Bots.build_every()
+	var guard := 0
+	while c.get("built", []).size() < n and guard < 3 * n + 10:
+		camps().tick(every + 1.0)
+		guard += 1
+
+
+## Kill every guard of `c` with a player soldier; the last one with `last_src`
+## instead when that is not empty (the wolf, an enemy raider).
+func kill_guards(c: Dictionary, last_src: Dictionary) -> void:
+	var gs: Array = camps().guards(c).duplicate()
+	var s := soldier_at(Vector2i(c.center + Vector2(camps().ring() + 6, 0)))
+	for i in gs.size():
+		var src: Dictionary = last_src if (i == gs.size() - 1 and not last_src.is_empty()) else s
+		main.army.damage(gs[i], 99999, src)
+
+
+## Pieces of `c`: {cell: building id} as they stood before the win.
+func piece_ids(pieces: Array) -> Dictionary:
+	var out := {}
+	for p in pieces:
+		out[Vector2i(p.get("cell", Vector2i.ZERO))] = main.model.building_at(Vector2i(p.get("cell", Vector2i.ZERO)))
+	return out
+
+
+## The same piece, same type, at the same cell.
+func same_piece(p: Dictionary, ids: Dictionary) -> bool:
+	var cell := Vector2i(p.get("cell", Vector2i.ZERO))
+	var id: int = main.model.building_at(cell)
+	return id != GridModel.NO_BUILDING and id == int(ids.get(cell, GridModel.NO_BUILDING)) \
+		and str(main.model.get_building(id).get("type", "")) == str(p.get("type", ""))
+
+
+## How many of `pieces` nobody claims as a camp's any more.
+func unclaimed(pieces: Array) -> int:
+	var n := 0
+	for p in pieces:
+		var cell := Vector2i(p.get("cell", Vector2i.ZERO))
+		if not camps().wall_at(cell) and camps().camp_of_cell(cell).is_empty():
+			n += 1
+	return n
+
+
+## How many of `pieces` the player may demolish.
+func removable(pieces: Array) -> int:
+	var n := 0
+	for p in pieces:
+		if main.economy.check_remove(Vector2i(p.get("cell", Vector2i.ZERO))) == "":
+			n += 1
+	return n
+
+
+## (a) and (d): a camp grown to walls and supply, its guards killed by player
+## soldiers. Every piece stays put and becomes the player's: no camp claims it,
+## it can be demolished with the normal refund, and it keeps its HP. Then the
+## same through a save and a load.
+func _test_handover_win() -> void:
+	main = await fresh_map()
+	var c := first()
+	grow_camp(c, 7)
+	var pieces: Array = c.get("built", []).duplicate(true)
+	var types: Array = pieces.map(func(p): return str(p.get("type", "")))
+	check(pieces.size() >= 4 and types.has("wall") and types.any(func(t): return t != "wall"),
+		"the camp has a base to hand over (%d pieces: %s)" % [pieces.size(), str(types)])
+	var ids := piece_ids(pieces)
+	check(ids.values().all(func(id): return id != GridModel.NO_BUILDING), "every piece stands on the map")
+	# Before the win they are the camp's, not the player's.
+	check(camps().wall_at(Vector2i(pieces[0].cell)) and not camps().camp_of_cell(Vector2i(pieces[0].cell)).is_empty(),
+		"a living camp's piece is its own (wall_at true, camp_of_cell %s)" % str(camps().camp_of_cell(Vector2i(pieces[0].cell)).get("id", "")))
+	kill_guards(c, {})
+	check(c.won, "all guards dead: the camp is won")
+	var kept := 0
+	for p in pieces:
+		if same_piece(p, ids):
+			kept += 1
+	check(kept == pieces.size(), "every piece stays at its cell, same type (%d of %d)" % [kept, pieces.size()])
+	check(unclaimed(pieces) == pieces.size(), "the won base is the player's: no camp claims it (%d of %d)" % [unclaimed(pieces), pieces.size()])
+	check(removable(pieces) == pieces.size(), "the player may demolish every piece (%d of %d)" % [removable(pieces), pieces.size()])
+	var hp := 0
+	for p in pieces:
+		if main.building_hp.has_hp(int(ids[Vector2i(p.cell)])):
+			hp += 1
+	check(hp == pieces.size(), "every piece keeps its HP (%d of %d)" % [hp, pieces.size()])
+	# (d) saved and loaded: back at its cells, same types, still the player's.
+	check(SaveGame.write(HANDOVER_SAVE, main.collect_state(), 1.0) == "", "a won camp with its base saves")
+	var r: Dictionary = SaveGame.read(HANDOVER_SAVE)
+	check(r.ok, "and reads back")
+	var keep_main := main
+	main = await fresh_map()
+	main.apply_save(r.state)
+	await frames(1)
+	var c2: Dictionary = main.town.camps.get_camp(str(c.id))
+	check(c2.won and c2.get("built", []).size() == pieces.size(),
+		"the won camp is back with its %d pieces (%d)" % [pieces.size(), c2.get("built", []).size()])
+	var back := 0
+	for p in pieces:
+		if same_piece(p, ids):
+			back += 1
+	check(back == pieces.size(), "each piece is back at its cell, same type (%d of %d)" % [back, pieces.size()])
+	check(unclaimed(pieces) == pieces.size() and removable(pieces) == pieces.size(),
+		"and still the player's: none claimed (%d), all removable (%d)" % [unclaimed(pieces), removable(pieces)])
+	main.free()
+	main = keep_main
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(HANDOVER_SAVE))
+	# The demolish pays the normal refund (after the save test: the cells match).
+	var wall: Dictionary = pieces.filter(func(p): return str(p.get("type", "")) == "wall")[0]
+	var wcell := Vector2i(wall.cell)
+	var refund: Dictionary = main.economy.refund_for(main.catalog.get_type("wall"))
+	main.economy.base_storage = -1.0
+	for res in ["wood", "stone", "gold", "food"]:
+		main.economy.resources.caps.erase(res)
+	var wood: float = float(main.economy.resources.stock.get("wood", 0.0))
+	check(main.economy.try_remove(wcell) == "", "demolishing a handed wall works")
+	check(main.model.building_at(wcell) == GridModel.NO_BUILDING, "and it is gone")
+	check(is_equal_approx(float(main.economy.resources.stock.get("wood", 0.0)), wood + float(refund.get("wood", 0))),
+		"and it refunds like any wall (%+.0f wood)" % float(refund.get("wood", 0)))
+
+
+## (b) The wolf wins the camp: the same handover, and it never hunts the base it
+## handed over again.
+func _test_handover_wolf() -> void:
+	main = await fresh_map()
+	var c := first()
+	grow_camp(c, 7)
+	var pieces: Array = c.get("built", []).duplicate(true)
+	var ids := piece_ids(pieces)
+	var wolf = main.town.get("wolf")
+	check(wolf != null, "the town has its wolf (scripts/wolf.gd)")
+	if wolf == null:
+		main.free()
+		return
+	# A Den for it (a fixture: no 180 s dig), then the wolf in from the edge.
+	main.territory.bonus = 99.0
+	for res in ["food", "wood", "stone", "gold"]:
+		main.economy.resources.stock[res] = 200.0
+	check(main.economy.try_place(main.catalog.get_type("keep"), Vector2i(23, 39)) == "", "the Keep at the start (a Den needs the town's land)")
+	var at := Vector2i(-1, -1)
+	for cand in [Vector2i(26, 41), Vector2i(20, 41), Vector2i(26, 45), Vector2i(20, 45), Vector2i(28, 44)]:
+		if wolf.dig_den(cand):
+			at = cand
+			break
+	check(at.x >= 0, "the wolf's Den is down (%s)" % str(at))
+	wolf.tick(0.1)
+	var wu: Dictionary = wolf.unit()
+	check(not wu.is_empty(), "the wolf is on the map")
+	if wu.is_empty():
+		main.free()
+		return
+	# On the hunt for this camp (the camp Hunt would pick: set here, standing).
+	wolf.set_job("hunt")
+	wolf.hunt_camp = str(c.id)
+	wu.wtask = "idle"
+	var gs: Array = camps().guards(c).duplicate()
+	var first_id: int = main.model.building_at(Vector2i(pieces[0].cell))
+	check(wolf.may_hit(gs[0]) and wolf._is_hunted_building(first_id),
+		"on Hunt the wolf may hit this camp's guards and wreck its buildings")
+	kill_guards(c, wu)
+	check(c.won, "the wolf kills the last guard: the camp is won (a player-side kill)")
+	check(not wolf.hunting() or str(wolf.hunt_camp) != str(c.id),
+		"and the won camp is no longer its hunt (%s)" % str(wolf.hunt_camp))
+	var hunted := 0
+	for p in pieces:
+		if wolf._is_hunted_building(main.model.building_at(Vector2i(p.cell))):
+			hunted += 1
+	check(hunted == 0, "no handed piece is a hunt target (%d of %d)" % [hunted, pieces.size()])
+	check(not wolf.may_hit(gs[gs.size() - 1]), "and its guards are never hit by it again")
+	var kept := 0
+	for p in pieces:
+		if same_piece(p, ids):
+			kept += 1
+	check(kept == pieces.size(), "every piece stays at its cell, same type (%d of %d)" % [kept, pieces.size()])
+	check(unclaimed(pieces) == pieces.size() and removable(pieces) == pieces.size(),
+		"the base is the player's: none claimed (%d), all removable (%d)" % [unclaimed(pieces), removable(pieces)])
+	main.free()
+
+
+## (c) Overrun: the last guard falls to an enemy, and the base goes with it.
+func _test_handover_overrun() -> void:
+	main = await fresh_map()
+	var c := first()
+	grow_camp(c, 4)
+	var pieces: Array = c.get("built", []).duplicate(true)
+	check(pieces.size() >= 4, "the camp has a base to lose (%d pieces)" % pieces.size())
+	var foe: Dictionary = main.army.spawn("orc", Vector2i(c.center) + Vector2i(camps().ring() + 6, 0))
+	check(not foe.is_empty(), "an enemy for the last guard")
+	kill_guards(c, foe)
+	check(c.get("lost", false) and not c.won, "the last guard falls to an enemy: the camp is overrun")
+	var left := 0
+	for p in pieces:
+		if main.model.building_at(Vector2i(p.cell)) != GridModel.NO_BUILDING:
+			left += 1
+	check(left == 0, "no piece of its base is left on the map (%d of %d)" % [left, pieces.size()])
+	check(c.get("built", []).size() == 0, "and its built list is empty (%d)" % c.get("built", []).size())
+	var solid := 0
+	for p in pieces:
+		if main.army.astar.is_point_solid(Vector2i(p.cell)):
+			solid += 1
+	check(solid == 0, "the freed cells are walkable for the army (%d of %d solid)" % [solid, pieces.size()])
+	main.free()
+
+
+## (e) A camp state from before this stage: no `built` key at all, and a won
+## camp with an empty `built`. Both load and win exactly as before.
+func _test_handover_old_states() -> void:
+	main = await fresh_map()
+	var c := first()
+	grow_camp(c, 4)
+	var saved: Array = camps().save_state()
+	var bare: Array = saved.duplicate(true)
+	for e in bare:
+		e.erase("built")
+		e.erase("build_at")
+	camps().load_state(bare)
+	var b: Dictionary = camps().get_camp(str(c.id))
+	check(b.get("built", null) is Array and b.get("built", []).is_empty(),
+		"a camp state with no built key loads with built == [] (%s)" % str(b.get("built")))
+	check(float(b.get("build_at", 0.0)) > 0.0, "and a fresh build clock (%s)" % str(b.get("build_at")))
+	var gs: Array = camps().guards(b)
+	check(gs.size() == 6, "and its 6 guards (%d)" % gs.size())
+	var gold: float = main.economy.resources.get_amount("gold")
+	for u in gs.duplicate():
+		main.army.damage(u, 99999, {})
+	var hall: Dictionary = main.model.get_building(main.model.building_at(b.origin))
+	check(b.won and str(hall.get("type", "")) == "camp_hall", "it still wins: the Camp Hall goes down")
+	check(main.economy.resources.get_amount("gold") > gold, "and still pays the reward")
+	main.free()
+	# A won camp with an empty `built` (the shape a won camp keeps after this stage).
+	main = await fresh_map()
+	var saved2: Array = camps().save_state()
+	for e in saved2:
+		e.won = true
+		e.lost = false
+		e.hostile = false
+		e.built = []
+	camps().load_state(saved2)
+	var w: Dictionary = camps().get_camp(str(saved[0].id))
+	check(not w.is_empty() and w.won and w.get("built", []).is_empty(), "a won camp with built == [] loads as won")
+	check(camps().won_count() == saved2.size() and main.territory.foreign.is_empty(), "and its land is not foreign")
+	main.free()
 
 
 # --- Save version 5 ----------------------------------------------------------------
