@@ -6306,4 +6306,45 @@ section 10.
   `test_armies`, `test_army_pull`, `test_construction`, `test_day_night`, `test_save_v16`,
   `test_save_v6`, `test_save_v7`, `test_save_v8`; those and `test_save`, `test_carriers`,
   `test_auto_jobs`, `test_neutral_camps` green.
-- Next: step 9, wolf_sim with `--job=` on the three maps, and tuning.
+
+### Step 9: wolf_sim `--job=` and tuning (done)
+- `tests/wolf_sim.gd -- --map=<id> --job=gather|build|hunt|free [--trace]`: one 30-min run,
+  the wolf on that job from the start, a `WOLF_JOB` line (form reached and when, spirit, kills,
+  camp buildings wrecked, camps won, Wood/Stone hauled, units to sites, sites, Raises, Dreads,
+  waterings, deaths, buildings lost, hits on the player's buildings, which must be 0) and a
+  PASS (gather and build reach the Frost Warden, hunt the Night Pelt). `--trace`: a line a
+  minute and how each fight began (job, hitter or not, foe, distance).
+- The sim town is a played one: Keep, two Houses, Storehouse, Woodcutter, Quarry, Farm; a
+  garrison of 3 Shieldmen and 2 Archers, one more Shieldman every 3 min (to 12), each idle
+  soldier running at the nearest raider within 14 tiles of the Keep (as raid_sim), the Keep
+  held. Gather: the store spent down to 100 each minute. Build: construction on, no villager
+  builder, a new building placed whenever no site waits, every resource topped up to 300 each
+  minute. Hunt: the store left to the economy.
+- What the runs found, and what changed:
+  - With no defence the raids took the Keep (5:54-26 min) and the wolf on Gather spent the run
+    biting raiders back (Meadow: 33 fights, every one a raider that hit it from 0-1 tiles; 42
+    kills, 4 deaths; a Night Pelt at 28 min). That is the stat working in an undefended town,
+    not steady use of Gather: hence the garrison.
+  - Gather and Help build chased a biter up to `leash` (18) tiles. Now `defend_reach` 4: a
+    biter that backs off is let go (check written first, seen red).
+  - Hunt had work for 90 s: each map has one camp (6 guards, nothing built yet at 3 min).
+    Then free will, which hauls, so a Hunt wolf on a calm map turned **light** (Glacier: +69).
+    Now, with no unwon camp left, Hunt hunts the raiders within `hunt.raid_radius` (28) tiles
+    of the Den: it goes out to meet a raid (check written first, seen red). With neither camp
+    nor raider, free will as before. Panel line: "Hunting raiders".
+  - The Build fixture ran out of Food (a Quarry site wants 10), so sites stalled and Raise could
+    not pay: fixed in the fixture.
+  - Pushes: `site_per_unit` 0.35 -> **0.10**, `build_per_second` 0.15 -> **0.05** (Help build
+    reached the Frost Warden in 4 min), `damage_per_hp` -0.30 -> **-0.45**, `kill` -2 -> **-3**,
+    `wreck_per_hp` -0.12 -> **-0.18** (Hunt took 17-19 min).
+- Final table (minutes after the wolf came at 3:08; 30-min runs; own_hits 0 and buildings
+  lost 0 in every run; camp buildings wrecked 0 in every run, as the camp falls before it builds):
+
+  | Map | Gather -> Frost Warden | Help build -> Frost Warden | Hunt -> Night Pelt |
+  |---|---|---|---|
+  | Meadow | **11.9** (hauled 283 W + 181 S; 18 kills in self-defence; ends grey +3) | **11.5** (450 units to 23 sites, 2 Raises; ends +81) | **13.0** (35 kills, 1 camp won, 8 Dreads) |
+  | Glacier Teeth | **9.7** (370 W + 311 S; 0 kills; ends +100) | **9.6** (395 units, 21 sites, 1 Raise) | **13.1** (43 kills, 1 camp, 6 Dreads) |
+  | Ashfall Caldera | **10.0** (331 W + 311 S; 3 kills) | **8.8** (446 units, 23 sites, 2 Raises) | **16.6** (33 kills, 1 camp, 6 Dreads) |
+
+- `test_wolf_unit` 338/0.
+- Next: step 10, frame time (alive_perf per form and power), the full gate, push, export, deploy.

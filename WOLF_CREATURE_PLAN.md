@@ -1,6 +1,7 @@
 # The wolf: design and plan
 
-Status: **first playable is stage 7 of `docs/ALIVE_PLAN.md`.** This file replaces the
+Status: **first playable is stage 7 of `docs/ALIVE_PLAN.md`; jobs, forms and powers
+(section 10) built 2026-12-13 on `claude/laughing-cray-jww3pf`.** This file replaces the
 first design (commit `ff19612`), which had growth stages, hunger, a temper axis,
 praise and scold, a night clock and two paths. All of that is cut. What is left is
 one wolf that decides for itself what to do. Every name, number, sprite and sound is
@@ -190,9 +191,9 @@ job`), so it outlives a death and is saved.
 | Job | What the wolf does | "Nothing to do" (falls back to free will) |
 |---|---|---|
 | **Free** (default, `jobs.default`) | today's free will (section 3): fight > haul > roam | never: free will is the fallback |
-| **Gather** | hauls only: the haul of section 3 (the scarcer of Wood and Stone, same pace). It seeks no fight; a foe that hit it in the last 5 s is fought back, then it goes back to work | both stocks full, or no tree or rock within `haul.radius` |
+| **Gather** | hauls only: the haul of section 3 (the scarcer of Wood and Stone, same pace). It seeks no fight; a foe that hit it in the last 5 s is fought back while it stays within `defend_reach` (4) tiles, never chased, then it goes back to work | both stocks full, or no tree or rock within `haul.radius` |
 | **Help build** | carries materials to building sites and builds there: walks to the nearest store, takes a load (`build.load`, the site's most-missing resource the stock has; the stock pays as the load leaves, like a builder), carries it to the site (`construction.deliver`), then works at the site as one more builder (`build.rate`, construction.gd `advance`) as far as the delivered materials allow, and fetches again. Sites within `build.radius` tiles of the Den, oldest first. Self-defence only, as Gather | no site in reach that it can help (every missing material out of stock and nothing left to build with); the plain game has no sites |
-| **Hunt** | goes to the nearest unwon camp (not won, not overrun; nearest to the Den, within `hunt.radius`), walks onto its land (the camp turns **hostile**: camps.gd counts a hunting wolf as an intruder of THAT camp only), fights its guards and wrecks its buildings (the walls, farm, woodcutter, quarry the camp built: `camps.built`). A guard next to it or that hit it lately comes first, then the nearest camp building, then the nearest guard. Below `hunt.retreat_hp` of its HP it walks home to the Den, heals, and goes again at `hunt.return_hp`. The last guard falling to it wins the camp by today's rule (any player-side unit's kill does: reward, Camp Hall); a won camp is never touched again | no unwon camp in reach (or the plain game: no camps) |
+| **Hunt** | goes to the nearest unwon camp (not won, not overrun; nearest to the Den, within `hunt.radius`), walks onto its land (the camp turns **hostile**: camps.gd counts a hunting wolf as an intruder of THAT camp only), fights its guards and wrecks its buildings (the walls, farm, woodcutter, quarry the camp built: `camps.built`). A guard next to it or that hit it lately comes first, then the nearest camp building, then the nearest guard. Below `hunt.retreat_hp` of its HP it walks home to the Den, heals, and goes again at `hunt.return_hp`. The last guard falling to it wins the camp by today's rule (any player-side unit's kill does: reward, Camp Hall); a won camp is never touched again. With no unwon camp left it hunts the raiders on the town's land: an enemy from a raid or the wilds (never a camp guard or a cave's own) within `hunt.raid_radius` (28) tiles of the Den, nearest first, so it goes out to meet a raid (free will reaches only `aggro` 7 tiles from itself or `guard_radius` 12 from the Den). Added in step 9: with one camp per map, Hunt alone was out of work 90 s after the wolf came | no unwon camp in reach and no raider on the town's land (or the plain game: no camps) |
 
 The fallback is checked every time the wolf picks a task (each trip end, each sit or roam,
 at most a few seconds): when its job has work again it goes back to it by itself. The
@@ -216,22 +217,26 @@ it only by changing what it does; free-will work counts the same):
 | Action | Push (`spirit.push.*`) | Example |
 |---|---|---|
 | a unit of Wood or Stone delivered to the store | `haul_per_unit` **+0.35** | a load of 10: +3.5 |
-| a unit of material delivered to a building site | `site_per_unit` **+0.35** | |
-| a second working at a building site | `build_per_second` **+0.15** | |
+| a unit of material delivered to a building site | `site_per_unit` **+0.10** | tuned in step 9 from 0.35 (Help build reached the Frost Warden in 4-4.5 min) |
+| a second working at a building site | `build_per_second` **+0.05** | tuned in step 9 from 0.15 |
 | a Farm watered (Frost Warden perk) | `water` **+1** | |
 | the Raise power used (Frost Warden) | `raise` **+3** | |
-| a point of HP taken off an enemy unit or a hunted camp's guard | `damage_per_hp` **-0.30** | an orc (12 HP): -3.6 |
-| a kill | `kill` **-2** | an orc: -5.6 in all |
-| a point of HP taken off a hunted camp's building | `wreck_per_hp` **-0.12** | a wall (35 HP): -4.2 |
+| a point of HP taken off an enemy unit or a hunted camp's guard | `damage_per_hp` **-0.45** | an orc (12 HP): -5.4 (tuned in step 9 from -0.30) |
+| a kill | `kill` **-3** | an orc: -8.4 in all (from -2) |
+| a point of HP taken off a hunted camp's building | `wreck_per_hp` **-0.18** | a wall (35 HP): -6.3; a grown camp (6 walls and its supply, ~700 HP) about -125 (from -0.12) |
 
 It also drifts toward 0 by `spirit.drift_per_minute` **1.0** a minute while the wolf is on
 the map (not while it is dead or away), so a form reflects what it has done lately, and an
 idle wolf grows grey again over half an hour.
 
-Aimed pace (tuned in step 9): steady hauling is about 18 a minute, +6.3 a minute, about
-+5.3 after the drift: **light in about 11 minutes**. A wolf that defends a town with no
-soldiers kills about 2 raiders a minute: dark faster than that; with soldiers it kills
-fewer.
+Aimed pace (tuned in step 9, `wolf_sim --job=`): steady hauling is about 18 a minute,
++6.3 a minute, about +5.3 after the drift: **light in about 10 minutes**; Help build
+9-11.5 minutes; Hunt 13-17 minutes. A Hunt wolf's dark comes in bursts: the one camp
+near the Den (6 guards) falls about 90 s after it gets there, then each raid it meets;
+between raids it is on free will. In a town that needs Wood and Stone, free will hauls
+between raids and (the stat counts everything) a calm map keeps it light: the Night Pelt
+needs prey. A town with no soldiers sends every raid at the wolf whatever its job (Meadow
+on Gather, no garrison: 42 kills, a Night Pelt at 28 min), which is the stat working.
 
 ### 10.3 Forms and the line (hysteresis)
 

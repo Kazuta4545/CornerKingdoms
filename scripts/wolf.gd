@@ -360,6 +360,8 @@ func status_text() -> String:
 		"leave":
 			return "The wolf is leaving"
 		"fight":
+			if active_job() == "hunt" and hunt_camp == "":
+				return lead + "Hunting raiders"
 			return lead + "Fighting"
 		"fetch", "gather":
 			return lead + "Fetching %s" % res.capitalize()
@@ -682,6 +684,10 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 		var c := _camp(hunt_camp)
 		if not c.is_empty():
 			return _foe_hunt(u, c)
+		if _hunt_target(den).is_empty():
+			var r := _hunt_raider(u, den)
+			if not r.is_empty():
+				return r   # no camp left: the raiders on the town's land are its prey
 	if aj == "gather" or aj == "build":
 		return _foe_self_defence(u)
 	var home: Vector2 = _den_center(den) if den != 0 else u.pos
@@ -713,18 +719,19 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 
 
 ## Gather and Help build seek no fight: only a foe that hit it lately (and that it
-## may hit) is bitten back, to the end of that fight (unless the foe gets more than
-## `leash` tiles away), then it goes back to work.
+## may hit) is bitten back, while it stays within `defend_reach` tiles; a foe that
+## backs off is let go (it never chases: the garrison's work, and a raid it chased
+## would make the hauler a killer), and the wolf goes back to work.
 func _foe_self_defence(u: Dictionary) -> Dictionary:
-	var leash := float(cfg.get("leash", 18.0)) * TILE
+	var reach := float(cfg.get("defend_reach", 4.0)) * TILE
 	if str(u.get("wtask", "")) == "fight":
 		var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
-		if may_hit(cur) and u.pos.distance_to(cur.pos) <= leash:
+		if may_hit(cur) and u.pos.distance_to(cur.pos) <= reach:
 			return cur
 	if army.time - float(u.get("last_combat", -999.0)) >= 5.0:
 		return {}
 	var o: Dictionary = army.get_unit(int(u.get("last_hit_uid", 0)))
-	if may_hit(o) and u.pos.distance_to(o.pos) <= leash:
+	if may_hit(o) and u.pos.distance_to(o.pos) <= reach:
 		return o
 	return {}
 
@@ -903,7 +910,7 @@ func _job_has_work(u: Dictionary, den: int) -> bool:
 		"build":
 			return _site_to_help(den) != 0
 		"hunt":
-			return not _hunt_target(den).is_empty()
+			return not _hunt_target(den).is_empty() or not _hunt_raider(u, den).is_empty()
 	return false
 
 
@@ -1190,6 +1197,35 @@ func _hunt_target(den: int) -> Dictionary:
 	return best
 
 
+## On the hunt with no unwon camp left: a raider (an enemy from a raid or the wilds, as
+## free will's fair foe; never a camp guard or a cave's own) within `hunt.raid_radius`
+## tiles of the Den (the town's land), nearest the wolf first; it stays on the one it
+## fights. Free will reaches only `aggro` tiles from itself or `guard_radius` from the Den.
+func _hunt_raider(u: Dictionary, den: int) -> Dictionary:
+	if den == 0:
+		return {}
+	var home := _den_center(den)
+	var r := float(cfg.get("hunt", {}).get("raid_radius", 20.0)) * TILE
+	var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
+	var from: Vector2 = u.get("pos", home)
+	var best := {}
+	var best_d := INF
+	for o in army.units:
+		if o.get("static", false) or str(o.get("side", "")) != "enemy":
+			continue
+		if not (o.has("raid") or str(o.get("cave", "")) == "") or not may_hit(o):
+			continue
+		if o.pos.distance_to(home) > r:
+			continue
+		if not cur.is_empty() and int(o.uid) == int(cur.uid):
+			return o
+		var d: float = from.distance_to(o.pos)
+		if d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
 ## Camp `c`'s standing buildings (its walls and supply), nearest to the wolf first.
 func _camp_buildings(u: Dictionary, c: Dictionary) -> Array:
 	var out: Array = []
@@ -1330,14 +1366,20 @@ func _wants_site(id: int) -> bool:
 		return false
 	if _fetchable(id) or _con().can_build(id):
 		return true
+	return _crew_brings(id)   # the crew brings some of it: it goes to build with it
+
+
+## True while a load for site `id` is on its way by the crew.
+func _crew_brings(id: int) -> bool:
 	var miss := 0
-	for r in _con().missing(id):
-		miss += int(_con().missing(id)[r])
+	var m: Dictionary = _con().missing(id)
+	for r in m:
+		miss += int(m[r])
 	var open := 0
 	var unc := _uncommitted(id)
 	for r in unc:
 		open += int(unc[r])
-	return open < miss   # the crew brings some of it: it goes to build with it
+	return open < miss
 
 
 ## The oldest site within `build.radius` tiles of the Den it can help (0 = none).
@@ -1378,6 +1420,9 @@ func _try_build(u: Dictionary, den: int) -> bool:
 			u.want = want
 			_set_task(u, "load_up")
 			return true
+	if not _con().can_build(id) and not _crew_brings(id):
+		u.site = 0   # nothing to build with and no way to the store: free will meanwhile
+		return false
 	var stand := _site_stand(u, id)
 	if stand != NONE and _go(u, stand):
 		_set_task(u, "to_site")

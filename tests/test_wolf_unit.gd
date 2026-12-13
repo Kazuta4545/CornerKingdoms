@@ -729,7 +729,20 @@ func _test_job_gather() -> void:
 	check(int(orc.hp) == int(orc.max_hp) and int(orc.get("last_hit_uid", 0)) != int(u.uid), "Gather: it leaves the orc alone (%d/%d HP)" % [orc.hp, orc.max_hp])
 	check(not seen.has("fight"), "and never fights (%s)" % str(seen.keys()))
 	check(seen.has("fetch") or seen.has("gather") or seen.has("carry"), "it hauls (%s)" % str(seen.keys()))
-	# Self-defence: the orc bites it, it bites back.
+	# Self-defence: the orc steps up and bites it, it bites back.
+	var reach := float(wolf.cfg.defend_reach)
+	orc.pos = m.army.center_of(m.army.tile_of(w()) + Vector2i(1, 0))
+	m.army.damage(w(), 4, orc)
+	var engaged := advance(3.0, func(): return str(w().get("wtask", "")) == "fight")
+	check(engaged, "bitten, it turns on the orc")
+	# The orc backs off past the wolf's reach: the wolf lets it go and goes back to work
+	# (it does not chase: the garrison's job, and a raid it chased would make it a killer).
+	orc.pos = m.army.center_of(m.army.tile_of(w()) + Vector2i(ceili(reach) + 4, 0))
+	var let_go := advance(3.0, func(): return str(w().get("wtask", "")) != "fight")
+	check(let_go and m.army.is_alive(orc.uid), "a biter that backs off past %.0f tiles is let go (task %s)" % [reach, str(w().get("wtask", ""))])
+	var back_to_work := advance(15.0, func(): return ["fetch", "gather", "carry", "drop"].has(str(w().get("wtask", ""))))
+	check(back_to_work, "and it goes back to hauling (%s)" % str(w().get("wtask", "")))
+	orc.pos = m.army.center_of(m.army.tile_of(w()) + Vector2i(1, 0))
 	m.army.damage(w(), 4, orc)
 	var fought := advance(20.0, func(): return not m.army.is_alive(orc.uid))
 	check(fought, "bitten, it fights back and kills the orc")
@@ -858,6 +871,27 @@ func _test_job_hunt() -> void:
 	advance(10.0)
 	check(wolf.active_job() == "free" and str(wolf.hunt_camp) == "", "no camp left: free will (%s)" % wolf.active_job())
 	m.army.remove_unit(s)
+	# No camp left, a raider on the town's land: the hunter goes for it, beyond free will's
+	# reach (more than `aggro` tiles from the wolf and `guard_radius` from the Den); with
+	# the raider down and no camp left it is free will again.
+	var hc: Dictionary = wolf.cfg.hunt
+	var gr := float(wolf.cfg.guard_radius)
+	var off := ceili(gr) + 3
+	check(off <= float(hc.raid_radius), "(the raider stands inside hunt.raid_radius: %d <= %.0f tiles)" % [off, float(hc.raid_radius)])
+	wolf.set_job("free")
+	_home()
+	var raider: Dictionary = m.army.spawn("orc", DEN + Vector2i(-off, 0))
+	raider.stun = 9999.0
+	check(raider.pos.distance_to(wolf._den_center(wolf.den_id())) > gr * 16.0 and raider.pos.distance_to(w().pos) > float(wolf.cfg.aggro) * 16.0,
+		"(the raider is beyond free will's reach)")
+	advance(10.0)
+	check(int(raider.hp) == int(raider.max_hp), "on Free it is left alone (%d/%d HP)" % [raider.hp, raider.max_hp])
+	wolf.set_job("hunt")
+	var hunted := advance(60.0, func(): return not m.army.is_alive(raider.uid))
+	check(hunted, "on Hunt with no camp left it hunts the raider %d tiles off" % off)
+	check(str(wolf.job) == "hunt", "its job stays Hunt")
+	advance(6.0)
+	check(wolf.active_job() == "free", "no camp and no raider: free will (%s)" % wolf.active_job())
 	wolf.set_job("free")
 
 
