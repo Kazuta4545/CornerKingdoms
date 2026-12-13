@@ -47,6 +47,7 @@ const RaidsScript := preload("res://scripts/raids.gd")
 const MapObjectsScript := preload("res://scripts/map_objects.gd")
 const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
+const DenPanelScript := preload("res://scripts/den_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const FloatTextScript := preload("res://scripts/float_text.gd")
@@ -104,6 +105,7 @@ var raids: Node                  ## raids.gd: failed dungeon runs send raiders
 var map_objects: Node2D          ## map_objects.gd: rocks, crates, barrels, doors
 var research: Node               ## research.gd: techs, one at a time
 var research_panel: PanelContainer  ## research_panel.gd: opens on the Research building
+var den_panel: PanelContainer       ## den_panel.gd: opens on the Wolf Den, sets the wolf's job
 var _hint_shown := false         ## status line shows a cleared-cave hover hint
 var play_time := 0.0             ## seconds of unpaused play (kept in saves)
 var _autosave_left := SaveGame.AUTOSAVE_SECONDS
@@ -270,6 +272,10 @@ func _ready() -> void:
 	research_panel.build(research, economy, stock_label.get_combined_minimum_size().y + 2)
 	research_panel.start_pressed.connect(_on_research_start)
 	view.ui_blockers.append(research_panel)
+	den_panel = DenPanelScript.new()   # the Wolf Den's jobs (WOLF_CREATURE_PLAN.md section 10.6)
+	ui.add_child(den_panel)
+	den_panel.build(stock_label.get_combined_minimum_size().y + 2, sfx)
+	add_ui_blocker(den_panel)
 	if VillageScript.on():
 		village = VillageScript.new()
 		add_child(village)
@@ -454,6 +460,8 @@ func _process(delta: float) -> void:
 		t.tick(delta)
 	if research_panel.is_open() and dungeons.viewing != "":
 		research_panel.close()
+	if den_panel.is_open() and dungeons.viewing != "":
+		den_panel.close()
 	if _message_left > 0.0:
 		_message_left -= real
 		if _message_left <= 0.0:
@@ -798,6 +806,17 @@ func select_army(kind: String) -> void:
 
 func _on_building_clicked(id: int) -> void:
 	armies.clear_selection()
+	if town.wolf != null and str(model.get_building(id).type) == str(town.wolf.cfg.get("den", "wolf_den")):
+		close_barracks()
+		research_panel.close()
+		if den_panel.is_open() and den_panel.den == id:
+			den_panel.close()
+		else:
+			if village:
+				village.close_people()
+			den_panel.open(town.wolf, id)
+		return
+	den_panel.close()
 	if model.get_building(id).type == research.building_type:
 		close_barracks()
 		if research_panel.is_open():
@@ -941,6 +960,8 @@ func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 		village.people_panel.close()
 	elif research_panel and research_panel.is_open():
 		research_panel.close()
+	elif den_panel and den_panel.is_open():
+		den_panel.close()
 	elif in_dungeon:
 		if active_army().selected_units().is_empty():
 			return false

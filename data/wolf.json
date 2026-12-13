@@ -11,15 +11,41 @@
   "leash": 18.0,
   "home_radius": 5,
   "sit_seconds": [3.0, 6.0],
-  "haul": {
-    "resources": ["wood", "stone"],
-    "radius": 20,
-    "load": 10,
-    "work_seconds": 8.0,
-    "drop_seconds": 1.0,
-    "pause_seconds": [10.0, 16.0],
-    "rest_seconds": 6.0
-  },
+  "haul": {"resources": ["wood", "stone"], "radius": 20, "load": 10, "work_seconds": 8.0, "drop_seconds": 1.0, "pause_seconds": [10.0, 16.0], "rest_seconds": 6.0},
   "sweep": {"damage": 6, "reach": 2.0, "arc": 160.0, "windup": 0.6, "cooldown": 7.0, "min_foes": 2},
-  "stomp": {"damage": 4, "reach": 2.0, "stun": 1.5, "windup": 0.4, "cooldown": 11.0, "min_foes": 2}
+  "stomp": {"damage": 4, "reach": 2.0, "stun": 1.5, "windup": 0.4, "cooldown": 11.0, "min_foes": 2},
+  "jobs_info": "Jobs and forms (WOLF_CREATURE_PLAN.md section 10). The Den's panel sets `jobs.default` at the start: free (today's will), gather (hauls only), build (carries `build.load` of a site's most-missing material from the nearest store to a site within `build.radius` tiles of the Den, oldest first, and works there as `build.rate` builders), hunt (the unwon camp nearest the Den within `hunt.radius`: makes it hostile, fights its guards, wrecks its buildings; below `hunt.retreat_hp` of its HP it heals at the Den and returns at `hunt.return_hp`). With nothing to do a job falls back to free will. The spirit runs -`spirit.max` (dark) .. +`spirit.max` (light) from `spirit.start`, pushed by `spirit.push` (per unit hauled or delivered to a site, per second building, per Farm watered, per Raise; per HP dealt to a foe, per kill, per HP dealt to a hunted camp's building) and drifting `drift_per_minute` toward 0 while the wolf is on the map. Grey Elder becomes the Frost Warden at `frost_at` (leaves it at `frost_leave`) and the Night Pelt at `night_at` (leaves at `night_leave`); `lean` is the panel's 'leans' band. Forms: `forms.<id>.name`, `sprite` (units/<sprite>_0..3), perks (`load_mult`, `work_speed`, `build_speed`, `water` for the Frost Warden; `damage_mult`, `life_steal` for the Night Pelt) and one power each (`raise`: finish the site it works at in one go, paying what is missing, every `cooldown` s; `dread`: with `min_foes` foes within `reach` tiles, `damage` to each every `every` s for `seconds`, every `cooldown` s).",
+  "jobs": {"list": ["free", "gather", "build", "hunt"], "default": "free"},
+  "build": {"radius": 30, "load": 10, "rate": 1.0},
+  "hunt": {"radius": 40, "retreat_hp": 0.35, "return_hp": 0.9, "chase": 3.0},
+  "spirit": {
+    "max": 100.0,
+    "start": 0.0,
+    "frost_at": 60.0,
+    "frost_leave": 35.0,
+    "night_at": -60.0,
+    "night_leave": -35.0,
+    "lean": 10.0,
+    "drift_per_minute": 1.0,
+    "push": {"haul_per_unit": 0.35, "site_per_unit": 0.35, "build_per_second": 0.15, "water": 1.0, "raise": 3.0, "damage_per_hp": -0.3, "kill": -2.0, "wreck_per_hp": -0.12}
+  },
+  "forms": {
+    "grey": {"name": "Grey Elder", "sprite": "wolf"},
+    "frost": {
+      "name": "Frost Warden",
+      "sprite": "wolf_frost",
+      "load_mult": 1.25,
+      "work_speed": 1.25,
+      "build_speed": 1.25,
+      "water": {"radius": 10, "boost": 0.25, "seconds": 90.0, "work_seconds": 2.0},
+      "raise": {"cooldown": 150.0}
+    },
+    "night": {
+      "name": "Night Pelt",
+      "sprite": "wolf_night",
+      "damage_mult": 1.25,
+      "life_steal": 0.25,
+      "dread": {"reach": 2.5, "damage": 2, "every": 1.0, "seconds": 6.0, "cooldown": 30.0, "min_foes": 2}
+    }
+  }
 }

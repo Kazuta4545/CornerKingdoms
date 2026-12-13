@@ -1,0 +1,197 @@
+extends PanelContainer
+## The Wolf Den's panel (WOLF_CREATURE_PLAN.md section 10.6): opens when the Den
+## is tapped (main.gd _on_building_clicked) and sets the wolf's job. A small panel
+## like the Research panel, centred under the stock bar, so it fits the 256 px
+## canvas of the desktop and of the portrait phone layout alike, on the map and
+## never over the phone deck. It adds no toolbar or deck button (the phone build
+## bar stays one page).
+##   Wolf Den                                  [x]
+##   <form name>                     <which way it leans>
+##   [ the spirit: dark ... light, marks where the forms begin and end ]
+##   [ Free ][ Gather ][ Build ][ Hunt ]          (the chosen job marked)
+##   <what the wolf is doing now>
+## Close: its x, Esc, a second tap on the Den or a tap on another building.
+
+signal job_picked(job: String)
+
+const UiKit := preload("res://scripts/ui_kit.gd")
+const WIDTH := 208
+const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
+const BAR_H := 5
+const COL_TITLE := Color("e6bf3e")        ## palette gold2
+const COL_TEXT := Color("f4efe2")         ## white
+const COL_DIM := Color("81838c")          ## grey2
+const COL_BAR_BG := Color("1a1420")       ## outline
+const COL_MID := Color("393a48")          ## grey0
+const COL_DARK := Color("6a3f74")         ## purple: the Night Pelt's side
+const COL_LIGHT := Color("3f66a3")        ## blue1: the Frost Warden's side
+const COL_MARK := Color("aeaeb0")         ## grey3: where a form begins / ends
+const COL_NOW := Color("f4efe2")          ## the spirit now
+const FORM_COLORS := {"grey": Color("aeaeb0"), "frost": Color("78a8d0"), "night": Color("d9714a")}
+const LABELS := {"free": "Free", "gather": "Gather", "build": "Build", "hunt": "Hunt"}
+
+var wolf: RefCounted = null               ## wolf.gd of the town whose Den was tapped
+var den := 0                              ## that Den's building id
+var close_button: Button
+var form_label: Label
+var lean_label: Label
+var status: Label
+var bar: Control
+var buttons: Dictionary = {}              ## job -> Button
+var sfx: Node = null
+
+
+func build(top: float, p_sfx: Node = null) -> void:
+	sfx = p_sfx
+	name = "DenPanel"
+	visible = false
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
+	custom_minimum_size = Vector2(WIDTH, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 1)
+	add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var title := UiKit.label("Wolf Den")
+	title.add_theme_color_override("font_color", COL_TITLE)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	close_button = _button("x")
+	close_button.custom_minimum_size = Vector2(11, 10)
+	close_button.pressed.connect(close)
+	head.add_child(close_button)
+	var row := HBoxContainer.new()
+	v.add_child(row)
+	form_label = UiKit.label("")
+	form_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(form_label)
+	lean_label = UiKit.label("")
+	lean_label.add_theme_color_override("font_color", COL_DIM)
+	lean_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(lean_label)
+	bar = Control.new()
+	bar.custom_minimum_size = Vector2(0, BAR_H + 2)
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.draw.connect(_draw_bar)
+	v.add_child(bar)
+	var jobs_row := HBoxContainer.new()
+	jobs_row.add_theme_constant_override("separation", 2)
+	jobs_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(jobs_row)
+	for j in LABELS:
+		var b := _button(str(LABELS[j]))
+		b.toggle_mode = true
+		b.custom_minimum_size = BUTTON
+		b.pressed.connect(pick.bind(str(j)))
+		jobs_row.add_child(b)
+		buttons[str(j)] = b
+	status = UiKit.label("")
+	status.add_theme_color_override("font_color", COL_DIM)
+	status.clip_text = true
+	v.add_child(status)
+	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+
+
+## The button of job `j` (null for no such job).
+func job_button(j: String) -> Button:
+	return buttons.get(j, null)
+
+
+func open(p_wolf: RefCounted, p_den: int) -> void:
+	wolf = p_wolf
+	den = p_den
+	visible = true
+	move_to_front()   # above the quest overlay in the top-left corner
+	refresh()
+
+
+func close() -> void:
+	visible = false
+
+
+func is_open() -> bool:
+	return visible
+
+
+## A job button was tapped: the wolf takes that job (a second tap keeps it).
+func pick(j: String) -> void:
+	if wolf != null and wolf.set_job(j):
+		if sfx != null:
+			sfx.play("click")
+		job_picked.emit(j)
+	refresh()
+
+
+func form_text() -> String:
+	return form_label.text
+
+
+func lean_text() -> String:
+	return lean_label.text
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		if wolf == null or wolf.den_id() == 0 or wolf.den_id() != den:
+			close()   # the Den is gone
+			return
+		refresh()
+
+
+func refresh() -> void:
+	if wolf == null:
+		return
+	form_label.text = wolf.form_name()
+	form_label.add_theme_color_override("font_color", FORM_COLORS.get(str(wolf.form), COL_TEXT))
+	lean_label.text = wolf.lean_text()
+	status.text = wolf.status_text()
+	for j in buttons:
+		var b: Button = buttons[j]
+		var on := str(wolf.job) == str(j)
+		# Idempotent: setting the same state every frame must not cancel a press.
+		if b.button_pressed != on:
+			b.set_pressed_no_signal(on)
+		b.add_theme_color_override("font_color", COL_TITLE if on else COL_TEXT)
+		b.add_theme_color_override("font_pressed_color", COL_TITLE if on else COL_TEXT)
+		b.add_theme_color_override("font_hover_pressed_color", COL_TITLE if on else COL_TEXT)
+	bar.queue_redraw()
+
+
+## The spirit: dark on the left, light on the right, a mark where each form begins
+## and ends, and a 1 px line where it is now.
+func _draw_bar() -> void:
+	var w := bar.size.x
+	var r := Rect2(Vector2(1, 1), Vector2(w - 2, BAR_H))
+	bar.draw_rect(r.grow(1), COL_BAR_BG)
+	bar.draw_rect(r, COL_MID)
+	if wolf == null:
+		return
+	var sp: Dictionary = wolf.cfg.get("spirit", {})
+	var top := maxf(float(sp.get("max", 100.0)), 1.0)
+	var x_of := func(v: float) -> float: return roundf(r.position.x + (clampf(v, -top, top) + top) / (2.0 * top) * (r.size.x - 1))
+	var night_at: float = x_of.call(float(sp.get("night_at", -60.0)))
+	var frost_at: float = x_of.call(float(sp.get("frost_at", 60.0)))
+	bar.draw_rect(Rect2(r.position, Vector2(night_at - r.position.x, BAR_H)), COL_DARK)
+	bar.draw_rect(Rect2(Vector2(frost_at, r.position.y), Vector2(r.end.x - frost_at, BAR_H)), COL_LIGHT)
+	for k in ["night_leave", "frost_leave"]:
+		var x: float = x_of.call(float(sp.get(k, 0.0)))
+		bar.draw_rect(Rect2(Vector2(x, r.position.y + 1), Vector2(1, BAR_H - 2)), COL_MARK)
+	var now: float = x_of.call(float(wolf.spirit))
+	bar.draw_rect(Rect2(Vector2(now, 0), Vector2(1, BAR_H + 2)), COL_NOW)
+
+
+func _button(text: String) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
+	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
+		b.add_theme_color_override(k, COL_TEXT)
+	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
+			["disabled", "button.png"], ["hover_pressed", "button_pressed.png"]]:
+		var sb := UiKit.tex_box(k[1], 3, 2, 0)
+		sb.content_margin_top = 0
+		sb.content_margin_bottom = 0
+		b.add_theme_stylebox_override(k[0], sb)
+	return b

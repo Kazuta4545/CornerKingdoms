@@ -68,6 +68,12 @@ var dig_left := 0.0            ## seconds until it digs a Den (counts while a Ke
 var kills := 0                 ## foes it finished (wolf_sim)
 var deaths := 0
 var delivered := {}            ## resource -> amount it brought in (wolf_sim)
+## Jobs and forms (WOLF_CREATURE_PLAN.md section 10): the job the Den's panel set
+## ("free", "gather", "build", "hunt"; it outlives a death), the spirit (-max dark
+## .. +max light) and the form it has grown into ("grey", "frost", "night").
+var job := "free"
+var spirit := 0.0
+var form := "grey"
 var _rng := RandomNumberGenerator.new()
 var _den := 0
 var _den_dirty := true
@@ -81,6 +87,8 @@ func setup(p_town, path := DEFAULT_PATH) -> void:
 	economy = town.economy
 	cfg = _load(path)
 	dig_left = _dig_after()
+	job = str(cfg.get("jobs", {}).get("default", "free"))
+	spirit = float(cfg.get("spirit", {}).get("start", 0.0))
 	_rng.seed = hash("%s:wolf" % str(town.map_id))
 	army.wolf_brain = self
 	army.unit_died.connect(_on_unit_died)
@@ -123,6 +131,81 @@ func den_id() -> int:
 func _den_center(den: int) -> Vector2:
 	var info := model.get_building(den)
 	return (Vector2(info.origin) + Vector2(info.size) / 2.0) * TILE
+
+
+# --- Jobs and forms: what the Den's panel shows and sets ---------------------------
+
+## The jobs the Den offers, in the panel's order.
+func jobs() -> Array:
+	return cfg.get("jobs", {}).get("list", ["free", "gather", "build", "hunt"])
+
+
+## Pick a job (the Den's panel). False for a job that does not exist. A wolf busy
+## with another job's errand drops it and picks again (a fight, the arrival, the
+## leaving and a load already in its jaws go on).
+func set_job(j: String) -> bool:
+	if not jobs().has(j):
+		return false
+	if j == job:
+		return true
+	job = j
+	var u := unit()
+	if not u.is_empty() and not ["arrive", "leave", "fight", "carry", "drop"].has(str(u.get("wtask", ""))):
+		_drop_fight(u)
+		_set_task(u, "idle")
+	return true
+
+
+func form_cfg(f := "") -> Dictionary:
+	return cfg.get("forms", {}).get(form if f == "" else f, {})
+
+
+## "Grey Elder", "Frost Warden", "Night Pelt".
+func form_name(f := "") -> String:
+	var names := {"grey": "Grey Elder", "frost": "Frost Warden", "night": "Night Pelt"}
+	var id := form if f == "" else f
+	return str(form_cfg(id).get("name", names.get(id, id)))
+
+
+## Which way it leans, in the panel's words: a Grey Elder "leans light" / "leans
+## dark" past `spirit.lean`, else "balanced"; a form is "light" / "dark", or
+## "fading to grey" within `spirit.lean` of the line where it leaves its form.
+func lean_text() -> String:
+	var sp: Dictionary = cfg.get("spirit", {})
+	var band := float(sp.get("lean", 10.0))
+	match form:
+		"frost":
+			return "fading to grey" if spirit <= float(sp.get("frost_leave", 35.0)) + band else "light"
+		"night":
+			return "fading to grey" if spirit >= float(sp.get("night_leave", -35.0)) - band else "dark"
+	if spirit >= band:
+		return "leans light"
+	if spirit <= -band:
+		return "leans dark"
+	return "balanced"
+
+
+## What the wolf is doing, in a few words (the panel's last line).
+func status_text() -> String:
+	if den_id() == 0:
+		return "No den: the wolf is away"
+	var u := unit()
+	if u.is_empty():
+		return "The wolf has fallen: back in %d s" % ceili(respawn_left) if respawn_left > 0.0 else "The wolf is coming"
+	var task := str(u.get("wtask", "idle"))
+	var res := str(u.get("carry", ""))
+	match task:
+		"arrive":
+			return "The wolf is coming"
+		"leave":
+			return "The wolf is leaving"
+		"fight":
+			return "Fighting"
+		"fetch", "gather":
+			return "Fetching %s" % res.capitalize()
+		"carry", "drop":
+			return "Carrying %s to the store" % res.capitalize()
+	return "Roaming by the den"
 
 
 # --- Town tick: the Den, the arrival, the return and the leaving ------------------
@@ -614,7 +697,8 @@ func _play(key: String, at: Vector2) -> void:
 # --- Saving --------------------------------------------------------------------------
 
 func save_state() -> Dictionary:
-	return {"respawn": respawn_left, "dig": dig_left, "kills": kills, "deaths": deaths, "delivered": delivered.duplicate()}
+	return {"respawn": respawn_left, "dig": dig_left, "kills": kills, "deaths": deaths, "delivered": delivered.duplicate(),
+		"job": job}
 
 
 func load_state(s) -> void:
@@ -623,6 +707,9 @@ func load_state(s) -> void:
 	dig_left = float(d.get("dig", _dig_after()))
 	kills = int(d.get("kills", 0))
 	deaths = int(d.get("deaths", 0))
+	job = str(d.get("job", cfg.get("jobs", {}).get("default", "free")))
+	if not jobs().has(job):
+		job = "free"
 	delivered = {}
 	var got = d.get("delivered", {})
 	if got is Dictionary:

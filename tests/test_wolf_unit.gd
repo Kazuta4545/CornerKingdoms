@@ -18,6 +18,7 @@ extends "res://tests/test_base.gd"
 ##   godot --headless --path . -s res://tests/test_wolf_unit.gd
 
 const Village := preload("res://scripts/village.gd")
+const PhoneLayout := preload("res://scripts/phone_layout.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
 const PATH := "user://test_wolf_unit.cfg"
@@ -52,6 +53,7 @@ func _initialize() -> void:
 	await _test_dig()
 	m = await fresh()
 	_test_den_and_arrival()
+	await _test_den_panel()
 	_test_not_a_soldier()
 	_test_fight()
 	_test_sweep()
@@ -301,6 +303,118 @@ func _test_den_and_arrival() -> void:
 	check(m.toolbar._status.text.to_lower().contains("wolf"), "the status line tells: '%s'" % m.toolbar._status.text)
 	advance(20.0)
 	check(m.army.units.filter(func(x): return x.has("wolf")).size() == 1, "still one wolf 20 s later")
+
+
+# --- 2b. the Den panel: four jobs, the chosen one marked, the form and its lean --------
+
+func _test_den_panel() -> void:
+	print("the Den panel: tap the Den (desktop and iPhone 13 portrait): four jobs, the chosen one marked, the form")
+	var p = m.get("den_panel")
+	check(p != null, "main has a Den panel (scripts/den_panel.gd)")
+	if p == null:
+		return
+	check(not p.is_open(), "closed at first")
+	cam.set_cam(Vector2i(DEN.x * 16 - 120, DEN.y * 16 - 150))   # the Den and the Keep below the panel
+	await frames(1)
+	var at := scr(den_center() * 16.0)
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(2)
+	check(p.is_open(), "tapping the Den opens it (screen %s)" % at)
+	var map_rect := Rect2(0, 0, 256, m.map_bottom())
+	check(map_rect.encloses(p.get_global_rect()), "it fits on the map, above the toolbar (%s in %s)" % [p.get_global_rect(), map_rect])
+	var names := []
+	for j in ["free", "gather", "build", "hunt"]:
+		var b: Button = p.job_button(j)
+		check(b != null and b.is_visible_in_tree(), "a %s button" % j)
+		if b != null:
+			names.append(b.text)
+	check(names == ["Free", "Gather", "Build", "Hunt"], "four jobs: %s" % str(names))
+	check(str(wolf.job) == "free", "the job is Free at first (%s)" % wolf.job)
+	check(p.job_button("free") != null and p.job_button("free").button_pressed and not p.job_button("gather").button_pressed,
+		"Free is marked, Gather is not")
+	check(p.form_text() == "Grey Elder", "the form: %s" % p.form_text())
+	check(p.lean_text() == wolf.lean_text() and p.lean_text() != "", "which way it leans: '%s'" % p.lean_text())
+	click_control(p.job_button("gather"))
+	await frames(1)
+	check(str(wolf.job) == "gather", "a tap on Gather sets the job (%s)" % wolf.job)
+	check(p.job_button("gather").button_pressed and not p.job_button("free").button_pressed, "and marks it (only it)")
+	click_control(p.job_button("gather"))
+	await frames(1)
+	check(str(wolf.job) == "gather" and p.job_button("gather").button_pressed, "a second tap keeps it chosen")
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(1)
+	check(not p.is_open(), "a second tap on the Den closes it")
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(1)
+	key(KEY_ESCAPE)
+	await frames(1)
+	check(not p.is_open() and not m.menu.is_open(), "Esc closes it (not the menu)")
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(1)
+	click_control(p.close_button)
+	await frames(1)
+	check(not p.is_open(), "its x closes it")
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(1)
+	click(MOUSE_BUTTON_LEFT, tile(KEEP_AT.x + 1, KEEP_AT.y + 1))
+	await frames(1)
+	check(not p.is_open(), "a tap on another building (the Keep) closes it")
+	# The phone: iPhone 13 portrait (test_phone_deck's plan), the panel on the map, never over the deck.
+	var plan := PhoneLayout.plan(Vector2i(1170, 1992), 3.0, true)
+	_set_canvas(plan)
+	await frames(3)
+	check(m.phone_deck.visible, "(iPhone 13 portrait: the deck is shown)")
+	var shown_before := _deck_buttons()
+	cam.set_cam(Vector2i(DEN.x * 16 - 120, DEN.y * 16 - 150))
+	await frames(1)
+	at = scr(den_center() * 16.0)
+	click(MOUSE_BUTTON_LEFT, at)
+	await frames(2)
+	check(p.is_open(), "iPhone 13: tapping the Den opens it")
+	var pr: Rect2 = p.get_global_rect()
+	check(Rect2(0, 0, 256, 256).encloses(pr), "iPhone 13: it fits on the map rows 0..256 (%s)" % pr)
+	check(not pr.intersects(m.phone_deck.get_global_rect()), "iPhone 13: never over the deck (%s)" % m.phone_deck.get_global_rect())
+	for j in ["free", "gather", "build", "hunt"]:
+		var b: Button = p.job_button(j)
+		check(b != null and b.get_global_rect().size.y >= 14.0 and b.get_global_rect().size.x >= 40.0,
+			"iPhone 13: %s is a finger-size button (%s)" % [j, b.get_global_rect().size if b else "none"])
+	click_control(p.job_button("hunt"))
+	await frames(1)
+	check(str(wolf.job) == "hunt" and p.job_button("hunt").button_pressed, "iPhone 13: a tap on Hunt sets and marks it")
+	check(_deck_buttons() == shown_before, "the phone deck has no new button: still %d buttons in the build grid page" % shown_before)
+	check(m.phone_deck.building_button("wolf_den") == null, "and no Den button")
+	key(KEY_ESCAPE)
+	await frames(1)
+	_set_canvas(PhoneLayout.plan(Vector2i(2532, 1020), 3.0, true))   # sideways: back to the desktop layout
+	await frames(3)
+	check(m.map_bottom() == 208, "(back to the desktop layout)")
+	# The job survives a save.
+	check(SaveGame.write(FILE, m.collect_state()) == "", "saved with the job Hunt")
+	var m2: Node = await glacier_main()
+	m2.set_process(false)
+	m2.army.animate = false
+	m2.apply_save(SaveGame.read(FILE).state)
+	check(str(m2.town.wolf.job) == "hunt", "and loads with it (%s)" % m2.town.wolf.job)
+	m2.queue_free()
+	await frames(2)
+	cam = m.camera
+	wolf.set_job("free")
+
+
+func _set_canvas(plan: Dictionary) -> void:
+	root.size = Vector2i(256, plan.height)
+	root.content_scale_size = Vector2i(256, plan.height)
+	m.apply_phone_layout(plan)
+
+
+## Building buttons shown in the phone deck's grid (its first page).
+func _deck_buttons() -> int:
+	var n := 0
+	for t in m.catalog.types:
+		var b = m.phone_deck.building_button(str(t.id))
+		if b != null and b.visible:
+			n += 1
+	return n
 
 
 # --- 3. never a soldier ------------------------------------------------------------
