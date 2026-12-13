@@ -6221,4 +6221,36 @@ section 10.
   one go" is the Frost power (Raise), the damage buff and life steal are Night perks and the
   aura (Dread) is its power; powers fire by themselves on a cooldown; the panel is a small
   Research-style panel on the map (no toolbar or deck button).
-- Next: step 3, the Den panel, checks first.
+
+### Step 3: the Den panel (done, `fe28ba0`)
+- `scripts/den_panel.gd`: a tap on the Den opens a 208 px panel on the map: "Wolf Den", the
+  form name (its colour) and its lean, a spirit bar with the four lines, the four jobs as
+  toggle buttons (the chosen one pressed and gold) and what the wolf is doing. A second tap
+  on the Den, Esc, the x, or a tap on another building closes it. No toolbar or deck button:
+  the phone build bar is still exactly one page.
+- Checks (written first, seen red): desktop and iPhone 13 portrait (fits above the deck,
+  buttons at least 14 x 40, the deck's buttons unchanged), the chosen job saved and loaded.
+  `test_wolf_unit` 171/0; `test_phone_deck` 342/0, `test_phone_deck_states` 309/0,
+  `test_research` 56/0, `test_review` 46/0, `test_people_panel` 66/0, `test_phone_touch_taps` 16/0.
+- Found: the quest overlay drew over the panel's title: `open()` now moves it to the front.
+  Shots: `screenshots/wolf_jobs_panel.png` (desktop), `wolf_jobs_panel_phone.png`.
+
+### Step 4: the jobs and the fall back (done, `ced37c0`)
+- Gather: hauls only; fights only a foe that bit it (to the end of that fight). Help build:
+  takes a site's missing materials from the store (the stock pays when the load leaves, never
+  more than still needed), carries them, then works there; construction.gd counts it as a
+  builder at that site (`helper_rate`), builders.gd counts its load (`extra_on_the_way`), so
+  nothing is fetched twice and the stock pays the cost exactly once (checked with and without
+  a villager crew). Hunt: the unwon camp nearest the Den within 40 tiles; walking on its land
+  makes it hostile (camps.gd treats a hunting wolf as an intruder of that camp only); it fights
+  the guards coming at it, wrecks the camp's buildings when free, retreats to the Den below
+  35% HP and returns at 90%; the last guard falling to it wins the camp (today's rule).
+- `may_hit()`: an enemy always, the hunted camp's guards only on Hunt, never a player unit;
+  army.gd's sweep/stomp release asks it. A camp piece brought down says "<camp>'s Wall
+  wrecked" instead of "Wall destroyed!".
+- Fallback: a job with nothing to do (store full, no site, no camp) is free will, the panel
+  says "Nothing to do: free will", and every 2 s it looks again; work back -> back to the job.
+- Checks (written first, seen red: 183/2 plus missing functions): `test_wolf_unit` 220/0;
+  `test_neutral_camps` 58/0, `test_hostiles` 30/0, `test_construction` 159/0, `test_builders`
+  171/0, `test_army` 77/0, `test_building_hp` 45/0, `test_settlement_build` 35/0, `test_walls` 48/0.
+- Next: steps 5-6, the spirit, the forms and their looks (B and C art), checks first.
