@@ -6419,3 +6419,43 @@ observed in this run's gates, but it is reproduced deterministically.
   `tests/probe_build_times.gd`) are now in git, so a fresh checkout is clean.
 - **Not verified**: the flake in its natural habitat (it did not appear in tonight's two
   full gates); nothing else in the game changed, so nothing else needs a look.
+
+
+## The builder's pace is now asserted (2026-12-13, night shift)
+
+`tests/probe_build_times.gd` measured a House at 33.7 s with one builder (Market 91.8,
+Monument 297.0) and **nothing read those numbers**: a slower walk, a smaller load or an
+extra trip per site would have changed how long every build takes and no suite would have
+said so. That was the small job CHECKPOINT named next; it is `test_builders.gd` Part 13 now.
+
+- **The check** (`b3130f3`). A fresh town, a Storehouse on the first free 2x2 spot by the
+  Keep, the type's site 6 tiles off it with a walkable way, one builder, plenty of stock,
+  then the town ticked by hand until the building stands. Per type (house, market,
+  monument), four checks that each guard a different number:
+  - the trips it took equal what the cost and one load need (15 Wood = 2 trips of 10 + 5;
+    the sum is derived from `data/buildings.json` and `builder_load`, not written down);
+  - it is never faster than `construction.seconds_for(type)` — the site cannot advance
+    while the builder walks;
+  - the walking half (`t - work`) equals the ground it covered, `builder.walked` px at the
+    pinned `WALK_SPEED` of 18 px/s, within one tick per arrival (2 per trip + 1);
+  - the whole build is within 15% of the measured baseline.
+- **The baseline is the suite's own rig, not the probe's**: `spot()` puts the Storehouse at
+  `(20,36)` and the site search lands at `(14,30)` — 12 tiles from the Keep, where the
+  probe's site is 6 — so the same builds measure **50.6 / 130.1 / 452.5 s** here versus the
+  probe's 33.7 / 91.8 / 297.0. Deterministic: the clock is manual, no frames, three runs
+  printed identical numbers. The table is a pacing contract; a deliberate pacing change
+  updates it, an accident fails.
+- **Teeth, proven by mutation**: `WALK_SPEED` 18 -> 9 fails the speed pin, the walking-half
+  check (39.11 s of walk against 78.27 s taken) and the time band on all three types;
+  `builder_load` 10 -> 5 fails the time band on all three (and the older load checks).
+  Both reverted before the commit.
+- `test_builders` **118 -> 143 checks** (25 more: the speed pin, seven checks per type, and
+  the fresh-town Keep each of the three places); suite alone 143 passed, 0 failed, and it is
+  the only suite that moved.
+- **Gate**: before any change (main `8183001`, log `night-1213-0759`): **91 suites,
+  6274 passed, 0 failed, SCRIPT_ERROR 0**, rc 0. After (`b3130f3`, log `night-1213-0807b`):
+  **91 suites, 6299 passed, 0 failed, SCRIPT_ERROR 0**, rc 0 -- `test_builders` is the only
+  suite whose line differs between the two summaries.
+- **Not verified**: nothing here on a real window — the check is headless by design; the
+  numbers are this PC's, though they come from a manual clock so load should not move them
+  (one run was made with the machine quiet).

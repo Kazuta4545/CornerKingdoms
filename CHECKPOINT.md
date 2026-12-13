@@ -122,9 +122,10 @@ raids merge. Palette check PASS on all 685 PNGs. The live web build is game `1fa
 1,458,880 B / `06a4387a9bf1e5cf...`, still byte-identical to `build/web/index.pck`, so
 `main` and the live game agree (only docs changed since that export).
 
-**Gate state (2026-12-12 08:44, night shift, on `6a585d5`): 91 suites, 6,274 passed,
-0 failed, every rc 0, no `SCRIPT ERROR`** (`ck-qa/logs/night-1212-0837b`; the 6,273 run on
-`808db60` is `night-1212-0826`, before tonight's split of one `test_sfx` check into two).
+**Gate state (2026-12-13 08:07, night shift, on `b3130f3`): 91 suites, 6,299 passed,
+0 failed, every rc 0, no `SCRIPT ERROR`** (`ck-qa/logs/night-1213-0807b`). Before tonight's
+change (main `8183001`, `night-1213-0759`): the same 91 suites, 6,274 passed, 0 failed --
+`test_builders` is the only line that differs (118 -> 143 checks, Part 13, the builder's pace).
 Before it (2026-12-09, after C2 and D1 were merged): the same 0 failed on `6e1aee9`.
 Before a gate in a fresh checkout — or after new art lands — run `--headless --path . --import` first: a stale import
 cache (`zombie_0.png` .ctex missing) once failed `test_map_shape`'s "loads with no SCRIPT
@@ -191,10 +192,11 @@ The open grass is now y≈36-60. The bottom half is the build area.
 
 ## Suites
 
-Full gate (all `tests/test_*.gd` except `test_base`; 87 suites) is the only truth. Baseline before
-the fixture repair: **87 suites, 44 red** (`4682 passed, 668 failed`) — all fixture coordinates,
-none a game bug. After it:
-**87 suites, 5608 passed, 0 failed, no `SCRIPT ERROR`, every rc 0** (`ck-qa/logs/final-1209b/`).
+Full gate (all `tests/test_*.gd` except `test_base`; **91 suites** since the `construction-c2`
+and `daynight-d1` merges) is the only truth. Baseline before the tall-map fixture repair:
+**87 suites, 44 red** (`4682 passed, 668 failed`) — all fixture coordinates, none a game bug.
+After it: **87 suites, 5608 passed, 0 failed, no `SCRIPT ERROR`, every rc 0**
+(`ck-qa/logs/final-1209b/`).
 `ck-qa/logs/` keeps every run's `summary.txt` (one line per suite: `name|rc|N passed, M failed|SCRIPT_ERROR=n`).
 
 ### The sims after the taller map (re-measured 2026-12-12, after `35934e2`)
@@ -262,9 +264,13 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
 6. ~~`test_sfx`'s "even with every voice busy" flake~~ — **done 2026-12-12** (`200eb07`): the voices
    were filled with real ~1.3 s streams and counted a frame later, so one long frame ended them
    (probe: 0/16 after a 2 s stall). It now counts in the same frame as the fill, as two checks.
-   The next small job, if the night shift wants one: `tests/probe_build_times.gd` measured a House
-   at 33.7 s with one builder on the meadow; nothing reads those numbers, so a regression in the
-   builder's pace would go unnoticed — a headless check of the three build times is cheap.
+5. ~~The builder's pace was unread~~ — **done 2026-12-13** (`b3130f3`): `tests/test_builders.gd`
+   Part 13 pins one builder's pace (House 50.6 s, Market 130.1 s, Monument 452.5 s in that suite's
+   own rig) with ±15% bands, plus the trip count, "never faster than the work", and "the walking
+   half is the ground covered at 18 px/s". A deliberate pacing change updates `PACE` there; the
+   probe's 33.7 / 91.8 / 297.0 s are its own rig (a Storehouse elsewhere, the site nearer the
+   Keep), not a disagreement. Next small job: the same bound for the **carriers** — a carrier's
+   round trip is the other half of how the town feels, and nothing asserts it either.
 
 ## Standing rules (unchanged)
 
