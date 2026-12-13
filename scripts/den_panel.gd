@@ -39,6 +39,8 @@ var status: Label
 var bar: Control
 var buttons: Dictionary = {}              ## job -> Button
 var sfx: Node = null
+## The row under the stock bar (build's `top`): place() keeps it on every canvas.
+var _top := 0.0
 
 
 func build(top: float, p_sfx: Node = null) -> void:
@@ -90,7 +92,14 @@ func build(top: float, p_sfx: Node = null) -> void:
 	status.add_theme_color_override("font_color", COL_DIM)
 	status.clip_text = true
 	v.add_child(status)
-	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+	_top = top
+	place(Vector2i(get_viewport_rect().size))
+
+
+## Full screen stage 2: centred on the canvas's real width, its own size
+## unchanged, under the stock bar. 256 x 256 gives x 24, today's place.
+func place(canvas: Vector2i) -> void:
+	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
 ## The button of job `j` (null for no such job).

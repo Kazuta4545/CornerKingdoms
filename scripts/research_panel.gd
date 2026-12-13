@@ -37,6 +37,8 @@ var status: Label
 var info: Label
 var close_button: Button
 var _hover := ""
+## The row under the stock bar (build's `top`): place() keeps it on every canvas.
+var _top := 0.0
 
 
 func build(p_research: Node, p_economy: Economy, top: float) -> void:
@@ -83,8 +85,15 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 	info.add_theme_color_override("font_color", COL_DIM)
 	info.clip_text = true
 	v.add_child(info)
-	position = Vector2(roundf((256 - WIDTH) / 2.0), top)
+	_top = top
+	place(Vector2i(get_viewport_rect().size))
 	refresh()
+
+
+## Full screen stage 2: centred on the canvas's real width, its own size
+## unchanged, under the stock bar. 256 x 256 gives x 10, today's place.
+func place(canvas: Vector2i) -> void:
+	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
 ## Tiers that have techs, ascending ([1, 2, 3]).

@@ -8275,3 +8275,133 @@ Exported from `f4570b0` (rc 0, no errors): `index.pck` **1,790,276 B**, sha256
 `1b3f922da39a7fe8502996c5962ec09e2e72f42dc301d119ff20cff169b0a780` (+36 KB since `d67dd4d`: the map
 editor's scripts; no art). Site `fd3e051`; the **served** file matched size and sha256 on the second
 poll, served index.html says 1790276. Not played in a browser.
+
+
+
+## Full screen stage 2: the UI follows the canvas (2026-12-13, Hermes/DeepSeek, branch `fullscreen-2`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 2): every bar, panel, popup and overlay of the game sits
+inside the canvas, in its place, at any canvas size `main.apply_canvas(size)` sets, and moves
+when the size changes while the game runs. Nothing a player can reach calls `apply_canvas`
+(stage 4 adds the switch); the 256 x 256 corner game is today's game, number for number.
+
+Done so far:
+
+- Step 1 (baseline, APPDATA `ck-qa/appdata/full2`, after `--headless --import`, one suite at a
+  time): `test_window_mode` **44 passed, 0 failed**; `test_window` **52/0**; `test_research`
+  **56/0**; `test_review` **46/0**; `test_phone_deck` **342/0**. rc 0, no SCRIPT ERROR.
+- Step 2: read every piece's placement code. The table (piece / how it placed itself / what it
+  needed):
+
+  | piece | placed itself by | needed |
+  |---|---|---|
+  | stock bar (`stock_bar.gd`) | `PRESET_TOP_WIDE` anchor | nothing (follows) |
+  | toolbar (`toolbar.gd`) | `PRESET_BOTTOM_WIDE`, grows up, min height 48 | nothing (follows); pages computed once from the build width (allowed: it shows fewer, never more) |
+  | HUD/minimap/army flags (`hud.gd`) | `_place()`: `position.x = get_viewport_rect().size.x - w` at build / content change | **listen** (it never re-placed on a size change: stayed at 204) |
+  | Research, People, Den panels | `(256 - WIDTH) / 2` once in `build()` | **listen** + `_top` kept |
+  | quest panel | `(1, stock height + 1)` | nothing (any width) |
+  | tutorial hint | centred from `get_visible_rect()` and `map_bottom()` each `_show()` | **listen** (re-shown on change) |
+  | achievement toast | centred from `get_visible_rect()` in `_show_toast()` | **listen** (`place_toast()`) |
+  | desire banner's panel | `_place_panel()` beside the banner, clamped by the view width, when opened | **listen** while open |
+  | pause menu, start screen | `PRESET_FULL_RECT` + `CenterContainer` | nothing (follows) |
+  | day/night overlay | `rect.size = get_visible_rect()` every frame | nothing (follows) |
+  | toolbar info box | `_place_info()` from the viewport width, clamped, on hover | nothing (placed when opened) |
+  | `show_message` toast | the toolbar's status line (inside the toolbar) | nothing |
+  | phone deck + deck shield | portrait plan only (`apply_phone_layout`) | untouched (stage 2 keeps the phone bar exactly one page) |
+
+- Step 3: `tests/test_window_ui.gd` written first and seen red. With only the design's API
+  missing the first failures were `SCRIPT ERROR: Invalid call. Nonexistent function
+  'canvas_size' in base 'Node2D (main.gd)'`, then, with `canvas_size()` / `canvas_changed` in
+  place and no listener on any piece: **150 passed, 26 failed**, e.g.
+  `FAIL: (480, 270): the HUD's right edge is the canvas's right edge, under the stock bar
+  (hud [P: (204.0, 14.0), S: (52.0, 59.0)], bar [P: (0.0, 0.0), S: (480.0, 14.0)])`,
+  `FAIL: (640, 360): the Research panel is centred under the stock bar ([P: (10.0, 16.0),
+  S: (236.0, 188.0)])`, and the same for the People panel (`[P: (22.0, 16.0), S: (212.0, 189.0)]`)
+  and the Den panel (`[P: (24.0, 16.0), S: (208.0, 69.0)]`), at every canvas (480 x 270,
+  640 x 360, 683 x 384, 960 x 540, and again in the 640 -> 256 -> 960 running run).
+- Step 4: `main.canvas_changed(size)` + `main.canvas_size()` (256 x 256 until one is applied;
+  `apply_canvas` emits after the camera is set) and the listeners: `hud.place(canvas)`,
+  `research_panel.place`, `people_panel.place`, `den_panel.place` (each centred, `_top` kept,
+  256 x 256 gives x 10 / 22 / 24 - today's numbers), `tutorial` re-shows its banner,
+  `achievements.place_toast()`, `desire_banner` re-places its open panel. Everything anchored
+  (stock bar, toolbar, pause menu, start screen, day/night, info box) was checked and needed no
+  change. Commit `a1a235b` **full screen: the UI follows the canvas (stage 2)**.
+  `test_window_ui` **183 passed, 0 failed**, rc 0, no SCRIPT ERROR.
+
+Decisions:
+- The corner game's minimap rule is honest, not slack: on a 256 px canvas the centred Research
+  (236 wide, x 10..246) and People (212 wide) panels DO cover the top-right minimap - that is
+  today's look and stage 2 may not change it. The "nothing covers the minimap" check therefore
+  watches the small overlays (quest panel, hint, toast, desire panel, info box, status line) on
+  every canvas and the three centre panels from 480 px up, where they are centred and clear of
+  the corner.
+- The hint banner and the desire panel are checked by rule at 256 (`centred, just above the
+  toolbar` / `inside the canvas`), not rect-for-rect against the boot, because their size and
+  place follow the words and the Keep's wants, which the run itself changes (the hint moves
+  from "shop" to "house" once the suite opens the shop). Every other piece - 16 rects: stock bar,
+  HUD, minimap, toolbar, status line, research, people, den, quest, toast, pause menu and its
+  settings / new game / achievements pages, start screen, info box - is compared exactly with
+  the boot's; the desire panel is also compared on x.
+- The Den panel's placement is measured with a small stand-in wolf (an inner `StubWolf` class in
+  the suite: the panel closes itself when its wolf or Den is missing); `test_wolf_unit` covers
+  the real wolf. No data file, no code path changed for it.
+- Day and night is forced on for the suite (`DayNightScript.forced = 1`, back to -1 after): a
+  `-s` script builds no layer otherwise, and the overlay's cover of the canvas is part of the
+  brief.
+- The toolbar keeps its page size from the 256 px build (the brief allows more buttons on a wide
+  canvas but does not ask for it); nothing shrinks or grows a panel.
+
+Step 5, mutation checks (each run and seen red, code restored, `git status --short` empty):
+- **The HUD ignores `canvas_changed`** (`scripts/main.gd`: the `hud.place(s)` connect removed):
+  `window ui tests: 177 passed, 6 failed`. Failing lines:
+  `FAIL: (480, 270): the HUD's right edge is the canvas's right edge, under the stock bar (hud
+  [P: (204.0, 14.0), S: (52.0, 59.0)], bar [P: (0.0, 0.0), S: (480.0, 14.0)])` and the same at
+  640 x 360, 683 x 384 and 960 x 540, then again in the 640 -> 960 running run.
+- **The Research panel pinned to 256** (`(canvas.x - WIDTH) / 2.0` -> `(256 - WIDTH) / 2.0` in
+  `research_panel.place`): `177 passed, 6 failed`. Failing lines:
+  `FAIL: (480, 270): the Research panel is centred under the stock bar ([P: (10.0, 16.0),
+  S: (236.0, 188.0)])` at 480 x 270, 640 x 360, 683 x 384, 960 x 540 and again twice in the
+  running run.
+- **The HUD pushed past the right edge** (`hud.place`: `canvas.x + 40`), to prove the "every
+  visible Control inside the canvas" walk bites: `FAIL: (256, 256): every visible Control under
+  the ui and menu layers is inside the canvas :: /root/Main/@CanvasLayer@48/@VBoxContainer@96
+  [P: (296.0, 14.0), S: (52.0, 59.0)], .../@HBoxContainer@341/@Button@342 [P: (296.0, 14.0),
+  S: (52.0, 14.0)]` (node paths, as asked), at every canvas.
+- Restored (`cp` of the backups): `test_window_ui` **183 passed, 0 failed** again,
+  `git status --short` empty.
+
+Step 6: `tests/window_shot.gd` (new, a real window: borderless, window size = canvas, pixel
+size 1). `window (640, 360) canvas (640, 360) viewport (640.0, 360.0)` and
+`saved screenshots/fullscreen_s2_640.png (640 x 360)` - looked at: stock bar across the top,
+Research panel centred under it (x ~200..442), minimap flush with the right edge, toolbar
+across the bottom, nothing cut off; `window (960, 540) canvas (960, 540) viewport (960.0,
+540.0)`, `saved screenshots/fullscreen_s2_960.png (960 x 540)` - the pause menu centred, the
+map centred with its dark border each side, bars in place, nothing cut off. Commit `4d4a438`
+**full screen: stage 2 screenshots (640 x 360 Research, 960 x 540 pause menu)**.
+
+Step 7, every suite in the brief, one at a time, APPDATA `ck-qa/appdata/full2`, all rc 0, 0
+SCRIPT ERROR, no fixture change: `test_window_ui` **183/0**, `test_window_mode` **44/0**,
+`test_window` **52/0**, `test_camera` **44/0**, `test_camera_zoom` **41/0**,
+`test_phone_map_area` **32/0**, `test_phone_layout` **165/0**, `test_phone_switch` **43/0**,
+`test_phone_deck` **342/0**, `test_phone_deck_states` **309/0**, `test_research` **56/0**,
+`test_review` **46/0**, `test_scene` **38/0**, `test_menu` **60/0**, `test_start_screen` **151/0**,
+`test_tutorial_quests` **67/0**, `test_achievements` **30/0**, `test_desires` **118/0**,
+`test_people_panel` **66/0**, `test_ui_info` **50/0**, `test_day_night` **130/0**,
+`test_desire_banner` **113/0**, `test_hud_fade` **24/0**, `test_auto_jobs` **328/0**,
+`test_g_key` **18/0**, `test_phone_text` **121/0**, `test_big_map` **123/0**,
+`test_wolf_unit` **338/0**. (The last eight are every other suite that preloads a script this
+stage changed - grep of `tests/` for `hud.gd`, `research_panel.gd`, `people_panel.gd`,
+`den_panel.gd`, `tutorial.gd`, `achievements.gd`, `desire_banner.gd`.) `test_achievements` and
+`test_people_panel` unchanged: no fixture moved. Also run for the same reason:
+`test_phone_hint` **5/0** (the hint banner), `test_shop` **65/0** (the toolbar row).
+
+Questions for Jamie:
+- None for this stage. (Ideas that would GROW on a big canvas - a bigger minimap, a wider
+  Research panel showing more rows, more quest lines - were not built, as the brief says.)
+
+Not verified: no real resize while playing by hand and no web build (headless only; the canvas
+is checked through `get_visible_rect()` and the two shot windows); the full gate (the
+orchestrator runs it). The toolbar's page size on a wide canvas is today's 256 px page count
+(allowed, not measured as a "more buttons" feature). The corner window's pixels on Jamie's
+screen: the 640 / 960 shots are the real window, the 256 x 256 home window was not re-shot
+(the suite compares it with the boot's rects instead).

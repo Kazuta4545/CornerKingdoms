@@ -52,12 +52,20 @@ var flag_row: GridContainer
 const FLAG_COLUMNS := 4
 
 
-## Keep the whole HUD flush with the right edge of the 256 px view.
+## Keep the whole HUD flush with the right edge of the view.
 func _place() -> void:
 	reset_size()
-	var w := get_combined_minimum_size().x
-	position.x = get_viewport_rect().size.x - w
+	position.x = get_viewport_rect().size.x - get_combined_minimum_size().x
 	size = get_combined_minimum_size()
+
+
+## Full screen stage 2: the right edge is the canvas's right edge, whatever size
+## main.apply_canvas() sets (main.canvas_changed). The stock bar above is anchored,
+## so only the width matters here.
+func place(canvas: Vector2i) -> void:
+	reset_size()
+	size = get_combined_minimum_size()
+	position.x = canvas.x - size.x
 
 
 func setup_minimap(model, catalog, territory, army, caves, camera, p_armies = null) -> void:

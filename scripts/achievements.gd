@@ -59,6 +59,7 @@ func setup(p_main: Node, p_village: Node, path := DEFAULT_PATH) -> void:
 	_build_toast()
 	_build_page()
 	village.event.connect(func(_n, _d): check())
+	main.canvas_changed.connect(func(_s: Vector2i): place_toast())   # stage 2
 
 
 func load_file() -> void:
@@ -186,14 +187,22 @@ func _build_toast() -> void:
 func _show_toast(a: Dictionary) -> void:
 	toast_label.text = "Achievement: %s" % a.get("name", a.id)
 	toast.visible = true
+	place_toast()
+	_toast_left = TOAST_SECONDS
+	main.sfx.play("research_done")
+
+
+## Full screen stage 2: centred on the canvas's real width, just above the hint
+## banner, clear of the quest panel and the minimap. Called again when the
+## canvas changes while the toast is up.
+func place_toast() -> void:
+	if not toast.visible:
+		return
 	toast.reset_size()
 	var sz := toast.get_combined_minimum_size()
 	toast.size = sz
 	var view: Vector2 = main.get_viewport().get_visible_rect().size
-	# just above the hint banner, clear of the quest panel and the minimap
 	toast.position = Vector2(roundf((view.x - sz.x) / 2.0), main.map_bottom() - sz.y - 14)
-	_toast_left = TOAST_SECONDS
-	main.sfx.play("research_done")
 
 
 func toast_text() -> String:
