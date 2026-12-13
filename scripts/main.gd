@@ -662,6 +662,22 @@ func apply_phone_layout(plan: Dictionary) -> void:
 	_show_selection_status()   # the words follow the layout ("Tap a building" / "1-9 build")
 
 
+## Full screen stage 1 (docs/FULLSCREEN_PLAN.md): the game's canvas is `canvas`
+## game px - a landscape canvas from WindowMode.plan - and the map area follows:
+## the window's content scale, the camera's view (the 48 px toolbar strip stays at
+## the bottom) and the selection box's limit. apply_canvas(Vector2i(256, 256)) is
+## today's game, number for number. The portrait phone layout keeps its own rule
+## (apply_phone_layout); nothing calls this yet (stage 4 adds the switch).
+func apply_canvas(canvas: Vector2i) -> void:
+	var c := Vector2i(maxi(canvas.x, WindowMode.BASE), maxi(canvas.y, WindowMode.BASE))
+	get_window().content_scale_size = c
+	map_margin = STRIP
+	if camera == null:
+		return   # _ready has not built the camera yet: it starts from these values
+	camera.set_view(c, map_margin)
+	_place_deck_shield()
+
+
 ## The toolbar shows when the player wants it and the portrait deck is not there instead.
 func sync_toolbar() -> void:
 	toolbar.visible = toolbar_shown and not phone_deck.visible

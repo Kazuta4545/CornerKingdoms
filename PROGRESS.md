@@ -8158,3 +8158,96 @@ full -> canvas and pixel size; 1080p, 1440p and 4K give 640 x 360, a 1366 x 768 
 smaller than the view centred in `camera_rig.gd`. Nothing a player can reach calls it yet.
 Files: window_mode.gd (new), main.gd, camera_rig.gd, test_window_mode.gd (new). Free RAM at
 launch 1.6 GB (Jamie's own apps). Do not relaunch while pid 30792 lives.
+
+
+## Full screen stage 1: the canvas follows a size (2026-12-13, Hermes/DeepSeek, branch `fullscreen-1`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 1): a pure `WindowMode` rule (mode + screen px ->
+canvas W x H + pixel size S) and `main.apply_canvas(size)` that makes the camera, map
+clicks and the selection-box limit work on any landscape canvas, with a map smaller than
+the view centred. Nothing a player can reach changes: corner mode is today's game.
+
+Done so far:
+- Step 1 (baseline, APPDATA full1, one suite at a time, after `--import`): `test_camera`
+  **44 passed, 0 failed**; `test_camera_zoom` **41/0**; `test_phone_map_area` **32/0**;
+  `test_window` **52/0**. No SCRIPT ERROR, rc 0.
+- Step 2: `tests/test_window_mode.gd` Part 1 written first and seen red (preload of the
+  missing `res://scripts/window_mode.gd`: "Parse Error: Preload file ... does not exist",
+  "Failed to load script ... Parse error", rc 1). `scripts/window_mode.gd` written
+  (auto_pixel / max_pixel / plan, corner = 256 x 256 at the corner scale 1..4): Part 1
+  green, **17 passed, 0 failed**.
+
+Next: nothing left in stage 1. Stage 2 (docs/FULLSCREEN_PLAN.md) - the UI follows the canvas -
+and stage 3 (big canvas, still fast).
+
+Decisions:
+- The rule is `class_name WindowMode`, static functions, no instance (PhoneLayout's shape).
+- The camera centres a small map inside `min_cam()` / `max_cam()` (`_axis_min` / `_axis_max`),
+  so on a centred axis min == max and `clamp_cam` / `step` / `jump_to` all get it for free.
+  The strip stays the bottom margin; the map area is canvas - 48 on every canvas.
+- `apply_canvas` does NOT set `main.phone_view`: `_place_deck_shield` reads
+  `phone_view.y > 256` as "portrait", so setting it to a landscape canvas showed the deck
+  shield over the map's bottom rows (found by the test: hover at (2, 311) on 640 x 360 was
+  "over UI"). Leaving `phone_view` alone keeps the phone path untouched, which is what the
+  brief asks; the selection box limit stays INF (today's desktop) on a landscape canvas.
+- Part 2's drag check is the honest one: there has been no box select since the flags
+  ("no box select any more", grid_view.gd line 517), so it checks that a drag over two real
+  units draws no box and selects nobody, and that the strip is never the map.
+
+Step 3 (red, before `apply_canvas` existed): `SCRIPT ERROR: Invalid call. Nonexistent
+function 'apply_canvas' in base 'Node2D (main.gd)'` at set_canvas, and the first FAIL line
+`FAIL: every canvas: ... (256, 256)/0.5x: limits (0, 0)..(512, 816), want (0, 0)..(256, 608)`;
+40 passed, 3 failed, rc 1.
+
+Step 4: camera centring (`_axis_min` / `_axis_max`) + `main.apply_canvas`. `test_window_mode`
+**44 passed, 0 failed**, rc 0, no SCRIPT ERROR (the exit leak warnings are every suite's).
+Baselines rerun, no fixture change: `test_camera` 44/0, `test_camera_zoom` 41/0,
+`test_phone_map_area` 32/0, `test_window` 52/0.
+
+UI pieces seen out of place on a big canvas (for stage 2): the HUD/minimap does NOT follow a
+wider canvas — `hud.gd _place()` sets `position.x = viewport width - w` and nothing hooks
+`size_changed`, so it re-places only when its contents change (checked: it stays at the 256 px
+right edge). It is also the one Control that eats the top-right corner (a click there jumps the
+minimap's camera), so the corner-hover checks hide it (`main.hud.visible = false`, restored
+after). The deck shield's portrait test (`phone_view.y > 256`) would misfire for any canvas one
+later sets `phone_view` from.
+
+Step 5, mutation checks (each run and seen red, then restored; `git diff -- scripts/` empty after):
+- **`apply_canvas` skips `camera.set_view`** (`scripts/main.gd`): `window mode tests: 31 passed,
+  13 failed`. Failing lines: `FAIL: every canvas: the window's canvas, the camera's view and
+  map_bottom follow it :: (480, 270)/1.0x: view (256, 256) margin 48 map bottom 208` (and every
+  other canvas), `FAIL: every canvas: the camera's limits are the land minus the view, or the map
+  centred`, and the click checks `FAIL: a click in the border at (40.0, 100.0) is no tile ((2, 31))`,
+  `FAIL: a click in the border at (20.0, 400.0) is no tile ((1, 50))`, `FAIL: a click in the border
+  builds nothing`, plus `FAIL: 960 x 540 at 1x: the 768 px map is centred, 0 px of border each side
+  ((0, 402))`, `FAIL: the minimap jump ... leaves the top-left at (256, 408) (want (-96, 266))`,
+  `FAIL: after growth the view is still the applied 640 x 360 canvas ((960, 1200) / 48)`,
+  `FAIL: back to today: 256 x 256 view, 48 px strip, the map ends at 208 ((960, 1200) / 48 / 1152)`.
+- **The camera does not centre a small map** (`_axis_min` / `_axis_max`'s `if seen > float(size)`
+  -> `if false`): `window mode tests: 37 passed, 7 failed`. Failing lines: `FAIL: every canvas: the
+  camera's limits are the land minus the view, or the map centred :: (480, 270)/0.5x: limits
+  (0, 0)..(0, 580), want (-96, 0)..(-96, 580)`, `FAIL: 960 x 540 at 1x: the 768 px map is centred,
+  0 px of border each side ((0, 402))`, `FAIL: 960 x 1200 (taller than the 1024 px map): the map is
+  centred, the camera pinned ((0, 0)..(0, 0))`, `FAIL: the minimap jump ... (0, 266) (want (-96, 266))`
+  and the three border-click lines above.
+- Restored (`cp` of `main.gd`; `git checkout -- scripts/camera_rig.gd`): `test_window_mode`
+  **44 passed, 0 failed** again, `git status --short` empty.
+
+Step 6, every suite in the brief one at a time (APPDATA full1), all rc 0, 0 SCRIPT ERROR:
+`test_window_mode` **44/0**, `test_camera` **44/0**, `test_camera_zoom` **41/0**,
+`test_phone_map_area` **32/0**, `test_phone_layout` **165/0**, `test_phone_switch` **43/0**,
+`test_phone_turn` **66/0**, `test_window` **52/0**, `test_scene` **38/0**, `test_new_land` **36/0**,
+`test_review` **46/0**.
+Other suites that use `camera.set_view` / `min_cam` / `max_cam` / `clamp_cam` / `visible_world`
+(grep of `tests/`): `test_army_flags` **51/0**, `test_big_map` **123/0**, `test_dungeon` **155/0**,
+`test_map_grow` **67/0**, `test_phone_deck_states` **309/0**, `test_scene` (above), and
+`tests/zoom_perf.gd` - **not run**: it is a frame-time tool that needs a real window, and the
+brief says no full gate.
+
+Questions for Jamie: none. Nothing needs a UI change to work; nothing in the design or the
+numbers had to move.
+
+Not verified: no real window and no web build (headless only, so the window's content scale was
+checked through `get_visible_rect()`); the whole gate (the orchestrator runs it); `zoom_perf`;
+the corner window's pixels (no suite renders them here, but every existing suite is green with
+no fixture change, and `apply_canvas(256, 256)` gives back boot's numbers, checked).
