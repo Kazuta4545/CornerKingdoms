@@ -6195,3 +6195,30 @@ mockups and enemy camp placement".
 - Not verified: nobody has played a game with the thinner woods (how far Woodcutters now
   walk, whether wood runs short early); the wolf's 0.4 hide was seen only in the soldier-less
   sim, not beside an army.
+
+## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
+
+Jamie's brief: the great wolf takes jobs from its Den (Free, Gather, Help build, Hunt) and
+grows into what it is used for: Grey Elder (look A) is the base, hauling and helping turn it
+into the pale Frost Warden (look C), killing and wrecking turn it into the black Night Pelt
+(look B); each form has small perks and one super power. Design: `WOLF_CREATURE_PLAN.md`
+section 10.
+
+### Step 1: setup (done)
+- Godot 4.7.2 Linux (standard), fresh `--import`. Baseline gate on `37eec86` (game
+  `2dff979`): **97 suites, 6,737 passed, 0 failed**, every rc 0, no `SCRIPT ERROR`
+  (sequential, each suite with its own `XDG_DATA_HOME`). `test_army_group_route` 23/0 this time.
+
+### Step 2: design on paper (done)
+- `WOLF_CREATURE_PLAN.md` section 10: the jobs and the fallback, `may_hit` (who it may hit),
+  the spirit (-100 dark .. +100 light) with every push, forms at +/-60 leaving at +/-35,
+  perks (+25%), the two powers (Raise, Dread), the Den panel, the version 19 save fields.
+- Decisions taken: the stat is the **spirit**; drift 1 a minute toward 0 while the wolf is on
+  the map; Help build and Gather fight only in self-defence; Hunt picks the unwon camp
+  nearest the Den, retreats to heal at 35% HP and returns at 90%; a camp whose last guard
+  the wolf kills is won by today's rule (asked of Jamie); outside Hunt the wolf does not
+  fight a camp guard back; watering is a Frost perk (a visit after a delivery), "build in
+  one go" is the Frost power (Raise), the damage buff and life steal are Night perks and the
+  aura (Dread) is its power; powers fire by themselves on a cooldown; the panel is a small
+  Research-style panel on the map (no toolbar or deck button).
+- Next: step 3, the Den panel, checks first.

@@ -172,3 +172,146 @@ Woodcutter.
 2. **How is it summoned?** Answered 2026-12-13: **the wolf digs its own Den** (3 minutes
    after the Keep, no button).
 3. **How tough?** Answered 2026-12-13: **hide 0.4**.
+
+## 10. Jobs, forms and powers (2026-12-13, Jamie's decisions; design before code)
+
+Jamie (2026-12-13): the wolf takes **jobs** from its Den and **grows into what it is used
+for**. Grey Elder (look A) is the base; mostly hauling and helping the village turns it
+into the pale **Frost Warden** (look C); mostly killing and wrecking enemy bases turns it
+into the black **Night Pelt** (look B). Each form has small perks and one super power.
+Every number below is a key of `data/wolf.json` (named in `code`); step 9 (`wolf_sim
+--job=`) tunes them.
+
+### 10.1 Jobs (set from the Den)
+
+Tap the Den: its panel (10.6) offers four jobs. The job lives on the brain (`wolf.gd
+job`), so it outlives a death and is saved.
+
+| Job | What the wolf does | "Nothing to do" (falls back to free will) |
+|---|---|---|
+| **Free** (default, `jobs.default`) | today's free will (section 3): fight > haul > roam | never: free will is the fallback |
+| **Gather** | hauls only: the haul of section 3 (the scarcer of Wood and Stone, same pace). It seeks no fight; a foe that hit it in the last 5 s is fought back, then it goes back to work | both stocks full, or no tree or rock within `haul.radius` |
+| **Help build** | carries materials to building sites and builds there: walks to the nearest store, takes a load (`build.load`, the site's most-missing resource the stock has; the stock pays as the load leaves, like a builder), carries it to the site (`construction.deliver`), then works at the site as one more builder (`build.rate`, construction.gd `advance`) as far as the delivered materials allow, and fetches again. Sites within `build.radius` tiles of the Den, oldest first. Self-defence only, as Gather | no site in reach that it can help (every missing material out of stock and nothing left to build with); the plain game has no sites |
+| **Hunt** | goes to the nearest unwon camp (not won, not overrun; nearest to the Den, within `hunt.radius`), walks onto its land (the camp turns **hostile**: camps.gd counts a hunting wolf as an intruder of THAT camp only), fights its guards and wrecks its buildings (the walls, farm, woodcutter, quarry the camp built: `camps.built`). A guard next to it or that hit it lately comes first, then the nearest camp building, then the nearest guard. Below `hunt.retreat_hp` of its HP it walks home to the Den, heals, and goes again at `hunt.return_hp`. The last guard falling to it wins the camp by today's rule (any player-side unit's kill does: reward, Camp Hall); a won camp is never touched again | no unwon camp in reach (or the plain game: no camps) |
+
+The fallback is checked every time the wolf picks a task (each trip end, each sit or roam,
+at most a few seconds): when its job has work again it goes back to it by itself. The
+panel shows the chosen job and, while falling back, "nothing to do: free will".
+
+**Who it may hit (one rule, `wolf.may_hit(o)`):** side `enemy` units (raiders, cave enemies
+that left their cave) always; the guards of the camp it is hunting, only while its job is
+Hunt and that camp is the hunted one; never a player unit, never a map object, never a calm
+camp's guard. Buildings: only the standing pieces of the hunted camp (`camps.built`), only
+on Hunt; never a player building. The bite, the sweep, the stomp and the Dread aura all ask
+this rule (army.gd `_release_swing` asks it instead of today's "enemy side only"). Outside
+Hunt a camp guard that hits the wolf is NOT fought back (the guards are leashed; the wolf
+walks on).
+
+### 10.2 The stat: the wolf's spirit
+
+One number, `spirit`, from -100 (`spirit.max`) dark to +100 light, starting at 0
+(`spirit.start`). It moves with EVERYTHING the wolf does, whatever the job (orders steer
+it only by changing what it does; free-will work counts the same):
+
+| Action | Push (`spirit.push.*`) | Example |
+|---|---|---|
+| a unit of Wood or Stone delivered to the store | `haul_per_unit` **+0.35** | a load of 10: +3.5 |
+| a unit of material delivered to a building site | `site_per_unit` **+0.35** | |
+| a second working at a building site | `build_per_second` **+0.15** | |
+| a Farm watered (Frost Warden perk) | `water` **+1** | |
+| the Raise power used (Frost Warden) | `raise` **+3** | |
+| a point of HP taken off an enemy unit or a hunted camp's guard | `damage_per_hp` **-0.30** | an orc (12 HP): -3.6 |
+| a kill | `kill` **-2** | an orc: -5.6 in all |
+| a point of HP taken off a hunted camp's building | `wreck_per_hp` **-0.12** | a wall (35 HP): -4.2 |
+
+It also drifts toward 0 by `spirit.drift_per_minute` **1.0** a minute while the wolf is on
+the map (not while it is dead or away), so a form reflects what it has done lately, and an
+idle wolf grows grey again over half an hour.
+
+Aimed pace (tuned in step 9): steady hauling is about 18 a minute, +6.3 a minute, about
++5.3 after the drift: **light in about 11 minutes**. A wolf that defends a town with no
+soldiers kills about 2 raiders a minute: dark faster than that; with soldiers it kills
+fewer.
+
+### 10.3 Forms and the line (hysteresis)
+
+| Form | Becomes it when | Leaves it when | Look | Sprite set |
+|---|---|---|---|---|
+| **Grey Elder** (`forms.grey`) | start; or leaving either form | | A: lean grey timber wolf | `units/wolf_0..3` |
+| **Frost Warden** (`forms.frost`) | spirit reaches **+60** (`spirit.frost_at`) | spirit falls to **+35** (`spirit.frost_leave`) | C: pale, blue stripes, tail curled | `units/wolf_frost_0..3` |
+| **Night Pelt** (`forms.night`) | spirit reaches **-60** (`spirit.night_at`) | spirit rises to **-35** (`spirit.night_leave`) | B: heavy black wolf, hackles up | `units/wolf_night_0..3` |
+
+The 25-point band means no flipping at the line: a Frost Warden at +59 stays one; it has
+to sink to +35 to go grey, and a grey wolf at +59 has to climb to +60. Frost to Night
+always passes through Grey (it must cross the grey band). A change: one howl, one dust
+puff at its feet (impacts.gd `puff`), the sprite set swaps, a status-line note ("The wolf
+has become the Frost Warden"). No flash, nothing over the UI.
+
+"Which way it leans" (the panel): Grey Elder says **leans light** at spirit +10 or more
+(`spirit.lean`), **leans dark** at -10 or less, else **balanced**; a form says **light** /
+**dark**, or **fading to grey** within 10 (`spirit.lean`) of its leaving line.
+
+### 10.4 Perks (about +25%; `forms.<form>.*`)
+
+| Form | Perks |
+|---|---|
+| Grey Elder | none: the balanced base |
+| Frost Warden | carries 25% more (`load_mult` 1.25: 10 -> 13 a haul trip, and a bigger build load); works 25% faster at a tree or rock (`work_speed` 1.25: 8 s -> 6.4 s); builds 25% faster at a site (`build_speed` 1.25); **waters the fields**: after a delivery, a Farm within `water.radius` **10** tiles of the Den that is dry gets a visit: it stands by it `water.work_seconds` **2 s**, and the Farm makes `water.boost` **+25%** more Food for `water.seconds` **90 s** (economy.gd's per-building boost; a few blue drops on the Farm while it lasts) |
+| Night Pelt | hits 25% harder (`damage_mult` 1.25: bite 5 -> 6, sweep 6 -> 8, stomp 4 -> 5); **life steal**: `life_steal` **25%** of the HP it takes off a foe heals it (whole HP; the fraction is kept for the next bite) |
+
+### 10.5 Super powers (one each, used by the wolf itself on a cooldown)
+
+| Form | Power | Rule |
+|---|---|---|
+| Frost Warden | **Raise** (`forms.frost.raise`) | while it works at a building site (Help build) and the stock holds everything the site still misses, it finishes the site **in one go**: the stock pays what is still missing (`construction.missing`), the site gets it delivered and its whole build time, and becomes the building at once (the usual dust and "built!"). Every `cooldown` **150 s**. Counts +3 light |
+| Night Pelt | **Dread** (`forms.night.dread`) | with `min_foes` **2** foes within `reach` **2.5** tiles it bristles for `seconds` **6 s**: every `every` **1 s** each foe (by `may_hit`) within `reach` takes `damage` **2** (life steal applies). Every `cooldown` **30 s**. Six small dark motes circle it slowly while it lasts (drawn under the units, off in `-s` scripts, frozen by `animate = false`) |
+
+Grey Elder has no power. Powers and perks follow the form only, whatever the job; a power
+that is ready waits for its moment.
+
+### 10.6 The Den panel
+
+`scripts/den_panel.gd`, a small panel like the Research panel: opens when the Den is
+tapped (main.gd `_on_building_clicked`), closes with its x, Esc, a second tap on the Den or
+a tap on another building. 208 px wide, centred under the stock bar, so it fits the 256 px
+canvas of the desktop and of the iPhone 13 portrait layout alike, on the map and never
+over the phone deck. **No toolbar button and no deck button**: the phone build bar stays
+one page.
+
+```
+ Wolf Den                                   [x]
+ Grey Elder                         leans light
+ [dark ##########|####:#####|##########  light]   (the spirit; marks at -60 -35 +35 +60)
+ [ Free ][ Gather ][ Build ][ Hunt ]               (the chosen one marked, gold)
+ Hauling Stone to the store                        (what it does now)
+```
+
+### 10.7 Saving (SaveGame.VERSION 19)
+
+The `"wolf"` block gains: `job`, `spirit`, `form`, `raise_cd`, `dread_cd`, `dread_left`,
+`dread_tick`, `steal` (the life-steal fraction), `watered` (Farm id -> seconds left), `hunt`
+(the hunted camp id), and the tallies `wrecked` (camp buildings it brought down) and
+`form_at` (game time of each form change, for `wolf_sim`). The wolf unit's per-trip fields
+(`carry`, `carry_n`, `site`) ride in the army as before. A version 18 save (no keys) loads
+as **Grey Elder, spirit 0, job Free**, no power timers.
+
+### 10.8 Code and checks
+
+- `scripts/wolf.gd`: jobs, the fallback, `may_hit`, the spirit, forms, perks, powers.
+- `scripts/den_panel.gd` (new) and `main.gd` (open it on the Den).
+- `scripts/army.gd`: `sprite_of(u)` (a unit may carry its own sprite set), `damage_of` with
+  the wolf's `dmg_mult`, `_release_swing` asks `may_hit`, `damage()` tells the brain what
+  the wolf dealt (spirit and life steal).
+- `scripts/camps.gd`: a hunting wolf is an intruder of the hunted camp only.
+- `scripts/construction.gd` / `builders.gd`: the wolf counts as a builder where it works
+  (`helper_rate`), and the crew does not fetch what the wolf already carries.
+- `scripts/economy.gd`: a per-building production boost (`boost`), for the watered Farm.
+- `scripts/main.gd`: a camp's building brought down says so ("Hollin Cross's Wall wrecked").
+- `tools/make_sprites.py`: `wolf_frost_0..3` (look C) and `wolf_night_0..3` (look B) with
+  their flash frames, next to look A.
+- `tests/test_wolf_unit.gd`: the panel (desktop and iPhone 13 portrait), every job and the
+  fallback, the spirit and hysteresis, the forms and their sprites, each perk and power,
+  that nothing touches the player's side, and the version 19 round trip / version 18 load.
+- `tests/wolf_sim.gd -- --job=gather|build|hunt`: the form reached and when, kills, camp
+  buildings wrecked, resources carried, buildings lost.
+- `tests/alive_perf.gd -- --den=1 --form=frost|night --power=1`.
