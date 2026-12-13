@@ -8021,3 +8021,91 @@ screenshots and the plan's "Done when" end to end. The player's game does not ch
 - `README.md`'s "Map editor" section: the shortcuts, the resizable window and minimum size,
   wrapped problem lines and the minimap, and the two prompts.
 - Commit `map editor: stage 6 screenshots and the README shortcuts`.
+
+### Step 8: the seven suites and the boot smoke (done)
+Same `APPDATA=ck-qa/appdata/mapedit6`, one Godot process at a time, one suite at a time,
+each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0.
+
+| suite | count | baseline |
+|---|---|---|
+| `test_map_editor_ui` | **637 passed, 0 failed** | 520 |
+| `test_map_editor_play` | **93 passed, 0 failed** | 52 |
+| `test_map_doc` | **298 passed, 0 failed** | 214 |
+| `test_maps` | **42 passed, 0 failed** | 33 |
+| `test_start_screen` | **151 passed, 0 failed** | 151 |
+| `test_menu` | **60 passed, 0 failed** | 60 |
+| `test_scene` | **38 passed, 0 failed** | 38 |
+
+- Headless boot smoke `--headless --path . res://scenes/map_editor.tscn --quit-after 120`:
+  rc **0**, **0** `SCRIPT ERROR`.
+- `git status --porcelain data/` **empty** after all of them (the suites' own md5 snapshots
+  of `data/maps/` are in `test_map_editor_ui` and `test_map_editor_play` too).
+- The full gate was **not** run (the orchestrator runs it).
+
+### Decisions
+- **One `layout(size)`** in `editor_app.gd` places the bar strip, the palette, the
+  inspector (free of its anchors, `_place()`) and the save-as box, and hands the view its
+  `view_size` and insets; the view draws in that size instead of the real viewport, so the
+  suite can lay the editor out at any size in the 256 px headless window. `layout_reset()`
+  puts the headless window's own geometry back. Under `--headless` nothing is laid out at
+  start-up (the stage 2-5 fixtures click the canvas with no insets); a real window lays out
+  at `_ready`, on `size_changed` and at `WINDOW_SIZE` (1268 x 1064, `min_size` 960 x 720,
+  `unresizable` false, `maximize_disabled` false).
+- **`is_shipped()`** reads the game's own `data/maps/` (files and `maps.json`), never
+  `MapCatalog.dir` / `.index` — a map the editor saved into a `user://` folder, or one just
+  added to a `user://` list, is not a shipped map, and the play suite's own Save must not
+  start asking. The prompt is one `ConfirmationDialog` reused for both questions,
+  `prompt_pending()` says which; the "asked" mark is set only by an OK, so a Cancel asks
+  again next time.
+- **Save as to a shipped id defers the id change too**: on Cancel the document keeps its old
+  id and nothing is written (the id would otherwise change before the prompt was answered).
+- **The problems list** is a new `scripts/map_editor/problem_list.gd` (a VBox of
+  autowrapped buttons) keeping the ItemList's tiny API (`clear`, `add_item`, `item_count`,
+  `get_item_text`, `select`, `item_selected`), so the stage 4 checks and the panel's click
+  handler did not move; `ItemList` has no `autowrap_mode` in 4.7 (checked in the engine).
+- **The minimap** (`scripts/map_editor/minimap.gd`) draws the doc itself from the biome's
+  `minimap` colours (`MapCatalog.preview_image` reads by id through `MapCatalog.dir`, so it
+  cannot show an unsaved doc without pointing a static elsewhere; the brief allows drawing
+  from the doc instead). 5 px per tile (240 x 320), caves dark, objects brown, the Keep
+  white — the same colours `preview_image` uses. The visible canvas area is outlined and
+  follows the camera (`_process` compares the visible tiles); a click centres the view. It
+  sits under an "Overview" heading at the bottom of the scrolling inspector.
+- **Shortcuts** call `_on_save` / `_on_save_as` / `_on_new` / `open_menu.show_popup()` /
+  `_on_play`, so every prompt and refusal applies; `_text_focused()` keeps them (and the old
+  tool letters) out of a focused LineEdit / TextEdit / SpinBox.
+- `--import` added the two new scripts' `.uid` files.
+
+### Questions for Jamie
+1. **`greycrag_pass.json` cannot round-trip byte for byte.** It is a hand-laid-out fixture
+   (its caves and objects each on one line, 1035 bytes); the editor's writer produces the
+   same values in the same key order at 1765 bytes. The stage 6 brief asked for "every file
+   in `data/maps/` … byte for byte", which is impossible for that file without either
+   re-formatting `data/maps/greycrag_pass.json` (out of bounds: never write `data/maps/`) or
+   a formatting-preserving writer in `MapDoc` (out of bounds: only the dungeon-name rule).
+   The suite now checks the three played maps byte for byte and `greycrag_pass`'s values and
+   key order. Say if you want the fixture re-formatted (a data change) or the check left as
+   it is.
+2. **A way back from the game to the editor** and a **"Remove from New game list"** button
+   are still not built (your 2026-12-13 decision: not now). Play on a map not on the list is
+   still allowed.
+3. Nothing else in the brief needed your word: the layout numbers, the wording of the two
+   prompts, the minimap size and colours are mine and listed above.
+
+### Not verified
+- **Resizing by hand** (dragging the border, the maximise button): the layout is proven by
+  `layout(960x720 / 1268x1064 / 1920x1080)` in the headless suite and by the two screenshots
+  taken from a real 1920 x 1080 and a real 960 x 720 window; the `size_changed` handler is
+  code, not a drag. `unresizable`/`maximize_disabled` are set, not tried.
+- **The prompts clicked in a real window**: `ask` is a real `ConfirmationDialog` and its
+  OK/Cancel buttons were pressed in the headless suite (`get_ok_button().pressed.emit()`),
+  never with a mouse; the dialog's position on a multi-monitor desktop is untried.
+- **A real Save over a shipped map**: every check points `save_dir`/`MapCatalog` at `user://`
+  copies and `data/` is proven unchanged (`git status --porcelain data/` empty, md5
+  snapshots in two suites). The editor at its own `res://data/maps/` was not asked to
+  overwrite anything.
+- The **minimap's colours on every biome** were only checked on meadow (its ground, liquid,
+  cave, Keep); the other 11 biomes use the same code path and `data/biomes.json` keys.
+- The **Ctrl+O menu** is shown/hidden in headless; whether the native popup takes the click
+  where the mouse is, on a real window, was not tried.
+- The game itself, the web export and the site are untouched (no gameplay change).
+- The full gate, the merge and any deploy are the orchestrator's.
