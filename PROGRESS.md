@@ -8476,8 +8476,32 @@ drawing code" is not met: no cull check, no pixel comparison and no mutation che
 because the pixels are identical by construction (no drawing script touched). The probe's
 `--canvas` stays for the next stages.
 
-Next: the "after" table (the same measurement re-run at the end of the stage - no drawing change,
-so it should reproduce) and the suites.
+- Step 5 (the "after" measurement; there was no drawing change, so this is the **same tree
+  re-measured** at the end of the stage, same scene, same interleaving): the numbers reproduce.
+
+| canvas | cam 16,33 runs | mean ms | spread | x 256 | cam 0,0 runs | mean ms | spread | x 256 |
+|---|---|---|---|---|---|---|---|---|
+| 256 x 256 | 1.985 / 1.935 / 1.895 | **1.938** | 0.090 | 1.000 | 2.070 / 1.951 / 1.927 | **1.983** | 0.143 | 1.000 |
+| 640 x 360 | 1.982 / 2.018 / 2.052 | **2.017** | 0.070 | 1.041 | 2.012 / 1.959 / 2.099 | **2.023** | 0.140 | 1.021 |
+| 960 x 540 | 2.059 / 1.992 / 2.022 | **2.024** | 0.067 | 1.044 | 1.971 / 2.027 / 2.095 | **2.031** | 0.124 | 1.024 |
+
+0.5 zoom at 256 x 256, one run: 2.043 ms. After: budget still met with the same margin (640 x 360
+= 1.02-1.04 x the 256 mean, allowed 1.6 x; 960 x 540 = 2.02-2.03 ms, allowed 16.7 ms). The shift
+from the "before" means (2.000 -> 1.938 / 1.987 -> 2.017 etc.) is inside the run-to-run spread.
+
+- Pixel comparison and mutation check: **not made, by the brief's own condition** - they are
+  asked for "if you changed drawing code", and none was changed. Every drawn pixel is the same
+  by construction (the only files this stage touched are `tests/alive_perf.gd` and this file).
+- Step 6, suites, each alone with `--headless` and APPDATA `ck-qa/appdata/full3`, all rc 0, 0
+  `SCRIPT ERROR`: `test_window_mode` **44/0**, `test_window_ui` **183/0**, `test_camera` **44/0**,
+  `test_camera_zoom` **41/0**, `test_scene` **38/0**, `test_trees` **117/0**,
+  `test_grid_model` **33/0** (there is no `test_terrain*` or `test_grid_view*`; this is the grid
+  suite), `test_review` **46/0**. There is no `test_alive*` suite: the ALIVE probes are
+  `alive_perf.gd`, `ambience_shot.gd`, `trees_shot.gd`, and nothing in `tests/` preloads
+  `alive_perf.gd`. The full gate is the orchestrator's, as the brief says.
+
+Next: nothing left in this stage. Stage 4 (docs/FULLSCREEN_PLAN.md) adds the switch; the probe's
+`--canvas=WxH` and `--zoom=Z` are there for the next frame-time check.
 
 Questions for Jamie: none.
 
