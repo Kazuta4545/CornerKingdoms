@@ -8630,7 +8630,42 @@ Done so far:
   modes" paragraph under the controls table (F11, Esc > Settings > Window, Size = pixel size).
   Commit `full screen: stage 4 screenshots and the README line`.
 
-Next: step 7 - every suite in the brief, one at a time.
+- Step 7, every suite in the brief one at a time (APPDATA `ck-qa/appdata/full4`, `--headless`, one
+  Godot at a time), all rc 0, 0 SCRIPT ERROR, no fixture change: `test_window_switch` **61/0**,
+  `test_window_mode` **44/0**, `test_window_ui` **183/0**, `test_window` **52/0**, `test_settings`
+  **48/0**, `test_menu` **76/0**, `test_start_screen` **151/0**, `test_scene` **38/0**,
+  `test_phone_switch` **43/0**, `test_phone_layout` **165/0**, `test_phone_deck` **342/0**,
+  `test_review` **46/0**, `test_save_v2` **42/0**. Also run, because they exercise the rows and
+  panels this stage touched (the menu, the settings store, the Save/Load round trip):
+  `test_pin` **38/0** (Always on top row), `test_sfx` **160/0**, `test_save` **60/0**,
+  `test_save_v16` **21/0**, `test_shop` **65/0**, `test_ui_info` **50/0**,
+  `test_people_panel` **66/0**, `test_achievements` **30/0**, `test_desires` **118/0**,
+  `test_tutorial_quests` **67/0**, `test_phone_text` **121/0**, `test_game_speed` **39/0**. The
+  full gate is the orchestrator's, as the brief says. Commit `PROGRESS: full screen stage 4 after
+  table and suite counts`.
+
+Done. Baseline -> final (one at a time, same APPDATA):
+
+| suite | baseline | final |
+|---|---|---|
+| test_window_switch | - (new) | 61/0 |
+| test_window_mode | 44/0 | 44/0 |
+| test_window_ui | 183/0 | 183/0 |
+| test_window | 52/0 | 52/0 |
+| test_settings | 19/0 | 48/0 |
+| test_menu | 60/0 | 76/0 |
+
+Questions for Jamie: none. One deviation to note: `test_window.gd` (not in this stage's file list)
+checks that a browser hides `window_row`, so the Reset button stayed its own part of the Window row
+(`window_row` inside `mode_row`) and the picker alone shows in a browser; on the desktop they read
+as one row, "Window [Corner] [Reset]".
+
+Not verified: a real full screen (no full screen frame was shown or captured on Jamie's desktop:
+the round trip ran inside one frame), the web build in a browser (the browser's Esc, requestFullscreen
+and the real page size are only covered through `WindowSizer.pretend_web` and the fake adapter), a
+hand resize of the Window mode window (the suite replays `size_changed` on the fake; `window_shot`
+moved the real window only by setting its rect), Windows display scaling other than this PC's, and
+the full gate (the orchestrator runs it).
 
 Decisions:
 - The existing "Window [Reset]" row stays a row of its own *inside* the new "Window [Corner ▾]"
