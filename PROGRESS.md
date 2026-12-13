@@ -7232,3 +7232,33 @@ new palette (same assertions). Red first (MapDoc: SCRIPT ERRORs for the missing 
 `map_editor_s3_after.png` looked at: palette, a new lake and a rock line, status `*`.
 Hermes's questions (object types in one row, re-shooting the stage 2 shots) are cosmetic:
 kept as built.
+
+
+## Pacing: a slower opening — Noticed at 48 (2026-12-13, Claude local)
+
+Jamie (2026-12-13): **"Slow the opening"** — after the sims moved to the leftmost cave,
+`impress_sim` reached its first level (Noticed) at 4:54, 6 s before its 5:00-8:00 window.
+What drove it: clearing the cave adds `events.cave` 10 plus a tech event's 6 to the bonus at
+3:39 (bonus 2.9 -> 19.2), and Noticed needed 45. Kept the cave's reward (it is the reward
+feel) and raised the first level's bar instead: `data/impress.json` `levels[1].at`
+**45 -> 48**. One number; Admired 95 and Legendary 170 unchanged; no suite pins 45.
+
+Sweep (`ck-qa/sweep_noticed.sh`, logs `ck-qa/logs/pace2-sweep/`), first level by policy:
+
+| Noticed `at` | auto | --latch | --pure |
+|---|---|---|---|
+| 45 (was) | 4:54 FAIL | - | - |
+| **48 (chosen)** | **6:36** | 6:39 | 6:36 |
+| 50 | 7:00 | 7:01 | 7:00 |
+| 52 | 7:00 | 7:01 | 7:00 |
+| 55 | 7:55 | 7:58 | 7:55 |
+
+48 is the lowest value with a comfortable margin both ways (about 1.5 min to either end of
+the window). With 48 (`ck-qa/logs/pace2-at48/`): `map_sim` PASS on all three maps (same
+caves and times as before the change), `balance_sim` PASS (Mossy Hollow 5:14, 2 lost),
+`balance_sim --village` PASS (3:39, 2 lost), `impress_sim` **PASS** (first level 6:36).
+Every run rc 0, no SCRIPT ERROR. All three pacing sims are green for the first time on the
+48 x 64 maps.
+
+- Not verified: a real game by hand (the opening's feel); `impress_sim --hand`, `grow_sim`
+  and `raid_sim` were not rerun (Noticed's radius is 0, so map growth does not read it).
