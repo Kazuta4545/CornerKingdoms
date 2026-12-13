@@ -49,7 +49,16 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   (default = the old consts) and has `forget()`. New suite `test_map_editor_play`. Gate:
   **99 suites, 7,679 passed, 0 failed** (`ck-qa/logs/orch-1213-review5`). No gameplay change,
   no deploy (the live pck predates the MapCatalog refactor, which changes no behaviour).
-  Next: map editor stage 6 (polish + proof), settlements stage 6.
+- **Map editor stage 6, the last** (Hermes, `map-editor-6`, `0f68b80`..`b2d46f0`, + my `b109a21`,
+  merge `87fab4d`): resizable window (min 960 x 720), ask once before saving over a shipped map,
+  discard prompt, wrapped problems, a cave's dungeon name follows its dungeon unless typed,
+  Ctrl+S / Ctrl+Shift+S / Ctrl+N / Ctrl+O / F5, minimap, fresh screenshots, the plan's "Done
+  when" end to end. `greycrag_pass.json` re-saved through MapDoc (same values and key order) so
+  every map file round-trips byte for byte. Gate: **99 suites, 7,928 passed, 0 failed**
+  (`ck-qa/logs/orch-1213-review6`). No gameplay change, no deploy. **The map editor is done.**
+- Next: **full screen** (`docs/FULLSCREEN_PLAN.md`, Jamie 2026-12-13: more of the map, web and
+  desktop, Corner / Window / Full screen, ~360 px tall, Settings + F11), stage 1 first;
+  settlements stage 6.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
@@ -295,10 +304,8 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
    the 48 x 64 maps (the JSON in `data/maps/` is the source now).
 1. ~~Stage 5 of the settlements plan~~ — **done 2026-12-13** (top section). Next: stage 6
    (tuning + an ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
-2. **Map editor, stage 6** (`docs/MAP_EDITOR_PLAN.md`; stages 1-5 done: the document, the
-   window, painting, the inspector, Play + the New game list + launchers). Next is polish and
-   proof (stage 6); its open design choices are Jamie's questions in PROGRESS (stages 2-5). The editor draws a lake/rock overlap as rock, like the game; glacier_teeth has
-   one such tile, (12,32). Painting one kind clears the other, so the editor makes no new ones.
+2. **Full screen** (`docs/FULLSCREEN_PLAN.md`, 4 stages; the map editor is done, all 6 stages).
+   Stage 1 (the canvas follows a size) is next; the switch only appears in stage 4.
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
    whether supply should also feed the clan (more party, faster builds) or stay decorative.

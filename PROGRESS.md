@@ -6898,7 +6898,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
 | 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | **landed** (exited 10:19) | `ck-qa/logs/orch-1213-review4` 98/7,579/0 | merge `f227d16` |
 | 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | **landed** (exited 11:35) | `ck-qa/logs/orch-1213-review5` 99/7,679/0 | merge `9ab8206` |
-| 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | running (tab c2, pid 27476, from 12:22) | - | - |
+| 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | **landed** (exited 12:34) | `ck-qa/logs/orch-1213-review6` 99/7,928/0 | merge `87fab4d` + `b109a21` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8125,3 +8125,26 @@ each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0.
   where the mouse is, on a real window, was not tried.
 - The game itself, the web export and the site are untouched (no gameplay change).
 - The full gate, the merge and any deploy are the orchestrator's.
+
+### Job 8 review: map editor stage 6 (Claude, 2026-12-13)
+
+6 commits `0f68b80`..`b2d46f0`, inside the brief's file list (+ two new editor scripts,
+`minimap.gd` and `problem_list.gd`, and their `.uid`s). Diff read: MapDoc's only change is the
+dungeon-name rule (an empty name or the old dungeon's default follows; a typed one stays, one
+undo step); removed lines are the replaced ItemList, the old fixed-size code and a comment;
+the play suite still ends through `_end`. My reruns (APPDATA review): `test_map_editor_ui`
+**637/0**, `test_map_editor_play` **93/0**, `test_map_doc` **298/0**, `test_maps` 42/0, boot
+smoke rc 0, no SCRIPT ERROR — same as Hermes. `map_editor_s6_full.png` looked at (1920 x 1080:
+wrapped problems, the Overview minimap, the bar with Play and Add).
+
+Hermes's question 1 decided by me (test design, a fixture can move): `greycrag_pass.json`, the
+hand-laid-out test map, did not round-trip byte for byte, so Hermes checked it by value only.
+I re-saved it once through `MapDoc.save` (1035 -> 1765 B; Python: equal values, same key order,
+no float formatting) and made `test_round_trip` check **every** map file byte for byte with no
+exception (`b109a21`). With the old file: 98 passed, 2 failed ("greycrag_pass is the shipped
+file byte for byte (1765 vs 1035 bytes)", "every map file round-trips byte for byte (3 of 4)").
+With the new one: **100/0**; `test_maps` 42/0, `test_map_doc` 298/0, `test_map_editor_ui` 637/0.
+Gate on review6 (merge `87fab4d` + `b109a21`): **99 suites, 7,928 passed, 0 failed**, 0 SCRIPT
+ERROR, rc 0. The map editor plan is complete. No deploy (no gameplay change).
+
+Not verified by anyone: the editor window resized by hand, the prompts clicked in a real window.
