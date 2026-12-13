@@ -6901,6 +6901,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | **landed** (exited 12:34) | `ck-qa/logs/orch-1213-review6` 99/7,928/0 | merge `87fab4d` + `b109a21` |
 | 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | **landed** (exited 12:54) | `ck-qa/logs/orch-1213-review7` 100/7,972/0 | merge `4814452` |
 | 10 | Full screen stage 2: the UI follows the canvas | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\02-ui-follows-hermes.md` | `ck_full2` | `fullscreen-2` (from `f4570b0`) | **landed** (13:04-13:14) | `ck-qa/logs/orch-1213-review8` 101/8,155/0 | merge `c2a838f` |
+| 11 | Full screen stage 3: frame time on a big canvas | Hermes (measure + cull, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\03-fast-hermes.md` | `ck_full3` | `fullscreen-3` (from `621047f`) | running (tab c2, pid 2064, from 13:22) | - | - |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8428,3 +8429,11 @@ with `tests/alive_perf.gd` in a real desktop window instead.
 
 Questions for Jamie (added): 5. Install Playwright + its Chromium (~150 MB, free) on this PC so the
 web build's frame time on a big canvas can be measured here, or leave web perf to the cloud?
+
+### Job 11 launched (2026-12-13 13:22, Claude local)
+
+Full screen stage 3: `tests/alive_perf.gd --canvas=WxH` in a real window on this PC (GTX 1050 Ti),
+256 x 256 vs 640 x 360 vs 960 x 540, trees + a 60-building town + ambience + the Den, 3 interleaved
+runs each; budget 640 x 360 <= 1.6 x the 256 mean and every canvas < 16.7 ms; fixes only by
+culling / fewer redraws, pixels proven identical. Nothing installed (no Playwright). Free RAM at
+launch 3.4 GB. Do not relaunch while pid 2064 lives; no gate runs while it measures.
