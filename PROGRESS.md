@@ -7423,4 +7423,38 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
 - Both restored (`git checkout --`); `git status --short` and `git diff --stat` print
   nothing for `scripts/`. Green again: `test_map_editor_ui` **482 passed, 0 failed**,
   rc 0, no `SCRIPT ERROR`. Committed with the step 4 commit's code (no code change).
-- Next: step 6, the two stage 4 screenshots.
+
+### Step 6: the two stage 4 screenshots (done)
+- `tests/map_editor_shot.gd` extended (the stage 2 and 3 parts untouched; it still
+  writes those four PNGs, which were then `git checkout`ed back to their committed
+  bytes). New: meadow at 1x with its 'den' cave picked -> `screenshots/map_editor_s4_cave.png`
+  (the inspector with its numbers: waves 3, 4, 5, both radii, the four rewards, the
+  dungeon); then meadow again with a lake dragged onto the Keep tile through the real
+  mouse path, the view at 2x and that problem clicked in the list ->
+  `screenshots/map_editor_s4_problem.png`. It prints
+  `layout: window (1268, 1064) viewport (1268.0, 1064.0) origin (-144.0, -20.0) zoom 1.0
+  insets 96.0/308.0 palette (88.0, 182.0) panel (300.0, 1020.0)`,
+  `cave: den, waves 3, 4, 5, problems 0` and
+  `problem: ["the Keep needs 3 x 3 clear tiles at the start: (24, 40) is water"] at
+  (24, 40) (zoom 2.0, origin (128.0, 382.0))`.
+- Run: `--path . --rendering-driver opengl3 -s res://tests/map_editor_shot.gd`, rc 0,
+  six `saved ... (1268 x 1064)` lines. PNGs: `map_editor_s4_cave.png` **166,347 B**,
+  `map_editor_s4_problem.png` **100,960 B**; the four older shots are back at their
+  committed bytes (145,015 / 82,858 / 146,768 / 147,854 B).
+- Seen with my own eyes (crops too): the cave shot has the palette down the left, the
+  whole 48 x 64 map between it and the panel, the 'den' box outlined in gold with its
+  label, the panel listing hollow / den / pit with den lit and its numbers down to
+  dungeon_name, "No problems"; the problem shot is at 2x, centred on the Keep (the white
+  3 x 3 outline in the canvas' middle) with the one lake tile over it ringed in white,
+  `problems: 1`, and the problems list showing "the Keep needs 3 x 3 clear tiles at ...".
+- Two fixes seen in the first takes: the map sat 48 px left of centre (the sign of the
+  inset in `_clamp_axis`: `origin` is the world point at the window's top-left, so the
+  centring is `(span - canvas) / 2 - inset` and the clamp is
+  `[-inset, span - canvas - inset]`); and a green4 outline is invisible on the grass, so
+  the selection is gold2 and the problem's mark is white (both palette colours). The
+  problem shot is at 2x because at 1x the whole map fits the window, so the camera
+  correctly cannot move and the jump would not show.
+- The problems list clips a long problem with "...": the full sentence is in the
+  document and on the status line's count; widening it is stage 6's polish.
+- Commit `map editor: stage 4 screenshots (a cave picked, a problem jumped to)`.
+- Next: step 7, the six suites and the boot smoke, one at a time.

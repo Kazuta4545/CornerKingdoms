@@ -34,10 +34,11 @@ const COLOR_LABEL_BG := Color(0.102, 0.078, 0.125, 0.85)
 ## cave, an object or the Keep (still painted: the problems list says so).
 const COLOR_PAINT_OK := Color("7fa645")  ## green4
 const COLOR_PAINT_WARN := Color("e6bf3e") ## gold2
-## The inspector's picks: the selected cave / object (green4) and the tile of the
-## problem that was clicked (gold2).
-const COLOR_SELECT := Color("7fa645")    ## green4
-const COLOR_MARK := Color("e6bf3e")      ## gold2
+## The inspector's picks: the selected cave / object (gold2, which reads on the
+## grass where green4 does not) and the tile of the problem that was clicked
+## (white, the Keep's own outline colour).
+const COLOR_SELECT := Color("e6bf3e")    ## gold2
+const COLOR_MARK := Color("f4efe2")      ## white
 
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
@@ -192,9 +193,12 @@ func set_origin(p: Vector2) -> void:
 
 
 func _clamp_axis(v: float, canvas: float, span: float, inset := 0.0) -> float:
+	# `origin` is the world point at the window's top-left, so screen(world) =
+	# world - origin: the map's left edge sits at -origin and its right edge at
+	# span - origin. Keep both inside the canvas, which starts at `inset`.
 	if span <= canvas:
-		return inset + (span - canvas) / 2.0
-	return clampf(v, inset, inset + span - canvas)
+		return (span - canvas) / 2.0 - inset
+	return clampf(v, -inset, span - canvas - inset)
 
 
 ## 1x, 2x or 3x, keeping the middle of the window on the same world point.
