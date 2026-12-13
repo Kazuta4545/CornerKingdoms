@@ -763,6 +763,31 @@ func _test_crew_save() -> void:
 	await frames(2)
 
 
+# --- Part 12: forced -1 in a -s script (design 11) --------------------------
+
+func _test_off_by_default() -> void:
+	print("forced -1 in a -s script: as before C1")
+	ConstructionScript.forced = -1
+	Village.forced = -1
+	check(not ConstructionScript.on(), "construction is off in a -s script")
+	check(not Village.on(), "(village mode too)")
+	var city: Node = await new_main()
+	_prep(city)
+	var old := m
+	m = city
+	check(city.town.construction == null and city.view.builders == null, "no construction and no builder")
+	check(place("keep", KEEP_AT) == "", "Keep placed")
+	var at := spot(Vector2i(2, 2))
+	var wood0: float = m.economy.resources.get_amount("wood")
+	check(place("house", at) == "", "a House is placed")
+	check(str(m.model.get_building(m.model.building_at(at)).type) == "house", "and stands at once")
+	check(absf(m.economy.resources.get_amount("wood") - (wood0 - 15.0)) < 0.001, "paid at once, as always")
+	city.queue_free()
+	await frames(2)
+	m = old
+	ConstructionScript.forced = 1
+	Village.forced = 1
+
 # --- Part 13: the pace (how long one builder takes) -------------------------
 
 ## What one builder takes (game seconds) from placing a site to the building
@@ -871,29 +896,3 @@ func _measure_pace(type_id: String) -> void:
 		"about %.1f s, as measured, within %d%% (%.1f s)"
 		% [base, int(PACE_TOLERANCE * 100.0), t0])
 	await drop(old)
-
-
-# --- Part 12: forced -1 in a -s script (design 11) --------------------------
-
-func _test_off_by_default() -> void:
-	print("forced -1 in a -s script: as before C1")
-	ConstructionScript.forced = -1
-	Village.forced = -1
-	check(not ConstructionScript.on(), "construction is off in a -s script")
-	check(not Village.on(), "(village mode too)")
-	var city: Node = await new_main()
-	_prep(city)
-	var old := m
-	m = city
-	check(city.town.construction == null and city.view.builders == null, "no construction and no builder")
-	check(place("keep", KEEP_AT) == "", "Keep placed")
-	var at := spot(Vector2i(2, 2))
-	var wood0: float = m.economy.resources.get_amount("wood")
-	check(place("house", at) == "", "a House is placed")
-	check(str(m.model.get_building(m.model.building_at(at)).type) == "house", "and stands at once")
-	check(absf(m.economy.resources.get_amount("wood") - (wood0 - 15.0)) < 0.001, "paid at once, as always")
-	city.queue_free()
-	await frames(2)
-	m = old
-	ConstructionScript.forced = 1
-	Village.forced = 1
