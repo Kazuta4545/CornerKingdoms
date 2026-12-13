@@ -2,6 +2,18 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Where things stand (2026-12-13 14:10, end of Jamie's 13:08-14:53 away window)
+
+- `main` = origin = `b31b065`, gate **102 suites, 8,261 passed, 0 failed** (on `e6b7b59`; later
+  commits are docs). Live = game `e6b7b59`, pck 1,802,976 B, served hash matched.
+- Done today and live: pacing (sims to the leftmost cave, Noticed at 48), map editor stages 3-6,
+  **full screen stages 1-4** (Esc > Settings > Window, F11). Nothing is running; no Hermes job open.
+- Waiting on Jamie: play full screen on the desktop and the web (never seen in a real full
+  screen); settlements stage 6 (a balance pass); the open map-editor calls; Question 5 (install
+  Playwright, ~150 MB, for web frame time). Older open items: PROGRESS "Questions for Jamie".
+- Left alone (Jamie's call to delete): worktrees `ck_full2-4`, `ck_review8-10` and earlier ones
+  from today, all merged; the backup branch `night-pre-rebase-1213`.
+
 ## Orchestration run (2026-12-13, Claude local; PROGRESS "Orchestration (2026-12-13, Claude local)")
 
 Claude on Jamie's PC routed work to Hermes (DeepSeek `deepseek-flash`) and a local model,
