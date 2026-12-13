@@ -7626,3 +7626,26 @@ to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.s
 - Green: `test_map_doc` **214 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (199 + 15).
   `git status --porcelain data/` empty.
 - Commit `map editor: MapDoc list_ids and add_to_list (the New game list, byte for byte)`.
+
+### Step 3: MapCatalog dir, index and forget() (done; seen red first)
+- `tests/test_maps.gd`: new part `_test_catalog_dir()` (9 checks) right after
+  `_test_catalog()`: `dir` / `index` are the game's own consts by default and the list
+  is the shipped three; then `dir` / `index` point at `user://test_maps_dir/` holding a
+  copy of the real `greycrag_pass.json` under the id `islet` and a list naming it — after
+  `forget()` `ids()` is `["islet"]` and `load_map("islet")` is that file's data (name and
+  cave count), `load_map("meadow")` is `{}` there, and `take_pending()` with an unknown id
+  still falls back to meadow; back on the defaults (consts + `forget()`) `ids()` is the
+  shipped three and meadow loads.
+- Red, seen: **rc 1**, `SCRIPT ERROR: Parse Error: Cannot find member "dir" / "index" in
+  base "MapCatalog"` and `Static function "forget()" not found`, plus one warning-as-error
+  of mine (`var map := JSON.parse_string(...)` is Variant — changed to `=`). Parse error,
+  so the suite stopped before its checks.
+- `scripts/map_catalog.gd` (only what the brief allows): `static var dir := DIR` and
+  `static var index := INDEX`; `ids()` reads `index`, `load_map()` reads `dir` (the
+  preview reads through `load_map`, so it follows too); `static func forget()` empties the
+  cached list (`_ids = []`) and the map cache (`_cache.clear()`). The consts stay.
+- Green, no fixture moved: `test_maps` **42 passed, 0 failed** (33 + 9),
+  `test_start_screen` **151 passed, 0 failed**, `test_save_v2` **42 passed, 0 failed**,
+  `test_new_land` **36 passed, 0 failed**; every rc 0, no `SCRIPT ERROR`.
+  `git status --porcelain data/` empty.
+- Commit `maps: MapCatalog dir, index and forget() (the editor's Play reads a fresh map)`.

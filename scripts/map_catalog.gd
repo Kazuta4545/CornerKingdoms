@@ -19,6 +19,13 @@ const INDEX := "res://data/maps/maps.json"
 const DEFAULT_ID := "meadow"
 const BIOMES := "res://data/biomes.json"
 
+## Where the maps are read from and the list that names them: the two consts
+## above, unless something points them elsewhere — the map editor's Play sends
+## the game to the folder it just saved into (a suite does the same with a
+## user:// folder). Default behaviour is the game's own data/maps/.
+static var dir := DIR
+static var index := INDEX
+
 ## Set by the New game page just before the scene reloads: the map the next
 ## Main starts on (taken once).
 static var pending_new := ""
@@ -28,10 +35,17 @@ static var _cache: Dictionary = {}
 static var _biomes: Dictionary = {}
 
 
+## Drop the cached list and every cached map: the next read comes from the
+## files as they are now (the editor saved a map and is about to play it).
+static func forget() -> void:
+	_ids = []
+	_cache.clear()
+
+
 ## Map ids in New game order.
 static func ids() -> Array:
 	if _ids.is_empty():
-		var d = JSON.parse_string(FileAccess.get_file_as_string(INDEX))
+		var d = JSON.parse_string(FileAccess.get_file_as_string(index))
 		if d is Dictionary and d.get("maps") is Array:
 			for i in d.maps:
 				_ids.append(str(i))
@@ -44,7 +58,7 @@ static func ids() -> Array:
 static func load_map(id: String) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
-	var path := DIR + id + ".json"
+	var path := dir + id + ".json"
 	if not FileAccess.file_exists(path):
 		return {}
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path))
