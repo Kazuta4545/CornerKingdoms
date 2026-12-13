@@ -1,12 +1,16 @@
 class_name EditorView
 extends Node2D
-## The map editor's canvas (stage 2). Reads one MapDoc and draws it: a
-## GridModel of MapDoc.W x MapDoc.H filled from the doc exactly as the game
-## fills its own (lakes "water", obstacles "rock", scripts/town.gd load_map), a
-## TerrainView drawing that grid in the map's biome (the game's own tile art),
-## markers for the caves, the objects and the Keep's 3 x 3, a grid at 2x and up,
-## and the hover tile. Input here never edits anything: MapDoc is the one
-## writer (painting is stage 3).
+## The map editor's canvas (stage 2) and its painting input (stage 3). Reads one
+## MapDoc and draws it: a GridModel of MapDoc.W x MapDoc.H filled from the doc
+## exactly as the game fills its own (obstacles "rock" first, then lakes
+## "water": scripts/town.gd load_map, so a tile in both is rock), a TerrainView
+## drawing that grid in the map's biome (the game's own tile art), markers for
+## the caves, the objects and the Keep's 3 x 3, a grid at 2x and up, the hover
+## tile and the drag's preview rect.
+##
+## Stage 3 never edits the document here: a left-drag and a left-click only say
+## what was asked for (`paint_requested` / `place_requested`) and the editor app
+## does it through MapDoc, then calls refresh().
 ##
 ## The camera is this node's transform: `origin` is the world point at the
 ## window's top-left, `zoom` is 1x-3x, and both are clamped so the window always
@@ -26,18 +30,30 @@ const COLOR_KEEP := Color("f4efe2")      ## white
 const COLOR_GRID := Color(0, 0, 0, 0.25)
 ## Behind a cave's id, so the label reads on snow, sand or grass.
 const COLOR_LABEL_BG := Color(0.102, 0.078, 0.125, 0.85)
+## The drag's preview: green4 for a plain paint, gold2 when the rect covers a
+## cave, an object or the Keep (still painted: the problems list says so).
+const COLOR_PAINT_OK := Color("7fa645")  ## green4
+const COLOR_PAINT_WARN := Color("e6bf3e") ## gold2
 
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
+## A left-drag asked for a rect of water, rock or an erase.
+signal paint_requested(tool_id: String, rect: Rect2i)
+## A left-click asked for a cave, an object or the start on one tile.
+signal place_requested(tool_id: String, tile: Vector2i)
 
-## A layer over the terrain that draws one part of the view (markers, grid or
-## the hover mark) and is redrawn when its part changes.
+
+## A layer over the terrain that draws one part of the view (markers, grid,
+## the hover mark or the drag preview) and is redrawn when its part changes.
 class Overlay:
 	extends Node2D
 	var view: Node2D
 	var kind := ""
+	## How many times this layer was drawn (tests: "the markers moved").
+	var redraws := 0
 
 	func _draw() -> void:
+		redraws += 1
 		if view == null:
 			return
 		match kind:
@@ -47,6 +63,8 @@ class Overlay:
 				view.draw_grid(self)
 			"hover":
 				view.draw_hover(self)
+			"preview":
+				view.draw_preview(self)
 
 
 ## The document being drawn (owned by the editor app; never written here).
@@ -57,6 +75,19 @@ var terrain: Node2D                ## terrain_view.gd, the game's own art
 var markers: Node2D                ## caves, objects, the Keep footprint
 var grid: Node2D                   ## the tile grid, shown at 2x and up
 var hover_mark: Node2D             ## the tile under the mouse
+var preview: Node2D                ## the drag's rect while the button is down
+
+## The editing tool the app chose: "water", "rock", "erase" (drag a rect) or
+## "cave", "object", "start" (place on one click). The view only previews and
+## reports; the app edits.
+var tool := "water"
+## The object type the Object tool drops (rock / crate / barrel / door).
+var object_type := "rock"
+## The drag in progress: its rect (clipped to the map) and whether it would
+## cover a cave, an object or the Keep (a warning colour, still allowed).
+var drag_rect := Rect2i()
+var drag_valid := true
+var dragging := false
 
 ## World point at the window's top-left.
 var origin := Vector2.ZERO
@@ -66,12 +97,17 @@ var hover_tile := Vector2i(-1, -1)
 
 ## The middle button is held: motion drags the map.
 var _dragging := false
+## The left button is held: motion grows the painted rect.
+var _painting := false
+## The tile the left button went down on.
+var _paint_from := Vector2i.ZERO
 ## Window point of the last mouse event (a drag moves by the difference).
 var _last_mouse := Vector2.ZERO
 
 
 func _ready() -> void:
 	markers = _overlay("markers")
+	preview = _overlay("preview")
 	grid = _overlay("grid")
 	hover_mark = _overlay("hover")
 	grid.visible = false
@@ -156,6 +192,13 @@ func screen_to_tile(p: Vector2) -> Vector2i:
 	return t
 
 
+## The tile at window point `p` even when it is off the map (a drag can leave
+## it; the document clips the rect).
+func tile_unclamped(p: Vector2) -> Vector2i:
+	var world := origin + p / zoom
+	return Vector2i(floori(world.x / TILE), floori(world.y / TILE))
+
+
 func set_hover(t: Vector2i) -> void:
 	if t == hover_tile:
 		return
@@ -166,9 +209,10 @@ func set_hover(t: Vector2i) -> void:
 
 # --- input -------------------------------------------------------------------
 
-## Keys and the mouse only move the camera and the hover mark (painting is
-## stage 3): 1 / 2 / 3 = zoom, - / = step it, arrows pan a tile at a time, the
-## middle button drags the map, motion moves the hover tile.
+## 1 / 2 / 3 = zoom, - / = step it, arrows pan a tile at a time, the middle
+## button drags the map, motion moves the hover tile. The left button paints
+## (stage 3): water / rock / erase drag a rect, cave / object / start place on
+## the press. Nothing here writes the document: it emits and the app edits.
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion:
 		var step: Vector2 = e.position - _last_mouse
@@ -176,10 +220,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		if _dragging:
 			set_origin(origin - step / zoom)   # the map follows the hand
 		set_hover(screen_to_tile(e.position))
+		if _painting:
+			_set_drag(_paint_from, tile_unclamped(e.position))
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
 		_dragging = e.pressed
 		_last_mouse = e.position
 		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
+		_on_left(e)
 	elif e is InputEventKey and e.pressed and not e.echo:
 		match e.keycode:
 			KEY_1, KEY_KP_1:
@@ -202,6 +250,79 @@ func _unhandled_input(e: InputEvent) -> void:
 				set_origin(origin + Vector2(0, PAN_STEP))
 
 
+## A left press on a water / rock / erase tool starts a rect (the press tile must
+## be on the map); with cave / object / start it asks for a placement at once.
+## The release reports the rect between the press and the release tile, which the
+## document clips, so a drag that leaves the map is cut, never refused.
+func _on_left(e: InputEventMouseButton) -> void:
+	var t := screen_to_tile(e.position)
+	if e.pressed:
+		_last_mouse = e.position
+		if t.x < 0:
+			return
+		if tool == "cave" or tool == "object" or tool == "start":
+			place_requested.emit(tool, t)
+			return
+		_painting = true
+		_paint_from = t
+		_set_drag(t, t)
+		return
+	if not _painting:
+		return
+	var rect := _rect_between(_paint_from, tile_unclamped(e.position))
+	cancel_drag()
+	paint_requested.emit(tool, rect)
+
+
+## The tiles between two corners, either way round; unbounded, MapDoc clips it.
+static func _rect_between(a: Vector2i, b: Vector2i) -> Rect2i:
+	var lo := Vector2i(mini(a.x, b.x), mini(a.y, b.y))
+	var hi := Vector2i(maxi(a.x, b.x), maxi(a.y, b.y))
+	return Rect2i(lo, hi - lo + Vector2i.ONE)
+
+
+func _set_drag(a: Vector2i, b: Vector2i) -> void:
+	dragging = true
+	drag_rect = MapDoc.clip(_rect_between(a, b))
+	drag_valid = not _drag_covers_something(drag_rect)
+	if preview != null:
+		preview.queue_redraw()
+
+
+## Drop the rect in progress (a release, or the app changing tool).
+func cancel_drag() -> void:
+	_painting = false
+	dragging = false
+	drag_rect = Rect2i()
+	drag_valid = true
+	if preview != null:
+		preview.queue_redraw()
+
+
+## Would painting `r` cover a cave, an object or the Keep's 3 x 3? Allowed, but
+## the preview warns and the problems list then says what it broke.
+func _drag_covers_something(r: Rect2i) -> bool:
+	if doc == null:
+		return false
+	for c in doc.caves():
+		var ct: Array = c.get("tile", [])
+		if ct.size() >= 2 and _rect_has(r, Vector2i(int(ct[0]), int(ct[1]))):
+			return true
+	for o in doc.objects():
+		var ot: Array = o.get("tile", [])
+		if ot.size() >= 2 and _rect_has(r, Vector2i(int(ot[0]), int(ot[1]))):
+			return true
+	for cell in MapDoc.footprint(doc.start_tile(), MapDoc.KEEP_SIDE):
+		if _rect_has(r, cell):
+			return true
+	return false
+
+
+static func _rect_has(r: Rect2i, t: Vector2i) -> bool:
+	return t.x >= r.position.x and t.y >= r.position.y \
+		and t.x < r.position.x + r.size.x and t.y < r.position.y + r.size.y
+
+
 # --- the grid from the doc ---------------------------------------------------
 
 func _rebuild() -> void:
@@ -216,10 +337,12 @@ func _rebuild() -> void:
 		for y in MapDoc.H:
 			for x in MapDoc.W:
 				var t := Vector2i(x, y)
-				if doc.is_water(t):
-					water.append(t)
-				elif doc.is_obstacle(t):
+				# Obstacles first: the game's load_map writes the lakes and then
+				# the rock, so a tile in both ends up rock.
+				if doc.is_obstacle(t):
 					rock.append(t)
+				elif doc.is_water(t):
+					water.append(t)
 	if not water.is_empty():
 		model.set_terrain_many(water, "water")
 	if not rock.is_empty():
@@ -232,6 +355,45 @@ func _rebuild() -> void:
 	terrain.setup(model, "" if doc == null else
 		str(MapCatalog.biome(doc.biome()).get("ground", "")))
 	terrain.animate = false     # a still canvas: the water's first frame
+	if markers != null:
+		markers.queue_redraw()
+
+
+## After an edit, an undo or a redo: set only the tiles whose terrain differs
+## from the doc (one batched call per kind, so the TerrainView redraws the chunks
+## it must and stays the same node), then draw the markers again. The camera does
+## not move: painting a far tile must not throw the view around.
+func refresh() -> void:
+	if doc == null:
+		return
+	if model == null:
+		_rebuild()
+		return
+	var to_water: Array = []
+	var to_rock: Array = []
+	var to_land: Array = []
+	for y in MapDoc.H:
+		for x in MapDoc.W:
+			var t := Vector2i(x, y)
+			var want := ""
+			if doc.is_obstacle(t):          # rock wins, as the game's load does
+				want = "rock"
+			elif doc.is_water(t):
+				want = "water"
+			if model.terrain_at(t) == want:
+				continue
+			if want == "rock":
+				to_rock.append(t)
+			elif want == "water":
+				to_water.append(t)
+			else:
+				to_land.append(t)
+	if not to_land.is_empty():
+		model.set_terrain_many(to_land, "")
+	if not to_water.is_empty():
+		model.set_terrain_many(to_water, "water")
+	if not to_rock.is_empty():
+		model.set_terrain_many(to_rock, "rock")
 	if markers != null:
 		markers.queue_redraw()
 
@@ -285,3 +447,15 @@ func draw_hover(ci: CanvasItem) -> void:
 	var r := Rect2(Vector2(hover_tile) * TILE, Vector2(TILE, TILE))
 	ci.draw_rect(r, COLOR_OUTLINE, false, 1.0)
 	ci.draw_rect(r.grow(-1), COLOR_KEEP, false, 1.0)
+
+
+## The rect a left-drag would paint (stage 3): a translucent fill and an edge,
+## green for a plain paint and gold when it covers a cave, an object or the Keep.
+func draw_preview(ci: CanvasItem) -> void:
+	if not dragging or drag_rect.size.x <= 0 or drag_rect.size.y <= 0:
+		return
+	var r := Rect2(Vector2(drag_rect.position) * TILE, Vector2(drag_rect.size) * TILE)
+	var c := COLOR_PAINT_OK if drag_valid else COLOR_PAINT_WARN
+	ci.draw_rect(r, Color(c, 0.35))
+	ci.draw_rect(r.grow(-0.5), c, false, 1.0)
+

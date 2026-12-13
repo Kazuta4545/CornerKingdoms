@@ -216,6 +216,50 @@ func paint_rect(key: String, rect: Rect2i, on := true) -> bool:
 	return true
 
 
+## Paint a rect of ONE terrain kind (stage 3): the rect joins that kind and is
+## cut out of the other, so a tile is never both water and rock. ONE undo step.
+## The rect is clipped to the map, exactly like paint_rect.
+func paint_terrain(kind: String, rect: Rect2i) -> bool:
+	if kind != "water" and kind != "obstacles":
+		return false
+	var r := clip(Rect2i(rect.position, Vector2i(maxi(1, rect.size.x), maxi(1, rect.size.y))))
+	if r.size.x <= 0 or r.size.y <= 0:
+		return false
+	var other := "obstacles" if kind == "water" else "water"
+	_snap()
+	data[kind].append([r.position.x, r.position.y, r.size.x, r.size.y])
+	data[other] = _subtract(data[other], r)
+	return true
+
+
+## Take water, rock, every cave and every object out of `rect` (stage 3's Erase),
+## as ONE undo step. False (and no undo step) when the rect holds none of them.
+func erase_rect(rect: Rect2i) -> bool:
+	var r := clip(Rect2i(rect.position, Vector2i(maxi(1, rect.size.x), maxi(1, rect.size.y))))
+	if r.size.x <= 0 or r.size.y <= 0:
+		return false
+	var water: Array = _subtract(data.get("water", []), r)
+	var rock: Array = _subtract(data.get("obstacles", []), r)
+	var caves_left: Array = []
+	var objects_left: Array = []
+	for c in data.get("caves", []):
+		if not _in_rect(r, _tile_of(c)):
+			caves_left.append(c)
+	for o in data.get("objects", []):
+		if not _in_rect(r, _tile_of(o)):
+			objects_left.append(o)
+	if water == data.get("water", []) and rock == data.get("obstacles", []) \
+			and caves_left.size() == data.get("caves", []).size() \
+			and objects_left.size() == data.get("objects", []).size():
+		return false
+	_snap()
+	data["water"] = water
+	data["obstacles"] = rock
+	data["caves"] = caves_left
+	data["objects"] = objects_left
+	return true
+
+
 ## Place a cave on a free land tile; -1 if the tile is taken or solid.
 func add_cave(t: Vector2i, cave_id := "") -> int:
 	if not inside(t) or is_solid(t) or cave_at(t) >= 0:
@@ -477,6 +521,12 @@ static func clip(r: Rect2i) -> Rect2i:
 	var x1 := mini(W, r.position.x + r.size.x)
 	var y1 := mini(H, r.position.y + r.size.y)
 	return Rect2i(x0, y0, maxi(0, x1 - x0), maxi(0, y1 - y0))
+
+
+## Is `t` one of `r`'s tiles?
+static func _in_rect(r: Rect2i, t: Vector2i) -> bool:
+	return t.x >= r.position.x and t.y >= r.position.y \
+		and t.x < r.position.x + r.size.x and t.y < r.position.y + r.size.y
 
 
 ## "Green Meadow" -> "green_meadow"; keeps a-z, 0-9 and _ only.
