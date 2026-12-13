@@ -8405,3 +8405,84 @@ orchestrator runs it). The toolbar's page size on a wide canvas is today's 256 p
 (allowed, not measured as a "more buttons" feature). The corner window's pixels on Jamie's
 screen: the 640 / 960 shots are the real window, the 256 x 256 home window was not re-shot
 (the suite compares it with the boot's rects instead).
+
+
+
+## Full screen stage 3: a big canvas stays smooth (2026-12-13, Hermes/DeepSeek, branch `fullscreen-3`)
+
+Goal (docs/FULLSCREEN_PLAN.md stage 3): the game's frame time on a **big canvas** - 640 x 360
+and 960 x 540 game px against today's 256 x 256 - for a busy scene; find what grows with the
+canvas and fix what is slow, without changing how anything looks. Budget (the brief's): at
+640 x 360 the mean ms per frame is at most **1.6 x the 256 x 256 mean** and under 16.7 ms; at
+960 x 540 under 16.7 ms.
+
+Done so far:
+
+- Step 1 (baseline, APPDATA `ck-qa/appdata/full3`, after one `--headless --import`, one suite at
+  a time): `test_window_mode` **44 passed, 0 failed**; `test_scene` **38/0**. rc 0, no
+  `SCRIPT ERROR`.
+- Step 2: `--canvas=WxH` in `tests/alive_perf.gd`: after Main is ready it makes the real window
+  exactly W x H, borderless, and calls `main.apply_canvas(Vector2i(W, H))` (pixel size 1, so the
+  GPU draws W x H game px), then prints `ALIVE_PERF window=(640, 360) canvas=(640, 360)
+  viewport=(640.0, 360.0)` and adds `canvas=640x360` to the summary line. **Without the flag the
+  probe is exactly as before** (checked: the summary line's shape and every other line are
+  unchanged; 60-frame run at 256 gave `... ms_per_frame=0.847`, no canvas field). Commit
+  `5c99fd2` **full screen: alive_perf --canvas (frame time on a big canvas)**.
+- Step 2b, the measurement's own helpers, all guarded so the default run is untouched: `--zoom=Z`
+  (the design's 0.5x run: 0.5x at 256 x 256 is the most land today's game shows) and, only when
+  `--canvas` is given, the GPU's own numbers for the last frame (`RenderingServer` draw calls,
+  objects, primitives) plus the window / canvas / viewport line above. Commit `976b26a` **full
+  screen: alive_perf --zoom, draw counts, window proof (stage 3 measurement)**.
+- Step 3: the **"before"** measurement (this branch's start, `621047f` + the two probe commits).
+  Real window on Jamie's GTX 1050 Ti, vsync off, `Engine.max_fps = 0`, 1,500 frames a run after
+  30 warm-up frames, 3 runs per configuration interleaved (256, 640, 960 within each round), one
+  Godot at a time and nothing else of mine running. Scene (the brief's): `--trees=1 --town=60
+  --ambience=1 --den=1 --frames=1500`, camera at the town (default 16,33) and once at `--cam=0,0`
+  (the most trees). `--town=60` places the 41-43 buildings that fit the view; 34 trees.
+
+| canvas | cam 16,33 runs | mean ms | spread | x 256 | cam 0,0 runs | mean ms | spread | x 256 |
+|---|---|---|---|---|---|---|---|---|
+| 256 x 256 | 1.955 / 1.954 / 2.091 | **2.000** | 0.137 | 1.000 | 1.986 / 1.909 / 1.977 | **1.957** | 0.077 | 1.000 |
+| 640 x 360 | 1.938 / 1.957 / 2.065 | **1.987** | 0.127 | 0.993 | 1.981 / 2.038 / 1.974 | **1.998** | 0.064 | 1.021 |
+| 960 x 540 | 2.059 / 1.986 / 2.118 | **2.054** | 0.132 | 1.027 | 1.981 / 2.095 / 2.013 | **2.030** | 0.114 | 1.037 |
+
+One run at the **0.5 zoom, 256 x 256** (the most land today's game shows): **1.958 ms**.
+
+Budget: **met** at every point. 640 x 360 is 0.993 x / 1.021 x the 256 x 256 mean (allowed
+1.6 x) and 2.0 ms; 960 x 540 is 2.05 / 2.03 ms (allowed 16.7 ms). Both are about 8x inside the
+60 fps limit.
+
+What grows with the canvas, with numbers (600-frame runs, one per cell, same scene; the GPU's
+own counters for the last frame):
+
+| canvas | cam 16,33: draws / objects / primitives / ms | cam 0,0: draws / objects / primitives / ms |
+|---|---|---|
+| 256 x 256 | 146 / 2,923 / 5,846 / 2.033 | 142 / 3,851 / 7,702 / 1.987 |
+| 640 x 360 | 146 / 3,906 / 7,812 / 2.069 | 145 / 4,018 / 8,036 / 2.075 |
+| 960 x 540 | 147 / 5,062 / 10,124 / 2.157 | 147 / 5,062 / 10,124 / 2.155 |
+
+So: the visible objects grow 1.73x from 256 to 960 (2,923 -> 5,062) and the primitives with them,
+**draw calls stay flat at 146-147** - the ground and the trees are already drawn per 16 x 16
+chunk, one CanvasItem each that the renderer culls (`terrain_view.gd`, `trees.gd`); the map-wide
+pieces (`grid_view.gd` draws every building and shadow whatever the view, the ambience floor
+chunks) cost the same at every canvas. The extra ~0.1 ms at 960 x 540 (about 5 %) is the extra
+visible quads. The ~2 ms floor is the game loop (economy, 60 jobs, territory, the wolf), not the
+drawing: the same scene at 256 x 256 and 0.5x is 1.96-2.00 ms.
+
+Decision (the brief's step 4): the budget is already met and **nothing in the drawing scales
+with the canvas enough to show** (flat draw calls, +5 % time for +73 % visible quads, 8x inside
+60 fps). So **no drawing code is changed**, and with it the brief's condition "if you changed
+drawing code" is not met: no cull check, no pixel comparison and no mutation check are made,
+because the pixels are identical by construction (no drawing script touched). The probe's
+`--canvas` stays for the next stages.
+
+Next: the "after" table (the same measurement re-run at the end of the stage - no drawing change,
+so it should reproduce) and the suites.
+
+Questions for Jamie: none.
+
+Not verified: the web build and `tools/web_perf` (out of scope for this run: Playwright cannot
+run on this PC); the full gate (the orchestrator runs it). Windows display scaling: the window /
+canvas / viewport print agrees at whatever scale the desktop is set to (they agreed at 640 x 360
+and 960 x 540), but only that one scale was seen.
+
