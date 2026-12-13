@@ -6901,7 +6901,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | **landed** (exited 12:34) | `ck-qa/logs/orch-1213-review6` 99/7,928/0 | merge `87fab4d` + `b109a21` |
 | 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | **landed** (exited 12:54) | `ck-qa/logs/orch-1213-review7` 100/7,972/0 | merge `4814452` |
 | 10 | Full screen stage 2: the UI follows the canvas | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\02-ui-follows-hermes.md` | `ck_full2` | `fullscreen-2` (from `f4570b0`) | **landed** (13:04-13:14) | `ck-qa/logs/orch-1213-review8` 101/8,155/0 | merge `c2a838f` |
-| 11 | Full screen stage 3: frame time on a big canvas | Hermes (measure + cull, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\03-fast-hermes.md` | `ck_full3` | `fullscreen-3` (from `621047f`) | running (tab c2, pid 2064, from 13:22) | - | - |
+| 11 | Full screen stage 3: frame time on a big canvas | Hermes (measure + cull, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\03-fast-hermes.md` | `ck_full3` | `fullscreen-3` (from `621047f`) | **landed** (exited 13:31) | `ck-qa/logs/orch-1213-review9` 101/8,155/0 | merge `0635898` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8543,3 +8543,15 @@ run on this PC); the full gate (the orchestrator runs it). Windows display scali
 canvas / viewport print agrees at whatever scale the desktop is set to (they agreed at 640 x 360
 and 960 x 540), but only that one scale was seen.
 
+
+### Job 11 review: full screen stage 3 (Claude, 2026-12-13)
+
+4 commits `5c99fd2`..`5732929`: only `tests/alive_perf.gd` (`--canvas`, `--zoom`, the GPU's draw
+counters when `--canvas` is given; without flags the probe prints today's lines) and PROGRESS. The
+budget was met on the first measurement (640 x 360 at 1.02-1.04 x the 256 mean, ~2 ms per frame; 960
+x 540 ~2.0 ms; draw calls flat at 146-147 while visible objects go 2,923 -> 5,062), so, as the brief
+says, no drawing code changed. My own runs (one each, 900 frames, same scene): 256 x 256
+**1.889 ms**, 640 x 360 **2.013 ms** (1.07 x). Stage 2 had left `tests/test_window_ui.gd.uid` and
+`tests/window_shot.gd.uid` uncommitted (Hermes saw them and left them alone): added in the review
+branch. Gate on review9: **101 suites, 8,155 passed, 0 failed**, 0 SCRIPT ERROR, rc 0. Test-only:
+no deploy.

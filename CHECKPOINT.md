@@ -74,6 +74,12 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   themselves; the rest were already anchored). At 256 x 256 every position is today's. Gate:
   **101 suites, 8,155 passed, 0 failed** (`ck-qa/logs/orch-1213-review8`). No deploy (nothing a
   player sees changed). Next: stage 3 (frame time on a big canvas).
+- **Full screen stage 3** (Hermes, `fullscreen-3`, `5c99fd2`..`5732929`, merge `0635898`): measured,
+  nothing to fix. `alive_perf.gd --canvas=WxH --zoom=Z` (real window, GTX 1050 Ti, trees + 60-building
+  town + ambience + Den, 3 interleaved runs): 256 x 256 ~2.0 ms, 640 x 360 1.02-1.04 x that, 960 x 540
+  ~2.0 ms (budget 1.6 x and 16.7 ms); draw calls flat at 146-147 (ground and trees are per-chunk and
+  culled). My own runs: 1.889 vs 2.013 ms. Web not measured (no Playwright here: Question 5). Gate:
+  **101 suites, 8,155 passed, 0 failed** (`ck-qa/logs/orch-1213-review9`). Next: stage 4, the switch.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
