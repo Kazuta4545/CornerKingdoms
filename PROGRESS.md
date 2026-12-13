@@ -6460,6 +6460,28 @@ hover tile. No painting (stage 3), no inspector (stage 4).
   120` -> **rc 0**, nothing printed after the engine banner, no `SCRIPT ERROR`.
 - Next: `tests/map_editor_shot.gd` and the two screenshots (step 5).
 
+### Step 5: the screenshots (done)
+- `tests/map_editor_shot.gd` (a `SceneTree` script, a real window like
+  `tests/zoom_shot.gd`): opens the editor scene, meadow at 1x with the origin at the
+  top-left (the 48 x 64 map fits the 968 x 1064 editor window), then glacier_teeth at
+  2x with the grid, centred on its first cave, and saves the viewport.
+- Wrote `screenshots/map_editor_s2_meadow.png` and
+  `screenshots/map_editor_s2_glacier_x2.png`, both **968 x 1064**, 145,015 B and 82,858 B
+  (the shots after the two fixes below), rc 0. Seen with my
+  own eyes: meadow shows the whole map (grass, four lakes, the rock patches, the three
+  caves "hollow" / "den" / "pit" as dark 2x2 boxes with labels, the white 3x3 Keep
+  outline with the hover tile inside) and the status line
+  `res://data/maps/meadow.json    problems: 0  tile 24,40`; glacier shows the tundra
+  ground with the grid on, the "fang" cave box and label, its rock bands and a brown
+  object square, status `res://data/maps/glacier_teeth.json    problems: 0  tile 9,6`.
+- Two fixes seen in the first takes: the bar had no background (its text sat over the
+  map at 2x and was hard to read) so it is now an opaque strip
+  (`PanelContainer`, palette `1a1420`); cave ids were white on white snow, so each id
+  now has a dark backdrop. Suite re-run after both: **104 passed, 0 failed**, rc 0.
+- Not verified: any of this by hand in the window (the shots are the evidence); how it
+  behaves on a 4K / scaled display; the web build (the editor is not exported).
+- Next: the six suites (step 6).
+
 ### Decisions
 - The game marks water as terrain `"water"` and obstacles as `"rock"`
   (`scripts/town.gd` `load_map`), so the editor fills its `GridModel` the same way.

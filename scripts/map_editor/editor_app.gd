@@ -62,13 +62,20 @@ func _build_bar() -> void:
 	bar = CanvasLayer.new()
 	bar.name = "Bar"
 	add_child(bar)
+	# An opaque strip, so the bar's text stays readable over the map at 2x / 3x.
+	var strip := PanelContainer.new()
+	strip.name = "Strip"
+	bar.add_child(strip)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("1a1420")
+	style.set_content_margin_all(BAR_PAD)
+	style.border_width_bottom = 2
+	style.border_color = Color(0, 0, 0, 0.6)
+	strip.add_theme_stylebox_override("panel", style)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	bar_row = HBoxContainer.new()
 	bar_row.name = "Row"
-	bar.add_child(bar_row)
-	bar_row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	bar_row.offset_left = BAR_PAD
-	bar_row.offset_right = -BAR_PAD
-	bar_row.offset_top = BAR_PAD
+	strip.add_child(bar_row)
 
 	new_button = _bar_button("New")
 	new_button.pressed.connect(_on_new)

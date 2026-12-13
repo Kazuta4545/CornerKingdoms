@@ -24,6 +24,8 @@ const COLOR_CAVE := Color("595b68")      ## grey1
 const COLOR_OBJECT := Color("a5703c")    ## brown3
 const COLOR_KEEP := Color("f4efe2")      ## white
 const COLOR_GRID := Color(0, 0, 0, 0.25)
+## Behind a cave's id, so the label reads on snow, sand or grass.
+const COLOR_LABEL_BG := Color(0.102, 0.078, 0.125, 0.85)
 
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
@@ -250,8 +252,11 @@ func draw_markers(ci: CanvasItem) -> void:
 		ci.draw_rect(r, COLOR_CAVE)
 		ci.draw_rect(r, COLOR_OUTLINE, false, 1.0)
 		if font != null:
-			ci.draw_string(font, r.position + Vector2(1, -2), str(c.get("id", "")),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, 8, COLOR_KEEP)
+			var label := str(c.get("id", ""))
+			var at := r.position + Vector2(1, -3)
+			var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x
+			ci.draw_rect(Rect2(at + Vector2(-1, -9), Vector2(w + 2, 10)), COLOR_LABEL_BG)
+			ci.draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, COLOR_KEEP)
 	for o in doc.objects():
 		var tl: Array = o.get("tile", [0, 0])
 		if tl.size() < 2:
