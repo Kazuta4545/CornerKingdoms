@@ -13,7 +13,7 @@ context window and a failure is contained to one stage.
 | 2 | Walls: the camp puts up wall sections on its ring, one every `build_every` | `scripts/camps.gd` | same file, wall section | visible |
 | 3 | Supply: farm + woodcutter + quarry inside the ring, so the base looks lived in | `scripts/camps.gd`, `data/settlements_build.json` | same file, supply section | visible |
 | 4 | Growth feeds war: each built barracks/wall raises its raid party cap | `scripts/raids.gd`, `scripts/camps.gd` | `tests/test_bots.gd`, `tests/test_raids.gd` | balance change |
-| 5 | Taking the base: a won camp hands its buildings to the player instead of deleting them | `scripts/camps.gd`, `scripts/town.gd` | `tests/test_neutral_camps.gd` | visible |
+| 5 | Taking the base: a won camp hands its buildings to the player instead of deleting them | `scripts/camps.gd`, `scripts/town.gd` | `tests/test_neutral_camps.gd` | visible — **done 2026-12-13** (`camps.gd` only; a won camp's pieces become the player's, an overrun camp's are removed) |
 | 6 | Tuning + docs: per-level numbers, PROGRESS entry, screenshots, pacing hook (ashfall only) | `data/bots.json`, `PROGRESS.md` | sims | balance |
 
 ## Rules every stage follows

@@ -1,6 +1,23 @@
-# CHECKPOINT — Corner Kingdoms, 2026-12-13 (Claude, cloud; the sections after "Wolf jobs and forms" are from 2026-12-09 to 12-13)
+# CHECKPOINT — Corner Kingdoms, 2026-12-13 (Claude local on Jamie's PC; older sections below are from the cloud, 2026-12-09 to 12-13)
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
+
+## Orchestration run (2026-12-13, Claude local; PROGRESS "Orchestration (2026-12-13, Claude local)")
+
+Claude on Jamie's PC routed work to Hermes (DeepSeek `deepseek-flash`) and a local model,
+reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
+- **The night shift's local commits**, rebased onto origin/main with Jamie's OK: the sfx
+  busy-voice flake fix and the builder's pace pin (`test_builders` Part 13), plus a fix so
+  the pace rig reads its one crew member (the builder is a crew since ALIVE stage 2).
+- **Settlements stage 5** (Hermes, `settlements-5`): a won camp's walls and supply become
+  ordinary player buildings (demolish with the normal refund; a loss reads "X destroyed!");
+  an overrun camp's pieces are removed; a wolf-won camp counts as won and the wolf stops
+  hunting it. `scripts/camps.gd` only; `test_neutral_camps` 58 -> 98 checks. No save bump.
+- **Map editor stage 2** (Hermes, `map-editor-2`): `godot --path . res://scenes/map_editor.tscn`
+  opens a window drawing a map with the game's tiles, New / Open / Save / Save as, zoom
+  1x-3x, pan, grid, hover tile. New suite `test_map_editor_ui` (104 checks). Not in the game.
+- Workers and launch commands, the local model's calibration (summaries only) and the job
+  table: PROGRESS. The gate, the push and the deploy: below in this section once done.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
@@ -244,12 +261,13 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
    leftmost cave? Then retune with them as the measure. Ease in early, overwhelm late.
    `tools/make_maps.py` is the old 48 x 40 writer for 20 maps: running it would overwrite
    the 48 x 64 maps (the JSON in `data/maps/` is the source now).
-1. **Stage 5 of the settlements plan** — a won camp hands its buildings to the player instead of
-   deleting them (`camps.gd`, `town.gd`, `tests/test_neutral_camps.gd`). Then stage 6 (tuning + an
-   ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
-2. **Map editor, stages 2-6** (`docs/MAP_EDITOR_PLAN.md`, `scripts/map_editor/map_doc.gd` done,
-   `tests/test_map_doc.gd` 123 checks green). Next is the window (`scenes/map_editor.tscn`,
-   terrain paint with the game's own art).
+1. ~~Stage 5 of the settlements plan~~ — **done 2026-12-13** (top section). Next: stage 6
+   (tuning + an ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
+2. **Map editor, stages 3-6** (`docs/MAP_EDITOR_PLAN.md`; stage 1 `map_doc.gd` and stage 2 the
+   window are done). Next is painting (stage 3). For its brief: where a tile is both a lake
+   and an obstacle the game ends up "rock" (town.gd writes water, then rock), but
+   `editor_view.gd _rebuild` shows water; make the editor match the game when painting can
+   create that overlap.
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
    whether supply should also feed the clan (more party, faster builds) or stay decorative.

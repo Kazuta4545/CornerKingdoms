@@ -90,7 +90,8 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
   48 x 64 maps.
 - Run the gate's suites one at a time: they share `user://test_savegame.json`.
 - Settlements stage 5 (a won camp hands its buildings to the player) and map-editor
-  stages 2-6 (the window, then terrain paint) are the next planned features.
+  stage 2 (the window) are done (2026-12-13). Next: settlements stage 6 and map-editor
+  stages 3-6 (painting, then the inspector).
 
 ## Asking Jamie
 

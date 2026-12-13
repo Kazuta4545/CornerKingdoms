@@ -6877,15 +6877,22 @@ both sides: PROGRESS.md (upstream's sections first, then the night shift's), CHE
 `tests/test_builders.gd` twice (upstream's ALIVE stage 2 crew tests and the night shift's
 Part 13 pace test are independent; order now Part 11, crew, Part 12, Part 13, and the
 runner calls the crew tests, then `_test_pace`, then `_test_off_by_default`). Result: 6
-commits on `b78a018`, `fd62fac`..`7f536eb`. Gate on it: `ck-qa/logs/orch-1213-night/`
-(running). Only if green: local `main` fast-forwards to it and it is pushed.
+commits on `b78a018`, `fd62fac`..`7f536eb`. Gate on it (`ck-qa/logs/orch-1213-night/`): **97 suites, 6,958
+passed, 0 failed, but 3 SCRIPT ERRORs in `test_builders`, rc 1: red.** The pace rig read
+`builder().walked`, which moved onto each crew `Member` in ALIVE stage 2, so
+`_measure_pace` aborted before its walking-half and time-band checks: the 190 passes hid
+9 checks that never ran. Fix `eef200a` (test only): the rig holds the lead member through
+the build and checks the crew never grew past one. `test_builders` **199 passed, 0 failed**,
+no SCRIPT ERROR; mutation `WALK_SPEED` 18 -> 9 fails 7 pace checks (restored). The measured
+times (50.6 / 130.1 / 452.5 s) hold with the crew code. Not pushed alone: it goes in with
+the two jobs below, under one gate on the exact tree pushed.
 
 ### Jobs
 
 | # | job | worker | brief | worktree | branch | state | gate log | landed |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | running (terminal tab c1, started ~09:05) | - | - |
-| 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | running (tab c2, started ~09:25; alongside job 1: disjoint files, 5.6 GB free, own APPDATA `ck-qa/appdata/mapedit2`) | - | - |
+| 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | reviewed, merged into `review-1213` (exited 08:54) | `ck-qa/logs/orch-1213-review` | see "Landing" |
+| 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | reviewed, merged into `review-1213` (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` | see "Landing" |
 
 Decisions for job 1 (in the brief): ownership follows the camp's state (a piece is the
 camp's only while the camp is living; `wall_at` / `camp_of_cell` skip won and lost
@@ -6893,3 +6900,46 @@ camps), no owner field, no save-version bump; a won camp's standing pieces becom
 ordinary player buildings (demolish with the normal 0.5 refund); an overrun camp's pieces
 are removed; the wolf's kill counts as a win (Jamie, 2026-12-13). Hermes runs only the
 stage's eleven suites with its own APPDATA (`ck-qa/appdata/settle5`); the full gate is mine.
+
+### Step 6: review of jobs 1 and 2 (both exited ~08:54)
+
+The start times in the job table were estimates; both Hermes runs took about 15-20 min.
+
+**Job 2, map editor stage 2** (4 commits `f023350`..`ba681a5`; files: `scenes/map_editor.tscn`,
+`scripts/map_editor/editor_app.gd`, `editor_view.gd`, `tests/test_map_editor_ui.gd`,
+`tests/map_editor_shot.gd`, two screenshots, PROGRESS). Diff read in full: MapDoc stays the
+only holder; the grid is rebuilt from the doc; the TerrainView gets the biome's `ground`
+folder exactly as `town.gd` passes it; Save goes to `save_dir` (the suite points it at
+`user://` and proves data/maps/ unchanged by md5). Nits, not blockers: the status line runs
+`doc.problems()` every frame (an editor, cheap enough); a tile that is both lake and obstacle
+draws water where the game ends up rock (no shipped map has one; noted in CHECKPOINT for the
+stage 3 brief). Screenshot `map_editor_s2_meadow.png` looked at: real meadow tiles, caves,
+rock, Keep outline, status line. My reruns (APPDATA `ck-qa/appdata/review`):
+`test_map_editor_ui` 104/0, `test_map_doc` 123/0, `test_maps` 33/0, boot smoke rc 0 and no
+SCRIPT ERROR: the same as Hermes's report.
+
+**Job 1, settlements stage 5** (5 commits `4b4b2e7`..`c17c33d`; `scripts/camps.gd` +43/-9,
+`tests/test_neutral_camps.gd` +266/-0, PROGRESS). Diff read in full: `camp_of_cell` and
+`wall_at` skip won and lost camps; `_overrun` removes standing pieces (`remove_at` returns
+bool), empties `built`, full nav rebuild once; doc comments updated. One addition outside
+the brief's design: `_win` clears `wolf.hunt_camp` when the wolf hunted that camp. Kept: the
+wolf re-picks only at its next errand (`_hunt_target` skips won camps), so without it a
+mid-errand wolf could still wreck a handed piece through `_is_hunted_building`; check b
+covers it. No existing check removed (0 deletions in tests). Red first 86/12, green 98/0,
+both mutations bite (rule 1: 7 fails, rule 3: 3 fails). Probe: a living camp's pieces never
+counted for the player (no workers, pop, storage or impress) — nothing to fix there. My
+reruns: `test_neutral_camps` 98/0, `test_wolf_unit` 338/0, `test_settlement_build` 35/0,
+`test_save_v2` 42/0, `test_building_hp` 45/0: the same as Hermes's report.
+
+**How the workers did** (for routing): Hermes on deepseek-flash did both stages in one run
+each, inside its file list, test-first with the red output and mutation checks recorded, and
+flagged its one out-of-design line instead of hiding it. Good fit for one-stage briefs with
+exact file lists. The local model: rows yes, arithmetic no (step 3).
+
+### Landing
+
+Review branch `review-1213` (worktree `ck_night`): `night-rebase` (`eef200a`) + merge
+`map-editor-2` + merge `settlements-5` + merge `orch-1213`, then docs (CHECKPOINT top
+section, CLAUDE.md "What is open", both plans' tables ticked). Every merge conflicted only
+in PROGRESS.md (appended sections), resolved by keeping both in merge order. Full gate on
+this tree: `ck-qa/logs/orch-1213-review/` (running).
