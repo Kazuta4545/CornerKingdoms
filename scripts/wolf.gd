@@ -40,6 +40,7 @@ signal arrived
 signal form_changed(old: String, new: String)
 
 const DEFAULT_PATH := "res://data/wolf.json"
+const WolfFxScript := preload("res://scripts/wolf_fx.gd")
 
 ## The dig (the Den appearing by itself): -1 = automatic (the real game: the main
 ## loop has no script), 0 = off, 1 = on. Like trees.gd: suites and sims that set
@@ -80,8 +81,19 @@ var hunt_camp := ""            ## the camp it hunts (camps.gd id; "" = none)
 var wrecked := 0               ## camp buildings it brought down (wolf_sim)
 var _recheck := 0.0            ## while falling back: seconds to the next look for its job's work
 var pushed := {}               ## push kind -> spirit it moved in all (wolf_sim; + light, - dark)
+## The forms' powers and perks (WOLF_CREATURE_PLAN.md 10.4-10.5):
+var raise_cd := 0.0            ## seconds until the Frost Warden's Raise is ready
+var dread_cd := 0.0            ## seconds until the Night Pelt's Dread is ready
+var dread_left := 0.0          ## seconds of Dread still to go (0 = none)
+var dread_tick := 0.0          ## seconds to its next pulse
+var dread_n := 0               ## pulses still to come
+var steal := 0.0               ## life steal's part of an HP, kept for the next bite
+var watered := {}              ## Farm id -> seconds its watering lasts (economy.boost)
+var raises := 0                ## sites raised in one go (wolf_sim)
+var dreads := 0                ## times it bristled (wolf_sim)
 var form_at := 0.0             ## army.time when it took its form
 var _self_ask := false         ## on_the_way() leaves its own load out (while it weighs a load)
+var fx: Node2D                 ## wolf_fx.gd: Dread's motes, the watered Farms' drops
 var _rng := RandomNumberGenerator.new()
 var _den := 0
 var _den_dirty := true
@@ -99,6 +111,9 @@ func setup(p_town, path := DEFAULT_PATH) -> void:
 	spirit = float(cfg.get("spirit", {}).get("start", 0.0))
 	_rng.seed = hash("%s:wolf" % str(town.map_id))
 	army.wolf_brain = self
+	fx = WolfFxScript.new()
+	fx.setup(self)
+	army.add_child(fx)
 	if town.get("construction") != null:   # Help build: the wolf counts as a builder at its site
 		town.construction.helper_rate = build_rate_at
 	var crew = _crew()
@@ -262,19 +277,42 @@ func _set_form(f: String) -> void:
 	form_changed.emit(old, f)
 
 
-## The unit's sprite for its form (army.sprite_of reads "look"; grey = its own).
+## The unit's sprite for its form (army.sprite_of reads "look"; grey = its own),
+## and the Night Pelt's harder bite (army.damage_of reads "dmg_mult").
 func _apply_look(u: Dictionary) -> void:
 	if form == "grey" or str(form_cfg().get("sprite", "")) == "":
 		u.erase("look")
 	else:
 		u.look = str(form_cfg().sprite)
+	var k := float(form_cfg().get("damage_mult", 1.0))
+	if k != 1.0:
+		u.dmg_mult = k
+	else:
+		u.erase("dmg_mult")
+
+
+## A haul trip's load (the Frost Warden carries `load_mult` more).
+func haul_load() -> int:
+	return roundi(float(cfg.get("haul", {}).get("load", 10)) * float(form_cfg().get("load_mult", 1.0)))
+
+
+## Seconds at a tree or a rock (the Frost Warden works `work_speed` faster).
+func work_seconds() -> float:
+	return float(cfg.get("haul", {}).get("work_seconds", 8.0)) / maxf(0.01, float(form_cfg().get("work_speed", 1.0)))
 
 
 ## army.damage: the wolf took `hp` HP from `t` (a foe it may hit).
-func on_dealt(_src: Dictionary, t: Dictionary, hp: int) -> void:
+func on_dealt(src: Dictionary, t: Dictionary, hp: int) -> void:
 	if hp <= 0 or not may_hit(t):
 		return
 	push("damage_per_hp", float(hp))
+	var ls := float(form_cfg().get("life_steal", 0.0))   # the Night Pelt heals by a share of it
+	if ls > 0.0 and army.is_alive(int(src.get("uid", 0))):
+		steal += float(hp) * ls
+		var whole := floori(steal + 0.0001)
+		if whole > 0:
+			steal -= float(whole)
+			src.hp = mini(int(src.max_hp), int(src.hp) + whole)
 
 
 func form_cfg(f := "") -> Dictionary:
@@ -337,12 +375,16 @@ func status_text() -> String:
 			return "Hunting %s" % str(_camp(hunt_camp).get("name", "a camp"))
 		"retreat", "heal":
 			return "Back to the den to heal"
+		"water":
+			return lead + "Watering a Farm"
 	return lead + "Roaming by the den"
 
 
 # --- Town tick: the Den, the arrival, the return and the leaving ------------------
 
 func tick(delta: float) -> void:
+	if not watered.is_empty():
+		_tick_watered(delta)
 	var den := den_id()
 	if den == 0:
 		_tick_dig(delta)
@@ -360,6 +402,9 @@ func tick(delta: float) -> void:
 		_spawn(den)
 		return
 	var task := str(u.get("wtask", "idle"))
+	raise_cd = maxf(0.0, raise_cd - delta)
+	dread_cd = maxf(0.0, dread_cd - delta)
+	_tick_dread(u, delta)
 	if task != "arrive" and task != "leave" and spirit != 0.0:   # the spirit drifts back toward 0
 		var drift := float(cfg.get("spirit", {}).get("drift_per_minute", 1.0)) / 60.0 * delta
 		set_spirit(signf(spirit) * maxf(0.0, absf(spirit) - drift))
@@ -534,13 +579,13 @@ func think(u: Dictionary, delta: float) -> void:
 	match task:
 		"fetch":
 			if _arrived(u):
-				_set_task(u, "gather", float(cfg.haul.get("work_seconds", 4.0)))
+				_set_task(u, "gather", work_seconds())
 				_face(u, Vector2(u.src))
 			elif u.wt <= 0.0 or (u.path.is_empty() and not _arrived(u)):
 				_set_task(u, "idle")
 		"gather":
 			if u.wt <= 0.0:
-				u.carry_n = int(cfg.haul.get("load", 12))
+				u.carry_n = haul_load()
 				_to_store(u)
 		"carry":
 			if _arrived(u):
@@ -568,6 +613,8 @@ func think(u: Dictionary, delta: float) -> void:
 				_set_task(u, "idle")
 		"wreck":
 			_wreck(u)
+		"water":
+			_water_tick(u)
 		"load_up":
 			if _arrived(u):
 				_take_for_site(u)
@@ -770,7 +817,7 @@ func _count_in(u: Dictionary, spec: Dictionary, arc: float, dir: Vector2) -> int
 
 func _wind(u: Dictionary, kind: String, spec: Dictionary, arc: float, dir: Vector2) -> void:
 	u.swing = {"kind": kind, "reach": float(spec.get("reach", 2.0)), "arc": arc,
-		"damage": int(spec.get("damage", 4)), "stun": float(spec.get("stun", 0.0))}
+		"damage": army.scaled(int(spec.get("damage", 4)), float(u.get("dmg_mult", 1.0))), "stun": float(spec.get("stun", 0.0))}
 	u.windup = float(spec.get("windup", 0.5))
 	u.wind_dir = dir
 	if absf(dir.x) > 0.01:
@@ -980,9 +1027,124 @@ func _deliver(u: Dictionary) -> void:
 	u.carry = ""
 	if added <= 0.0:
 		_set_task(u, "rest", float(cfg.haul.get("rest_seconds", 6.0)))   # a full store: it rests
-	else:
+	elif not _try_water(u):
 		var p: Array = cfg.haul.get("pause_seconds", [0.0, 0.0])
 		_set_task(u, "sit", _rng.randf_range(float(p[0]), float(p[1])))   # a breather by the store after each trip
+
+
+# --- The Frost Warden waters the fields -------------------------------------------------
+
+## After a delivery: the dry Farm nearest to it within `water.radius` tiles of the
+## Den gets a visit. False when it is no Frost Warden or every Farm there is wet.
+func _try_water(u: Dictionary) -> bool:
+	var wa: Dictionary = form_cfg().get("water", {})
+	var den := den_id()
+	if wa.is_empty() or den == 0:
+		return false
+	var home := _den_center(den)
+	var r := float(wa.get("radius", 10.0)) * TILE
+	var all: Dictionary = model.buildings_view()
+	var best := 0
+	var best_d := INF
+	for id in all:
+		if str(all[id].type) != str(wa.get("type", "farm")) or watered.has(int(id)):
+			continue
+		var info: Dictionary = all[id]
+		if army.building_distance(home, info) > r:
+			continue
+		var d: float = army.building_distance(u.pos, info)
+		if d < best_d:
+			best_d = d
+			best = int(id)
+	if best == 0:
+		return false
+	var stand: Vector2i = army.building_approach_tile(u, model.get_building(best))
+	if stand == NONE or not _go(u, stand):
+		return false
+	u.farm = best
+	u.erase("watering")
+	_set_task(u, "water")
+	return true
+
+
+## Walk to the Farm, stand by it `water.work_seconds`, then it is watered.
+func _water_tick(u: Dictionary) -> void:
+	var farm := int(u.get("farm", 0))
+	var wa: Dictionary = form_cfg().get("water", {})
+	if wa.is_empty() or model.get_building(farm).is_empty():
+		_set_task(u, "idle")
+		return
+	if not u.has("watering"):
+		if _arrived(u):
+			u.watering = true
+			_set_task(u, "water", float(wa.get("work_seconds", 2.0)))
+			_face(u, Vector2(model.get_building(farm).origin))
+		elif u.wt <= 0.0 or u.path.is_empty():
+			_set_task(u, "idle")
+		return
+	if u.wt > 0.0:
+		return
+	u.erase("watering")
+	water(farm)
+	var p: Array = cfg.haul.get("pause_seconds", [0.0, 0.0])
+	_set_task(u, "sit", _rng.randf_range(float(p[0]), float(p[1])) * 0.5)
+
+
+## Farm `id` makes `water.boost` more for `water.seconds` (economy.boost).
+func water(id: int) -> void:
+	var wa: Dictionary = cfg.get("forms", {}).get("frost", {}).get("water", {})
+	watered[id] = float(wa.get("seconds", 90.0))
+	economy.boost[id] = 1.0 + float(wa.get("boost", 0.25))
+	push("water", 1.0)
+
+
+func _tick_watered(delta: float) -> void:
+	for id in watered.keys():
+		watered[id] = float(watered[id]) - delta
+		if float(watered[id]) <= 0.0 or model.get_building(int(id)).is_empty():
+			watered.erase(id)
+			economy.boost.erase(id)
+
+
+# --- The Night Pelt's Dread ----------------------------------------------------------------
+
+## With `min_foes` foes within `reach` tiles it bristles: every `every` s for
+## `seconds` s each foe in reach (may_hit) takes `damage`. No strike, no flash; life
+## steal and the spirit count it as any hit.
+func _tick_dread(u: Dictionary, delta: float) -> void:
+	var dr: Dictionary = form_cfg().get("dread", {})
+	if dr.is_empty():
+		dread_left = 0.0
+		dread_n = 0
+		return
+	var reach := float(dr.get("reach", 2.5)) * TILE
+	if dread_n <= 0:
+		dread_left = 0.0
+		if dread_cd > 0.0 or ["arrive", "leave", "retreat"].has(str(u.get("wtask", ""))):
+			return
+		var near := 0
+		for o in army.units:
+			if may_hit(o) and u.pos.distance_to(o.pos) <= reach:
+				near += 1
+		if near < int(dr.get("min_foes", 2)):
+			return
+		dread_left = float(dr.get("seconds", 6.0))
+		dread_n = maxi(1, roundi(dread_left / float(dr.get("every", 1.0))))
+		dread_tick = float(dr.get("every", 1.0))
+		dread_cd = float(dr.get("cooldown", 30.0))
+		dreads += 1
+		return
+	dread_left = maxf(0.0, dread_left - delta)
+	dread_tick -= delta
+	if dread_tick > 0.0001:
+		return
+	dread_tick += float(dr.get("every", 1.0))
+	dread_n -= 1
+	if dread_n <= 0:
+		dread_left = 0.0
+	for o in army.units.duplicate():
+		if may_hit(o) and army.is_alive(int(o.uid)) and u.pos.distance_to(o.pos) <= reach:
+			army.damage(o, int(dr.get("damage", 2)), u)
 
 
 func _roam(u: Dictionary, den: int) -> void:
@@ -1250,7 +1412,7 @@ func _take_for_site(u: Dictionary) -> void:
 
 ## Its load (for a building, scaled by its form in step 7).
 func _build_load() -> int:
-	return int(cfg.get("build", {}).get("load", 10))
+	return roundi(float(cfg.get("build", {}).get("load", 10)) * float(form_cfg().get("load_mult", 1.0)))
 
 
 ## At the site: the load is handed over (what the site no longer needs goes back to
@@ -1284,6 +1446,8 @@ func _build_tick(u: Dictionary, delta: float) -> void:
 		return
 	if not u.path.is_empty():
 		return
+	if _try_raise(u, id):
+		return
 	if _con().can_build(id):
 		u.wt = 5.0
 		push("build_per_second", delta)
@@ -1292,13 +1456,34 @@ func _build_tick(u: Dictionary, delta: float) -> void:
 		_set_task(u, "idle")
 
 
+## The Frost Warden's power: when it is ready and the stock holds everything site
+## `id` still misses, the stock pays it, the site gets its whole build time and goes
+## up on the next tick (construction.gd finishes it as usual: dust and news).
+func _try_raise(u: Dictionary, id: int) -> bool:
+	var rs: Dictionary = form_cfg().get("raise", {})
+	if rs.is_empty() or raise_cd > 0.0 or not _is_site(id):
+		return false
+	var miss: Dictionary = _con().missing(id)
+	if not economy.resources.can_afford(miss):
+		return false
+	economy.resources.spend(miss)
+	_con().complete(id)
+	raise_cd = float(rs.get("cooldown", 150.0))
+	raises += 1
+	push("raise", 1.0)
+	u.wt = 5.0
+	_howl(u)
+	town.notify("The Frost Warden raised the %s in one go." % _site_name(id), 4.0)
+	return true
+
+
 ## construction.gd's helper: the build rate the wolf adds at site `id` (0 unless it
 ## stands there on its "build" task).
 func build_rate_at(id: int) -> float:
 	var u := unit()
 	if u.is_empty() or str(u.get("wtask", "")) != "build" or int(u.get("site", 0)) != id or not u.path.is_empty():
 		return 0.0
-	return float(cfg.get("build", {}).get("rate", 1.0))
+	return float(cfg.get("build", {}).get("rate", 1.0)) * float(form_cfg().get("build_speed", 1.0))
 
 
 ## builders.gd's helper: what the wolf brings to site `id` of `r` (a load in its

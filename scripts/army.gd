@@ -1028,7 +1028,8 @@ func damage_of(u: Dictionary) -> int:
 	if u.side == "enemy" or u.has("camp"):
 		return scaled(base, enemy_scale * float(u.get("mult", 1.0)))
 	var rank := int(u.get("rank", 0))
-	return scaled(base, 1.0 + rank_per() * rank) if rank > 0 else base
+	var k := float(u.get("dmg_mult", 1.0))   # the Night Pelt's bite (wolf.gd)
+	return scaled(base, k * (1.0 + rank_per() * rank)) if rank > 0 or k != 1.0 else base
 
 
 # --- Soldier levels (data/levels.json) -------------------------------------------

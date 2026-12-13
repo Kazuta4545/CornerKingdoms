@@ -22,6 +22,7 @@ const PhoneLayout := preload("res://scripts/phone_layout.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
 const ConstructionScript := preload("res://scripts/construction.gd")
+const WolfFxScript := preload("res://scripts/wolf_fx.gd")
 const PATH := "user://test_wolf_unit.cfg"
 const FILE := "user://test_wolf_unit_save.json"
 const MAP := "glacier_teeth"
@@ -69,6 +70,7 @@ func _initialize() -> void:
 	_test_job_fallback()
 	_test_job_hunt()
 	_test_spirit_and_forms()
+	_test_perks_and_powers()
 	m.queue_free()
 	await frames(2)
 	await _test_job_build()
@@ -914,6 +916,52 @@ func _test_job_build() -> void:
 	check(paid, "and the stock paid exactly the cost once %s" % str(cost2))
 	advance(10.0)
 	check(wolf.active_job() == "free", "no site left: free will again")
+	# The Frost Warden: a bigger load, faster work, and Raise: a site finished in one go.
+	print("Raise: the Frost Warden finishes a site in one go (the stock pays what is missing), then waits its cooldown")
+	con.set_wanted(0)
+	var frost: Dictionary = wolf.cfg.forms.frost
+	wolf.set_spirit(float(wolf.cfg.spirit.frost_at) + 20.0)
+	check(str(wolf.form) == "frost", "(a Frost Warden)")
+	before = {"wood": res.get_amount("wood"), "stone": res.get_amount("stone"), "food": res.get_amount("food")}
+	var at3 := DEN + Vector2i(-6, 11)
+	check(m.economy.try_place(m.catalog.get_type("house"), at3) == "", "a third House")
+	var site3: int = m.model.building_at(at3)
+	var cost3: Dictionary = con.cost_of_site(site3)
+	var loads := [0]
+	var work_from := [-1.0]
+	var done3 := advance(120.0, func():
+		loads[0] = maxi(loads[0], int(w().get("carry_n", 0)))
+		if work_from[0] < 0.0 and str(w().get("wtask", "")) == "build" and int(w().get("site", 0)) == site3:
+			work_from[0] = float(m.army.time)
+		return not con.is_site(site3))
+	check(done3 and int(wolf.raises) == 1, "Raise: the House stands (%d raised)" % int(wolf.raises))
+	check(work_from[0] >= 0.0 and float(m.army.time) - work_from[0] <= 0.5, "in one go: %.1f s after it got to work (the build time is %.1f s)" % [float(m.army.time) - work_from[0], con.seconds_for(m.catalog.get_type("house"))])
+	check(loads[0] == roundi(float(wolf.cfg.build.load) * float(frost.load_mult)), "it carried %d at a time (Frost Warden)" % loads[0])
+	paid = true
+	for r in cost3:
+		if absf(float(before[r]) - res.get_amount(r) - float(cost3[r])) > 0.01:
+			paid = false
+	check(paid, "the stock paid exactly the cost %s" % str(cost3))
+	check(absf(float(wolf.raise_cd) - float(frost.raise.cooldown)) < 2.0, "then a %.0f s cooldown (%.1f)" % [float(frost.raise.cooldown), float(wolf.raise_cd)])
+	check(float(wolf.pushed.get("raise", 0.0)) > 0.0, "Raise counts light")
+	before = {"wood": res.get_amount("wood"), "stone": res.get_amount("stone"), "food": res.get_amount("food")}
+	var at4 := DEN + Vector2i(-10, 3)
+	check(m.economy.try_place(m.catalog.get_type("house"), at4) == "", "a fourth House, on the cooldown")
+	var site4: int = m.model.building_at(at4)
+	var cost4: Dictionary = con.cost_of_site(site4)
+	var rate := [0.0]
+	var done4 := advance(240.0, func():
+		rate[0] = maxf(rate[0], con.helper_at(site4))
+		return not con.is_site(site4))
+	check(done4 and int(wolf.raises) == 1, "built the usual way (no second Raise)")
+	check(is_equal_approx(rate[0], float(wolf.cfg.build.rate) * float(frost.build_speed)), "at the Frost Warden's pace (%.2f)" % rate[0])
+	paid = true
+	for r in cost4:
+		if absf(float(before[r]) - res.get_amount(r) - float(cost4[r])) > 0.01:
+			paid = false
+	check(paid, "and paid once %s" % str(cost4))
+	wolf.set_spirit(0.0)
+	wolf.set_job("free")
 	m.queue_free()
 	await frames(2)
 	ConstructionScript.forced = -1
@@ -1030,8 +1078,138 @@ func _test_spirit_and_forms() -> void:
 		m.economy.resources.stock[r] = 5000.0
 
 
+## Food a second Farm `id` makes now (its buffer filled for 1 s from empty).
+func _farm_rate(id: int) -> float:
+	m.economy.buffers[id] = 0.0
+	m.economy._fill_buffers(1.0)
+	return m.economy.buffer_of(id)
+
+
 func _puffs() -> int:
 	return m.town.impacts.effects.filter(func(e): return str(e.get("name", "")) == "puff").size()
+
+
+# --- 6d. the perks and the powers -------------------------------------------------------
+
+func _test_perks_and_powers() -> void:
+	print("perks and powers: Frost carries more, works faster, waters a Farm; Night bites harder, steals life, Dread hurts only foes")
+	var forms: Dictionary = wolf.cfg.forms
+	var frost: Dictionary = forms.frost
+	var night: Dictionary = forms.night
+	var sp: Dictionary = wolf.cfg.spirit
+	var res: ResourceManager = m.economy.resources
+	var u := _home()
+	# Grey: no perk.
+	wolf.set_spirit(0.0)
+	check(wolf.haul_load() == int(wolf.cfg.haul.load) and is_equal_approx(wolf.work_seconds(), float(wolf.cfg.haul.work_seconds)), "Grey Elder: load %d, %.1f s at a rock" % [wolf.haul_load(), wolf.work_seconds()])
+	# Frost: 25% more a trip, 25% faster at the rock.
+	wolf.set_spirit(float(sp.frost_at))
+	check(wolf.haul_load() == roundi(float(wolf.cfg.haul.load) * float(frost.load_mult)), "Frost Warden: a haul load of %d" % wolf.haul_load())
+	check(is_equal_approx(wolf.work_seconds(), float(wolf.cfg.haul.work_seconds) / float(frost.work_speed)), "and %.1f s at a rock" % wolf.work_seconds())
+	res.stock["stone"] = 0.0
+	res.stock["wood"] = 5000.0
+	wolf.set_job("gather")
+	var d0 := int(wolf.delivered.get("stone", 0))
+	var work := [0.0]
+	advance(120.0, func():
+		if str(w().get("wtask", "")) == "gather":
+			work[0] = maxf(work[0], float(w().wt))
+		return int(wolf.delivered.get("stone", 0)) > d0)
+	check(int(wolf.delivered.get("stone", 0)) - d0 == wolf.haul_load(), "it brings %d Stone in one trip" % (int(wolf.delivered.get("stone", 0)) - d0))
+	check(absf(work[0] - wolf.work_seconds()) < 0.15, "after %.1f s at the rock" % work[0])
+	# Watering: a dry Farm near the Den gets a visit after a delivery, and makes 25% more.
+	var farm_at := DEN + Vector2i(-6, 4)
+	check(m.economy.try_place(m.catalog.get_type("farm"), farm_at) == "", "a Farm %d tiles from the Den" % 6)
+	var farm: int = m.model.building_at(farm_at)
+	m.economy.jobs.pool = 30
+	m.economy.jobs.fill_all()
+	m.economy.buffers[farm] = 0.0
+	m.economy._fill_buffers(1.0)
+	var dry: float = m.economy.buffer_of(farm)
+	check(dry > 0.0, "(the Farm works: %.3f Food a second)" % dry)
+	res.stock["stone"] = 0.0
+	var seen := tasks_for(150.0, func(): return wolf.watered.has(farm))
+	check(seen.has("water") and wolf.watered.has(farm), "after a delivery it goes and waters the Farm (%s)" % str(seen.keys()))
+	check(absf(float(wolf.watered.get(farm, 0.0)) - float(frost.water.seconds)) < 0.5, "for %.0f s" % float(frost.water.seconds))
+	check(float(wolf.pushed.get("water", 0.0)) > 0.0, "watering counts light")
+	check(wolf.get("fx") != null and wolf.fx.busy(), "drops on the Farm while it lasts (wolf_fx.gd)")
+	var wet := _farm_rate(farm)
+	var keep: float = m.economy.boost.get(farm, 1.0)
+	m.economy.boost.erase(farm)   # (the same Farm unwatered, this very moment: its workers and mood move with time)
+	dry = _farm_rate(farm)
+	m.economy.boost[farm] = keep
+	check(dry > 0.0 and absf(wet - dry * (1.0 + float(frost.water.boost))) < 0.0001, "the watered Farm makes %.0f%% more Food (%.3f -> %.3f a second)" % [float(frost.water.boost) * 100.0, dry, wet])
+	var waters := [0]
+	var last := [""]
+	advance(60.0, func():
+		var t := str(w().get("wtask", ""))
+		if t == "water" and last[0] != "water":
+			waters[0] += 1
+		last[0] = t
+		return false)
+	check(waters[0] == 0, "a wet Farm is not watered again (%d visits)" % waters[0])
+	wolf.set_job("free")
+	wolf.set_spirit(0.0)
+	advance(float(frost.water.seconds))
+	check(not wolf.watered.has(farm) and not m.economy.boost.has(farm), "%.0f s later it is dry again" % float(frost.water.seconds))
+	check(m.economy.try_remove(farm_at) == "", "(the Farm removed)")
+	res.stock["stone"] = 5000.0
+	# Night: harder bites, life steal.
+	clear_enemies()
+	u = _home()
+	wolf.set_spirit(float(sp.night_at))
+	var bite := int(m.army.def_of(u).damage)
+	check(m.army.damage_of(w()) == roundi(bite * float(night.damage_mult)), "Night Pelt bites for %d (Grey %d)" % [m.army.damage_of(w()), bite])
+	u.hp = 10
+	var orc: Dictionary = m.army.spawn("orc", DEN + Vector2i(-2, 2))
+	orc.stun = 9999.0
+	var ohp := int(orc.hp)
+	var dead := advance(20.0, func(): return not m.army.is_alive(orc.uid))
+	var stolen := floori(float(ohp) * float(night.life_steal))
+	check(dead and int(w().hp) == 10 + stolen, "an orc of %d HP bitten to death heals it %d (%d -> %d)" % [ohp, stolen, 10, int(w().hp)])
+	# Dread: two foes close by, a Shieldman too; the wolf stunned so only Dread hurts.
+	clear_enemies()
+	u = _home()
+	u.stun = 9999.0
+	u.hp = 10
+	var z1: Dictionary = m.army.spawn("zombie", DEN + Vector2i(-2, 2))
+	var z2: Dictionary = m.army.spawn("zombie", DEN + Vector2i(-1, 3))
+	var man: Dictionary = m.army.spawn("melee", DEN + Vector2i(0, 3))
+	for o in [z1, z2, man]:
+		o.stun = 9999.0
+	var dr: Dictionary = night.dread
+	var started := advance(2.0, func(): return float(wolf.dread_left) > 0.0)
+	check(started, "two foes within %.1f tiles: Dread" % float(dr.reach))
+	var fx = wolf.get("fx")
+	check(fx != null and fx.get_parent() == m.army and fx.show_behind_parent, "its motes are drawn under the units (wolf_fx.gd)")
+	if fx != null:
+		check(not WolfFxScript.on() and not fx.is_processing(), "and are off in -s scripts")
+		check(fx.busy(), "busy while Dread lasts")
+		var c0: float = fx.clock
+		fx._process(0.5)
+		check(is_equal_approx(fx.clock, c0), "frozen while army.animate is false")
+	var t0 := float(m.army.time)
+	advance(float(dr.seconds) + 0.5, func():
+		w().last_combat = m.army.time   # (no rest healing: this part counts the life steal)
+		return false)
+	var each := int(dr.damage) * roundi(float(dr.seconds) / float(dr.every))
+	check(int(z1.max_hp) - int(z1.hp) == each and int(z2.max_hp) - int(z2.hp) == each, "each foe took %d in %.0f s (%d, %d)" % [each, float(dr.seconds), int(z1.max_hp) - int(z1.hp), int(z2.max_hp) - int(z2.hp)])
+	check(int(man.hp) == int(man.max_hp), "the Shieldman beside it: untouched")
+	check(int(w().hp) == 10 + floori(2.0 * each * float(night.life_steal)), "life steal works on Dread too (%d HP)" % int(w().hp))
+	check(float(wolf.dread_left) <= 0.0 and absf(float(wolf.dread_cd) - (float(dr.cooldown) - (float(m.army.time) - t0))) < 0.6, "then a %.0f s cooldown (%.1f left)" % [float(dr.cooldown), float(wolf.dread_cd)])
+	var hp1 := int(z1.hp)
+	advance(10.0)
+	check(int(z1.hp) == hp1, "no second Dread on the cooldown")
+	# Grey again: no perk, no power.
+	wolf.set_spirit(0.0)
+	check(m.army.damage_of(w()) == bite and wolf.haul_load() == int(wolf.cfg.haul.load), "Grey again: bite %d, load %d" % [m.army.damage_of(w()), wolf.haul_load()])
+	advance(float(dr.cooldown))
+	check(int(z1.hp) == hp1 and float(wolf.dread_left) <= 0.0, "and no Dread")
+	u.stun = 0.0
+	m.army.remove_unit(man)
+	clear_enemies()
+	_home()
+	wolf.set_job("free")
 
 
 # --- 7. saving -----------------------------------------------------------------------

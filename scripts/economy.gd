@@ -48,6 +48,7 @@ var reserved := 0
 var territory: Territory
 var unit_blocker: Callable
 var rate_mult: Dictionary = {}     ## resource id -> production multiplier (techs)
+var boost: Dictionary = {}         ## building id -> production multiplier (the wolf's watered Farms, wolf.gd)
 ## Granary tech: Storehouse storage x; Bulk Orders tech: building cost x.
 var storage_mult := 1.0
 var cost_mult := 1.0
@@ -452,9 +453,9 @@ func production_rates(direct_only := false) -> Dictionary:
 		var produces: Dictionary = type.get("produces", {})
 		if haul and str(type.get("carries", "")) != "" and (direct_only or buffer_full(id)):
 			continue
-		var f := 1.0
+		var f := float(boost.get(id, 1.0))
 		if jobs:
-			f = jobs.fraction(id) * jobs.mood_mult(id)   # filled slots, mood
+			f *= jobs.fraction(id) * jobs.mood_mult(id)   # filled slots, mood
 			if f <= 0.0:
 				continue
 		for r in produces:
@@ -477,7 +478,7 @@ func job_rates(job: String) -> Dictionary:
 		var type := catalog.get_type(all[id].type)
 		if jobs.job_of(type) != job or not is_working(id):
 			continue
-		var f := jobs.fraction(id) * jobs.mood_mult(id)
+		var f := jobs.fraction(id) * jobs.mood_mult(id) * float(boost.get(id, 1.0))
 		var produces: Dictionary = type.get("produces", {})
 		for r in produces:
 			out[r] = float(out.get(r, 0.0)) + float(produces[r]) * f * float(rate_mult.get(r, 1.0))
@@ -541,7 +542,7 @@ func _fill_buffers(delta: float) -> void:
 		var type := catalog.get_type(all[id].type)
 		if str(type.get("carries", "")) == "" or not is_working(id):
 			continue
-		var f := _factor(id)
+		var f := _factor(id) * float(boost.get(id, 1.0))
 		var r := carry_res(type)
 		if f <= 0.0 or r == "":
 			continue

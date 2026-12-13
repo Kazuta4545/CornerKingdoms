@@ -304,6 +304,17 @@ func can_build(id: int) -> bool:
 	return fraction(id) < delivered_fraction(id) - EPS
 
 
+## The Frost Warden's Raise (wolf.gd): everything the site costs has arrived (the
+## caller paid what was missing) and its whole build time is done; the next tick
+## with a builder or the wolf on it finishes it the usual way.
+func complete(id: int) -> void:
+	var rec: Dictionary = sites.get(id, {})
+	if rec.is_empty():
+		return
+	rec.delivered = rec.cost.duplicate()
+	rec.done = float(rec.need)
+
+
 ## True while one of the town's builders stands at this site working.
 func builder_here(id: int) -> bool:
 	return builder != null and builder.working_at(id)
