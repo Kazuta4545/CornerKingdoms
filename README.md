@@ -65,6 +65,31 @@ Soldiers are only ever commanded as armies: a soldier can't be selected or order
 3. Tests: `godot --headless --path . -s res://tests/test_raids.gd` (and the other `tests/test_*.gd` files).
 4. Art and sounds are generated: `python tools/make_sprites.py` (needs Pillow) and `python tools/make_sfx.py`.
 
+## Map editor
+
+A map-making tool that lives in this repo: it draws the game's real tiles and writes
+the same map files the game reads. It is a separate scene you launch yourself, not a
+page in the game's start screen.
+
+- **Open it:** double-click `tools\edit_maps.bat` (Windows). It needs Godot 4.7.2 in
+  `..\tools\godot\` beside this folder; if yours is somewhere else, set `GODOT` to the
+  Godot executable first. On other systems run `tools/edit_maps.sh`.
+- **Tools:** `W` Water, `R` Rock, `E` Erase, `C` Cave, `O` Object (press O again for
+  rock / crate / barrel / door), `S` Start (where the Keep goes). Drag on the canvas to
+  paint a rectangle; click to place a cave, an object or the start.
+- **Look around:** `1` / `2` / `3` zoom, `-` / `=` step it, arrow keys or a middle drag
+  pan the map. `Ctrl+Z` undo, `Ctrl+Y` redo.
+- **Inspector (right side):** the map's id, name, info and biome; the selected cave's
+  waves, radii, rewards and dungeon; the objects list; and the problems list — click a
+  problem to jump to its tile.
+- **Save / Save as:** writes `data\maps\<id>.json` (Save as asks for a new id).
+- **Play:** starts the real game on the map as saved. A map must have no problems, no
+  unsaved changes, and be saved in the game's map folder before Play will run it.
+- **Add to New game list:** puts the saved map on the start screen's New game page
+  (writes `data\maps\maps.json`).
+
+The editor writes nothing until you press Save or Add to New game list.
+
 ## License
 CC0 1.0 (public domain), see [LICENSE](LICENSE). All art, sounds and code are original,
 except the font.

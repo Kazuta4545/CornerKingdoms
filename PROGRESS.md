@@ -7596,3 +7596,245 @@ map; `MapDoc.add_to_list` keeps `maps.json` byte for byte; a new suite `test_map
 (the gate becomes 99 suites); `tools/edit_maps.sh` + `.bat`; a README section. No test may
 write `data/maps/`. Free RAM at launch 2.0 GB (Jamie's own apps; nothing of mine running).
 Do not relaunch while pid 13536 lives.
+
+
+## Map editor stage 5: ship it to the game (2026-12-13, Hermes/DeepSeek, branch `map-editor-5`)
+
+Plan: `docs/MAP_EDITOR_PLAN.md` stage 5 ("Play, Add to New game list, tools/edit_maps.sh,
+README"); prompt `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md`. Worktree
+`Projects for Deepseek/ck_mapedit5`, cut from `main` after stage 4 (`0fd992e`). Goal: a
+**Play** button that starts the real game (`main.tscn`) on the map being edited, an **Add
+to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.sh`,
+`tools/edit_maps.bat`) and a README section. The player's game does not change.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout: `--headless --path . --import`, rc 0.
+- `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`,
+  `APPDATA=Projects for Deepseek/ck-qa/appdata/mapedit5`, one suite at a time:
+  `test_map_editor_ui` **496 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_map_doc` **199 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_maps` **33 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: step 2, MapDoc `list_ids` / `add_to_list`, test first.
+
+### Step 2: MapDoc list_ids and add_to_list (done; seen red first)
+- `tests/test_map_doc.gd`: new `test_new_game_list()` (15 checks), run straight after the
+  three shipped maps' round trip (so the `user://` folder already holds real map files):
+  `list_ids` on the shipped `maps.json` is meadow, glacier_teeth, ashfall_caldera; a
+  missing list lists nothing; a `user://` copy of the list lists the same three; the
+  writer (`MapDoc._write_list(_list_info, list_ids, path)`) writes the unchanged list
+  **byte for byte** as the shipped file; `add_to_list("islet")` appends the id last and
+  the whole file equals the shipped text with only the last line changed; the info line
+  is kept; already listed / no map file in the folder / empty id / spaces: false and the
+  file's md5 is unchanged; the shipped `maps.json` is never written (it is read into
+  memory and compared).
+- Red, seen: **rc 1**, 5 `SCRIPT ERROR` lines, all the missing statics
+  (`Parse Error: Static function "add_to_list()" / "_list_info()" not found in base
+  "MapDoc"`). A parse error stops the suite before its checks run (the stage 4 lesson
+  was about runtime errors inside a coroutine; here nothing ran).
+- `scripts/map_editor/map_doc.gd`: `list_ids(index_path)` (reads `maps`), `add_to_list(id,
+  index_path)` (empty / already listed / no map file in the list's folder -> false, file
+  untouched; else append and write) and the two private helpers it needs,
+  `_list_info(path)` and `_write_list(info, ids, path)` (`JSON.stringify(..., "  ", false)
+  + "\n"`, which is the shipped file exactly). The test drives `_write_list` /
+  `_list_info` directly for the unchanged round trip — there is no other way to reach
+  the writer without adding an id, and the brief allows only the two public methods.
+- Green: `test_map_doc` **214 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (199 + 15).
+  `git status --porcelain data/` empty.
+- Commit `map editor: MapDoc list_ids and add_to_list (the New game list, byte for byte)`.
+
+### Step 3: MapCatalog dir, index and forget() (done; seen red first)
+- `tests/test_maps.gd`: new part `_test_catalog_dir()` (9 checks) right after
+  `_test_catalog()`: `dir` / `index` are the game's own consts by default and the list
+  is the shipped three; then `dir` / `index` point at `user://test_maps_dir/` holding a
+  copy of the real `greycrag_pass.json` under the id `islet` and a list naming it — after
+  `forget()` `ids()` is `["islet"]` and `load_map("islet")` is that file's data (name and
+  cave count), `load_map("meadow")` is `{}` there, and `take_pending()` with an unknown id
+  still falls back to meadow; back on the defaults (consts + `forget()`) `ids()` is the
+  shipped three and meadow loads.
+- Red, seen: **rc 1**, `SCRIPT ERROR: Parse Error: Cannot find member "dir" / "index" in
+  base "MapCatalog"` and `Static function "forget()" not found`, plus one warning-as-error
+  of mine (`var map := JSON.parse_string(...)` is Variant — changed to `=`). Parse error,
+  so the suite stopped before its checks.
+- `scripts/map_catalog.gd` (only what the brief allows): `static var dir := DIR` and
+  `static var index := INDEX`; `ids()` reads `index`, `load_map()` reads `dir` (the
+  preview reads through `load_map`, so it follows too); `static func forget()` empties the
+  cached list (`_ids = []`) and the map cache (`_cache.clear()`). The consts stay.
+- Green, no fixture moved: `test_maps` **42 passed, 0 failed** (33 + 9),
+  `test_start_screen` **151 passed, 0 failed**, `test_save_v2` **42 passed, 0 failed**,
+  `test_new_land` **36 passed, 0 failed**; every rc 0, no `SCRIPT ERROR`.
+  `git status --porcelain data/` empty.
+- Commit `maps: MapCatalog dir, index and forget() (the editor's Play reads a fresh map)`.
+
+### Step 4: the play suite and the "ship" part, written first (done; seen red)
+- New `tests/test_map_editor_play.gd` (52 checks) — its own file, because Play
+  changes the scene: the two buttons and their focus; a clean map never saved in the
+  game's folder (Play and Add both say "save it in the map folder first", nothing
+  changes, the list file is untouched); a New map's one problem ("fix 1 problem
+  first", nothing saved); a map made through the app (a lake dragged at (6,50,4,3), 2
+  caves at (8,44) / (40,44), the start at (24,40), no problems, dirty); "save first"
+  for both buttons; Save as `test_isle` into the `user://` folder `MapCatalog.dir` /
+  `index` point at; Add appends it last (the whole list file is the shipped text with
+  that one line added), Add is then disabled and a second press says "already on the
+  list" and writes nothing; `project_window()` is the project's own window (viewport
+  content scale, 256 x 256, borderless, always on top — cross-checked against
+  ProjectSettings); then the map is cached, the first cave moves to (10,44) and is
+  saved again, Play is pressed, and the scene is `scenes/main.tscn` running
+  `test_isle` with the doc's 2 caves at its tiles, the doc's start, and
+  `MapCatalog.pending_new` taken. The statics go back, `data/maps/` is md5-compared.
+- `tests/test_map_editor_ui.gd`: a "t. ship" part (24 checks, incl. the 3 Open-menu
+  checks): Play and Add to New game list exist, sit after Save as on the bar, take no
+  focus; Add is disabled for meadow (on the shipped list) and pressing it anyway says
+  "already on the list"; Add is enabled for greycrag_pass (not on the list); a dirty
+  map is refused by both with "save first" and no pending map; a lake on the Keep
+  makes Play say "fix 1 problem first". It never presses Play on a playable map.
+- Red, seen:
+  - UI: **496 passed, 0 failed**, rc 0, with **1 `SCRIPT ERROR`** —
+    `Invalid access to property or key 'play_button' on a base object of type 'Node
+    (editor_app.gd)'` — which aborted `test_ship` (the stage 4 lesson: the aborted
+    coroutine leaves the count short, so "0 failed" alone is not green).
+  - Play: the first run **hung** (no `finish()`): the same missing-member error fired
+    inside `_initialize` itself, which then never called `finish()`. Killed by the
+    400 s timeout; a guard now reports a missing bar member as a FAIL and finishes
+    (`if app.get(prop) == null`). Second run: **3 passed, 1 failed**, rc 1,
+    `FAIL: the editor bar has no ["play_button", "add_list_button"]`.
+- Not committed red.
+
+### Step 5: Play, Add to New game list, the window restore (done)
+- `scripts/map_editor/editor_app.gd`: `play_button` / `add_list_button` (`_bar_button`,
+  so FOCUS_NONE, after Save as); `ship_refusal()` = the one gate both use — problems
+  first ("fix N problem(s) first"), then "save first", then "save it in the map folder
+  first" when `MapCatalog.dir + id + ".json"` is not there; `_refresh_ship_buttons()`
+  greys Add out while `MapDoc.list_ids(MapCatalog.index)` already has the doc's id
+  (called from `_build_bar`, `_bind_doc`, `_after_change` and `_save_into`, not every
+  frame — it reads the list file); `_on_add_to_list()` = `MapDoc.add_to_list(doc.id(),
+  MapCatalog.index)` then `MapCatalog.forget()` and "added to the New game list", or
+  "already on the list" / "could not write the New game list" and nothing written;
+  `_on_play()` = `MapCatalog.forget()`, `pending_new = doc.id()`,
+  `StartScreenScript.started_session = true` (the same two lines `main.new_game` sets),
+  `restore_project_window()`, `get_tree().change_scene_to_file("res://scenes/main.tscn")`;
+  `project_window()` reads the game's own `display/window/*` settings (viewport content
+  scale, 256 x 256, borderless, always on top) and `restore_project_window()` puts them
+  on the window — except under `--headless`, where there is no window and the values
+  are what the suite checks. A map that is not on the list may be played (a test play).
+- Green: `test_map_editor_play` **52 passed, 0 failed**, `test_map_editor_ui`
+  **520 passed, 0 failed** (496 + 24), both rc 0, no `SCRIPT ERROR`. Boot smoke
+  `--headless --path . res://scenes/map_editor.tscn --quit-after 120`: rc 0, 0
+  `SCRIPT ERROR`. `git status --porcelain data/` empty. Godot's
+  `tests/test_map_editor_play.gd.uid` added by `--import`.
+- Commit `map editor: Play and Add to New game list (stage 5)`.
+
+### Step 6: the launchers and the README section (done)
+- New `tools/edit_maps.sh`: `REPO` = this repo, converted with `cygpath -m` when
+  git-bash provides it (Godot is a native program and refused the `/c/...` path — the
+  first run exited 1 with `Invalid project path specified: "/c/Users/..."`), `GODOT`
+  from the environment or `$REPO/../tools/godot/Godot_v4.7.2-stable_win64.exe`, a
+  two-line "was not found" message and exit 1 when it is not there, then
+  `exec "$GODOT_BIN" --path "$REPO" res://scenes/map_editor.tscn "$@"` — every
+  argument after the script's name goes straight to Godot. Writes nothing.
+- New `tools/edit_maps.bat` for a double-click: `set "REPO=%~dp0.."`, GODOT from the
+  environment or `%REPO%\..\tools\godot\Godot_v4.7.2-stable_win64.exe`, the same
+  "was not found" message followed by `pause` (and `if errorlevel 1 pause` after the
+  run) so the message stays visible, then the same command line with `%*`.
+- **The .sh, run for real:** `tools/edit_maps.sh --headless --quit-after 120` — rc **0**,
+  **0** `SCRIPT ERROR`, only the engine banner printed (the `--headless` is mine: the
+  pass-through is what carries `--quit-after`, and it keeps a window from opening on
+  Jamie's PC during the run). Its "not found" path was run too
+  (`GODOT=/nonexistent/godot tools/edit_maps.sh`): the message printed, rc 1.
+- `README.md`: a "Map editor" section between Build from source and License — how to
+  open it (double-click `tools\edit_maps.bat`, or `tools/edit_maps.sh`), the tools and
+  keys (W/R/E/C/O/S, 1/2/3 and -/= zoom, arrows / middle drag, Ctrl+Z / Ctrl+Y), the
+  inspector, Save / Save as, Play (no problems, nothing unsaved, saved in the game's
+  folder), Add to New game list, and that it writes nothing until you press one of
+  those. No other README change.
+- Commit `map editor: launchers and the README section`.
+
+### Step 7: the mutation checks (done; both bite, code restored)
+- **Mutation 1**: `_on_play`'s `MapCatalog.forget()` commented out, so Play starts the
+  game on the cached map. `test_map_editor_play` -> **51 passed, 1 failed**, rc 1:
+  `FAIL: at the doc's tiles ([[8, 44], [40, 44]])` (the suite cached the map with the
+  cave at (8,44), moved it to (10,44) and saved; without `forget()` Main read the old
+  copy). Restored with `git checkout --`.
+- **Mutation 2**: `_write_list`'s indent `"  "` changed to `"\t"`, so the list is
+  written in another shape. `test_map_doc` -> **212 passed, 2 failed**, rc 1:
+  `FAIL: an unchanged list is written back byte for byte` and `FAIL: only the list's
+  last line changed (byte for byte)`. Restored with `git checkout --`.
+- After restoring: `git diff --stat scripts/` empty, `test_map_doc` **214 passed, 0
+  failed**, `test_map_editor_play` **52 passed, 0 failed**, both rc 0, no `SCRIPT ERROR`.
+
+### Step 8: the nine suites and the boot smoke (done)
+Same `APPDATA=ck-qa/appdata/mapedit5`, one Godot process at a time, one suite at a
+time, each its own log under `$APPDATA/s8-`. Every line: rc 0, `SCRIPT ERROR` 0:
+
+| suite | count | baseline |
+|---|---|---|
+| `test_map_editor_ui` | **520 passed, 0 failed** | 496 |
+| `test_map_editor_play` | **52 passed, 0 failed** | new |
+| `test_map_doc` | **214 passed, 0 failed** | 199 |
+| `test_maps` | **42 passed, 0 failed** | 33 |
+| `test_start_screen` | **151 passed, 0 failed** | 151 |
+| `test_menu` | **60 passed, 0 failed** | 60 |
+| `test_scene` | **38 passed, 0 failed** | 38 |
+| `test_save_v2` | **42 passed, 0 failed** | 42 |
+| `test_new_land` | **36 passed, 0 failed** | 36 |
+
+- Headless boot smoke `--headless --path . res://scenes/map_editor.tscn --quit-after
+  120`: rc **0**, **0** `SCRIPT ERROR`, nothing after the banner.
+- `git status --porcelain data/` empty after all of them (the suites' own md5 snapshots
+  of `data/maps/` are in `test_map_editor_ui` and `test_map_editor_play` too).
+- The full gate was **not** run (the orchestrator runs it).
+
+### Decisions
+- The bar's two new buttons come after Save as in this order: **Play**, then **Add to
+  New game list** (`_bar_button`, so FOCUS_NONE like the rest).
+- One gate, `ship_refusal()`, serves both buttons, in the brief's order: problems
+  ("fix N problem(s) first", singular for 1), then "save first", then "save it in the
+  map folder first" when `MapCatalog.dir + id + ".json"` does not exist. Both act on
+  the map as saved, so nothing is auto-saved.
+- Add greys itself out by reading `MapDoc.list_ids(MapCatalog.index)`; refreshed on
+  bar build, open/new, every edit and every save (not every frame: it is a file read).
+- `MapDoc._write_list` / `_list_info` are private helpers of `add_to_list`; the suite
+  calls them for the "written back unchanged" check because there is no other way to
+  reach the writer without adding an id and the brief allows only the two public
+  methods.
+- Play restores the window from `project_window()` (the game's own
+  `display/window/*` settings: viewport content scale, 256 x 256, borderless, always
+  on top) only when there is a real window; the suite checks the values.
+- The play suite guards missing bar members with `app.get(prop) == null` so a red run
+  reports a FAIL and finishes instead of hanging (the stage 4 lesson, learned again:
+  the first red run hung because the error fired inside `_initialize`).
+- `tools/edit_maps.sh` converts its own path with `cygpath -m` when git-bash provides
+  it: Godot is a native program and rejected the MSYS `/c/...` path. Committed as
+  mode 755 (`git update-index --chmod=+x`).
+- The play suite uses `--headless`-friendly evidence only; nothing in the stage needed
+  a screenshot.
+
+### Questions for Jamie
+1. **A way back from the game to the editor** is not in this stage (the brief rules it
+   out): Play leaves the editor and a relaunch is the only way back. Do you want a
+   "back to the editor" path in stage 6 (a key, or Play remembering the map id)?
+2. **A "Remove from New game list"** button was not built (the brief rules it out). The
+   list can only be edited through Add right now. Say if you want Remove.
+3. **Saving over a shipped map asks nothing** (the same note as stage 2, "Save over a
+   shipped map is unguarded"): `save_dir` is `res://data/maps/`, so Save on a map
+   opened from there rewrites the shipped file straight away; the plan puts the
+   shipped-id warning in a later stage and this stage's design did not include it. Do
+   you want the once-only confirm in stage 6?
+4. Play is allowed on a map that is not on the New game list (a test play, the brief's
+   rule), so the game can run a map the start screen never offers. Fine as is?
+
+### Not verified
+- **Play was never pressed by hand in a real window.** The evidence is
+  `test_map_editor_play` in `--headless` (the scene change, `main.tscn` on the written
+  map, its caves and start) and the boot smoke; the window restore is checked as the
+  values `project_window()` would set, not on a live window.
+- The **.bat was not double-clicked** (checked by reading it); the `.sh` was run with
+  `--headless --quit-after 120` (rc 0), so no real editor window was opened on this PC.
+- The two new bar buttons at the real 1268 x 1064 window: "Add to New game list" is a
+  long label on a row that also holds the status line — nobody has looked at it on a
+  screen (no screenshots this stage). The headless window (256 px) clips it; the UI
+  suite only checks its state.
+- The real write into `res://data/maps/maps.json` (and a Save over a shipped map) was
+  never exercised: every check uses `user://` copies, and `data/` is proven unchanged.
+- The game after Play was not played (no build, no mouse). The web export and the site
+  are untouched, as required.
+- The full gate, the merge and any deploy are the orchestrator's.

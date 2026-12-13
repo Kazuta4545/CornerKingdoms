@@ -16,6 +16,7 @@ func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	_test_catalog()
+	_test_catalog_dir()
 	await _test_every_map()
 	await _test_objects()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
@@ -73,6 +74,50 @@ func _test_catalog() -> void:
 	for o in MapCatalog.load_map("greycrag_pass").get("objects", []):
 		kinds[o.type] = true
 	check(kinds.has("rock") and kinds.has("crate") and kinds.has("barrel") and kinds.has("door"), "all 4 object types used %s" % str(kinds.keys()))
+
+
+## MapCatalog's folder and list: the game reads res://data/maps by default; the
+## map editor's Play points `dir` / `index` at a user:// folder and forgets the
+## cache, so the next read comes from the file the editor just wrote.
+func _test_catalog_dir() -> void:
+	const TMP := "user://test_maps_dir/"
+	var shipped: Array = MapCatalog.ids()
+	check(MapCatalog.dir == MapCatalog.DIR and MapCatalog.index == MapCatalog.INDEX,
+		"the catalog reads the game's own folder and list by default")
+	check(shipped.size() == 3 and shipped[0] == "meadow", "the default list is the shipped three")
+	DirAccess.make_dir_recursive_absolute(TMP)
+	for f in DirAccess.get_files_at(TMP):
+		DirAccess.remove_absolute(TMP + f)
+	# A copy of one real map under a new id, and a list naming it.
+	var text := FileAccess.get_file_as_string("res://data/maps/greycrag_pass.json")
+	var map = JSON.parse_string(text)
+	DirAccess.make_dir_recursive_absolute(TMP)
+	_write(TMP + "islet.json", text)
+	_write(TMP + "maps.json", '{\n  "info": "a suite list",\n  "maps": [\n    "islet"\n  ]\n}\n')
+	MapCatalog.dir = TMP
+	MapCatalog.index = TMP + "maps.json"
+	MapCatalog.forget()
+	check(MapCatalog.ids() == ["islet"], "the redirected list is read after forget() (%s)" % str(MapCatalog.ids()))
+	var got: Dictionary = MapCatalog.load_map("islet")
+	check(str(got.get("name", "")) == str(map.get("name", "?")),
+		"the redirected folder's map is read after forget() (%s)" % str(got.get("name", "")))
+	check(got.get("caves", []).size() == map.get("caves", []).size(), "and it is the real map's data")
+	check(MapCatalog.load_map("meadow").is_empty(), "a map the redirected folder does not hold is not found")
+	MapCatalog.pending_new = "nowhere"
+	check(MapCatalog.take_pending() == MapCatalog.DEFAULT_ID, "an unknown New game id still falls back to meadow")
+	# Back to the game's own folder: the shipped list and map again.
+	MapCatalog.dir = MapCatalog.DIR
+	MapCatalog.index = MapCatalog.INDEX
+	MapCatalog.forget()
+	check(MapCatalog.ids() == shipped, "back to defaults: the shipped three again (%s)" % str(MapCatalog.ids()))
+	check(str(MapCatalog.load_map("meadow").get("id", "")) == "meadow", "back to defaults: meadow loads")
+
+
+func _write(path: String, text: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
 
 
 ## 8-way flood fill like the army (no corner cutting); "object" counts as

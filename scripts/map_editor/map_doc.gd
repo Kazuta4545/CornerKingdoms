@@ -98,6 +98,53 @@ func path() -> String:
 	return dir + str(data.get("id", "")) + ".json"
 
 
+# --- the New game list -------------------------------------------------------
+
+## The New game page's map ids (data/maps/maps.json, or the list a suite points
+## at), in play order. A list that is missing lists nothing.
+static func list_ids(index_path: String) -> Array:
+	var out: Array = []
+	var d = JSON.parse_string(FileAccess.get_file_as_string(index_path))
+	if d is Dictionary and d.get("maps") is Array:
+		for i in d.maps:
+			out.append(str(i))
+	return out
+
+
+## Put map `id` at the end of the New game list at `index_path` (the editor's
+## "Add to New game list"): the rest of the file stays exactly as it was. False,
+## and the file untouched, when the id is empty, is already listed, or has no
+## map file in the list's folder.
+static func add_to_list(id: String, index_path: String) -> bool:
+	var cid := str(id).strip_edges()
+	if cid == "":
+		return false
+	var ids := list_ids(index_path)
+	if ids.has(cid):
+		return false
+	if not FileAccess.file_exists(index_path.get_base_dir() + "/" + cid + ".json"):
+		return false
+	return _write_list(_list_info(index_path), ids + [cid], index_path)
+
+
+## The list file's own note above the maps.
+static func _list_info(index_path: String) -> String:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(index_path))
+	return str(d.get("info", "")) if d is Dictionary else ""
+
+
+## Write the list in the shipped file's shape: info first, then the maps, two
+## spaces of indent, a final newline (data/maps/maps.json, byte for byte).
+static func _write_list(info: String, ids: Array, index_path: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(index_path.get_base_dir())
+	var f := FileAccess.open(index_path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify({"info": info, "maps": ids}, "  ", false) + "\n")
+	f.close()
+	return true
+
+
 # --- what a map is made of --------------------------------------------------
 
 func id() -> String:

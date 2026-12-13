@@ -91,6 +91,9 @@ func _initialize() -> void:
 	print("--- s. the inspector: the keys and the clicks it keeps ---")
 	await test_inspector_input()
 
+	print("--- t. ship: Play and Add to New game list ---")
+	await test_ship()
+
 	check(_snapshot_maps() == shipped, "data/maps/ is exactly as it was when the suite started")
 	finish("map editor ui tests")
 
@@ -1441,3 +1444,72 @@ func test_inspector_input() -> void:
 	check(app.doc.to_json() == json_before, "a click and a drag on the panel paint nothing")
 	check(not view.dragging and view.drag_rect.size == Vector2i.ZERO, "and start no drag on the canvas")
 	check(app.doc.can_undo(), "the edit before it is still the last step")
+
+
+# --- t: ship (stage 5) -------------------------------------------------------
+
+## The two ship buttons on the bar, and every refusal that must not leave the
+## editor: a map with problems, unsaved changes, and Add for a map that is
+## already on the shipped New game list (meadow). Nothing here presses Play on
+## a playable map: the scene change is tests/test_map_editor_play.gd.
+func test_ship() -> void:
+	var play: Button = app.play_button
+	var add: Button = app.add_list_button
+	check(play is Button and play.text == "Play", "the bar has a Play button (%s)" %
+		str(play.text if play != null else "none"))
+	check(add is Button and add.text == "Add to New game list", "the bar has an Add to New game list button (%s)" %
+		str(add.text if add != null else "none"))
+	check(app.bar.is_ancestor_of(play) and app.bar.is_ancestor_of(add), "both sit on the bar")
+	check(app.save_as_button.get_index() < play.get_index() and play.get_index() < add.get_index(),
+		"they come after Save as (Play, then Add)")
+	check(play.focus_mode == Control.FOCUS_NONE and add.focus_mode == Control.FOCUS_NONE,
+		"neither button takes the keyboard focus")
+	# meadow is on the shipped list: Add is greyed out, and pressing it anyway
+	# (a disabled button still emits) says why and writes nothing.
+	open_map("meadow")
+	await frames(2)
+	check(MapCatalog.ids().has("meadow"), "meadow is on the shipped New game list")
+	check(add.disabled, "Add is disabled for a map already on the list")
+	check(not play.disabled, "Play is not disabled")
+	await ship_press(add)
+	check(app.status.text.contains("already on the list"), "Add says the map is already there (%s)" % app.status.text)
+	# A map that is not on the list: Add is offered.
+	open_map("greycrag_pass")
+	await frames(2)
+	check(app.doc.id() == "greycrag_pass" and not MapCatalog.ids().has("greycrag_pass"),
+		"Greycrag Pass is not on the list (%s)" % str(MapCatalog.ids()))
+	check(not add.disabled, "Add is enabled for a map that is not listed")
+	# Unsaved changes: both refuse with the reason.
+	open_map("meadow")
+	await frames(2)
+	check(app.doc.set_field("name", "Meadow Draft"), "the doc takes an edit")
+	app.on_doc_edited()
+	await frames(1)
+	await ship_press(play)
+	check(app.status.text.contains("save first"), "Play refuses a dirty map and says save first (%s)" % app.status.text)
+	check(MapCatalog.pending_new == "", "a refused Play sets no pending map")
+	await ship_press(add)
+	check(app.status.text.contains("save first"), "Add refuses it too (%s)" % app.status.text)
+	app.undo()
+	await frames(2)
+	# Problems: Play says how many first.
+	check(app.doc.paint_terrain("water", Rect2i(24, 40, 1, 1)), "a lake on the Keep's tile")
+	app.on_doc_edited()
+	await frames(1)
+	check(app.doc.problems().size() == 1, "one problem (%s)" % str(app.doc.problems()))
+	await ship_press(play)
+	check(app.status.text.contains("fix 1 problem first"), "Play says fix 1 problem first (%s)" % app.status.text)
+	await ship_press(add)
+	check(app.status.text.contains("already on the list") or app.status.text.contains("save first")
+		or app.status.text.contains("fix 1 problem first"),
+		"Add refused the map with problems too (%s)" % app.status.text)
+	check(MapCatalog.pending_new == "", "still no pending map")
+	app.undo()
+	await frames(2)
+	check(app.doc.problems().is_empty(), "the undo takes the problem away (%s)" % str(app.doc.problems()))
+
+
+## Press a bar button the way a click does, then let the window catch up.
+func ship_press(b: Button) -> void:
+	b.pressed.emit()
+	await frames(2)
