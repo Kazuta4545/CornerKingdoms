@@ -1,7 +1,8 @@
 # The wolf: design and plan
 
 Status: **first playable is stage 7 of `docs/ALIVE_PLAN.md`; jobs, forms and powers
-(section 10) built 2026-12-13 on `claude/laughing-cray-jww3pf`.** This file replaces the
+(section 10) built, tuned with `wolf_sim --job=` and live, 2026-12-13
+(`claude/laughing-cray-jww3pf`, then `main`).** This file replaces the
 first design (commit `ff19612`), which had growth stages, hunger, a temper axis,
 praise and scold, a night clock and two paths. All of that is cut. What is left is
 one wolf that decides for itself what to do. Every name, number, sprite and sound is

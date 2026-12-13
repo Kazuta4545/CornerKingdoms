@@ -62,10 +62,19 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
   that pass to go to `main`, and the branch mirrors it.)
 - The ALIVE pass (`docs/ALIVE_PLAN.md`, stages 0-7, all on `main` and live). Jamie's
   answers (2026-12-13) are in: a third of the trees (`tiles_per_tree` 90), the wolf digs
-  its own Den, hide 0.4. Still open: the wolf's look (A of three is in) and whether each
-  map pins its enemy camp (with fewer trees Meadow's camp is in the build area).
-- Test switches: `TreesScript.forced`, `Village.forced`, `WolfScript.forced` are -1 (the
-  real rule: on only in the real game), 0 off, 1 on. Suites and sims run without trees,
+  its own Den, hide 0.4. Still open: whether each map pins its enemy camp (with fewer trees
+  Meadow's camp is in the build area).
+- Wolf jobs and forms (2026-12-13, `WOLF_CREATURE_PLAN.md` section 10; PROGRESS "Wolf jobs
+  and forms"): tap the Den for Free / Gather / Help build / Hunt and the spirit (-100 dark
+  .. +100 light). The three looks are the three forms: Grey Elder (A), Frost Warden (C:
+  waters Farms, Raise finishes a site), Night Pelt (B: life steal, Dread). Every number is
+  in `data/wolf.json`; `tests/wolf_sim.gd -- --job=` measures the pace. Save version 19.
+  Open for Jamie: does a camp whose last guard the wolf kills count as won (today: yes,
+  reward and Camp Hall; overlaps settlements stage 5); Hunt with no camp left also hunts
+  raiders within 28 tiles of the Den (added so Hunt is not out of work after 90 s).
+- Test switches: `TreesScript.forced`, `Village.forced`, `WolfScript.forced`,
+  `WolfFxScript.forced` (the forms' motes and drops) are -1 (the real rule: on only in the
+  real game), 0 off, 1 on. Suites and sims run without trees,
   village mode and the wolf unless they turn them on, then set them back to -1.
 - The phone build bar in village mode is exactly one full page (17 buildings and Demolish).
   A new toolbar building pages it and turns `test_phone_deck`, `test_phone_deck_states`,
