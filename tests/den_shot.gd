@@ -96,7 +96,13 @@ func _initialize() -> void:
 		click(MOUSE_BUTTON_LEFT, scr(den_px))
 		await frames(2)
 		click_control(main.den_panel.job_button("gather"))
+		for r in ["wood", "stone"]:
+			main.economy.resources.stock[r] = 120.0   # room in the store (full, Gather would fall back to free will)
+		check(advance(20.0, func(): return ["fetch", "gather"].has(str(wolf.unit().get("wtask", "")))), "on Gather it goes to fetch")
+		main.camera.jump_to(den_px + Vector2(0, -30))
 		main.show_message("", 0.0)
+		await frames(2)
+		check(main.den_panel.is_open() and main.den_panel.job_button("gather").button_pressed, "the panel is open, Gather marked")
 		motion(Vector2(250, 200))
 		await _save("panel")
 		await set_canvas(Vector2i(1170, 1992), 3.0)   # iPhone 13 portrait: 256 x 497
@@ -189,8 +195,13 @@ func _powers(den_px: Vector2) -> void:
 		var o: Dictionary = main.army.spawn("orc", spot + d)
 		o.stun = 9999.0
 		o.face = -1 if d.x > 0 else 1
-	advance(1.2)
+	# The town's clock only (the Dread's pulses), not the army's (the wolf would bite them:
+	# a bite's hit flash lasts a few frames in play, but a still shot would freeze it).
+	for _i in 12:
+		main.town.tick(DT)
+	main.impacts.effects.clear()   # the form change's dust puff, long gone by then in play
 	check(float(wolf.dread_left) > 0.0, "Dread is on")
+	check(main.army.units.all(func(o): return int(o.get("flash", 0)) == 0), "nothing in the shot flashes")
 	wolf.fx.clock = 1.3
 	wolf.fx.queue_redraw()
 	main.camera.jump_to(Vector2(spot * 16))
