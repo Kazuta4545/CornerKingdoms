@@ -805,6 +805,9 @@ func _measure_pace(type_id: String) -> void:
 	var st_at := spot(Vector2i(2, 2))
 	var st_id := build("storehouse", st_at)
 	check(st_id != 0, "(set-up) a Storehouse stands for the %s" % type_id)
+	if st_id == 0:
+		await drop(old)
+		return
 	var site_at := Vector2i(-1, -1)
 	var dist := 0
 	for want in [6, 5, 7, 4, 3]:
