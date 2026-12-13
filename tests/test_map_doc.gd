@@ -20,6 +20,8 @@ func _initialize() -> void:
 	test_paint_terrain()
 	print("--- erase_rect: water, rock, caves and objects in one step ---")
 	test_erase_rect()
+	print("--- each problem's tile and field ---")
+	test_problem_list()
 	print("--- caves ---")
 	test_caves()
 	print("--- objects ---")
@@ -165,6 +167,116 @@ func test_erase_rect() -> void:
 	check(c.undo() and c.to_json() == lake, "one undo restores the whole lake, exactly")
 
 
+func test_problem_list() -> void:
+	# The one list, on every shipped map file ...
+	for id in SHIPPED + ["greycrag_pass"]:
+		var d := MapDoc.open(str(id))
+		check(d != null, "%s opens for its problem list" % id)
+		if d != null:
+			_checks_problem_list(d, str(id))
+	# ... and on the broken fixtures test_bad_files builds (below).
+	# A Keep with one water tile inside its 3 x 3: the first bad cell.
+	var keep := MapDoc.blank("keep_wet", "Keep Wet")
+	keep.add_cave(Vector2i(5, 5))
+	keep.paint_terrain("water", Rect2i(23, 31, 1, 1))
+	var kp: Array = keep.problem_list()
+	check(kp.size() == 1, "a wet Keep is one problem (%s)" % str(_texts(kp)))
+	if kp.size() == 1:
+		check(str(kp[0].get("text", "")).contains("Keep needs 3 x 3 clear tiles"),
+			"it is the Keep problem (%s)" % str(kp[0].get("text", "")))
+		check(kp[0].get("tile", Vector2i.ZERO) == Vector2i(23, 31),
+			"the Keep problem points at the first bad cell (%s)" % str(kp[0].get("tile")))
+		check(str(kp[0].get("field", "x")) == "", "and names no field (%s)" % str(kp[0].get("field")))
+	# A cave with rock under it: the cave's tile.
+	var cr := MapDoc.blank("cave_rock", "Cave Rock")
+	cr.add_cave(Vector2i(10, 20))
+	cr.paint_terrain("obstacles", Rect2i(10, 20, 1, 1))
+	var cp: Array = cr.problem_list()
+	check(cp.size() == 1, "a cave on rock is one problem (%s)" % str(_texts(cp)))
+	if cp.size() == 1:
+		check(str(cp[0].get("text", "")).contains("stands on rock"),
+			"it is the cave problem (%s)" % str(cp[0].get("text", "")))
+		check(cp[0].get("tile", Vector2i.ZERO) == Vector2i(10, 20),
+			"the cave problem points at the cave (%s)" % str(cp[0].get("tile")))
+		check(str(cp[0].get("field", "x")) == "", "and names no field")
+	# An object with water under it: the object's tile.
+	var ow := MapDoc.blank("object_wet", "Object Wet")
+	ow.add_cave(Vector2i(5, 5))
+	ow.add_object("crate", Vector2i(30, 30))
+	ow.paint_terrain("water", Rect2i(30, 30, 1, 1))
+	var op: Array = ow.problem_list()
+	check(op.size() == 1, "an object on water is one problem (%s)" % str(_texts(op)))
+	if op.size() == 1:
+		check(str(op[0].get("text", "")).contains("stands on something else"),
+			"it is the object problem (%s)" % str(op[0].get("text", "")))
+		check(op[0].get("tile", Vector2i.ZERO) == Vector2i(30, 30),
+			"the object problem points at the object (%s)" % str(op[0].get("tile")))
+	# A rect whose corner is off the map: that corner, clipped into the map.
+	_write(TMP + "faraway.json", '{"id":"faraway","name":"Faraway","biome":"meadow",'
+		+ '"start_camera_tile":[10,40],"water":[[50,70,4,4]],"obstacles":[],'
+		+ '"caves":[{"id":"one","name":"One","tile":[10,50],"waves":[3],"spawn_radius":3,'
+		+ '"leash_radius":7,"reward":{"gold":10},"dungeon":"hollow"}],"objects":[]}')
+	var fa := MapDoc.open("faraway", TMP)
+	check(fa != null, "the faraway fixture opens")
+	if fa != null:
+		var fp: Array = fa.problem_list()
+		check(fp.size() == 1, "a rect off the map is one problem (%s)" % str(_texts(fp)))
+		if fp.size() == 1:
+			check(str(fp[0].get("text", "")).contains("outside the 48 x 64 map"),
+				"it is the rect problem (%s)" % str(fp[0].get("text", "")))
+			check(fp[0].get("tile", Vector2i.ZERO) == Vector2i(47, 63),
+				"its tile is the corner, clipped into the map (%s)" % str(fp[0].get("tile")))
+	# An empty name and an empty (slugged-away) id name their field.
+	var nm := MapDoc.blank("named", "Named")
+	nm.add_cave(Vector2i(5, 5))
+	check(nm.set_field("name", ""), "the name goes empty")
+	var np: Array = nm.problem_list()
+	check(np.size() == 1, "an empty name is one problem (%s)" % str(_texts(np)))
+	if np.size() == 1:
+		check(str(np[0].get("field", "")) == "name", "the name problem names the name field (%s)" % str(np[0].get("field")))
+		check(np[0].get("tile", Vector2i.ZERO) == Vector2i(-1, -1), "and has no tile")
+	_write(TMP + "noid.json", '{"id":"!!!","name":"No Id","biome":"lava_sea",'
+		+ '"start_camera_tile":[10,40],"water":[],"obstacles":[],"caves":[],"objects":[]}')
+	var ni := MapDoc.open("noid", TMP)
+	check(ni != null, "the no-id fixture opens")
+	if ni != null:
+		var il: Array = ni.problem_list()
+		var fields := {}
+		var none := 0
+		for p in il:
+			fields[str(p.get("field", ""))] = true
+			if p.get("tile", Vector2i.ZERO) == Vector2i(-1, -1) and str(p.get("field", "")) == "":
+				none += 1
+		check(fields.has("id"), "the empty id names the id field (%s)" % str(_texts(il)))
+		check(fields.has("biome"), "and the unknown biome names the biome field (%s)" % str(_texts(il)))
+		check(none == 1, "the missing cave has neither tile nor field (%d)" % none)
+		# Every entry is exactly text / tile / field.
+		var shape := 0
+		for p in il:
+			if not (p is Dictionary and p.size() == 3 and p.has("text") and p.has("tile") and p.has("field")):
+				shape += 1
+		check(shape == 0, "every problem is {text, tile, field} (%d are not)" % shape)
+
+
+## `problems()` must be exactly the texts of `problem_list()`, in order.
+func _checks_problem_list(d: MapDoc, label: String) -> void:
+	var pl: Array = d.problem_list()
+	check(_texts(pl) == d.problems(), "%s: problems() is the problem_list() texts (%s vs %s)" %
+		[label, str(d.problems()), str(_texts(pl))])
+	var bad := 0
+	for p in pl:
+		if not (p is Dictionary and p.size() == 3 and p.has("text") and p.has("tile") and p.has("field")):
+			bad += 1
+	check(bad == 0, "%s: every problem is {text, tile, field} (%d are not)" % [label, bad])
+
+
+func _texts(list: Array) -> Array:
+	var out: Array = []
+	for p in list:
+		out.append(str(p.get("text", "")))
+	return out
+
+
 func test_caves() -> void:
 	var b := MapDoc.blank("cave_map", "Cave Map")
 	var i := b.add_cave(Vector2i(5, 5))
@@ -291,6 +403,7 @@ func test_bad_files() -> void:
 	check(_has(p, "at least one cave"), "and the missing cave")
 	check(_has(p, "is a 'tree'"), "and the object the game does not know")
 	check(not br.is_valid(), "so it is not valid")
+	_checks_problem_list(br, "broken")
 	_write(TMP + "kept.json", '{"id":"kept","name":"Kept","biome":"tundra",'
 		+ '"start_camera_tile":[2,2],"water":[[1,1,3,3]],"obstacles":[],'
 		+ '"caves":[{"id":"one","name":"One","tile":[5,5],"waves":[3],"spawn_radius":3,'
@@ -298,6 +411,8 @@ func test_bad_files() -> void:
 	var k := MapDoc.open("kept", TMP)
 	check(k != null and _has(k.problems(), "Keep needs 3 x 3 clear tiles"),
 		"a Keep standing in water is reported (%s)" % str([] if k == null else k.problems()))
+	if k != null:
+		_checks_problem_list(k, "kept")
 	check(MapDoc.biome_ids().size() == 12, "the 12 biomes are offered (%d)" % MapDoc.biome_ids().size())
 	check(MapDoc.dungeon_ids() == ["hollow", "den", "pit"], "the 3 dungeon layouts (%s)" % str(MapDoc.dungeon_ids()))
 	check(MapDoc.object_ids().size() == 4, "the 4 map objects (%d)" % MapDoc.object_ids().size())

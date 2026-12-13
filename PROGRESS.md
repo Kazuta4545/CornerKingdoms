@@ -7283,3 +7283,46 @@ Every run rc 0, no SCRIPT ERROR. All three pacing sims are green for the first t
 - Left alone (Jamie's call): the old worktrees, `night-pre-rebase-1213` (backup), and today's
   merged branches/worktrees (`ck_orch`, `ck_settle5`, `ck_mapedit2`, `ck_mapedit3`,
   `ck_night`, `ck_pacing`, `ck_pace2`, `ck_review2`) — all their work is on `main`.
+
+
+## Map editor stage 4: the inspector (2026-12-13, Hermes/DeepSeek, branch `map-editor-4`)
+
+Plan: `docs/MAP_EDITOR_PLAN.md` stage 4; prompt
+`C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md`. Worktree
+`Projects for Deepseek/ck_mapedit4`, cut from `main` after stage 3. Goal: an inspector
+panel on the right of the editor window (map fields, the selected cave's numbers, the
+objects list, the live problems list that jumps to its tile); every edit through
+MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout: `--headless --path . --import`, rc 0.
+- Baselines, each alone with `APPDATA=Projects for Deepseek/ck-qa/appdata/mapedit4`
+  and `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`:
+  `test_map_editor_ui` **267 passed, 0 failed** (rc 0, no `SCRIPT ERROR`);
+  `test_map_doc` **159 passed, 0 failed** (rc 0, no `SCRIPT ERROR`).
+- Next: step 2, `MapDoc.problem_list()`, test first.
+
+### Step 2: MapDoc `problem_list` (done; seen red first)
+- `tests/test_map_doc.gd`: `test_problem_list()` (5 checks per shipped map plus the
+  broken / kept fixtures' lists, via a `_checks_problem_list(d, label)` helper), and
+  the tile / field cases: a Keep with one water tile in its 3 x 3 -> the first bad
+  cell; a cave with rock under it -> the cave's tile; an object with water under it ->
+  its tile; a rect whose corner is off the map -> the corner clipped into the map;
+  an empty name and an empty id -> `field`; "no cave" -> neither tile nor field;
+  every `problem_list()` dictionary has exactly the keys text / tile / field.
+- Red, seen: **163 passed, 0 failed**, rc 0, and **7 `SCRIPT ERROR` lines**, every one
+  the same missing method:
+  `SCRIPT ERROR: Invalid call. Nonexistent function 'problem_list' in base 'RefCounted (MapDoc)'.`
+  (the 4 shipped maps' `_checks_problem_list`, the faraway and noid fixtures, and the
+  broken / kept ones; the checks after each call never ran, so the count is short).
+- `scripts/map_editor/map_doc.gd`: `problem_list() -> Array` (the old body of
+  `problems()`, each entry `{text, tile, field}` through a `_problem()` helper and a
+  `_clip_tile()` for rect corners / far-away tiles), and `problems()` is now the texts
+  of it, unchanged in string and order.
+- One expectation of mine was wrong on the first green run: `FAIL: the missing cave has
+  neither tile nor field (3)` — the noid fixture has three tile-less problems (id,
+  biome, the missing cave), so the counters counted the `field` ones too. The assertion
+  is the same; the check now counts only entries with a tile AND a field of "". Then:
+- Green: `test_map_doc` **199 passed, 0 failed**, rc 0, no `SCRIPT ERROR` (159 + 40).
+- Commit `map editor: MapDoc problem_list (each problem's tile or field)`.
+- Next: step 3, the "inspector" part of `test_map_editor_ui.gd`, written first.
