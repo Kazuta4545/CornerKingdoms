@@ -94,7 +94,12 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## true, with its task, timers and load as plain fields), and the optional
 ## "wolf" key holds {respawn, dig, kills, deaths, delivered} (wolf.gd). A version
 ## 17 save has no Wolf Den, so it loads with no wolf and the full dig wait.
-const VERSION := 18
+## Version 19 (the wolf's jobs and forms, WOLF_CREATURE_PLAN.md section 10): the
+## "wolf" key adds job, spirit, form, form_at, the power timers, steal, watered
+## Farms, hunt_camp, falling_back and tallies (wolf.gd save_state); the wolf unit
+## may carry "look" / "dmg_mult" / "site" fields. A version 18 save loads a Grey
+## Elder, spirit 0, on Free, with no timers.
+const VERSION := 19
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"

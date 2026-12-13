@@ -1525,9 +1525,20 @@ func _play(key: String, at: Vector2) -> void:
 
 # --- Saving --------------------------------------------------------------------------
 
+## Save version 18: respawn, dig, kills, deaths, delivered. Version 19 (the jobs and
+## forms): job, spirit, form, form_at, the power timers (raise_cd, dread_cd, dread_left,
+## dread_tick, dread_n), steal, watered {Farm id: seconds}, hunt_camp, falling_back
+## and the tallies (wrecked, raises, dreads, pushed). Building ids survive a load; a
+## site's do not (construction.gd), so a load for a site goes back to the stock.
 func save_state() -> Dictionary:
+	var wet := {}
+	for id in watered:
+		wet[str(id)] = float(watered[id])
 	return {"respawn": respawn_left, "dig": dig_left, "kills": kills, "deaths": deaths, "delivered": delivered.duplicate(),
-		"job": job}
+		"job": job, "spirit": spirit, "form": form, "form_at": form_at,
+		"raise_cd": raise_cd, "dread_cd": dread_cd, "dread_left": dread_left, "dread_tick": dread_tick, "dread_n": dread_n,
+		"steal": steal, "watered": wet, "hunt_camp": hunt_camp, "falling_back": falling_back,
+		"wrecked": wrecked, "raises": raises, "dreads": dreads, "pushed": pushed.duplicate()}
 
 
 func load_state(s) -> void:
@@ -1545,3 +1556,44 @@ func load_state(s) -> void:
 		for k in got:
 			delivered[str(k)] = int(got[k])
 	_den_dirty = true
+	# Version 19; a version 18 save has none of it: a Grey Elder, spirit 0, no timers.
+	var mx := float(cfg.get("spirit", {}).get("max", 100.0))
+	spirit = clampf(float(d.get("spirit", cfg.get("spirit", {}).get("start", 0.0))), -mx, mx)
+	form = str(d.get("form", "grey"))
+	if not cfg.get("forms", {}).has(form):
+		form = "grey"
+	form_at = float(d.get("form_at", 0.0))
+	raise_cd = maxf(0.0, float(d.get("raise_cd", 0.0)))
+	dread_cd = maxf(0.0, float(d.get("dread_cd", 0.0)))
+	dread_left = maxf(0.0, float(d.get("dread_left", 0.0)))
+	dread_tick = float(d.get("dread_tick", 0.0))
+	dread_n = maxi(0, int(d.get("dread_n", 0)))
+	steal = clampf(float(d.get("steal", 0.0)), 0.0, 0.9999)
+	hunt_camp = str(d.get("hunt_camp", ""))
+	falling_back = bool(d.get("falling_back", false))
+	wrecked = int(d.get("wrecked", 0))
+	raises = int(d.get("raises", 0))
+	dreads = int(d.get("dreads", 0))
+	pushed = {}
+	var p = d.get("pushed", {})
+	if p is Dictionary:
+		for k in p:
+			pushed[str(k)] = float(p[k])
+	for id in watered:
+		economy.boost.erase(id)
+	watered = {}
+	var wet = d.get("watered", {})
+	var boost := 1.0 + float(cfg.get("forms", {}).get("frost", {}).get("water", {}).get("boost", 0.25))
+	if wet is Dictionary:
+		for k in wet:
+			var id := int(k)
+			if float(wet[k]) > 0.0 and not model.get_building(id).is_empty():
+				watered[id] = float(wet[k])
+				economy.boost[id] = boost
+	var u := unit()
+	if not u.is_empty():
+		_apply_look(u)
+		if int(u.get("site", 0)) != 0:   # sites have new ids now: the stock gets the load back
+			_give_back(u)
+			if ["load_up", "to_site", "build"].has(str(u.get("wtask", ""))):
+				_set_task(u, "idle")

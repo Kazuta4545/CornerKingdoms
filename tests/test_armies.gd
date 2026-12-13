@@ -20,7 +20,7 @@ func _cleanup() -> void:
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	_cleanup()
-	check(SaveGame.VERSION == 18, "save version is 18 (15 the construction sites; 16 the builder's load; 17 the builder count + crew, 18 the wolf)")
+	check(SaveGame.VERSION == 19, "save version is 19 (15 the construction sites; 16 the builder's load; 17 the builder count + crew, 18 the wolf, 19 its jobs and forms)")
 	await _test_first_flags()
 	await _test_resize_and_limits()
 	await _test_deaths_and_selection()

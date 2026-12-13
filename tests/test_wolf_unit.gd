@@ -71,6 +71,7 @@ func _initialize() -> void:
 	_test_job_hunt()
 	_test_spirit_and_forms()
 	_test_perks_and_powers()
+	await _test_save_v19()
 	m.queue_free()
 	await frames(2)
 	await _test_job_build()
@@ -962,6 +963,29 @@ func _test_job_build() -> void:
 	check(paid, "and paid once %s" % str(cost4))
 	wolf.set_spirit(0.0)
 	wolf.set_job("free")
+	# Saved with a load for a site in its jaws: the stock paid it, and sites get new ids
+	# on a load, so the load goes back to the stock (neither lost nor doubled).
+	var at5 := DEN + Vector2i(-10, 7)
+	check(m.economy.try_place(m.catalog.get_type("house"), at5) == "", "a fifth House")
+	var site5: int = m.model.building_at(at5)
+	var wu := put_wolf(DEN + Vector2i(-6, 0))
+	wu.site = site5
+	wu.carry = "wood"
+	wu.carry_n = 7
+	wu.wtask = "to_site"
+	res.stock["wood"] = 20.0   # (under the loaded town's storage cap)
+	var wood: float = res.get_amount("wood")
+	SaveGame.write(FILE, m.collect_state())
+	var rd := SaveGame.read(FILE)
+	var mb: Node = await glacier_main()
+	mb.set_process(false)
+	mb.army.animate = false
+	mb.apply_save(rd.state)
+	var wb: Dictionary = mb.town.wolf.unit()
+	check(absf(mb.economy.resources.get_amount("wood") - (wood + 7.0)) < 0.01 and int(wb.get("carry_n", 0)) == 0 and int(wb.get("site", 0)) == 0,
+		"saved carrying 7 Wood to a site: loaded, the 7 are back in the stock (%.0f -> %.0f)" % [wood, mb.economy.resources.get_amount("wood")])
+	mb.queue_free()
+	await frames(2)
 	m.queue_free()
 	await frames(2)
 	ConstructionScript.forced = -1
@@ -1222,7 +1246,7 @@ func _test_save() -> void:
 	var state: Dictionary = m.collect_state()
 	check(SaveGame.write(FILE, state) == "", "written")
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == SaveGame.VERSION and SaveGame.VERSION >= 18, "reads back as version %d (18: the wolf)" % int(read.get("version", 0)))
+	check(read.ok and int(read.version) == SaveGame.VERSION and SaveGame.VERSION >= 18, "reads back as version %d (18: the wolf, 19: its job and form)" % int(read.get("version", 0)))
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false
@@ -1265,6 +1289,84 @@ func _test_save() -> void:
 	await frames(2)
 	advance(41.0)
 	advance(60.0, func(): return str(w().get("wtask", "")) != "arrive")
+
+
+# --- 7b. save version 19: the job, the spirit, the form and the powers -------------------
+
+func _test_save_v19() -> void:
+	print("save version 19: job, spirit, form, power timers and watered Farms; a version 18 save loads as a Grey Elder on Free")
+	check(SaveGame.VERSION == 19, "save version is 19 (19: the wolf's job, spirit, form and powers)")
+	var u := _home()
+	var farm_at := DEN + Vector2i(-6, 4)
+	check(m.economy.try_place(m.catalog.get_type("farm"), farm_at) == "", "(a Farm)")
+	var farm: int = m.model.building_at(farm_at)
+	wolf.set_job("hunt")
+	wolf.water(farm)
+	wolf.watered[farm] = 30.0
+	wolf.set_spirit(-72.5)   # (after the watering, which pushes it light)
+	wolf.raise_cd = 40.0
+	wolf.dread_cd = 12.5
+	wolf.dread_left = 3.0
+	wolf.dread_tick = 0.4
+	wolf.dread_n = 3
+	wolf.steal = 0.75
+	wolf.wrecked = 4
+	wolf.raises = 2
+	wolf.dreads = 5
+	wolf.pushed = {"kill": -6.0, "haul_per_unit": 3.5}
+	var form_at: float = wolf.form_at
+	var state: Dictionary = m.collect_state()
+	check(SaveGame.write(FILE, state) == "", "written")
+	var read := SaveGame.read(FILE)
+	check(read.ok and int(read.version) == 19, "reads back as version 19 (%d)" % int(read.get("version", 0)))
+	var m2: Node = await glacier_main()
+	m2.set_process(false)
+	m2.army.animate = false
+	m2.apply_save(read.state)
+	var w2 = m2.town.wolf
+	var u2: Dictionary = w2.unit()
+	check(str(w2.job) == "hunt", "the job: Hunt (%s)" % w2.job)
+	check(is_equal_approx(float(w2.spirit), -72.5) and str(w2.form) == "night", "the spirit %.1f and the form: Night Pelt (%s)" % [float(w2.spirit), w2.form])
+	check(not u2.is_empty() and str(u2.get("look", "")) == "wolf_night" and is_equal_approx(float(u2.get("dmg_mult", 1.0)), float(wolf.cfg.forms.night.damage_mult)), "drawn and biting as one")
+	check(is_equal_approx(float(w2.raise_cd), 40.0) and is_equal_approx(float(w2.dread_cd), 12.5), "the cooldowns: Raise %.1f s, Dread %.1f s" % [float(w2.raise_cd), float(w2.dread_cd)])
+	check(is_equal_approx(float(w2.dread_left), 3.0) and is_equal_approx(float(w2.dread_tick), 0.4) and int(w2.dread_n) == 3, "the Dread in progress: %.1f s, %d pulses" % [float(w2.dread_left), int(w2.dread_n)])
+	check(is_equal_approx(float(w2.steal), 0.75), "life steal's part of an HP")
+	check(w2.watered.has(farm) and is_equal_approx(float(w2.watered[farm]), 30.0), "the watered Farm, 30 s to go (%s)" % str(w2.watered))
+	check(is_equal_approx(float(m2.economy.boost.get(farm, 1.0)), 1.0 + float(wolf.cfg.forms.frost.water.boost)), "and its boost in the economy")
+	check(int(w2.wrecked) == 4 and int(w2.raises) == 2 and int(w2.dreads) == 5 and is_equal_approx(float(w2.pushed.get("kill", 0.0)), -6.0), "the tallies")
+	check(is_equal_approx(float(w2.form_at), form_at), "when it took its form")
+	# A version 18 save: none of it; the wolf loads a Grey Elder, spirit 0, on Free.
+	var old: Dictionary = read.state.duplicate(true)
+	for k in old.wolf.keys():
+		if not ["respawn", "dig", "kills", "deaths", "delivered"].has(k):
+			old.wolf.erase(k)
+	for x in old.army.units:
+		if x.has("wolf"):
+			x.erase("look")
+			x.erase("dmg_mult")
+	var f := FileAccess.open(FILE, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"game": "Corner Kingdoms", "version": 18, "saved_at": "2026-12-13 12:00:00", "state": JSON.from_native(old)}, "", true, true))
+	f.close()
+	var r18 := SaveGame.read(FILE)
+	check(r18.ok and int(r18.version) == 18, "a version 18 file reads (%s)" % r18.get("error", ""))
+	var m3: Node = await glacier_main()
+	m3.set_process(false)
+	m3.army.animate = false
+	m3.apply_save(r18.state)
+	var w3 = m3.town.wolf
+	check(str(w3.form) == "grey" and is_equal_approx(float(w3.spirit), 0.0) and str(w3.job) == "free", "it loads a Grey Elder, spirit 0, job Free (%s, %.1f, %s)" % [w3.form, float(w3.spirit), w3.job])
+	check(not w3.unit().is_empty() and not w3.unit().has("look") and m3.army.sprite_of(w3.unit()) == "wolf", "with the Grey Elder's sprite")
+	check(float(w3.raise_cd) == 0.0 and float(w3.dread_cd) == 0.0 and float(w3.dread_left) == 0.0 and w3.watered.is_empty() and m3.economy.boost.is_empty(), "no power timers, nothing watered")
+	m2.queue_free()
+	m3.queue_free()
+	await frames(2)
+	wolf.set_job("free")
+	wolf.set_spirit(0.0)
+	wolf.raise_cd = 0.0
+	wolf.dread_cd = 0.0
+	wolf.dread_left = 0.0
+	wolf.dread_n = 0
+	check(m.economy.try_remove(farm_at) == "", "(the Farm removed)")
 
 
 # --- 8. wood, with trees on ------------------------------------------------------------
