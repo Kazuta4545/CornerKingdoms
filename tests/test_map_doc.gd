@@ -16,6 +16,10 @@ func _initialize() -> void:
 	test_blank()
 	print("--- painting water and rock ---")
 	test_paint()
+	print("--- paint_terrain: one kind clears the other ---")
+	test_paint_terrain()
+	print("--- erase_rect: water, rock, caves and objects in one step ---")
+	test_erase_rect()
 	print("--- caves ---")
 	test_caves()
 	print("--- objects ---")
@@ -84,6 +88,81 @@ func test_paint() -> void:
 		"the lake around the hole is still water")
 	b.add_cave(Vector2i(5, 5))
 	check(b.problems().is_empty(), "a map with one cave and these lakes is fine (%s)" % str(b.problems()))
+
+
+func test_paint_terrain() -> void:
+	var b := MapDoc.blank("terrain_map", "Terrain Map")
+	check(b.paint_rect("obstacles", Rect2i(20, 30, 6, 2)), "a rock band goes in (paint_rect)")
+	check(b.is_obstacle(Vector2i(25, 31)), "the band reaches x 25")
+	var rocky := b.to_json()
+	# A lake over the band's left half: the band is cut, what is left stays.
+	check(b.paint_terrain("water", Rect2i(20, 30, 3, 2)), "paint_terrain takes a lake")
+	check(b.is_water(Vector2i(20, 30)) and b.is_water(Vector2i(22, 31)),
+		"every tile of the rect is water")
+	check(not b.is_obstacle(Vector2i(20, 30)) and not b.is_obstacle(Vector2i(22, 31)),
+		"the rock under the new lake is gone (one kind per tile)")
+	check(b.data["obstacles"] == [[23, 30, 3, 2]],
+		"the rock band is cut to the rest (%s)" % str(b.data["obstacles"]))
+	check(b.is_obstacle(Vector2i(25, 31)), "the rest of the band is still rock")
+	check(b.can_undo() and b.undo() and b.to_json() == rocky,
+		"one undo puts the whole band back, exactly")
+	check(b.redo() and not b.is_obstacle(Vector2i(20, 30)) and b.is_water(Vector2i(20, 30)),
+		"and one redo paints the lake again")
+	# Rock over the lake: the water goes there, the far side of the lake stays.
+	check(b.paint_terrain("obstacles", Rect2i(21, 30, 1, 1)), "rock can be painted over water")
+	check(b.is_obstacle(Vector2i(21, 30)) and not b.is_water(Vector2i(21, 30)),
+		"that tile is rock, not water")
+	check(b.is_water(Vector2i(20, 30)) and b.is_water(Vector2i(22, 30)), "the lake around it is water")
+	# Clipped to the map, like paint_rect.
+	check(b.paint_terrain("water", Rect2i(44, 60, 10, 10)), "a lake hanging off the corner is clipped")
+	var last: Array = b.data["water"][b.data["water"].size() - 1]
+	check(last == [44, 60, 4, 4], "clipped to %s" % str(last))
+	# Refusals open no undo step.
+	var c := MapDoc.blank("refuse_terrain", "Refuse Terrain")
+	var text := c.to_json()
+	check(not c.can_undo(), "a blank map has no history")
+	check(not c.paint_terrain("grass", Rect2i(0, 0, 2, 2)), "only water and obstacles are painted")
+	check(not c.paint_terrain("water", Rect2i(100, 100, 5, 5)), "a lake off the map paints nothing")
+	check(not c.can_undo(), "the refused paints opened no undo step")
+	check(c.to_json() == text, "and changed nothing")
+
+
+func test_erase_rect() -> void:
+	var b := MapDoc.blank("erase_map", "Erase Map")
+	b.paint_terrain("water", Rect2i(10, 10, 4, 3))       # a lake
+	b.paint_terrain("obstacles", Rect2i(20, 10, 6, 2))   # a rock line
+	b.add_cave(Vector2i(12, 20))                         # a cave in the rect
+	b.add_cave(Vector2i(5, 5))                           # a cave outside it
+	b.add_object("barrel", Vector2i(30, 10))             # an object in the rect
+	b.add_object("door", Vector2i(34, 10))               # an object outside it
+	var before := b.to_json()
+	var r := Rect2i(10, 10, 22, 12)                      # x 10..31, y 10..21
+	check(b.erase_rect(r), "erase_rect takes water, rock, a cave and an object")
+	check(not b.is_water(Vector2i(10, 10)) and not b.is_water(Vector2i(13, 12)), "the lake is gone")
+	check(not b.is_obstacle(Vector2i(20, 10)) and not b.is_obstacle(Vector2i(25, 11)),
+		"the rock line is gone")
+	check(b.cave_at(Vector2i(12, 20)) == -1, "the cave in the rect is gone")
+	check(b.object_at(Vector2i(30, 10)) == -1, "the object in the rect is gone")
+	check(b.cave_at(Vector2i(5, 5)) >= 0, "the cave outside the rect stays")
+	check(b.object_at(Vector2i(34, 10)) >= 0, "the object outside the rect stays")
+	check(b.can_undo() and b.undo() and b.to_json() == before,
+		"one undo puts water, rock, cave and object back, exactly")
+	# A rect that holds none of the four: false, and no undo step.
+	var c := MapDoc.blank("empty_erase", "Empty Erase")
+	var text := c.to_json()
+	check(not c.can_undo(), "a blank map has no history")
+	check(not c.erase_rect(Rect2i(4, 4, 3, 3)), "erasing empty land returns false")
+	check(not c.erase_rect(Rect2i(100, 100, 4, 4)), "a rect off the map erases nothing")
+	check(not c.can_undo(), "neither opened an undo step")
+	check(c.to_json() == text, "and nothing changed")
+	# A rect over part of a lake takes that part only.
+	c.paint_rect("water", Rect2i(10, 10, 4, 4))
+	var lake := c.to_json()
+	check(c.erase_rect(Rect2i(11, 11, 2, 2)), "erase two of the lake's rows and columns")
+	check(c.is_water(Vector2i(10, 10)) and c.is_water(Vector2i(13, 13)),
+		"the lake's corners stay water")
+	check(not c.is_water(Vector2i(11, 11)), "the middle is land")
+	check(c.undo() and c.to_json() == lake, "one undo restores the whole lake, exactly")
 
 
 func test_caves() -> void:
