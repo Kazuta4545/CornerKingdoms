@@ -6896,6 +6896,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
 | 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
 | 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
+| 6 | Map editor stage 4: the inspector | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md` | `ck_mapedit4` | `map-editor-4` (from `ed7246c`) | running (tab c2, pid 15160, from 09:56) | - | - |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7283,3 +7284,14 @@ Every run rc 0, no SCRIPT ERROR. All three pacing sims are green for the first t
 - Left alone (Jamie's call): the old worktrees, `night-pre-rebase-1213` (backup), and today's
   merged branches/worktrees (`ck_orch`, `ck_settle5`, `ck_mapedit2`, `ck_mapedit3`,
   `ck_night`, `ck_pacing`, `ck_pace2`, `ck_review2`) — all their work is on `main`.
+
+### Job 6 launched (2026-12-13 09:56, Claude local)
+
+Jamie: "Yes, start stage 4". Brief `C:\Users\jamie\prompts\ck-map-editor\04-inspector-hermes.md`
+(decided in it: a new `editor_panel.gd` on the right, the window widened to fit, at most
+1280 px; MapDoc gets only `problem_list()` with `problems()` built on it, every string
+unchanged; a field commit = one undo step, a same-value commit none; the Cave tool selects an
+existing cave; a problem click centres its tile). Launch, from the CornerKingdoms folder:
+`hermes --provider deepseek -m deepseek-flash --in "...\ck_mapedit4" -z "Read the file
+...04-inspector-hermes.md completely, then carry it out exactly..."`. APPDATA `mapedit4`.
+Free RAM at launch 5.6 GB; nothing else running. Do not relaunch while pid 15160 lives.
