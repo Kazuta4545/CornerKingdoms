@@ -7392,7 +7392,8 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
   `remove_cave` / `remove_object_at`, then `app.on_doc_edited()`; a refusal calls
   `app.notice(why)` and puts the fields back from the document (`refresh()`).
 - Green: `test_map_editor_ui` **482 passed, 0 failed**, rc 0, no `SCRIPT ERROR`
-  (267 at the stage 3 baseline + 215 new). `test_map_doc` unchanged at 199 / 0. Boot
+  (267 at the stage 3 baseline + 215 new; 496 once step 7's cave id / dungeon / name
+  undo+redo checks are in). `test_map_doc` unchanged at 199 / 0. Boot
   smoke `--headless --path . res://scenes/map_editor.tscn --quit-after 120`:
   **rc 0**, nothing after the banner.
 - Three fixes on the way to green: the Remove button had no `pressed` handler (its
@@ -7456,5 +7457,96 @@ MapDoc, so Ctrl+Z / Ctrl+Y take it back and the panel follows.
   correctly cannot move and the jump would not show.
 - The problems list clips a long problem with "...": the full sentence is in the
   document and on the status line's count; widening it is stage 6's polish.
-- Commit `map editor: stage 4 screenshots (a cave picked, a problem jumped to)`.
-- Next: step 7, the six suites and the boot smoke, one at a time.
+- Commit `6d8efcc map editor: stage 4 screenshots (a cave picked, a problem jumped to)`
+  — which also carries the two fixes above in `editor_view.gd` (the `_clamp_axis` sign
+  and the two colours), seen and made while shooting.
+
+### Step 7: the six suites and the boot smoke (done)
+- Before the sweep, three checks the brief's list asked for and step 4 had left implicit:
+  the cave *id*, the *dungeon* and the *name* each get their Ctrl+Z ("restores the exact
+  document (…)") and Ctrl+Y, with the field / option / list showing the old value again.
+  The cave id's undo takes the pick with it (the pick is the id it held), so the test
+  takes the cave again before the name edits and checks that; the redo leaves it
+  cleared. `test_map_editor_ui` then **496 passed, 0 failed**. The mutation runs above
+  were on the 482-check file and bite in the same checks (the 14 added ones are of the
+  same "the field shows the old value" family).
+- Same `APPDATA=ck-qa/appdata/mapedit4`, one Godot process at a time, each suite its own
+  log (`$APPDATA/s7/`). Every line: no `FAIL`, `SCRIPT ERROR` 0, rc 0:
+
+| suite | count |
+|---|---|
+| `test_map_editor_ui` | **496 passed, 0 failed** (267 at the stage 3 baseline) |
+| `test_map_doc` | **199 passed, 0 failed** (159 at the baseline) |
+| `test_maps` | **33 passed, 0 failed** (baseline, unchanged) |
+| `test_start_screen` | **151 passed, 0 failed** (baseline, unchanged) |
+| `test_menu` | **60 passed, 0 failed** (baseline, unchanged) |
+| `test_scene` | **38 passed, 0 failed** (baseline, unchanged) |
+
+- Headless boot smoke `--headless --path . res://scenes/map_editor.tscn --quit-after
+  120`: **rc 0**, nothing after the engine banner, `SCRIPT ERROR` 0. The full gate was
+  **not** run (the orchestrator runs it).
+
+### Decisions
+- The panel is 300 px wide on the right, in a `ScrollContainer` + `VBoxContainer`, stock
+  Controls in palette colours, anchored to the window's right edge at y 40. Window
+  **1268 x 1064**. In the real window the canvas keeps clear of the palette and the panel
+  through `inset_left` / `inset_right`; they stay 0 under `--headless`, which is why no
+  stage 2 / 3 fixture had to move (the headless window is still 256 x 256 and its clicks
+  and hover points are the same ones).
+- The suite hides the panel while it clicks the canvas: a 300 px panel covers the whole
+  256-px headless window, so a canvas click would land on the panel. The panel's own
+  fields are driven through their API (see step 3) and its two buttons through
+  `pressed.emit()` (their rows are below the 256-px window: the stage 3 lesson).
+- The cave pick is kept as the cave's **id**, not an index, so it survives an undo that
+  renumbers the caves; an undo that removes that id clears the pick and the panel's cave
+  fields. The object pick is its tile.
+- The biome redraw is decided in `_after_change()` by comparing the document's biome with
+  `_shown_biome`, so a biome change, its undo / redo, an open and a New all redraw the
+  ground in the right art without touching the camera or the zoom.
+- Selection colours: **gold2** for the picked cave / object and **white** for the tile of
+  a clicked problem — green4 disappeared against the grass (seen in the first shot);
+  all three are palette colours, no new art.
+- The waves field refuses `0` itself (MapDoc would coerce it to 1): the brief asks for a
+  refusal, an undo step for nothing and a reason, and the field shows the old waves.
+- A dungeon change leaves a non-empty `dungeon_name` alone (`MapDoc.set_cave`'s own rule
+  from stage 1): the panel shows the name it has, and the name is a field of its own.
+- The problem marks: the Keep -> the first bad cell of its 3 x 3; a cave or an object ->
+  its tile; a rect outside the map -> its corner, clipped into the map; id / name /
+  biome -> the field. `problems()` is now the texts of `problem_list()`, in the same
+  order, and `test_map_doc` compares the two on all four map files plus the broken,
+  kept, faraway and noid fixtures.
+- "No problems" is a Label shown when the list is empty (the ItemList is hidden).
+
+### Fixtures moved
+- None. The only stage 3 assertion that changed is the Cave-tool click on a cave
+  ("already has a cave" -> it selects that cave, the brief's rule, step 3).
+
+### Questions for Jamie
+1. A long problem is clipped with "..." in the 300 px list ("the Keep needs 3 x 3 clear
+   tiles at …"). The whole sentence is in the document and the count is on the status
+   line; a wrap or a tooltip is stage 6 polish. Say if you want it now.
+2. Changing a cave's dungeon leaves its `dungeon_name` as it was (MapDoc only fills it
+   when it is empty). A new look for a renamed dungeon is your call; nothing depends on
+   this.
+3. Re-running `tests/map_editor_shot.gd` rewrites the four stage 2 / 3 PNGs at the new
+   1268-wide window; they are `git checkout`ed back to their committed bytes, as the
+   stage 3 note said. Say if you would rather they were re-shot with the palette and the
+   inspector.
+4. Nothing else in this stage needed a call from you.
+
+### Not verified
+- The window was never used **by hand**: no real mouse or keyboard in the live window.
+  The evidence is the suite (synthetic `root.push_input` events through the real nodes)
+  and the two new screenshots, which I did look at (and cropped).
+- The panel's **scrolling**: the content fits the 1064-tall window in these shots, and
+  the suite checks that a click and a drag on the panel never reach the canvas, but a
+  mouse wheel over the panel (ScrollContainer) was not exercised.
+- The panel on a scaled / high-DPI display, and the real window on Linux: 1x scaling on
+  Windows 11 only.
+- The 3x view with the inspector open, a cave or object picked at 2x / 3x, and an object
+  removed while its line is picked and then undone (the Remove + undo path is checked).
+- The game itself: untouched (no `main.tscn`, start screen, key, `data/*.json` or balance
+  change); `data/maps/` is proven byte-identical by the suite's md5 snapshot. The editor
+  scene is not in the web export, and nothing was exported or deployed.
+- The counts are from this worktree only; the full gate, the merge and any deploy are the
+  orchestrator's.

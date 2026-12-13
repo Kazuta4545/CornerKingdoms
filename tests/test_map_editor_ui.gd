@@ -1147,6 +1147,14 @@ func test_inspector_caves() -> void:
 	check(str(app.doc.caves()[i].get("dungeon", "")) == "pit",
 		"the dungeon option commits (%s)" % str(app.doc.caves()[i].get("dungeon", "")))
 	check(cave_only_changed(before, app.doc.to_json(), i, "dungeon"), "and changes exactly the dungeon")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (dungeon)")
+	check(p.dungeon_option.selected >= 0 and p.dungeon_option.get_item_text(p.dungeon_option.selected) == "den",
+		"the dungeon option shows the old dungeon (%s)" % p.dungeon_option.get_item_text(p.dungeon_option.selected))
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("dungeon", "")) == "pit", "Ctrl+Y redoes the dungeon")
 
 	# The cave's id and name.
 	before = app.doc.to_json()
@@ -1157,10 +1165,35 @@ func test_inspector_caves() -> void:
 	check(p.cave_id_input.text == "den_two", "the field shows the slug (%s)" % p.cave_id_input.text)
 	check(app.selected_cave_id() == "den_two",
 		"the selection follows the new id (%s)" % app.selected_cave_id())
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (the cave id)")
+	check(str(app.doc.caves()[i].get("id", "")) == "den", "the old id is back (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(p.cave_list.get_item_text(i) == "den  22,5",
+		"and the cave list follows (%s)" % p.cave_list.get_item_text(i))
+	check(app.selected_cave_id() == "", "the pick went with the id it held (%s)" % app.selected_cave_id())
+	app.select_cave(i)               # pick it again to see the field
+	await frames(1)
+	check(p.cave_id_input.text == "den", "the field shows the old id again (%s)" % p.cave_id_input.text)
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("id", "")) == "den_two", "Ctrl+Y redoes it (%s)" % str(app.doc.caves()[i].get("id", "")))
+	check(app.selected_cave_id() == "", "and the pick stays cleared with the id it held (%s)" % app.selected_cave_id())
+	app.select_cave(i)               # pick it again by its new id for the name
+	await frames(1)
+	check(app.selected_cave_id() == "den_two", "the cave can be picked again (%s)" % app.selected_cave_id())
 	before = app.doc.to_json()
 	await commit_line(p.cave_name_input, "Rootdeep Den II")
 	check(str(app.doc.caves()[i].get("name", "")) == "Rootdeep Den II", "the cave name commits")
 	check(cave_only_changed(before, app.doc.to_json(), i, "name"), "and changes exactly the name")
+	ctrl_key(KEY_Z)
+	await frames(2)
+	check(app.doc.to_json() == before, "Ctrl+Z restores the exact document (the cave name)")
+	check(p.cave_name_input.text == "Rootdeep Den",
+		"the name field shows the old name (%s)" % p.cave_name_input.text)
+	ctrl_key(KEY_Y)
+	await frames(2)
+	check(str(app.doc.caves()[i].get("name", "")) == "Rootdeep Den II", "Ctrl+Y redoes the name")
 
 	# A cave id another cave has is refused.
 	var other := str(app.doc.caves()[0].get("id", ""))
