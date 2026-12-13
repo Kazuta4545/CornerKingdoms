@@ -6895,7 +6895,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 1 | Settlements stage 5 | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-settlements\05-own-the-base-hermes.md` | `ck_settle5` | `settlements-5` (from `b78a018`) | **landed** (exited 08:54) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `985e18b`), live |
 | 2 | Map editor stage 2 (the window) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\02-the-window-hermes.md` | `ck_mapedit2` | `map-editor-2` (from `b78a018`) | **landed** (ran alongside job 1: disjoint files, 5.6 GB free, own APPDATA; exited 08:53) | `ck-qa/logs/orch-1213-review` 98/7,111/0 | `aa75a5a` (merge `04c6064`), live |
 | 3 | Map editor stage 3 (painting) | Hermes / deepseek-flash | `C:\Users\jamie\prompts\ck-map-editor\03-painting-hermes.md` | `ck_mapedit3` | `map-editor-3` (from `aa75a5a`) | **landed** (exited 09:23) | `ck-qa/logs/orch-1213-review2` 98/7,310/0 | `4f094e2` (merge `c532f0e`) |
-| 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | landing | `ck-qa/logs/orch-1213-review3` | see below |
+| 5 | Pacing: a slower opening, Noticed 45 -> 48 (Jamie's answer) | Claude (one number, sims as the measure) | - | `ck_pace2` | `pacing-opening` (from `555d602`) | **landed, live** | `ck-qa/logs/orch-1213-review3` 98/7,310/0 | `d67dd4d` (merge `7f3cd92`) |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -7262,3 +7262,24 @@ Every run rc 0, no SCRIPT ERROR. All three pacing sims are green for the first t
 
 - Not verified: a real game by hand (the opening's feel); `impress_sim --hand`, `grow_sim`
   and `raid_sim` were not rerun (Noticed's radius is 0, so map growth does not read it).
+
+
+### End of run (2026-12-13, Claude local)
+
+- `main` = `d67dd4d`, pushed. Last gate on the landed code (`7f3cd92` + docs only):
+  **98 suites, 7,310 passed, 0 failed**, 0 SCRIPT ERROR, rc 0 (`ck-qa/logs/orch-1213-review3`).
+- Live build: exported from `d67dd4d`, `index.pck` **1,753,716 B**, sha256
+  `2128a4d177b9349c4a0d3011b6ca1c2c3883b315ae8fcf2a0cfe7a04987acb1c` (has Noticed 48); site
+  `7251468`; the **served** file matched size and sha256 on the second poll, served
+  index.html says 1753716. Not played in a browser.
+- Landed today: settlements stage 5 (Hermes), map editor stages 2 and 3 (Hermes), the night
+  shift rebased (+ the `test_builders` pace fix), the sims' leftmost cave, the slower opening.
+- Every pacing sim passes on the 48 x 64 maps (`map_sim` x3, `balance_sim`, `--village`,
+  `impress_sim`). Questions for Jamie: none open (leftmost cave yes, slow the opening,
+  keep the half refund).
+- Next: map editor stage 4 (the inspector, Hermes, brief still to write); settlements stage 6
+  (tuning); Hermes's cosmetic editor questions (window size, save-over-a-shipped-map guard,
+  1x lines) wait for stage 6's polish.
+- Left alone (Jamie's call): the old worktrees, `night-pre-rebase-1213` (backup), and today's
+  merged branches/worktrees (`ck_orch`, `ck_settle5`, `ck_mapedit2`, `ck_mapedit3`,
+  `ck_night`, `ck_pacing`, `ck_pace2`, `ck_review2`) — all their work is on `main`.

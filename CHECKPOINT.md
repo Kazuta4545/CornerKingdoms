@@ -36,6 +36,9 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
   `balance_sim` and `--village` pass: **every pacing sim is green on the 48 x 64 maps.**
 - Captured camp pieces keep the normal half refund (Jamie, 2026-12-13). No question for
   Jamie is open from this run.
+- **Live build** (2026-12-13): game `d67dd4d`, `index.pck` 1,753,716 B, sha256
+  `2128a4d177b9349c4a0d3011b6ca1c2c3883b315ae8fcf2a0cfe7a04987acb1c`, site `7251468`; the
+  **served** file matched. Next: map editor stage 4 (the inspector), settlements stage 6.
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
