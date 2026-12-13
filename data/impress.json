@@ -11,7 +11,7 @@
   "bonus_cap": 150,
   "levels": [
     { "name": "Unknown",   "at": 0,   "villager_cap": 8,  "speed": 1.0, "radius": 0 },
-    { "name": "Noticed",   "at": 45,  "villager_cap": 16, "speed": 1.5, "radius": 0 },
+    { "name": "Noticed",   "at": 48,  "villager_cap": 16, "speed": 1.5, "radius": 0 },
     { "name": "Admired",   "at": 95,  "villager_cap": 32, "speed": 2.0, "radius": 1 },
     { "name": "Legendary", "at": 170, "villager_cap": 0,  "speed": 3.0, "radius": 2 }
   ]
