@@ -7,8 +7,8 @@ in this repo. Read `CLAUDE.md` first for the house rules, then this, then `CHECK
 
 Pick up Corner Kingdoms mid-flight:
 1. ~~Finish and land `construction-c2` and `daynight-d1`~~ — done, merged at `6e1aee9`, live.
-2. ~~The ALIVE pass~~ (`docs/ALIVE_PLAN.md`, stages 0-7) — done, live; five answers from
-   Jamie are pending (CHECKPOINT), each a small change when it comes.
+2. ~~The ALIVE pass~~ (`docs/ALIVE_PLAN.md`, stages 0-7) — done, live; Jamie's answers of
+   2026-12-13 (1/3 trees, the dug Den, hide 0.4) are applied; two remain open (CHECKPOINT).
 3. The pacing pass — the first cave the player meets got harder on the taller map (below).
 4. Then settlements stage 5 and map-editor stages 2-6.
 
@@ -24,8 +24,9 @@ Heavy coding may be delegated; but whoever writes it, the full gate decides.
   `public/game/index.pck`. Exported in a cloud container with `--export-pack "Web"` (no
   templates needed; only the pck changes, so only it and the size in
   `public/game/index.html` are copied).
-- The ALIVE pass waits on Jamie for five answers (CHECKPOINT, "ALIVE pass"): tree density,
-  the wolf's look, how the wolf comes, how tough it is, and the camps that moved.
+- The ALIVE pass: Jamie answered three questions on 2026-12-13 (a third of the trees, the
+  wolf digs its own Den, hide 0.4; all applied). Two are open (CHECKPOINT, "ALIVE pass"): the
+  wolf's look, and whether each map pins its enemy camp.
 - Before that pass: `main` was `af99a67` (the catch-up branch and the cave rule), gate
   **91 suites, 6,274 passed, 0 failed**; `construction-c2` and `daynight-d1` are merged
   and live since `6e1aee9`.

@@ -550,6 +550,11 @@ func test_tree_gen() -> void:
 	var b: Array = TreeGen.base_tiles(t2, trees_cfg)
 	check(a == b, "deterministic (same map, same seed)")
 	check(a.size() >= 30, "about 48 trees on 48x64 (got %d)" % a.size())
+	# Jamie's pick (2026-12-13, from the stage 1 sheet): a third of the trees, one per 90
+	# tiles instead of 30, and the base map still gets its whole count.
+	check(int(trees_cfg.get("tiles_per_tree", 0)) == 90, "a third of the trees: one per 90 tiles (%s)" % trees_cfg.get("tiles_per_tree"))
+	check(a.size() == TreeGen.count_for(Rect2i(0, 0, 48, 64), trees_cfg),
+		"the base map gets its whole count (%d of %d)" % [a.size(), TreeGen.count_for(Rect2i(0, 0, 48, 64), trees_cfg)])
 	var ok := true
 	for c in a:
 		if t1.model.terrain_at(c) != "":

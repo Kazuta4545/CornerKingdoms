@@ -79,7 +79,7 @@ only thing that stuns today.
 | Thing | Value |
 |---|---|
 | HP | 20, the top of the town's whole-number range (`test_army` keeps every town unit at 6-20 HP; a Shieldman has 12) |
-| Hide | every hit on it is multiplied by **0.25**, rounded, at least 1 (`"hide"` in `data/units.json`): an orc's 4 takes 1, a 12-point blow 3. So it lasts about as long as an 80 HP unit while its numbers stay small. (The first plan said 90 HP; that broke the 6-20 rule, so the toughness moved into the hide.) In `wolf_sim`, at 0.5 it died once on every map and the Keep fell on all three; at 0.4 a party of five killed it on Glacier Teeth after one kill; at 0.25 it never died in 30 minutes. |
+| Hide | every hit on it is multiplied by **0.4** (Jamie, 2026-12-13), rounded, at least 1 (`"hide"` in `data/units.json`): an orc's 4 takes 2, a 12-point blow 5. So it lasts about as long as a 50 HP unit while its numbers stay small. (The first plan said 90 HP; that broke the 6-20 rule, so the toughness moved into the hide.) In `wolf_sim`, at 0.5 it died once on every map and the Keep fell on all three; at 0.4 a party of five killed it on Glacier Teeth after one kill; at 0.25 it never died in 30 minutes. Jamie chose 0.4: a big party can bring it down. |
 | Speed | 30 px/s (soldiers 24) |
 | Sprite | 24 x 14 on a 26 x 16 canvas, one and a half tiles long; its own HP bar above it, 16 px wide |
 | Heals | out of combat, 1 HP a second (`regen_every` 1.0) |
@@ -114,7 +114,7 @@ loads with no return wait and the full dig wait.
   digs again after the Den is lost; a save keeps the dig countdown; no Keep, no Den;
   the Den brings exactly one wolf; it fights a raider in
   range and kills it; sweep only with 2+ foes in the arc, on its cooldown, with both
-  signals; stomp damages and stuns every foe within 2 tiles; the hide halves a hit; it
+  signals; stomp damages and stuns every foe within 2 tiles; the hide is Jamie's 0.4 and turns part of every hit; it
   never hurts a player unit or building; it hauls one load to the stock and does not
   fell trees; it roams within 5 tiles and walks home first from 12 tiles away; it is never selected or counted as a soldier; death and the 90 s return;
   losing the Den sends it away; a save and load keeps one wolf, its HP and its place.
@@ -128,7 +128,23 @@ loads with no return wait and the full dig wait.
   wolf carrying a stone, the wolf crouched for a sweep between two orcs).
 - The army, flag, raid, save and touch suites stay green.
 
-## 7b. What `wolf_sim` measured (30 minutes, hide 0.25, dig at 180 s)
+## 7b. What `wolf_sim` measured
+
+**Live: hide 0.4, a third of the trees** (Jamie, 2026-12-13; 30 minutes, dig at 180 s).
+With fewer trees the camps moved (`screenshots/alive_s9_camps_*.png`): on Glacier and
+Ashfall the camp now stands on the raiders' road and kills most of them.
+
+| Map | Without the wolf | With the wolf |
+|---|---|---|
+| Green Meadow | 3 raiders came, 0 killed; the Keep fell at 5:54 | Den dug at 2:59; 72 came, 66 killed, all by the wolf; wolf deaths 0; carried 270 Wood, 140 Stone; nothing lost |
+| Glacier Teeth | 24 came, 15 killed (by the camp); the Keep fell at 16:32 | 54 came, 43 killed (42 by the camp, 1 by the wolf); the wolf fell at 25:08 in a fight by the Keep; 260 Wood, 240 Stone; the Keep fell at 25:18 |
+| Ashfall Caldera | 19 came, 11 killed (by the camp); the Keep fell at 14:35 | 48 came, 42 killed (37 by the camp, 5 by the wolf); the wolf fell at 23:29; 270 Wood, 220 Stone; the Keep fell at 23:59 |
+
+So at 0.4 the wolf is mortal: alone against the growing raids it lasts 23-25 minutes and
+keeps the Keep standing about 9 minutes longer than nothing would; on Meadow it held all
+30. Every run passes the sim's five checks.
+
+**Earlier: hide 0.25, all the trees** (stage 7):
 
 | Map | Without the wolf | With the wolf |
 |---|---|---|
@@ -149,11 +165,10 @@ Woodcutter.
 4. Haul and roam.
 5. Respawn, leaving, the save round trip, `wolf_sim`.
 
-## 9. Open questions for Jamie
+## 9. Questions for Jamie
 
-1. **Which look?** Three designs on one sheet. A is in the game until he picks.
-2. **How is it summoned?** Today the wolf digs its own Den 3 minutes after the Keep
-   (no button: the phone bar is full). The alternative is a Den button, which adds a
-   second page to the phone build bar. Other ideas: a tech, or the first raid beaten.
-3. **How tough?** Hide 0.25: it never died in the 30-minute sims and saved the town on
-   two maps. Hide 0.4 makes a party of five kill it. A legend or a helper?
+1. **Which look?** Three designs on one sheet (`screenshots/alive_s7_wolf_looks.png`,
+   sent again 2026-12-13). A is in the game until he picks. Open.
+2. **How is it summoned?** Answered 2026-12-13: **the wolf digs its own Den** (3 minutes
+   after the Keep, no button).
+3. **How tough?** Answered 2026-12-13: **hide 0.4**.

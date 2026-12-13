@@ -6139,3 +6139,52 @@ The wolf's look is design A of the three sent in stage 6; Jamie has not picked y
 - Not verified: nobody has played it with a finger or a mouse; the wolf has never met a
   dungeon boss or a four-side raid; the sims' town has no soldiers, so nobody has watched
   the wolf and an army fight side by side.
+
+## ALIVE: Jamie's answers applied (2026-12-13, Claude, cloud)
+
+Jamie: "let wolf dig its own den, hide should be 0.4, 1/3 trees and send screenshot of wolf
+mockups and enemy camp placement".
+
+- **The Den:** unchanged; the wolf digs it 180 s after the Keep, as built in stage 7.
+- **Hide 0.4** (`data/units.json`, was 0.25). The check came first: `test_wolf_unit`'s
+  "Jamie's hide: 0.4 of every hit" was red at 0.25 (136 / 1), green after (137 / 0). The
+  other hide checks read the value, so they follow it (an orc's 4 now takes 2, a 12-point
+  blow 5).
+- **A third of the trees** (`tiles_per_tree` 90 in `data/trees.json`, was 30): 34 trees on a
+  48 x 64 base map instead of 102. Check first: `test_trees`' "a third of the trees: one
+  per 90 tiles" was red at 30 (116 / 1), green after (117 / 0), with "the base map gets its
+  whole count (34 of 34)".
+- **The camps moved again.** A camp is a seeded pick among open spots, and trees take spots,
+  so fewer trees move the camps in the real game (the suites run without trees, so their
+  camps did not move). New `tests/camp_shot.gd` draws each map whole at 1x (a 768 x 1024
+  view, the UI hidden) and prints every camp and cave; the same script on the stage 5 tree
+  (`0e1e3be`, a scratch worktree) gave the before-stage-6 spots:
+
+  | Map | Before stage 6 | Stage 6 (live until now) | Now (1/3 trees) |
+  |---|---|---|---|
+  | Green Meadow | Millbrook (39, 31) | Hollin Cross (7, 27) | Hollin Cross (14, 51): the build area, about 15 tiles south-west of the start |
+  | Glacier Teeth | Ashby Fold (17, 23) | Duskmoor (29, 20) | Wrenfield (16, 23) |
+  | Ashfall Caldera | Wrenfield (10, 25) | Millbrook (7, 37) | Wrenfield (18, 18) |
+
+  Sheets (each map whole, the camp ringed and named, the start marked):
+  `screenshots/alive_s9_camps_<map>.png`. Sent to Jamie with the wolf looks sheet
+  (`alive_s7_wolf_looks.png`). Whether a map should pin its camp is his call.
+- **`wolf_sim` at hide 0.4 with 1/3 trees**, all three maps 5 passed, 0 failed:
+  - Meadow: without the wolf the Keep fell at 5:54 (3 raiders, the camp is off their road
+    now); with it 72 came, 66 killed, all by the wolf, no wolf deaths, 270 Wood + 140 Stone,
+    nothing lost.
+  - Glacier Teeth: Keep fell at 16:32 without; with the wolf 54 came, 43 killed (42 by the
+    camp, which now stands on the road), the wolf fell at 25:08 fighting by the Keep, the
+    Keep at 25:18.
+  - Ashfall Caldera: Keep fell at 14:35 without; with the wolf 48 came, 42 killed (37 by the
+    camp), the wolf fell at 23:29, the Keep at 23:59.
+  - So the wolf is mortal now, as Jamie wanted: alone in a town with no soldiers it lasts
+    23-25 minutes on Glacier and Ashfall, and all 30 on Meadow.
+- **Frame time** (`tests/alive_perf.gd`, new `--trees=1`: the map's trees on as in the real
+  game; `--town=60 --ambience=1 --frames=1500 --cam=4,40`, 3 runs each, the density
+  swapped in the data for the "before" runs and put back): all the trees (103-108, the
+  Woodcutters' saplings included) 6.02 / 6.19 / 6.52 ms; a third (39-44) 6.40 / 5.92 /
+  5.91 ms. About 0.3 ms cheaper, inside the noise.
+- **Gate: 97 suites, 6,737 passed, 0 failed**, every rc 0, no `SCRIPT ERROR` (320 s).
+- The six balance sims were not rerun: they run with trees and the wolf off (the switches
+  are -1 in a script), so neither number reaches them.

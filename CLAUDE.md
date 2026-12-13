@@ -60,10 +60,10 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
 - A `claude/*` branch may be waiting for Jamie's OK to land on `main`; do not fast-forward
   one without his word. (`claude/corner-kingdoms-alive-0vt3jp` is not one: Jamie asked for
   that pass to go to `main`, and the branch mirrors it.)
-- The ALIVE pass (`docs/ALIVE_PLAN.md`, stages 0-7, all on `main` and live) waits on Jamie
-  for: tree density (3/3, 2/3 or 1/3; the maps still have all their trees), the wolf's look
-  (A of three is in), how the wolf comes (today it digs its own Den 3 min after the Keep),
-  how tough it is (hide 0.25), and the camps that moved with the stage 6 rocks.
+- The ALIVE pass (`docs/ALIVE_PLAN.md`, stages 0-7, all on `main` and live). Jamie's
+  answers (2026-12-13) are in: a third of the trees (`tiles_per_tree` 90), the wolf digs
+  its own Den, hide 0.4. Still open: the wolf's look (A of three is in) and whether each
+  map pins its enemy camp (with fewer trees Meadow's camp is in the build area).
 - Test switches: `TreesScript.forced`, `Village.forced`, `WolfScript.forced` are -1 (the
   real rule: on only in the real game), 0 off, 1 on. Suites and sims run without trees,
   village mode and the wolf unless they turn them on, then set them back to -1.

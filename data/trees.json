@@ -12,5 +12,6 @@
   "flash_seconds": 0.15,
   "hop_seconds": 0.15,
   "hop_px": 2,
-  "tiles_per_tree": 30
+  "tiles_per_tree": 90,
+  "_density": "Jamie, 2026-12-13: a third of the first trees (one per 90 tiles, was 30), picked from the stage 1 sheet (screenshots/alive_s1_tree_density_sheet.png)."
 }

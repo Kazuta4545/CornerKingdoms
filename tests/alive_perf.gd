@@ -15,9 +15,12 @@ extends SceneTree
 ## tool is held); --cam=x,y: the view's top-left tile (default 16,33).
 ## --den=1: a Wolf Den dug in the view (before the town fills it), its wolf brought
 ## straight to the Den and then left to its own will (stage 7).
+## --trees=1: the map's trees on, as in the real game (data/trees.json decides how
+## many: Jamie's 1/3 density, 2026-12-13); --cam=0,0 with it shows the most trees.
 
 const ConstructionScript := preload("res://scripts/construction.gd")
 const Village := preload("res://scripts/village.gd")
+const TreesScript := preload("res://scripts/trees.gd")
 const KEEP_AT := Vector2i(22, 37)
 const CAM := Vector2i(16, 33)
 
@@ -33,6 +36,7 @@ var loops := 1
 var tool := ""
 var cam := CAM
 var den := 0
+var trees := 0
 
 
 func _initialize() -> void:
@@ -50,6 +54,7 @@ func _initialize() -> void:
 				"loops": loops = int(kv[1])
 				"tool": tool = kv[1]
 				"den": den = int(kv[1])
+				"trees": trees = int(kv[1])
 				"cam":
 					var xy: PackedStringArray = kv[1].split(",")
 					cam = Vector2i(int(xy[0]), int(xy[1]))
@@ -64,6 +69,8 @@ func _run() -> void:
 	SettingsStore.default_path = "user://alive_perf.cfg"
 	ConstructionScript.forced = 0 if town > 0 else 1
 	Village.forced = 1
+	if trees == 1:
+		TreesScript.forced = 1
 	var amb = load("res://scripts/ambience.gd") if ResourceLoader.exists("res://scripts/ambience.gd") else null
 	if amb != null and ambience >= 0:
 		amb.forced = ambience
@@ -137,9 +144,12 @@ func _run() -> void:
 	print("ALIVE_PERF tool=%s cam=%s marks=%d" % [tool, cam, marks])
 	var wu: Dictionary = main.town.wolf.unit() if main.town.get("wolf") != null else {}
 	print("ALIVE_PERF den=%s wolf=%s" % [den_at, str(wu.get("wtask", "none")) + " at " + str(main.army.tile_of(wu)) if not wu.is_empty() else "none"])
+	if trees == 1:
+		print("ALIVE_PERF trees=%d" % (main.towns[0].trees.trees.size() if main.towns[0].trees else 0))
 	print("ALIVE_PERF map=%s sites=%d town=%d loops=%d drawn_loops=%d ambience=%s breeze=%d pulse=%d frames=%d ms_per_frame=%.3f" % [map_id, 0 if town > 0 else placed, placed if town > 0 else 0, loops, main.view.drawn_loops.size(), amb_on, breeze, pulse, frames_n, ms])
 	ConstructionScript.forced = -1
 	Village.forced = -1
+	TreesScript.forced = -1
 	quit()
 
 

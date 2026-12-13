@@ -37,12 +37,12 @@ update the status column here.
 | # | Stage | Check (written first) | Status |
 |---|---|---|---|
 | 0 | Setup: Godot 4.7.2, baseline gate, this plan | the plan is committed | done (baseline 91 / 6,274 / 0) |
-| 1 | Tree density mockups 3/3 (`tiles_per_tree` 30), 2/3 (45), 1/3 (90) on the three maps | one comparison sheet sent; nothing changes until Jamie picks | sheet sent, waiting for Jamie |
+| 1 | Tree density mockups 3/3 (`tiles_per_tree` 30), 2/3 (45), 1/3 (90) on the three maps | one comparison sheet sent; nothing changes until Jamie picks | sheet sent; Jamie picked **1/3** (2026-12-13), applied after stage 8 |
 | 2 | Builders the player controls (+/-, 0..N, default 1, saved) | 3 idle + count 3 = 3 builders at once; Market faster than with one (`probe_build_times`); `test_builders`, `test_people_panel`, `test_auto_jobs`, `test_construction`, save round trip | done (gate 92 / 6,362 / 0; Market 91.8 s -> 33.6 s with 3) |
 | 3 | Sites that rise: the target's sprite revealed bottom-up, scaffold + dirt over the rest, a dust puff per delivery | drawn reveal fraction == construction progress at several points, every size; shot sequence 0/25/50/75/100% | done (gate 93 / 6,419 / 0; frame time within noise) |
 | 4 | Wind and a living floor: the 8 a.m. breeze, tree sway (vertex shader), a floor per biome | schedule tests (start, stop, pause, `time_scale`, off in `-s`, off by the toggle); a shot per biome; frame time on vs off | done (gate 94 / 6,489 / 0; meadow +0.14 ms, Ashfall +0.05 ms) |
 | 5 | Every building breathes: one small loop per type | every type in `buildings.json` has a loop whose frames exist; producers loop only while working; `animate = false` freezes all | done (`test_building_loops` 71 / 0; 46 loops on screen +0.07 ms) |
-| 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | done (`test_wall_anchor` 36 / 0, `test_maps` 33 / 0); tree density still waits for Jamie |
+| 6 | Jamie's tree density; rock ridges on all three maps; walls that anchor to rock and water | a wall run one tile short of a rock line seals (A* finds no path); `test_maps` green, caves still harder left to right; a shot per map | done (`test_wall_anchor` 36 / 0, `test_maps` 33 / 0); tree density: Jamie's 1/3, applied 2026-12-13 |
 | 7 | The wolf, first playable: free will (fight / gather / wander), bite, sweep, stomp | `tests/test_wolf_unit.gd` + `tests/wolf_sim.gd` (30 min: kills, resources delivered) | done (`test_wolf_unit` 136 / 0; `wolf_sim` 5 / 0 on all three maps; gate 97 / 6,733 / 1, the known wall-clock check; wolf in view: no measurable frame cost); the look, the summon and the toughness wait for Jamie |
 | 8 | Docs: PROGRESS per stage; at the end CHECKPOINT, PASSOVER, CLAUDE.md "What is open" | — | done (CHECKPOINT "ALIVE pass", PASSOVER "Where things stand", CLAUDE.md "What is open") |
 
@@ -189,7 +189,8 @@ own `XDG_DATA_HOME` so an ad-hoc run can never touch the gate's save file.
 
 | Question | Asked | Answer |
 |---|---|---|
-| Tree density: 3/3, 2/3 or 1/3? | stage 1 | — |
-| Wolf look: which of the 2-3 designs? | stage 7 | — |
-| How is the wolf summoned? (built: it digs its own Den 3 min after the Keep; a Den button would page the phone bar) | stage 7 | — |
-| How tough is the wolf? (built: hide 0.25, never died in the sims; 0.4 lets a party of five kill it) | stage 7 | — |
+| Tree density: 3/3, 2/3 or 1/3? | stage 1 | **1/3** (2026-12-13): `tiles_per_tree` 90 in `data/trees.json` |
+| Wolf look: which of the 2-3 designs? | stage 7 | — (sheet sent again 2026-12-13; A is in) |
+| How is the wolf summoned? (built: it digs its own Den 3 min after the Keep; a Den button would page the phone bar) | stage 7 | **it digs its own Den** (2026-12-13) |
+| How tough is the wolf? (built: hide 0.25, never died in the sims; 0.4 lets a party of five kill it) | stage 7 | **hide 0.4** (2026-12-13) |
+| The camps moved with the rocks (stage 6) and again with the trees: keep the seeded spots, or pin a camp per map? (`screenshots/alive_s9_camps_*.png`) | stage 6, again after the answers | — |

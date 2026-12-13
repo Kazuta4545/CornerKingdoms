@@ -1,7 +1,7 @@
 extends "res://tests/test_base.gd"
 ## Tree density mockups (ALIVE_PLAN stage 1): each of the three played maps at
 ## the start camera, HUD on, the same seed, at three densities:
-##   3/3 = tiles_per_tree 30 (today), 2/3 = 45, 1/3 = 90.
+##   3/3 = tiles_per_tree 30 (the first), 2/3 = 45, 1/3 = 90 (Jamie's pick, live since 2026-12-13).
 ## Not a suite and it changes nothing in data/: the trees are generated again
 ## with a copy of data/trees.json whose tiles_per_tree is swapped.
 ## Needs a window (not --headless):

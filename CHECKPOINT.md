@@ -27,10 +27,15 @@ section ("ALIVE stage N"). Stages 0-7 are done, pushed to `main` and the branch,
 - **Switches for tests.** `TreesScript.forced`, `Village.forced` and `WolfScript.forced`:
   -1 the real rule (on only in the real game, where the main loop has no script), 0 off,
   1 on. A suite or sim that wants trees, village mode or the wolf turns it on and back to -1.
-- **Waiting on Jamie** (shots in `screenshots/alive_s*`): tree density (3/3, 2/3 or 1/3;
-  the maps still have all their trees); which wolf look (A is in); how the wolf comes (it
-  digs its own Den, or a Den button that pages the phone bar); how tough (hide 0.25 or 0.4);
-  the camps that moved with the stage 6 rocks.
+- **Jamie's answers (2026-12-13), applied:** a third of the trees (`tiles_per_tree` 90 in
+  `data/trees.json`, was 30), the wolf digs its own Den (as built), hide **0.4** (was 0.25).
+  With fewer trees the camps moved again in the real game: Meadow's Hollin Cross now stands
+  at (14, 51), in the build area about 15 tiles south-west of the start (the same spot the
+  suites, which run without trees, always had); Glacier's Wrenfield at (16, 23) and
+  Ashfall's Wrenfield at (18, 18) sit mid-map on the raiders' road
+  (`screenshots/alive_s9_camps_<map>.png`: before stage 6, stage 6, now).
+- **Still waiting on Jamie:** which wolf look (A is in; the sheet was sent again), and
+  whether the camps keep their seeded spots or each map pins its camp.
 
 ## Cloud catch-up (2026-12-12, Claude, branch `claude/catchup-nb53s3`)
 
@@ -195,9 +200,10 @@ on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run h
 3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
    Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
    whether supply should also feed the clan (more party, faster builds) or stay decorative.
-4. **Jamie's answers for the ALIVE pass** (the five questions above): each one is data or a
-   small change (`tiles_per_tree` in `data/trees.json`, `WOLF_LOOK` in `tools/make_sprites.py`
-   then a re-run, the wolf's `hide`, or a Den button that pages the phone bar).
+4. **The two open ALIVE questions** (above): the wolf's look is `WOLF_LOOK` in
+   `tools/make_sprites.py`, then a re-run and `sprite_hashes.json`; pinning a camp per map
+   would be a small feature (a `camp_at` in `data/maps/<map>.json` that `camps.place_all`
+   tries first), and the suites' camp spots would move with it.
 5. `test_army_group_route`'s "manning the wall takes N ms (under 60)" is a **wall-clock check
    near its limit**: alone it takes 50-60 ms on the cloud box (stage 6 and stage 7 trees
    alike) and up to 76 ms inside a full gate. Make it robust (e.g. the best of three

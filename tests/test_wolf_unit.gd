@@ -194,6 +194,8 @@ func _test_data() -> void:
 	check(int(d.get("hp", 0)) > int(melee.get("hp", 0)) and int(d.get("hp", 0)) <= 20,
 		"more HP than a Shieldman, within the town's 6-20 (%s vs %s)" % [d.get("hp"), melee.get("hp")])
 	check(float(d.get("hide", 1.0)) > 0.0 and float(d.get("hide", 1.0)) <= 0.5, "a thick hide: at least half of every hit is turned (%s)" % d.get("hide"))
+	# Jamie's pick (2026-12-13): hide 0.4, a wolf a big party can bring down (0.25 never died in wolf_sim).
+	check(is_equal_approx(float(d.get("hide", 1.0)), 0.4), "Jamie's hide: 0.4 of every hit (%s)" % d.get("hide"))
 	check(float(d.get("speed", 0)) > float(melee.get("speed", 0)), "and faster")
 	check(int(d.get("bar_w", 0)) > 12, "its own, wider HP bar (%s px)" % d.get("bar_w"))
 	var tex: Texture2D = load("res://assets/sprites/units/wolf_0.png")
