@@ -864,9 +864,17 @@ func _measure_pace(type_id: String) -> void:
 	var prev := ""
 	var t0 := 0.0
 	var done := false
+	# Since ALIVE stage 2 the builder is a crew; this rig measures ONE builder (the
+	# default count), the lead member. Keep a hold of it: the crew empties once no
+	# site waits, and its `walked` is read after the build.
+	var who = null
+	var most := 0
 	while t0 < 1200.0 and not done:
 		m.town.tick(1.0 / 60.0)
 		t0 += 1.0 / 60.0
+		most = maxi(most, b.crew.size())
+		if who == null and b.lead() != null:
+			who = b.lead()
 		if b.state != prev:
 			if b.state == "to_depot":
 				trips += 1
@@ -874,6 +882,10 @@ func _measure_pace(type_id: String) -> void:
 		var bid: int = m.model.building_at(site_at)
 		done = bid != 0 and str(m.model.get_building(bid).type) == type_id
 	check(done, "the %s goes up (%.1f s)" % [type_id, t0])
+	check(most == 1 and who != null, "one builder did the whole %s (crew of %d at most)" % [type_id, most])
+	if who == null:
+		await drop(old)
+		return
 	# The trips follow from the cost and one load: 15 Wood is 2 trips of 10 + 5.
 	var want_trips := 0
 	var load: int = c.builder_load()
@@ -886,11 +898,11 @@ func _measure_pace(type_id: String) -> void:
 	# The walking half is exactly the ground covered at the builder's speed: one
 	# tick's remainder can be lost at each arrival, and there are 2 per trip + 1.
 	var legs := trips * 2 + 1
-	var walked_s: float = float(b.walked) / PACE_WALK_SPEED
+	var walked_s: float = float(who.walked) / PACE_WALK_SPEED
 	var slack := float(legs) / 60.0 + 0.1
 	check(absf((t0 - work) - walked_s) <= slack,
 		"the walking half is the ground it covered (%.2f s of walk for %.1f px, %.2f s)"
-		% [walked_s, float(b.walked), t0 - work])
+		% [walked_s, float(who.walked), t0 - work])
 	var base: float = float(PACE[type_id])
 	check(absf(t0 - base) <= base * PACE_TOLERANCE,
 		"about %.1f s, as measured, within %d%% (%.1f s)"
