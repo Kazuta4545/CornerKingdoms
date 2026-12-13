@@ -8166,13 +8166,39 @@ Done so far:
   (auto_pixel / max_pixel / plan, corner = 256 x 256 at the corner scale 1..4): Part 1
   green, **17 passed, 0 failed**.
 
-Next: Part 2 of `tests/test_window_mode.gd` (a booted Main at 256 x 256, 480 x 270,
-640 x 360, 683 x 384, 960 x 540, zoom 1 and 0.5x), then camera centring + `apply_canvas`.
+Next: step 5 (mutation checks), step 6 (every suite in "Done when", one at a time).
 
 Decisions:
 - The rule is `class_name WindowMode`, static functions, no instance (PhoneLayout's shape).
+- The camera centres a small map inside `min_cam()` / `max_cam()` (`_axis_min` / `_axis_max`),
+  so on a centred axis min == max and `clamp_cam` / `step` / `jump_to` all get it for free.
+  The strip stays the bottom margin; the map area is canvas - 48 on every canvas.
+- `apply_canvas` does NOT set `main.phone_view`: `_place_deck_shield` reads
+  `phone_view.y > 256` as "portrait", so setting it to a landscape canvas showed the deck
+  shield over the map's bottom rows (found by the test: hover at (2, 311) on 640 x 360 was
+  "over UI"). Leaving `phone_view` alone keeps the phone path untouched, which is what the
+  brief asks; the selection box limit stays INF (today's desktop) on a landscape canvas.
+- Part 2's drag check is the honest one: there has been no box select since the flags
+  ("no box select any more", grid_view.gd line 517), so it checks that a drag over two real
+  units draws no box and selects nobody, and that the strip is never the map.
 
-UI pieces seen out of place on a big canvas (for stage 2): not looked at yet.
+Step 3 (red, before `apply_canvas` existed): `SCRIPT ERROR: Invalid call. Nonexistent
+function 'apply_canvas' in base 'Node2D (main.gd)'` at set_canvas, and the first FAIL line
+`FAIL: every canvas: ... (256, 256)/0.5x: limits (0, 0)..(512, 816), want (0, 0)..(256, 608)`;
+40 passed, 3 failed, rc 1.
+
+Step 4: camera centring (`_axis_min` / `_axis_max`) + `main.apply_canvas`. `test_window_mode`
+**44 passed, 0 failed**, rc 0, no SCRIPT ERROR (the exit leak warnings are every suite's).
+Baselines rerun, no fixture change: `test_camera` 44/0, `test_camera_zoom` 41/0,
+`test_phone_map_area` 32/0, `test_window` 52/0.
+
+UI pieces seen out of place on a big canvas (for stage 2): the HUD/minimap does NOT follow a
+wider canvas — `hud.gd _place()` sets `position.x = viewport width - w` and nothing hooks
+`size_changed`, so it re-places only when its contents change (checked: it stays at the 256 px
+right edge). It is also the one Control that eats the top-right corner (a click there jumps the
+minimap's camera), so the corner-hover checks hide it (`main.hud.visible = false`, restored
+after). The deck shield's portrait test (`phone_view.y > 256`) would misfire for any canvas one
+later sets `phone_view` from.
 
 Questions for Jamie: none yet.
 

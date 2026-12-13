@@ -154,16 +154,34 @@ func set_view(p_view_size: Vector2i, p_bottom_margin: int) -> void:
 	set_cam(cam)
 
 
-## Smallest allowed top-left position (the map's top-left corner).
+## Smallest allowed top-left position (the map's top-left corner). On an axis the
+## visible world is bigger than the map (a canvas larger than the 768 x 1024 px
+## land) the map is centred there and this equals max_cam(): the camera cannot
+## move on that axis.
 func min_cam() -> Vector2i:
-	return map_origin
+	var v := visible_world()
+	return Vector2i(_axis_min(map_origin.x, map_size.x, v.x), _axis_min(map_origin.y, map_size.y, v.y))
 
 
-## Largest allowed top-left position.
+## Largest allowed top-left position (map_origin on a centred axis).
 func max_cam() -> Vector2i:
 	var v := visible_world()
-	return map_origin + Vector2i(maxi(roundi(map_size.x - v.x), 0),
-		maxi(roundi(map_size.y - v.y), 0))
+	return Vector2i(_axis_max(map_origin.x, map_size.x, v.x), _axis_max(map_origin.y, map_size.y, v.y))
+
+
+## One axis's smallest camera position: the land's edge, or - half the spare -
+## the middle of the map when the view is wider than the land.
+func _axis_min(o: int, size: int, seen: float) -> int:
+	if seen > float(size):
+		return o + roundi((float(size) - seen) / 2.0)
+	return o
+
+
+## One axis's largest camera position (the same as _axis_min on a centred axis).
+func _axis_max(o: int, size: int, seen: float) -> int:
+	if seen > float(size):
+		return o + roundi((float(size) - seen) / 2.0)
+	return o + maxi(roundi(float(size) - seen), 0)
 
 
 func clamp_cam(p: Vector2i) -> Vector2i:
