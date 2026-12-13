@@ -6900,6 +6900,7 @@ the two jobs below, under one gate on the exact tree pushed.
 | 7 | Map editor stage 5: Play, New game list, launchers, README | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\05-ship-it-hermes.md` | `ck_mapedit5` | `map-editor-5` (from `0fd992e`) | **landed** (exited 11:35) | `ck-qa/logs/orch-1213-review5` 99/7,679/0 | merge `9ab8206` |
 | 8 | Map editor stage 6: polish and proof (resizable window, prompts, minimap) | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-map-editor\06-polish-hermes.md` | `ck_mapedit6` | `map-editor-6` (from `6797e60`) | **landed** (exited 12:34) | `ck-qa/logs/orch-1213-review6` 99/7,928/0 | merge `87fab4d` + `b109a21` |
 | 9 | Full screen stage 1: the canvas follows a size | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\01-canvas-hermes.md` | `ck_full1` | `fullscreen-1` (from `0f3d173`) | **landed** (exited 12:54) | `ck-qa/logs/orch-1213-review7` 100/7,972/0 | merge `4814452` |
+| 10 | Full screen stage 2: the UI follows the canvas | Hermes (multi-file GDScript, a plan stage) | `C:\Users\jamie\prompts\ck-fullscreen\02-ui-follows-hermes.md` | `ck_full2` | `fullscreen-2` (from `f4570b0`) | **landed** (13:04-13:14) | `ck-qa/logs/orch-1213-review8` 101/8,155/0 | merge `c2a838f` |
 | 4 | Pacing: sims' first army to the leftmost cave (Jamie's answer) | Claude (a few lines, no spend) | - | `ck_pacing` | `pacing-leftmost` (from `b433058`) | **landed**; `impress_sim` 4:54 is a question | `ck-qa/logs/orch-1213-pacing` 98/7,111/0 | `cdb667f` |
 | L1 | Gate table for `orch-1213-review` | local / gemma-smart | inline (rows only; `ck-qa/local_agent.py`) | - | - | done: 98 rows exact, totals by script | - | `ck-qa/logs/orch-1213-review/table.md` |
 
@@ -8405,3 +8406,25 @@ orchestrator runs it). The toolbar's page size on a wide canvas is today's 256 p
 (allowed, not measured as a "more buttons" feature). The corner window's pixels on Jamie's
 screen: the 640 / 960 shots are the real window, the 256 x 256 home window was not re-shot
 (the suite compares it with the boot's rects instead).
+
+### Job 10 review: full screen stage 2 (Claude, 2026-12-13)
+
+Jamie went to sleep at 13:08 and asked for 1 h 45 min more work (until ~14:53).
+4 commits `a1a235b`..`1b7140b`, inside the brief's file list. Diff read: `main` gains
+`canvas_changed(size)` and `canvas_size()` (256 x 256 until `apply_canvas`); HUD, Research, People
+and Den panels get `place(canvas)` (the panels keep their `top`, centred on the real width: 256
+gives x 24 / 22 / 10, today's); achievements' toast, the tutorial banner and the desire panel
+re-place on the signal; no line of behaviour at 256 changed. `fullscreen_s2_640.png` looked at:
+stock bar, Research centred, minimap flush right, toolbar along the bottom. My reruns (APPDATA
+review): `test_window_ui` **183/0**, `test_window_mode` 44/0, `test_research` 56/0, `test_review`
+46/0, `test_phone_deck` 342/0, `test_achievements` 30/0, `test_people_panel` 66/0, no SCRIPT ERROR
+— same as Hermes. Gate on `c2a838f`: **101 suites, 8,155 passed, 0 failed**, 0 SCRIPT ERROR, rc 0.
+Landed as `621047f` (that commit holds only the plan line: my doc script stopped on a CHECKPOINT
+anchor that occurs twice and the shell went on; this commit adds CHECKPOINT and PROGRESS).
+
+Stage 3 note: the web perf harness (`tools/web_perf/run.py`) needs Playwright + Chromium, which
+this PC does not have; installing them is Jamie's call (Question 5). Stage 3 measures frame time
+with `tests/alive_perf.gd` in a real desktop window instead.
+
+Questions for Jamie (added): 5. Install Playwright + its Chromium (~150 MB, free) on this PC so the
+web build's frame time on a big canvas can be measured here, or leave web perf to the cloud?

@@ -68,6 +68,12 @@ reviewed it, gated it and landed it. Landed on `main` in one push (gate below):
 - **Live build** (2026-12-13): game `f4570b0`, `index.pck` **1,790,276 B**, sha256
   `1b3f922da39a7fe8502996c5962ec09e2e72f42dc301d119ff20cff169b0a780`, site `fd3e051`; the
   **served** file matched size and sha256. Not played in a browser.
+- **Full screen stage 2** (Hermes, `fullscreen-2`, `a1a235b`..`1b7140b`, merge `c2a838f`): every bar,
+  panel, popup and overlay follows the canvas (`main.canvas_changed` / `canvas_size()`; the HUD,
+  Research / People / Den panels, achievement toast, tutorial banner and desire panel re-place
+  themselves; the rest were already anchored). At 256 x 256 every position is today's. Gate:
+  **101 suites, 8,155 passed, 0 failed** (`ck-qa/logs/orch-1213-review8`). No deploy (nothing a
+  player sees changed). Next: stage 3 (frame time on a big canvas).
 
 ## Wolf jobs and forms (2026-12-13, Claude, cloud; branch `claude/laughing-cray-jww3pf`)
 
