@@ -7649,3 +7649,61 @@ to New game list** button that writes `maps.json`, launchers (`tools/edit_maps.s
   `test_new_land` **36 passed, 0 failed**; every rc 0, no `SCRIPT ERROR`.
   `git status --porcelain data/` empty.
 - Commit `maps: MapCatalog dir, index and forget() (the editor's Play reads a fresh map)`.
+
+### Step 4: the play suite and the "ship" part, written first (done; seen red)
+- New `tests/test_map_editor_play.gd` (52 checks) — its own file, because Play
+  changes the scene: the two buttons and their focus; a clean map never saved in the
+  game's folder (Play and Add both say "save it in the map folder first", nothing
+  changes, the list file is untouched); a New map's one problem ("fix 1 problem
+  first", nothing saved); a map made through the app (a lake dragged at (6,50,4,3), 2
+  caves at (8,44) / (40,44), the start at (24,40), no problems, dirty); "save first"
+  for both buttons; Save as `test_isle` into the `user://` folder `MapCatalog.dir` /
+  `index` point at; Add appends it last (the whole list file is the shipped text with
+  that one line added), Add is then disabled and a second press says "already on the
+  list" and writes nothing; `project_window()` is the project's own window (viewport
+  content scale, 256 x 256, borderless, always on top — cross-checked against
+  ProjectSettings); then the map is cached, the first cave moves to (10,44) and is
+  saved again, Play is pressed, and the scene is `scenes/main.tscn` running
+  `test_isle` with the doc's 2 caves at its tiles, the doc's start, and
+  `MapCatalog.pending_new` taken. The statics go back, `data/maps/` is md5-compared.
+- `tests/test_map_editor_ui.gd`: a "t. ship" part (24 checks, incl. the 3 Open-menu
+  checks): Play and Add to New game list exist, sit after Save as on the bar, take no
+  focus; Add is disabled for meadow (on the shipped list) and pressing it anyway says
+  "already on the list"; Add is enabled for greycrag_pass (not on the list); a dirty
+  map is refused by both with "save first" and no pending map; a lake on the Keep
+  makes Play say "fix 1 problem first". It never presses Play on a playable map.
+- Red, seen:
+  - UI: **496 passed, 0 failed**, rc 0, with **1 `SCRIPT ERROR`** —
+    `Invalid access to property or key 'play_button' on a base object of type 'Node
+    (editor_app.gd)'` — which aborted `test_ship` (the stage 4 lesson: the aborted
+    coroutine leaves the count short, so "0 failed" alone is not green).
+  - Play: the first run **hung** (no `finish()`): the same missing-member error fired
+    inside `_initialize` itself, which then never called `finish()`. Killed by the
+    400 s timeout; a guard now reports a missing bar member as a FAIL and finishes
+    (`if app.get(prop) == null`). Second run: **3 passed, 1 failed**, rc 1,
+    `FAIL: the editor bar has no ["play_button", "add_list_button"]`.
+- Not committed red.
+
+### Step 5: Play, Add to New game list, the window restore (done)
+- `scripts/map_editor/editor_app.gd`: `play_button` / `add_list_button` (`_bar_button`,
+  so FOCUS_NONE, after Save as); `ship_refusal()` = the one gate both use — problems
+  first ("fix N problem(s) first"), then "save first", then "save it in the map folder
+  first" when `MapCatalog.dir + id + ".json"` is not there; `_refresh_ship_buttons()`
+  greys Add out while `MapDoc.list_ids(MapCatalog.index)` already has the doc's id
+  (called from `_build_bar`, `_bind_doc`, `_after_change` and `_save_into`, not every
+  frame — it reads the list file); `_on_add_to_list()` = `MapDoc.add_to_list(doc.id(),
+  MapCatalog.index)` then `MapCatalog.forget()` and "added to the New game list", or
+  "already on the list" / "could not write the New game list" and nothing written;
+  `_on_play()` = `MapCatalog.forget()`, `pending_new = doc.id()`,
+  `StartScreenScript.started_session = true` (the same two lines `main.new_game` sets),
+  `restore_project_window()`, `get_tree().change_scene_to_file("res://scenes/main.tscn")`;
+  `project_window()` reads the game's own `display/window/*` settings (viewport content
+  scale, 256 x 256, borderless, always on top) and `restore_project_window()` puts them
+  on the window — except under `--headless`, where there is no window and the values
+  are what the suite checks. A map that is not on the list may be played (a test play).
+- Green: `test_map_editor_play` **52 passed, 0 failed**, `test_map_editor_ui`
+  **520 passed, 0 failed** (496 + 24), both rc 0, no `SCRIPT ERROR`. Boot smoke
+  `--headless --path . res://scenes/map_editor.tscn --quit-after 120`: rc 0, 0
+  `SCRIPT ERROR`. `git status --porcelain data/` empty. Godot's
+  `tests/test_map_editor_play.gd.uid` added by `--import`.
+- Commit `map editor: Play and Add to New game list (stage 5)`.

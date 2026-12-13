@@ -1,6 +1,7 @@
 extends Node
-## The map editor's window (stages 2-4 of docs/MAP_EDITOR_PLAN.md). Owns the one
-## MapDoc, the top bar (New, Open, Save, Save as), the tool palette on the left,
+## The map editor's window (stages 2-5 of docs/MAP_EDITOR_PLAN.md). Owns the one
+## MapDoc, the top bar (New, Open, Save, Save as, Play, Add to New game list),
+## the tool palette on the left,
 ## the inspector panel on the right (scripts/map_editor/editor_panel.gd), the
 ## status line on a CanvasLayer, and the canvas
 ## (scripts/map_editor/editor_view.gd) under them.
@@ -13,11 +14,16 @@ extends Node
 ## edit goes through MapDoc, and a refusal changes nothing and says why on the
 ## status line. Stage 4: the inspector on the right shows and edits the map's
 ## fields, the selected cave's numbers, the objects and the problems; its edits
-## take the same MapDoc path, so Ctrl+Z / Ctrl+Y take them back and the panel
-## follows.
+## takes the same MapDoc path, so Ctrl+Z / Ctrl+Y take them back and the panel
+## follows. Stage 5: Play starts the real game (scenes/main.tscn) on the saved
+## map and Add to New game list puts it on data/maps/maps.json; both refuse a
+## map with problems, unsaved changes, or one never saved in the game's folder.
 
 const EditorViewScript := preload("res://scripts/map_editor/editor_view.gd")
 const EditorPanelScript := preload("res://scripts/map_editor/editor_panel.gd")
+## main.new_game's session flag: Play starts the game the same way it does (the
+## reloaded Main must not show the launch page).
+const StartScreenScript := preload("res://scripts/start_screen.gd")
 ## Where Save and Save as write (a suite points it at a user:// folder).
 const BAR_PAD := 4
 ## The inspector's width; the window grows by it, so the whole 48 x 64 map still
@@ -40,6 +46,10 @@ var new_button: Button
 var open_menu: MenuButton
 var save_button: Button
 var save_as_button: Button
+## Stage 5: the two buttons that ship the map — Play (the real game on it) and
+## Add to New game list (data/maps/maps.json).
+var play_button: Button
+var add_list_button: Button
 var status: Label
 var save_as_box: PanelContainer
 var save_as_input: LineEdit
@@ -125,6 +135,10 @@ func _build_bar() -> void:
 	save_button.pressed.connect(_on_save)
 	save_as_button = _bar_button("Save as")
 	save_as_button.pressed.connect(_on_save_as)
+	play_button = _bar_button("Play")
+	play_button.pressed.connect(_on_play)
+	add_list_button = _bar_button("Add to New game list")
+	add_list_button.pressed.connect(_on_add_to_list)
 
 	status = Label.new()
 	status.name = "Status"
@@ -150,6 +164,7 @@ func _build_bar() -> void:
 	_build_palette()
 	_build_panel()
 	_refresh_open_menu()
+	_refresh_ship_buttons()
 
 
 ## The tool palette down the left of the window (stage 3), on the bar's
@@ -341,6 +356,7 @@ func _after_change() -> void:
 		view.refresh()
 	refresh_panel()
 	refresh_status()
+	_refresh_ship_buttons()
 
 
 ## The inspector edited the document (MapDoc took it): everything catches up.
@@ -558,6 +574,7 @@ func _bind_doc() -> void:
 	_notice = ""
 	refresh_panel()
 	refresh_status()
+	_refresh_ship_buttons()
 
 
 # --- the bar ----------------------------------------------------------------
@@ -605,6 +622,96 @@ func _save_into(to_dir: String, as_id := "") -> void:
 	var err := doc.save(to_dir) if as_id == "" else doc.save_as(as_id, to_dir)
 	_notice = "" if err == "" else err
 	refresh_status()
+	_refresh_ship_buttons()
+
+
+# --- ship it to the game (stage 5) ------------------------------------------
+
+## Why Play / Add to New game list cannot act on this map, in the player's
+## words ("" when they can). Both act on the map as SAVED: problems first, then
+## unsaved changes, then a map never written into the game's own map folder.
+func ship_refusal() -> String:
+	if doc == null:
+		return "there is no map to ship"
+	var n := doc.problems().size()
+	if n > 0:
+		return "fix %d problem%s first" % [n, "" if n == 1 else "s"]
+	if doc.dirty:
+		return "save first"
+	if not FileAccess.file_exists(MapCatalog.dir + doc.id() + ".json"):
+		return "save it in the map folder first"
+	return ""
+
+
+## Add is greyed out while the map is already on the New game list.
+func _refresh_ship_buttons() -> void:
+	if add_list_button == null:
+		return
+	add_list_button.disabled = doc != null and MapDoc.list_ids(MapCatalog.index).has(doc.id())
+
+
+## Add the saved map to the New game page's list (data/maps/maps.json, or the
+## list MapCatalog.index points at). The rest of the file is left as it was.
+func _on_add_to_list() -> void:
+	var why := ship_refusal()
+	if why != "":
+		notice(why)
+		return
+	if MapDoc.add_to_list(doc.id(), MapCatalog.index):
+		MapCatalog.forget()          # the list is cached too
+		notice("added to the New game list")
+	elif MapDoc.list_ids(MapCatalog.index).has(doc.id()):
+		notice("already on the list")
+	else:
+		notice("could not write the New game list")
+	_refresh_ship_buttons()
+
+
+## Play the saved map: start the real game on it, exactly as main.new_game
+## starts a New game (the pending map, the session flag), with the game's own
+## window back and the scene changed to main.tscn.
+func _on_play() -> void:
+	var why := ship_refusal()
+	if why != "":
+		notice(why)
+		return
+	_notice = ""
+	MapCatalog.forget()
+	MapCatalog.pending_new = doc.id()
+	StartScreenScript.started_session = true
+	restore_project_window()
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## The window the game's project asks for (project.godot display/window/*):
+## the editor took a bigger one of its own, and Play gives these values back.
+func project_window() -> Dictionary:
+	var mode := Window.CONTENT_SCALE_MODE_DISABLED
+	match str(ProjectSettings.get_setting("display/window/stretch/mode", "disabled")):
+		"canvas_items":
+			mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		"viewport":
+			mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+	return {
+		"content_scale_mode": mode,
+		"size": Vector2i(int(ProjectSettings.get_setting("display/window/size/viewport_width", 256)),
+			int(ProjectSettings.get_setting("display/window/size/viewport_height", 256))),
+		"borderless": bool(ProjectSettings.get_setting("display/window/size/borderless", true)),
+		"always_on_top": bool(ProjectSettings.get_setting("display/window/size/always_on_top", true)),
+	}
+
+
+## Put the game's window back before main.tscn loads. Under --headless there is
+## no window: the values `project_window()` reads are what a suite can check.
+func restore_project_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var w := project_window()
+	var win := get_window()
+	win.content_scale_mode = int(w["content_scale_mode"])
+	win.borderless = bool(w["borderless"])
+	win.always_on_top = bool(w["always_on_top"])
+	DisplayServer.window_set_size(w["size"])
 
 
 # --- the status line --------------------------------------------------------
