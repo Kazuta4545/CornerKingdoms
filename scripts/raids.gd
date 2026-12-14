@@ -65,12 +65,13 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	faction_state = _default_faction_state()
 
 
-## Status-line news, with the city's name when it is off screen.
+## Status-line news, with the city's name when it is off screen. Raid news is
+## important (polish D4b): it holds the status line for its full time.
 func _say(text: String, seconds: float) -> void:
 	if town == main:
-		main.show_message(text, seconds)
+		main.show_message(text, seconds, main.PRIO_URGENT)
 	else:
-		town.notify(text, seconds)
+		town.notify(text, seconds, main.PRIO_URGENT)
 
 
 ## dungeons.gd: run of world `w` ended without the boss dying.
