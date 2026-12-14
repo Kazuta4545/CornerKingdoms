@@ -19,7 +19,7 @@ const ConstructionScript := preload("res://scripts/construction.gd")
 func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	_cleanup()
-	check(SaveGame.VERSION == 20, "save version is 20 (16 the builder's load, 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders)")
+	check(SaveGame.VERSION == 21, "save version is 21 (16 the builder's load, 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders, 21 its levels)")
 	Village.forced = 1
 	ConstructionScript.forced = 1
 	await _test_v16_file()
@@ -91,7 +91,7 @@ func _test_v17_round_trip() -> void:
 	var why := SaveGame.write(FILE, m.collect_state(), 1.0)
 	check(why == "", "written: %s" % why)
 	var back := SaveGame.read(FILE)
-	check(back.ok and int(back.version) == 20, "reads back as version 20 (the current one: 18 the wolf, 19 its jobs and forms, 20 its orders)")
+	check(back.ok and int(back.version) == 21, "reads back as version 21 (the current one: 18 the wolf, 19 its jobs and forms, 20 its orders, 21 its levels)")
 	check(int(back.state.get("builders_wanted", -1)) == 4, "with the count 4 (%s)" % str(back.state.get("builders_wanted")))
 	var m2 := await load_state(back.state)
 	check(m2.town.construction.wanted == 4, "a load sets the count to 4 (%d)" % m2.town.construction.wanted)

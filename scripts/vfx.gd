@@ -117,6 +117,32 @@ func emit_hit(at: Vector2, dir: Vector2, ranged := false) -> void:
 		_spawn(at, v, 60.0, box, C_SPARK_HOT if i == 0 else C_SPARK, _rng.randf_range(0.16, 0.3))
 
 
+## The wolf reached a new level: a golden ring of `8 + 2 x level` sparks.
+func emit_wolf_level(at: Vector2, level: int) -> void:
+	if not Look.effects:
+		return
+	var n := 8 + 2 * clampi(level, 1, 8)
+	for i in n:
+		var a := TAU * float(i) / float(n)
+		var d := Vector2(cos(a), sin(a) * 0.6)
+		_spawn(at + Vector2(0, -4) + d * 5.0, d * (30.0 + 4.0 * float(level)), 0.0,
+			Vector2(2, 2) if i % 2 == 0 else Vector2.ONE, C_GOLD if i % 3 else C_SPARK_HOT,
+			0.5 + 0.05 * float(level))
+
+
+## The wolf's bite landed (wolf.gd on_dealt): a sharp flash of fang sparks at the
+## wound, thrown along `dir`.
+func emit_bite(at: Vector2, dir: Vector2) -> void:
+	if not Look.effects:
+		return
+	var n := dir.normalized() if dir != Vector2.ZERO else Vector2(1, 0)
+	for i in 5:
+		var v := (n * _rng.randf_range(26.0, 58.0)).rotated(_rng.randf_range(-1.0, 1.0))
+		_spawn(at + Vector2(_rng.randf_range(-2, 2), _rng.randf_range(-2, 2)), v, 70.0,
+			Vector2(2, 2) if i < 2 else Vector2.ONE, C_SPARK_HOT if i < 2 else C_SPARK,
+			_rng.randf_range(0.18, 0.32))
+
+
 ## A unit died: a few dust pixels (player) or dark-red ones (enemy), rising and
 ## falling apart. Small on purpose: this is information, not gore.
 func emit_death(at: Vector2, side := "player") -> void:

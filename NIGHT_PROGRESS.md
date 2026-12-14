@@ -1,6 +1,6 @@
 # NIGHT_PROGRESS.md — night run 2026-12-14 (branch night-1214)
 
-Next: M4 — the wolf: read scripts/wolf.gd, data/wolf.json, tests/wolf_sim.gd, scripts/vfx.gd / wolf_fx.gd; (1) whole tree in one go carrying the woodcutters' per-tree amount; (2) own levels/XP from kills saved (SaveGame.VERSION 20 -> 21 + old v20 load test), data/wolf.json curve, wolf_sim --level=; (3) level-up burst, level aura, bite impact in pooled vfx/wolf_fx (off with Look.effects, idle still under Look.reduce_motion).
+Next: M5 — night ambience per map (looks only): read scripts/lights.gd / day_night.gd / look.gd; magma/lava tiles glow at night on magma biome maps through lights.gd's atlas (capped, follows darkness); meadow fireflies (green dots drifting slowly, each a tiny light, ~24 capped); glacier_teeth frost fairy essence (pale blue-white motes twinkling, tiny cool light, ~24); one new CanvasItem (scripts/night_fx.gd) or in lights.gd; off with Look.lights; still under Look.reduce_motion; nothing by day; pick biome from data/biomes.json not map id; perf probe before/after +12 draw calls and +0.3ms; screenshots each map at night (DayNight.forced=1, load_time(480.0)) desktop + iPhone 13 portrait; update NIGHT_PROGRESS, commit, then full gate if time or write not run.
 
 ## M1 Raiders — DONE
 Commits:
@@ -64,7 +64,34 @@ Screenshots (looked at): C:/Users/jamie/prompts/ck-night/shots/m3_first_start_de
 
 Checks changed on purpose (old -> new, why):
 - tests/test_start_screen.gd `_initialize`: wrote nothing / expected the first launch to show the start screen -> seeds a settings.cfg with tutorial_started=true (via `_seed_tutorial_record`) so its launches are the second-start path; the first-start path is tested by tests/test_first_start.gd. Why: Jamie's mandatory first run.
-## M4 Wolf — not done
+## M4 The wolf — DONE
+Commits:
+- (this commit) feat(wolf): tree felled in one go, own levels/XP saved (v21), level-up burst/aura/bite impact
+
+What changed:
+- scripts/trees.gd: new `fell_at(tile)` — fells a grown tree in one go (same path as the last chop).
+- scripts/wolf.gd: `tree_wood()` = woodcutter `produces.wood` x trees `hits` x `hit_seconds` from the real JSON (0.3 x 3 x 4 = 3.6 Wood; no new constant); the gather task fells the wood tree at once and carries `tree_wood()` (stone rocks still haul `haul_load`, rocks unbroken). Own levels: `xp`, `level`, `level_cfg()`, `level_for_xp()`, `max_level()`, `xp_to_next()`, `add_xp()`, `_apply_level_stats()`; every kill adds `army.xp_value(foe)`; level sets max HP, bite multiplier (x the form's damage_mult) and life steal (added to the form's); level-up notify "The wolf reached level N!" + `level_changed` signal + vfx burst; respawn/load apply its level body. Save/load: wolf key adds `xp`, `level`; SaveGame.VERSION 21 (v20 loads level 1, 0 XP, level-1 body).
+- data/wolf.json: `levels` table (5 levels): L1 xp0 hp36 dmg x1.25 steal 12%; L2 xp30 hp42 x1.35 16%; L3 xp90 hp56 x1.55 25%; L4 xp200 hp84 x1.95 42%; L5 xp400 hp170 x2.8 75%. `levels_info` added.
+- scripts/vfx.gd: `emit_wolf_level` (gold ring 8+2xlevel sparks) and `emit_bite` (5 fang sparks at the wound, called from wolf.on_dealt); both off with Look.effects and in the same capped pool (MAX_PARTS 120).
+- scripts/wolf_fx.gd: level aura (a ring of motes round the wolf, radius 5 + 5 per level = 5..25 px, grey/frost/night colours), `aura_on()`, `aura_radius()`, `aura_angle()` (0 under Look.reduce_motion, otherwise turns slowly), off with Look.effects; existing Dread/water drops unchanged.
+- tests/wolf_sim.gd: `--level=N` or `--level=all` arena (tight ring of raiders, 2/3 orc + 1/3 archer, level held fixed): prints WOLF_ARENA beats=N raiders at once.
+
+Checks added (seen red first): tests/test_wolf_growth.gd (new, 54 checks) — tree felled in one go carrying woodcutter-rate x hits x hit_seconds from data; levels: kill feeds army.xp_value, level 2/3/top HP+bite from table, life steal heals, save/load keeps xp/level/HP, v20 save (no xp/level) loads level 1 with base body; visuals: level-up burst + bite impact fill the vfx pool with Effects on and nothing with Effects off, wolf bite emits impact, aura grows with level, stands still under reduce_motion, off with effects. Red first: missing methods / data checks (51-14 failing before implementation).
+
+Suites green: test_wolf_growth 54/0; test_wolf_unit 339/0; test_wolf_orders 108/0; test_save_v16 21/0; test_save_v6 50/0; test_save_v7 61/0; test_save_v8 187/0 (exit 0, logs ../ck-qa/logs/night1214/m4_*.log).
+Numbers (wolf_sim --level=all, ../ck-qa/logs/night1214/m4_wolf_sim_levels.log):
+- WOLF_ARENA level=1 beats=8 raiders at once (max HP 36, bite 6, life steal 12%)
+- WOLF_ARENA level=3 beats=21 raiders at once (max HP 56, bite 8, life steal 25%)
+- WOLF_ARENA level=5 beats=30 raiders at once (max HP 170, bite 14, life steal 75%; 30 = arena wave cap, it beat every wave)
+(arena: tight ring of 2/3 orc 1/3 orc_archer; level held fixed.)
+
+Screenshots (looked at): C:/Users/jamie/prompts/ck-night/shots/m4_wolf_level_desktop.png (256x256, wolf at Den, status "The wolf reached level 3!", gold aura dots) and m4_wolf_level_portrait.png (256x497, "The wolf reached level 4!" in the deck). Made by tests/wolf_level_shot.gd.
+
+Checks changed on purpose (old -> new, why):
+- tests/test_wolf_unit.gd `_test_haul_wood`: tree still standing + stock == haul.load -> whole tree gone at once + stock == wolf.tree_wood() (3.6), message updated. Why: Jamie's one-go tree rule.
+- tests/test_wolf_orders.gd `_test_gather_tree`: manually felled tree after one load + order ends -> the wolf's own trip fells the tree, wood == tree_wood(), order ends. Why: same.
+- tests/test_wolf_unit.gd legacy sections: reset wolf to level 1 in fresh()/put_wolf() (levels tested in test_wolf_growth); Night Pelt/Grey bite and life-steal expectations now multiply by `level_cfg()` (level 1 adds x1.25 bite and 12% steal); `read.version == 20` pin -> 21; `dmg_mult` pin includes level 1 multiplier; stomp check `hp == whp` -> `hp >= whp` (its own life steal may heal it, foes still land no blow). Why: level 1 is now the first row of the new table.
+- Save version pins 20 -> 21 in test_armies, test_army_pull, test_construction, test_day_night, test_save_v16/v6/v7/v8, test_wolf_unit, test_wolf_orders (strings note "21 its levels"). Why: SaveGame.VERSION bumped for saved wolf levels.
 ## M5 Night ambience — not done
 
 Questions for Jamie: north_raid_sim now FAILs (buildings 10 -> 7) with the new nearest-building targeting — the sim's PASS requires every building to survive. No change made to the sim.

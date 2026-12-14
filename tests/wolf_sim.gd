@@ -57,6 +57,7 @@ var t := 0.0
 var map_id := "meadow"
 var minutes := 30.0
 var job := ""
+var arena := ""   # --level=N (one level) or --level=all (level 1, mid, top): how many raiders at once it beats
 const DEFEND := 14.0       # tiles from the Keep: a raider inside is the garrison's (as raid_sim)
 const GARRISON_MAX := 12
 var trace := false   # --trace: one line a minute (spirit, form, task, the pushes so far)
@@ -329,6 +330,122 @@ func run_job() -> Dictionary:
 	return row
 
 
+## How many orcs the wolf beats AT ONCE at `level` (data/wolf.json "levels"):
+## waves of 1, 2, 3 ... orcs spawned round it, each wave starting from its full
+## HP; stops at the first wave it loses. Prints WOLF_ARENA and returns the count.
+func run_arena(level: int) -> Dictionary:
+	await new_game()
+	var st: Array = main.map_data.get("start_camera_tile", [24, 40])
+	var start := Vector2i(int(st[0]), int(st[1]))
+	put("keep", start - Vector2i(1, 1))
+	var wolf = main.town.wolf
+	var lv: Array = wolf.cfg.levels
+	var li: int = clampi(level, 1, lv.size())
+	wolf.xp = float(lv[li - 1].xp)
+	wolf.level = li
+	var den := Vector2i(-1, -1)
+	for d in [Vector2i(4, 2), Vector2i(-4, 2), Vector2i(4, -2), Vector2i(-4, -2), Vector2i(0, 4)]:
+		if wolf.dig_den(start + d):
+			den = start + d
+			break
+	if den == Vector2i(-1, -1):
+		print("WOLF_ARENA level=%d beats=0 (no room for the Den)" % li)
+		main.queue_free()
+		await frames(2)
+		return {"level": li, "beats": 0, "max_hp": 0, "bite": 0, "steal": 0.0}
+	for i in 1200:
+		main.town.tick(DT)
+		main.army.step(DT)
+		var uu: Dictionary = wolf.unit()
+		if not uu.is_empty() and str(uu.get("wtask", "")) != "arrive":
+			break
+	var uu0: Dictionary = wolf.unit()
+	var beats := 0
+	# A tight ring round the wolf: the orcs meet it at once (not trickling in).
+	var ring: Array[Vector2i] = []
+	for r in range(1, 5):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) != r:
+					continue
+				var c: Vector2i = den + Vector2i(-2, 3) + Vector2i(dx, dy)
+				if main.army.grid_ok(main.army.astar, c) and main.model.terrain_at(c) == "" \
+						and main.model.building_at(c) == GridModel.NO_BUILDING:
+					ring.append(c)
+	for n in range(1, 31):
+		var u: Dictionary = wolf.unit()
+		if u.is_empty():
+			break
+		for o in main.army.enemies():
+			main.army.remove_unit(o)
+		if ring.size() < n:
+			break
+		# fresh wave: level 1 form and cooldowns, full HP, standing on its tile
+		var stand: Vector2i = ring[0] if not main.army.grid_ok(main.army.astar, den + Vector2i(-2, 3)) else den + Vector2i(-2, 3)
+		if main.model.terrain_at(stand) != "" or main.model.building_at(stand) != GridModel.NO_BUILDING:
+			stand = ring[0]
+		u.pos = main.army.center_of(stand)
+		u.goal = stand
+		u.path.clear()
+		u.order = "idle"
+		u.wtask = "sit"
+		u.wt = 999.0
+		u.sweep_cd = 0.0
+		u.stomp_cd = 0.0
+		u.hp = u.max_hp
+		# the arena holds the level fixed (no XP upgrades mid-wave)
+		wolf.xp = -1000000.0
+		wolf.level = li
+		wolf.set_spirit(0.0)
+		wolf._apply_look(u)
+		u.hp = u.max_hp
+		var den_id: int = main.model.building_at(den)
+		var cave := str(main.caves.caves[0].id)
+		var foes: Array = []
+		for k in n:
+			var t: Vector2i = ring[k]
+			if t == stand:
+				t = ring[n]
+			var kind := "orc_archer" if k % 3 == 2 else "orc"   # a raider mix (archers shoot over the front)
+			foes.append(main.army.spawn(kind, t, {"raid": den_id, "raid_home": Vector2i(t.x, 20),
+				"raid_cave": cave, "raid_state": "march", "raid_stuck": 0.0, "order": "raid"}))
+		var t0 := 0.0
+		while t0 < 90.0 and not wolf.unit().is_empty():
+			var living := 0
+			for f in foes:
+				if main.army.is_alive(int(f.uid)):
+					living += 1
+			if living == 0:
+				break
+			main.town.tick(DT)
+			main.army.step(DT)
+			var ds: Dictionary = main.building_hp.state.get(den_id, {})
+			if not ds.is_empty():
+				ds.hp = ds.max
+			t0 += DT
+
+		if wolf.unit().is_empty():
+			print("  arena L%d n=%d: the wolf fell at %.1f s" % [li, n, t0])
+			break
+		var left := 0
+		for f in foes:
+			if main.army.is_alive(int(f.uid)):
+				left += 1
+		if left > 0:
+			print("  arena L%d n=%d: %d orcs left at %.1f s, wolf %d/%d" % [li, n, left, t0, int(u.hp), int(u.max_hp)])
+			break
+		beats = n
+	var u: Dictionary = wolf.unit()
+	var max_hp := int(u.max_hp) if not u.is_empty() else int(lv[li - 1].hp)
+	var bite := int(main.army.damage_of(u)) if not u.is_empty() else int(main.army.def_of({"kind": "wolf"}).get("damage", 0))
+	print("WOLF_ARENA level=%d beats=%d raiders at once (2/3 orc, 1/3 archer; max HP %d, bite %d, life steal %.0f%%, ring %d)" % [
+		li, beats, int(lv[li - 1].hp), roundi(float(main.army.def_of({"kind": "wolf"}).get("damage", 0)) * float(lv[li - 1].damage_mult)),
+		float(lv[li - 1].life_steal) * 100.0, ring.size()])
+	main.queue_free()
+	await frames(2)
+	return {"level": li, "beats": beats, "max_hp": max_hp, "bite": bite, "steal": float(lv[li - 1].life_steal)}
+
+
 func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
 	for a in OS.get_cmdline_user_args():
@@ -340,6 +457,8 @@ func _initialize() -> void:
 			job = a.substr(6)
 		if a == "--trace":
 			trace = true
+		if a.begins_with("--level="):
+			arena = a.substr(8)
 	if not MapCatalog.exists(map_id):
 		check(false, "no map called %s" % map_id)
 		finish("wolf sim")
@@ -347,6 +466,20 @@ func _initialize() -> void:
 	Village.forced = 1
 	TreesScript.forced = 1
 	WolfScript.forced = 1
+	if arena != "":
+		var levels: Array = []
+		if arena == "all":
+			for l in [1, 3, 5]:
+				levels.append(l)
+		else:
+			levels.append(int(arena))
+		for l in levels:
+			await run_arena(l)
+		Village.forced = -1
+		TreesScript.forced = -1
+		WolfScript.forced = -1
+		finish("wolf sim")
+		return
 	if job != "":
 		if not ["free", "gather", "build", "hunt"].has(job):
 			check(false, "no job called %s" % job)

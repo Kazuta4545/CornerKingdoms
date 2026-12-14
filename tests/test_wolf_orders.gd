@@ -109,6 +109,9 @@ func fresh() -> Node:
 	m = n
 	if wolf != null and wolf.dig_den(DEN):
 		advance(60.0, func(): return not w().is_empty() and str(w().get("wtask", "")) != "arrive")
+	if wolf != null:
+		wolf.xp = 0.0
+		wolf.level = 1
 	return n
 
 
@@ -223,7 +226,7 @@ func _test_data() -> void:
 	check(float(o.get("guard_seconds", 0.0)) == 30.0, "orders.guard_seconds 30 (Jamie: guard a while, ~30 s) (%s)" % o.get("guard_seconds"))
 	check(float(o.get("pause_seconds", -1.0)) >= 0.0, "orders.pause_seconds: the breather between ordered loads (%s)" % o.get("pause_seconds"))
 	check(int(wolf.cfg.get("roam_beyond_land", 0)) == 10, "roam_beyond_land 10 (Jamie: about 10 past the influence ring)")
-	check(SaveGame.VERSION == 20, "save version 20 (the wolf's order) (%d)" % SaveGame.VERSION)
+	check(SaveGame.VERSION == 21, "save version 21 (20 the wolf's order, 21 its levels) (%d)" % SaveGame.VERSION)
 
 
 # --- 2. select ---------------------------------------------------------------------------
@@ -492,7 +495,7 @@ func _test_save() -> void:
 	check(kind() == "gather", "(gathering)")
 	check(SaveGame.write(FILE, m.collect_state()) == "", "saved mid-order")
 	var doc = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-	check(doc is Dictionary and int(doc.get("version", 0)) == 20, "as version 20")
+	check(doc is Dictionary and int(doc.get("version", 0)) == 21, "as version 21 (20 the order, 21 its levels)")
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false
@@ -643,7 +646,7 @@ func _test_build() -> void:
 # --- 12. gather a tree until it is gone ---------------------------------------------------------
 
 func _test_gather_tree() -> void:
-	print("gather: a right click on a tree: Wood from it until it is felled, then back to its job")
+	print("gather: a right click on a tree: one trip fells the whole tree for its full Wood, then back to its job")
 	TreesScript.forced = 1
 	m = await fresh()
 	cam = m.camera
@@ -663,7 +666,9 @@ func _test_gather_tree() -> void:
 	var got := advance(200.0, func(): return m.economy.resources.get_amount("wood") > before)
 	check(got, "a load of Wood arrives")
 	check(m.economy.resources.get_amount("stone") == 0.0, "(no Stone: the order, not free will)")
-	m.town.trees._fell(m.town.trees.tree_at(tree))   # the woodcutters felled it
+	check(is_equal_approx(m.economy.resources.get_amount("wood") - before, wolf.tree_wood()),
+		"the full tree's Wood (%.2f)" % wolf.tree_wood())
+	check(m.town.trees.tree_at(tree).is_empty(), "the whole tree is gone at once (the wolf felled it)")
 	var ends := advance(60.0, func(): return wolf.order.is_empty())
 	check(ends, "the tree is gone: the order ends")
 	m.queue_free()

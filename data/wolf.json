@@ -34,6 +34,14 @@
     "drift_per_minute": 1.0,
     "push": {"haul_per_unit": 0.35, "site_per_unit": 0.10, "build_per_second": 0.05, "water": 1.0, "raise": 3.0, "damage_per_hp": -0.45, "kill": -3.0, "wreck_per_hp": -0.18}
   },
+  "levels_info": "Levels (Jamie, 2026-12-14): every kill feeds the wolf XP (army.xp_value of the fallen foe, the same numbers the soldiers earn). `levels` lists one entry per level in order: `xp` = total XP that reaches it (level 1 = 0), `hp` = its max HP, `damage_mult` = its bite x the unit's damage (on top of the form's damage_mult), `life_steal` = share of the HP it deals healed back (added to the form's life_steal). Level 1 handles about six raiders at once; the top level is near-invincible.",
+  "levels": [
+    {"xp": 0, "hp": 36, "damage_mult": 1.25, "life_steal": 0.12},
+    {"xp": 30, "hp": 42, "damage_mult": 1.35, "life_steal": 0.16},
+    {"xp": 90, "hp": 56, "damage_mult": 1.55, "life_steal": 0.25},
+    {"xp": 200, "hp": 84, "damage_mult": 1.95, "life_steal": 0.42},
+    {"xp": 400, "hp": 170, "damage_mult": 2.8, "life_steal": 0.75}
+  ],
   "forms": {
     "grey": {"name": "Grey Elder", "sprite": "wolf"},
     "frost": {

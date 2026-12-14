@@ -612,6 +612,18 @@ func _hit(t: Dictionary) -> bool:
 	return false
 
 
+## The wolf (wolf.gd): fell the grown tree at `tile` in one go - the whole tree
+## disappears at once, the way a Woodcutter's last chop leaves it. True when a
+## grown tree stood there.
+func fell_at(tile: Vector2i) -> bool:
+	var tr: Dictionary = tree_at(tile)
+	if tr.is_empty() or str(tr.get("state", "")) != "grown":
+		return false
+	chopped.emit(tile)
+	_fell(tr)
+	return true
+
+
 ## A felled tree vanishes: its tile is free grass again (one terrain batch, so
 ## soldiers, walkers, the minimap and builders see it) and the tree indexes go.
 func _fell(t: Dictionary) -> void:

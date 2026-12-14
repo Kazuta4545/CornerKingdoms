@@ -99,10 +99,12 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## Farms, hunt_camp, falling_back and tallies (wolf.gd save_state); the wolf unit
 ## may carry "look" / "dmg_mult" / "site" fields. A version 18 save loads a Grey
 ## Elder, spirit 0, on Free, with no timers.
+## Version 21 (the wolf's levels, Jamie 2026-12-14): the "wolf" key adds "xp" and
+## "level"; a version 20 save loads with level 1 and 0 XP (its old body).
 ## Version 20 (wolf orders, Jamie 2026-12-14): the "wolf" key adds "order" (a click
 ## steered the wolf: gather / attack / wreck / build / move, wolf.gd). A version 19
 ## save loads with no order.
-const VERSION := 20
+const VERSION := 21
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"

@@ -111,7 +111,7 @@ func stock(res: String) -> float:
 
 
 func _tests() -> void:
-	check(SaveGame.VERSION == 20, "save version is 20 (15 the construction sites; 16 the builder's load; 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders)")
+	check(SaveGame.VERSION == 21, "save version is 21 (15 the construction sites; 16 the builder's load; 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders, 21 its levels)")
 	check(a.free_count("melee") == 0 and a.free_count("ranged") == 0,
 		"no free soldiers stand anywhere (a pull drafts nobody)")
 	money(5000.0)

@@ -8,8 +8,8 @@ extends "res://tests/test_base.gd"
 ##    a sweep, the Grave Warden's cleave, on a cooldown with 2+ foes in front;
 ##    a stomp that stuns, on a cooldown with 2+ foes around, with a howl);
 ##    else haul 12 Wood or Stone (whichever the stock holds less of) from a
-##    tree or a rock near the Den to the nearest store, without felling or
-##    breaking anything; else roam the town's land and up to 10 tiles past its
+##    tree or a rock near the Den to the nearest store (a tree fells in one go,
+##    carrying the Woodcutters' full tree; a rock is never broken); else roam the town's land and up to 10 tiles past its
 ##    influence ring (Jamie, 2026-12-14; before: within 5 tiles of the Den).
 ##  - It never harms the player's units or buildings.
 ##  - Killed, it comes back after 90 s; with its Den gone it leaves the map.
@@ -119,6 +119,11 @@ func fresh() -> Node:
 	var st: Array = n.map_data.get("start_camera_tile", [24, 40])
 	check(n.economy.try_place(n.catalog.get_type("keep"), Vector2i(int(st[0]) - 1, int(st[1]) - 1)) == "", "the Keep at the start")
 	wolf = n.town.get("wolf")
+	# the legacy sections assume its old level 1 body; the levels are tested in
+	# tests/test_wolf_growth.gd (Jamie, 2026-12-14)
+	if wolf != null:
+		wolf.xp = 0.0
+		wolf.level = 1
 	windups.clear()
 	swings.clear()
 	deaths.clear()
@@ -157,6 +162,11 @@ func put_wolf(tile: Vector2i) -> Dictionary:
 	u.target = 0
 	u.wtask = "sit"
 	u.wt = 999.0
+	# each section starts from a level 1 wolf (the levels are tested in test_wolf_growth)
+	wolf.xp = 0.0
+	wolf.level = 1
+	wolf.steal = 0.0
+	wolf._apply_level_stats(u, false)
 	u.hp = u.max_hp   # each section starts from a healthy wolf with empty jaws
 	u.carry = ""
 	u.carry_n = 0
@@ -559,7 +569,7 @@ func _test_stomp() -> void:
 		if m.army.is_alive(foes[i].uid):
 			still = still and foes[i].pos == pos[i]
 	check(still, "stunned foes stand still")
-	check(int(u.hp) == whp, "and land no blow")
+	check(int(u.hp) >= whp, "and land no blow (its life steal may heal it, never the foes: %d -> %d)" % [whp, int(u.hp)])
 	check(float(u.stomp_cd) > float(stomp.cooldown) - 1.0, "then the stomp waits its cooldown (%.1f s)" % u.stomp_cd)
 	clear_enemies()
 
@@ -1229,13 +1239,15 @@ func _test_perks_and_powers() -> void:
 	u = _home()
 	wolf.set_spirit(float(sp.night_at))
 	var bite := int(m.army.def_of(u).damage)
-	check(m.army.damage_of(w()) == roundi(bite * float(night.damage_mult)), "Night Pelt bites for %d (Grey %d)" % [m.army.damage_of(w()), bite])
+	var lvb := float(wolf.level_cfg().get("damage_mult", 1.0))
+	var lvs := float(wolf.level_cfg().get("life_steal", 0.0))
+	check(m.army.damage_of(w()) == roundi(bite * float(night.damage_mult) * lvb), "Night Pelt bites for %d (Grey %d)" % [m.army.damage_of(w()), roundi(bite * lvb)])
 	u.hp = 10
 	var orc: Dictionary = m.army.spawn("orc", DEN + Vector2i(-2, 2))
 	orc.stun = 9999.0
 	var ohp := int(orc.hp)
 	var dead := advance(20.0, func(): return not m.army.is_alive(orc.uid))
-	var stolen := floori(float(ohp) * float(night.life_steal))
+	var stolen := floori(float(ohp) * (float(night.life_steal) + lvs) + 0.0001)
 	check(dead and int(w().hp) == 10 + stolen, "an orc of %d HP bitten to death heals it %d (%d -> %d)" % [ohp, stolen, 10, int(w().hp)])
 	# Dread: two foes close by, a Shieldman too; the wolf stunned so only Dread hurts.
 	clear_enemies()
@@ -1265,14 +1277,14 @@ func _test_perks_and_powers() -> void:
 	var each := int(dr.damage) * roundi(float(dr.seconds) / float(dr.every))
 	check(int(z1.max_hp) - int(z1.hp) == each and int(z2.max_hp) - int(z2.hp) == each, "each foe took %d in %.0f s (%d, %d)" % [each, float(dr.seconds), int(z1.max_hp) - int(z1.hp), int(z2.max_hp) - int(z2.hp)])
 	check(int(man.hp) == int(man.max_hp), "the Shieldman beside it: untouched")
-	check(int(w().hp) == 10 + floori(2.0 * each * float(night.life_steal)), "life steal works on Dread too (%d HP)" % int(w().hp))
+	check(int(w().hp) == 10 + floori(2.0 * each * (float(night.life_steal) + lvs) + 0.0001), "life steal works on Dread too (%d HP)" % int(w().hp))
 	check(float(wolf.dread_left) <= 0.0 and absf(float(wolf.dread_cd) - (float(dr.cooldown) - (float(m.army.time) - t0))) < 0.6, "then a %.0f s cooldown (%.1f left)" % [float(dr.cooldown), float(wolf.dread_cd)])
 	var hp1 := int(z1.hp)
 	advance(10.0)
 	check(int(z1.hp) == hp1, "no second Dread on the cooldown")
 	# Grey again: no perk, no power.
 	wolf.set_spirit(0.0)
-	check(m.army.damage_of(w()) == bite and wolf.haul_load() == int(wolf.cfg.haul.load), "Grey again: bite %d, load %d" % [m.army.damage_of(w()), wolf.haul_load()])
+	check(m.army.damage_of(w()) == roundi(bite * lvb) and wolf.haul_load() == int(wolf.cfg.haul.load), "Grey again: bite %d, load %d" % [m.army.damage_of(w()), wolf.haul_load()])
 	advance(float(dr.cooldown))
 	check(int(z1.hp) == hp1 and float(wolf.dread_left) <= 0.0, "and no Dread")
 	u.stun = 0.0
@@ -1341,7 +1353,7 @@ func _test_save() -> void:
 
 func _test_save_v19() -> void:
 	print("save version 19: job, spirit, form, power timers and watered Farms; a version 18 save loads as a Grey Elder on Free")
-	check(SaveGame.VERSION == 20, "save version is 20 (19: the wolf's job, spirit, form and powers; 20 its orders)")
+	check(SaveGame.VERSION == 21, "save version is 21 (19: the wolf's job, spirit, form and powers; 20 its orders; 21 its levels)")
 	var u := _home()
 	var farm_at := DEN + Vector2i(-6, 4)
 	check(m.economy.try_place(m.catalog.get_type("farm"), farm_at) == "", "(a Farm)")
@@ -1364,7 +1376,7 @@ func _test_save_v19() -> void:
 	var state: Dictionary = m.collect_state()
 	check(SaveGame.write(FILE, state) == "", "written")
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == 20, "reads back as version 20 (%d)" % int(read.get("version", 0)))
+	check(read.ok and int(read.version) == 21, "reads back as version 21 (%d)" % int(read.get("version", 0)))
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false
@@ -1373,7 +1385,8 @@ func _test_save_v19() -> void:
 	var u2: Dictionary = w2.unit()
 	check(str(w2.job) == "hunt", "the job: Hunt (%s)" % w2.job)
 	check(is_equal_approx(float(w2.spirit), -72.5) and str(w2.form) == "night", "the spirit %.1f and the form: Night Pelt (%s)" % [float(w2.spirit), w2.form])
-	check(not u2.is_empty() and str(u2.get("look", "")) == "wolf_night" and is_equal_approx(float(u2.get("dmg_mult", 1.0)), float(wolf.cfg.forms.night.damage_mult)), "drawn and biting as one")
+	check(not u2.is_empty() and str(u2.get("look", "")) == "wolf_night" \
+		and is_equal_approx(float(u2.get("dmg_mult", 1.0)), float(wolf.cfg.forms.night.damage_mult) * float(w2.level_cfg().get("damage_mult", 1.0))), "drawn and biting as one")
 	check(is_equal_approx(float(w2.raise_cd), 40.0) and is_equal_approx(float(w2.dread_cd), 12.5), "the cooldowns: Raise %.1f s, Dread %.1f s" % [float(w2.raise_cd), float(w2.dread_cd)])
 	check(is_equal_approx(float(w2.dread_left), 3.0) and is_equal_approx(float(w2.dread_tick), 0.4) and int(w2.dread_n) == 3, "the Dread in progress: %.1f s, %d pulses" % [float(w2.dread_left), int(w2.dread_n)])
 	check(is_equal_approx(float(w2.steal), 0.75), "life steal's part of an HP")
@@ -1418,7 +1431,7 @@ func _test_save_v19() -> void:
 # --- 8. wood, with trees on ------------------------------------------------------------
 
 func _test_haul_wood() -> void:
-	print("haul: a load of Wood from a tree, the tree still standing")
+	print("haul: a tree fells in one go and its full Wood comes in (Jamie, 2026-12-14)")
 	TreesScript.forced = 1
 	m = await fresh()
 	check(m.town.trees != null, "(trees on)")
@@ -1431,9 +1444,11 @@ func _test_haul_wood() -> void:
 	m.economy.resources.stock["wood"] = 0.0
 	m.economy.resources.stock["stone"] = 5000.0
 	var got := advance(200.0, func(): return float(m.economy.resources.stock["wood"]) > 0.0)
-	check(got and int(m.economy.resources.stock["wood"]) == int(wolf.cfg.haul.load), "a load of Wood arrives (%d)" % int(m.economy.resources.stock["wood"]))
+	var per_tree: float = wolf.tree_wood()
+	check(got and is_equal_approx(float(m.economy.resources.stock["wood"]), per_tree),
+		"a whole tree's Wood arrives (%.2f = the Woodcutters' %.2f)" % [float(m.economy.resources.stock["wood"]), per_tree])
 	var t: Dictionary = m.town.trees.tree_at(tree)
-	check(not t.is_empty() and str(t.state) == "grown", "the tree still stands")
+	check(t.is_empty(), "the whole tree is gone at once (no three chops)")
 	m.queue_free()
 	await frames(2)
 	TreesScript.forced = -1

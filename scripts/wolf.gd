@@ -44,11 +44,12 @@ extends RefCounted
 ##
 ## Saved: the wolf itself rides in army.save_state (its task, timers and load
 ## are plain fields on the unit); save_state() here holds the wait for its return,
-## the time to the next dig and its tallies (save version 18, the optional "wolf"
-## key; without it the dig waits its full time).
+## the time to the next dig, its tallies and its XP / level (save version 21;
+## the optional "wolf" key; without it the dig waits its full time).
 
 signal arrived
 signal form_changed(old: String, new: String)
+signal level_changed(old: int, new: int)
 signal selection_changed       ## the wolf was selected or let go (main: the status line)
 
 const DEFAULT_PATH := "res://data/wolf.json"
@@ -82,6 +83,10 @@ var dig_left := 0.0            ## seconds until it digs a Den (counts while a Ke
 var kills := 0                 ## foes it finished (wolf_sim)
 var deaths := 0
 var delivered := {}            ## resource -> amount it brought in (wolf_sim)
+## Its own levels (data/wolf.json "levels"; Jamie, 2026-12-14): every kill feeds
+## XP (army.xp_value), each level raises its HP, bite and life steal.
+var xp := 0.0
+var level := 1
 ## Jobs and forms (WOLF_CREATURE_PLAN.md section 10): the job the Den's panel set
 ## ("free", "gather", "build", "hunt"; it outlives a death), the spirit (-max dark
 ## .. +max light) and the form it has grown into ("grey", "frost", "night").
@@ -324,11 +329,91 @@ func _apply_look(u: Dictionary) -> void:
 		u.erase("look")
 	else:
 		u.look = str(form_cfg().sprite)
-	var k := float(form_cfg().get("damage_mult", 1.0))
+	var k := float(form_cfg().get("damage_mult", 1.0)) * float(level_cfg().get("damage_mult", 1.0))
 	if k != 1.0:
 		u.dmg_mult = k
 	else:
 		u.erase("dmg_mult")
+
+
+## The level table entry (data/wolf.json "levels"; index = level - 1).
+func level_cfg(l := -1) -> Dictionary:
+	var arr: Array = cfg.get("levels", [])
+	if arr.is_empty():
+		return {}
+	return arr[clampi((level if l < 0 else l) - 1, 0, arr.size() - 1)]
+
+
+func max_level() -> int:
+	return maxi(1, cfg.get("levels", []).size())
+
+
+## The level an XP total reaches (1-based).
+func level_for_xp(v: float) -> int:
+	var arr: Array = cfg.get("levels", [])
+	var out := 1
+	for i in arr.size():
+		if v + 0.0001 >= float(arr[i].get("xp", 0)):
+			out = i + 1
+	return out
+
+
+## XP still needed for the next level (0 at the top).
+func xp_to_next() -> float:
+	var arr: Array = cfg.get("levels", [])
+	if level >= arr.size():
+		return 0.0
+	return maxf(0.0, float(arr[level].get("xp", 0.0)) - xp)
+
+
+## Put a unit's HP and bite on its level (data/wolf.json "levels"). `heal` adds
+## the HP it gained on a level-up; a load keeps the saved HP.
+func _apply_level_stats(u: Dictionary, heal := true) -> void:
+	if u.is_empty():
+		return
+	var lc := level_cfg()
+	if lc.is_empty():
+		return
+	var want_hp := int(lc.get("hp", int(army.def_of(u).get("hp", 20))))
+	var old_max := int(u.max_hp)
+	u.max_hp = want_hp
+	if heal:
+		if want_hp > old_max:
+			u.hp = mini(want_hp, int(u.hp) + (want_hp - old_max))
+		u.hp = clampi(int(u.hp), 1, want_hp)
+	_apply_look(u)
+
+
+## Feed the wolf `amount` XP (a kill). True when it reached a new level.
+func add_xp(amount: float) -> bool:
+	if amount <= 0.0:
+		return false
+	xp += amount
+	var want := clampi(level_for_xp(xp), 1, max_level())
+	if want <= level:
+		return false
+	var old := level
+	level = want
+	var u := unit()
+	if not u.is_empty():
+		_apply_level_stats(u, true)
+		town.notify("The wolf reached level %d!" % level, 4.0)
+		if army.vfx != null:
+			army.vfx.emit_wolf_level(u.pos, level)
+	level_changed.emit(old, level)
+	return true
+
+
+## The Wood a tree gives the Woodcutters: their produces.wood rate over the
+## tree's hits x hit_seconds (data/buildings.json + data/trees.json; no new
+## constant). The wolf carries this whole amount when it gathers a tree.
+func tree_wood() -> float:
+	var trees = town.get("trees")
+	var tc: Dictionary = trees.cfg if trees != null and trees.get("cfg") is Dictionary else {}
+	if tc.is_empty():
+		tc = _load("res://data/trees.json")
+	var rate := float(catalog.get_type("woodcutter").get("produces", {}).get("wood", 0.0))
+	return rate * float(tc.get("hits", 0)) * float(tc.get("hit_seconds", 0.0))
 
 
 ## A haul trip's load (the Frost Warden carries `load_mult` more).
@@ -346,7 +431,9 @@ func on_dealt(src: Dictionary, t: Dictionary, hp: int) -> void:
 	if hp <= 0 or not may_hit(t):
 		return
 	push("damage_per_hp", float(hp))
-	var ls := float(form_cfg().get("life_steal", 0.0))   # the Night Pelt heals by a share of it
+	if army.vfx != null:
+		army.vfx.emit_bite(t.pos, t.pos - src.get("pos", t.pos))
+	var ls := float(form_cfg().get("life_steal", 0.0)) + float(level_cfg().get("life_steal", 0.0))   # the form and the level heal by a share of it
 	if ls > 0.0 and army.is_alive(int(src.get("uid", 0))):
 		steal += float(hp) * ls
 		var whole := floori(steal + 0.0001)
@@ -531,6 +618,8 @@ func _spawn(den: int) -> void:
 		"carry": "", "carry_n": 0, "src": NONE, "sweep_cd": 0.0, "stomp_cd": 0.0})
 	u.face = 1 if home.x >= start.x else -1
 	_apply_look(u)   # it comes back in the form it had
+	_apply_level_stats(u, false)   # and in its level's body
+	u.hp = u.max_hp   # comes back healthy
 	_go(u, home)
 
 
@@ -646,7 +735,15 @@ func think(u: Dictionary, delta: float) -> void:
 				_set_task(u, "idle")
 		"gather":
 			if u.wt <= 0.0:
-				u.carry_n = haul_load()
+				if str(u.get("carry", "")) == "wood":
+					# Jamie, 2026-12-14: the whole tree goes in one go and it carries
+					# the full amount a tree gives the Woodcutters.
+					if town.trees == null or not town.trees.fell_at(Vector2i(u.src)):
+						_set_task(u, "idle", 0.0)
+						return
+					u.carry_n = tree_wood()
+				else:
+					u.carry_n = haul_load()
 				_to_store(u)
 		"carry":
 			if _arrived(u):
@@ -928,6 +1025,7 @@ func _on_unit_died(u: Dictionary) -> void:
 	if int(u.get("last_hit_uid", 0)) == int(w.uid):
 		kills += 1
 		push("kill", 1.0)
+		add_xp(army.xp_value(u))   # every kill feeds its levels
 	if str(order.get("kind", "")) == "attack" and int(order.get("uid", 0)) == int(u.uid):
 		_end_order(w)   # the foe it was sent at is down: back to its job
 	if str(w.get("wtask", "")) == "fight" and int(w.get("target", 0)) == int(u.uid):
@@ -2030,7 +2128,7 @@ func save_state() -> Dictionary:
 		"raise_cd": raise_cd, "dread_cd": dread_cd, "dread_left": dread_left, "dread_tick": dread_tick, "dread_n": dread_n,
 		"steal": steal, "watered": wet, "hunt_camp": hunt_camp, "falling_back": falling_back,
 		"wrecked": wrecked, "raises": raises, "dreads": dreads, "pushed": pushed.duplicate(),
-		"order": _order_save()}
+		"order": _order_save(), "xp": xp, "level": level}
 
 
 ## Version 20: the order, its tiles as [x, y].
@@ -2072,6 +2170,9 @@ func load_state(s) -> void:
 	dig_left = float(d.get("dig", _dig_after()))
 	kills = int(d.get("kills", 0))
 	deaths = int(d.get("deaths", 0))
+	# Version 21: its levels; an older save has no xp / level: level 1, 0 XP.
+	xp = maxf(0.0, float(d.get("xp", 0.0)))
+	level = clampi(int(d.get("level", level_for_xp(xp))), 1, max_level())
 	job = str(d.get("job", cfg.get("jobs", {}).get("default", "free")))
 	if not jobs().has(job):
 		job = "free"
@@ -2120,6 +2221,7 @@ func load_state(s) -> void:
 	var u := unit()
 	if not u.is_empty():
 		_apply_look(u)
+		_apply_level_stats(u, false)
 		if int(u.get("site", 0)) != 0:   # sites have new ids now: the stock gets the load back
 			_give_back(u)
 			if ["load_up", "to_site", "build"].has(str(u.get("wtask", ""))):
