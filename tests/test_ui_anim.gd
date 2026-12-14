@@ -22,6 +22,7 @@ func _initialize() -> void:
 	main.set_process(false)          # tick everything by hand: exact checks
 	await frames(6)                  # let the panels lay out (rects are real)
 	_test_wiring()
+	_test_tooltip()
 	_test_panel()
 	_test_menu()
 	_test_stock_pop()
@@ -69,6 +70,20 @@ func _test_wiring() -> void:
 		check(absf(UiAnim.offset(b) - UiAnim.PRESS_PX) < 0.001, "%s presses down" % nm)
 		b.button_up.emit()
 		check(UiAnim.offset(b) == 0.0 and b.position == rest, "%s comes back up" % nm)
+
+
+## 2b. The toolbar's tooltip (its hover info box) fades in over 0.1 s.
+func _test_tooltip() -> void:
+	var tb = main.toolbar
+	tb._show_lines(tb.demolish_button, PackedStringArray(["[X] Demolish", "Click or drag on buildings"]))
+	check(tb._info.visible, "hovering a toolbar button shows its tooltip")
+	check(tb._info.modulate.a < 0.5, "the tooltip starts see-through (%.2f)" % tb._info.modulate.a)
+	tb._process(0.05)
+	check(tb._info.modulate.a > 0.3 and tb._info.modulate.a < 1.0,
+		"half way in at 0.05 s (%.2f)" % tb._info.modulate.a)
+	tb._process(0.06)
+	check(absf(tb._info.modulate.a - 1.0) < 0.001, "solid within 0.12 s (%.2f)" % tb._info.modulate.a)
+	tb._hide_info()
 
 
 ## 3. A panel fades (and slides) in over OPEN_SECONDS, is at full alpha and its
@@ -238,6 +253,10 @@ func _test_reduce_motion() -> void:
 	bar.refresh(eco)
 	check(wood.scale.is_equal_approx(Vector2.ONE), "Reduce motion: the number does not scale")
 	check(not UiAnim.animating(wood), "and there is nothing left to animate")
+	var tb = main.toolbar
+	tb._show_lines(tb.demolish_button, PackedStringArray(["[X] Demolish"]))
+	check(absf(tb._info.modulate.a - 1.0) < 0.001, "Reduce motion: the tooltip is solid at once")
+	tb._hide_info()
 	var cam: Camera2D = main.camera
 	var world := Vector2(30 * 16, 50 * 16)
 	cam.ease_to(world)

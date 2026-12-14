@@ -512,9 +512,16 @@ func _show_lines(b: Control, lines: PackedStringArray) -> void:
 	for line in lines:
 		_info_lines.add_child(UiKit.label(line))
 	_info.visible = true
+	UiAnim.fade_in(_info)   # D3: the tooltip fades in over 0.1 s
 	_info.reset_size()
 	_place_info.call_deferred(b)
 	_place_info(b)
+
+
+## D3: the tooltip's fade keeps real seconds (nothing else here runs per frame).
+func _process(delta: float) -> void:
+	if _info != null and UiAnim.animating(_info):
+		UiAnim.step(_info, GameSpeed.real_delta(delta))
 
 
 ## Above the toolbar, centred on the button, clamped inside the window.
