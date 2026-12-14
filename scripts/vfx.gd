@@ -15,6 +15,7 @@ extends Node2D
 ##   arrow hit      2 dust pixels where it stuck             (army.struck, ranged)
 ##   unit died      6 dust / dark-red pixels                 (army.unit_died)
 ##   building fell  8 colour chunks + 8 dust pixels          (model.building_removed)
+##   a producer     2 wood / stone / grain chips             (this layer's clock)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
 ##
 ## Sounds and their timing stay in impacts.gd. Screen shake obeys both
@@ -25,6 +26,10 @@ extends Node2D
 
 const MAX_PARTS := 120           ## the pool: at most this many live particles
 const TILE := 16
+## Seconds between two passes of the producer clock (one pass = up to
+## HARVEST_PER_TICK puffs, so a big city never floods the pool).
+const HARVEST_EVERY := 0.8
+const HARVEST_PER_TICK := 6
 ## The arrow's trail: TRAIL_DOTS 2 px dots, one per TRAIL_STEP pixels behind it.
 const TRAIL_DOTS := 3
 const TRAIL_STEP := 3.0
@@ -52,6 +57,8 @@ var head := 0                    ## the slot the next particle takes
 var live := 0                    ## slots with age < life
 ## Particles the last _draw() put on screen (tests: the cull).
 var drawn := 0
+var _harvest_t := 0.0
+var _harvest_i := 0
 var _rng := RandomNumberGenerator.new()
 
 
@@ -131,6 +138,54 @@ func emit_debris(r: Rect2, type_id := "") -> void:
 			Vector2(2, 2), C_DUST, _rng.randf_range(0.5, 0.9))
 
 
+## A producer worked: wood chips at a woodcutter, stone chips at a quarry, grain
+## at a farm. Returns how many particles it made (tests).
+func emit_harvest(at: Vector2, res: String) -> int:
+	if not Look.effects:
+		return 0
+	var col := _chip_color(res)
+	for i in 2:
+		_spawn(at, Vector2(_rng.randf_range(-8, 8), _rng.randf_range(-26, -14)), 70.0,
+			Vector2.ONE if i == 1 else Vector2(2, 2), col, _rng.randf_range(0.3, 0.45))
+	return 2
+
+
+# --- The producer clock ------------------------------------------------------------
+
+## One pass of the harvest clock: every HARVEST_EVERY seconds, up to
+## HARVEST_PER_TICK working producers make their chips, rotating so every one of
+## them gets a turn however big the city is. Read-only: the economy's rules do
+## not change. Returns the number of particles made.
+func harvest(delta: float) -> int:
+	if not Look.effects or economy == null or model == null or catalog == null:
+		return 0
+	_harvest_t += delta
+	if _harvest_t < HARVEST_EVERY:
+		return 0
+	_harvest_t = 0.0
+	var out := 0
+	var all: Dictionary = model.buildings_view()
+	var working: Array = []
+	for id in all:
+		var info: Dictionary = all[id]
+		var type: Dictionary = catalog.get_type(str(info.get("type", "")))
+		var produces: Dictionary = type.get("produces", {})
+		if produces.is_empty() or not economy.is_working(int(id)):
+			continue
+		working.append([info, str(produces.keys()[0])])
+	if working.is_empty():
+		return 0
+	for k in mini(HARVEST_PER_TICK, working.size()):
+		var w: Array = working[(_harvest_i + k) % working.size()]
+		var info: Dictionary = w[0]
+		var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+		var at := Vector2(r.get_center().x + _rng.randf_range(-r.size.x * 0.35, r.size.x * 0.35),
+			r.end.y - 9.0)
+		out += emit_harvest(at, str(w[1]))
+	_harvest_i = (_harvest_i + HARVEST_PER_TICK) % working.size()
+	return out
+
+
 # --- Events -----------------------------------------------------------------------
 
 func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> void:
@@ -174,6 +229,20 @@ func clear() -> void:
 		p.age = 0.0
 	live = 0
 	drawn = 0
+
+
+## Particle count of a resource's chips (palette colours, never test-only).
+func _chip_color(res: String) -> Color:
+	match res:
+		"wood":
+			return C_WOOD
+		"stone":
+			return C_STONE
+		"food":
+			return C_FOOD
+		"gold":
+			return C_GOLD
+	return C_DUST
 
 
 func _building_color(type_id: String) -> Color:
@@ -227,6 +296,8 @@ func trail_count() -> int:
 
 func _process(delta: float) -> void:
 	var dt := GameSpeed.real_delta(delta)
+	if Look.effects:
+		harvest(dt)
 	step(dt)
 
 

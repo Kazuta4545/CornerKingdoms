@@ -100,6 +100,7 @@ func _initialize() -> void:
 	_test_hit(main)
 	_test_death(main)
 	_test_debris(main)
+	_test_harvest(main)
 	_test_shake(main)
 	_test_save(main)
 	main.queue_free()
@@ -239,6 +240,50 @@ func _test_debris(m: Node) -> void:
 	m.vfx.emit_debris(Rect2(200, 400, 32, 32), "house")
 	check(m.vfx.live == 0, "Effects off: a falling building makes no debris")
 	Look.reset()
+
+
+func _test_harvest(m: Node) -> void:
+	var at := spot(Vector2i.ONE)
+	var id := place("farm", at)
+	check(id >= 0, "a farm stands")
+	check(m.economy.is_working(id), "the farm is working")
+	m.vfx.clear()
+	var made: int = m.vfx.harvest(VfxScript.HARVEST_EVERY)
+	check(made == 2, "a working producer makes 2 grain chips (got %d)" % made)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 2, "the chips are in the pool")
+	check(has_part(VfxScript.C_FOOD), "a farm's chips are grain coloured")
+	# The clock: nothing more before HARVEST_EVERY has passed again.
+	m.vfx.clear()
+	check(m.vfx.harvest(VfxScript.HARVEST_EVERY * 0.5) == 0, "the harvest clock waits its turn")
+	# A quarry chips stone, a woodcutter chips wood.
+	check(place_free("quarry") >= 0, "a quarry stands")
+	m.vfx.clear()
+	m.vfx.harvest(VfxScript.HARVEST_EVERY)
+	m.vfx.step(0.0)
+	check(has_part(VfxScript.C_STONE), "a quarry chips stone")
+	var s_at := spot(Vector2i.ONE)
+	while s_at != Vector2i(-1, -1) and place("storehouse", s_at) < 0:
+		s_at = spot(Vector2i.ONE, s_at + Vector2i(1, 1))
+	check(s_at != Vector2i(-1, -1), "a storehouse stands")
+	var w_at := Vector2i(-1, -1)
+	for d in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.UP, Vector2i.DOWN]:
+		if main.model.can_place(s_at + d, Vector2i.ONE) and inside_land(s_at + d, Vector2i.ONE):
+			w_at = s_at + d
+			break
+	check(w_at != Vector2i(-1, -1) and place("woodcutter", w_at) >= 0, "a woodcutter touches the storehouse")
+	m.vfx.clear()
+	m.vfx.harvest(VfxScript.HARVEST_EVERY)
+	m.vfx.step(0.0)
+	check(has_part(VfxScript.C_WOOD), "a woodcutter chips wood")
+	check(has_part(VfxScript.C_STONE) and has_part(VfxScript.C_FOOD),
+		"every working producer puffs in the same pass")
+	m.vfx.clear()
+	Look.effects = false
+	check(m.vfx.emit_harvest(at, "wood") == 0, "Effects off: no chips")
+	check(m.vfx.harvest(VfxScript.HARVEST_EVERY) == 0, "Effects off: no harvest pass")
+	Look.reset()
+	check(m.economy.try_remove(at) == "", "the farm comes down")
 
 
 # --- Screen shake -------------------------------------------------------------------
