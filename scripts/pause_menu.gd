@@ -19,7 +19,8 @@ extends Control
 ## Opening pauses the whole game (get_tree().paused); this node keeps running
 ## (PROCESS_MODE_ALWAYS). The full-window background takes every mouse click,
 ## so nothing behind the menu can be clicked.
-## Esc: on the Settings page -> back to the menu; on the menu -> close.
+## Esc: on the Graphics page -> back to Settings; on the Settings page -> back to
+## the menu; on the menu -> close.
 
 signal opened
 signal closed
@@ -60,6 +61,9 @@ var on_phone_layout_changed: Callable
 ## func(on: bool): the Day and night button was clicked (main hides / shows the look).
 var on_day_night_changed: Callable
 var on_ambience_changed: Callable   ## ALIVE stage 4: Settings > Ambience
+## Settings > Graphics (the polish pass): called with the key that changed
+## ("lights" / "shadows" / "effects" / "reduce_motion") after Look.apply().
+var on_look_changed: Callable
 ## func(on: bool): the Always on top button was clicked (main pins the window).
 var on_top_changed: Callable
 ## func(): the Window [Reset] button (main puts the window back in the corner).
@@ -122,6 +126,14 @@ var shake_button: Button
 ## Day and night (stage D1): the look's Settings switch (ON by default).
 var day_night_button: Button
 var ambience_button: Button
+## Settings > Graphics: its own page (the Settings page is full at 256 px).
+var graphics_button: Button
+var graphics_page: VBoxContainer
+var graphics_back: Button
+var lights_button: Button
+var shadows_button: Button
+var effects_button: Button
+var reduce_motion_button: Button
 var on_top_button: Button
 var on_top_row: HBoxContainer
 var window_button: Button         ## "Reset": window back to the corner (Corner only)
@@ -266,6 +278,9 @@ func build(p_settings: SettingsStore) -> void:
 	ambience_button = _toggle_row("Ambience", press_ambience)
 	_show_ambience()
 
+	graphics_button = _toggle_row("Graphics", show_graphics)
+	graphics_button.text = "Open"
+
 	var size_row := HBoxContainer.new()
 	size_row.add_theme_constant_override("separation", 3)
 	size_row.add_child(UiKit.label("Size", 22))
@@ -284,6 +299,19 @@ func build(p_settings: SettingsStore) -> void:
 	back_button = _button("Back", _settings_back)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	settings_page.add_child(back_button)
+
+	# --- Graphics page (Settings > Graphics: the polish pass's look switches)
+	graphics_page = _page("Graphics")
+	graphics_page.visible = false
+	pages.add_child(graphics_page)
+	lights_button = _toggle_row("Lights", press_look.bind("lights"), graphics_page)
+	shadows_button = _toggle_row("Shadows", press_look.bind("shadows"), graphics_page)
+	effects_button = _toggle_row("Effects", press_look.bind("effects"), graphics_page)
+	reduce_motion_button = _toggle_row("Reduce motion", press_look.bind("reduce_motion"), graphics_page)
+	_show_look()
+	graphics_back = _button("Back", show_settings)
+	graphics_back.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	graphics_page.add_child(graphics_back)
 
 	# --- New game page (map picker)
 	new_page = _page("New game")
@@ -620,6 +648,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if new_page.visible:
 			new_back.pressed.emit()
+		elif graphics_page != null and graphics_page.visible:
+			show_settings()
 		elif settings_page.visible:
 			_settings_back()
 		else:
@@ -739,6 +769,36 @@ func set_ambience(on: bool) -> void:
 
 func _show_ambience() -> void:
 	ambience_button.text = "On" if settings.ambience else "Off"
+
+
+## Settings > Graphics: the polish pass's four look switches on their own page.
+func show_graphics() -> void:
+	_hide_extra()
+	main_page.visible = false
+	settings_page.visible = false
+	fallen_page.visible = false
+	new_page.visible = false
+	graphics_page.visible = true
+	_show_look()
+	panel.reset_size()
+
+
+## One Graphics switch flips: saved at once, copied into Look (look.gd), and
+## main is told which one (to redraw what it caches).
+func press_look(key: String) -> void:
+	settings.set(key, not bool(settings.get(key)))
+	settings.save()
+	Look.apply(settings)
+	_show_look()
+	if on_look_changed.is_valid():
+		on_look_changed.call(key)
+
+
+func _show_look() -> void:
+	lights_button.text = "On" if settings.lights else "Off"
+	shadows_button.text = "On" if settings.shadows else "Off"
+	effects_button.text = "On" if settings.effects else "Off"
+	reduce_motion_button.text = "On" if settings.reduce_motion else "Off"
 
 
 ## Always on top button: main changes the window, the setting and both buttons.
@@ -898,6 +958,8 @@ func _show_extra(page: Control, on_show: Callable) -> void:
 func _hide_extra() -> void:
 	for p in extra_pages:
 		p.visible = false
+	if graphics_page != null:
+		graphics_page.visible = false
 
 
 func _page(title: String) -> VBoxContainer:
@@ -920,8 +982,8 @@ func _button(text: String, action: Callable) -> Button:
 	return b
 
 
-## "Label ...... [On]" row on the Settings page; returns the button.
-func _toggle_row(text: String, action: Callable) -> Button:
+## "Label ...... [On]" row on the Settings page (or `parent`); returns the button.
+func _toggle_row(text: String, action: Callable, parent: Control = null) -> Button:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 3)
 	row.add_child(UiKit.label(text, 0))
@@ -929,7 +991,7 @@ func _toggle_row(text: String, action: Callable) -> Button:
 	b.custom_minimum_size = Vector2(28, 13)
 	b.size_flags_horizontal = Control.SIZE_EXPAND | Control.SIZE_SHRINK_END
 	row.add_child(b)
-	settings_page.add_child(row)
+	(parent if parent != null else settings_page).add_child(row)
 	return b
 
 

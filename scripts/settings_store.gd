@@ -21,6 +21,9 @@ extends RefCounted
 ##                                          true, so the game starts with it on)
 ##             ambience = true/false        (the breeze, swaying trees, the living
 ##                                          floor: ALIVE stage 4; missing = true)
+##             lights / shadows / effects = true/false, reduce_motion = true/false
+##                                          (Settings > Graphics, the polish pass;
+##                                          copied into the static Look, look.gd)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ##             bot = none / beginner / intermediate / expert
 ##                                         (the enemy bot's skill, chosen on the start
@@ -68,6 +71,11 @@ const PHONE_LAYOUTS := ["auto", "off"]
 ## Day and night (stage D1): the 10-minute look. ON by default.
 const DEFAULT_DAY_NIGHT := true
 const DEFAULT_AMBIENCE := true
+## Settings > Graphics (the polish pass; copied into the static Look, look.gd).
+const DEFAULT_LIGHTS := true
+const DEFAULT_SHADOWS := true
+const DEFAULT_EFFECTS := true
+const DEFAULT_REDUCE_MOTION := false
 
 static var default_path := "user://settings.cfg"
 
@@ -90,6 +98,10 @@ var zoom := DEFAULT_ZOOM                 ## the camera zoom step (data/camera.js
 var phone_layout := DEFAULT_PHONE_LAYOUT  ## "auto" / "off": the portrait phone layout
 var day_night := DEFAULT_DAY_NIGHT        ## the day / night look (stage D1)
 var ambience := DEFAULT_AMBIENCE          ## wind and a living floor (ALIVE stage 4)
+var lights := DEFAULT_LIGHTS              ## night light pools and lit windows
+var shadows := DEFAULT_SHADOWS            ## ground shadows
+var effects := DEFAULT_EFFECTS            ## action effects (sparks, puffs, debris)
+var reduce_motion := DEFAULT_REDUCE_MOTION  ## no idle animation, flicker, easing or shake
 var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
 var hints_done: Array = []             ## tutorial hint ids (village mode)
 
@@ -125,6 +137,10 @@ func load_file() -> bool:
 	day_night = dn if dn is bool else DEFAULT_DAY_NIGHT
 	var am = cfg.get_value("display", "ambience", DEFAULT_AMBIENCE)
 	ambience = am if am is bool else DEFAULT_AMBIENCE
+	lights = _bool(cfg, "lights", DEFAULT_LIGHTS)
+	shadows = _bool(cfg, "shadows", DEFAULT_SHADOWS)
+	effects = _bool(cfg, "effects", DEFAULT_EFFECTS)
+	reduce_motion = _bool(cfg, "reduce_motion", DEFAULT_REDUCE_MOTION)
 	var wp = cfg.get_value("display", "window_pos") if cfg.has_section_key("display", "window_pos") else null
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	var hd = cfg.get_value("tutorial", "done", [])
@@ -151,6 +167,10 @@ func save() -> Error:
 	cfg.set_value("game", "zoom", zoom)
 	cfg.set_value("display", "phone_layout", phone_layout)
 	cfg.set_value("display", "day_night", day_night)
+	cfg.set_value("display", "lights", lights)
+	cfg.set_value("display", "shadows", shadows)
+	cfg.set_value("display", "effects", effects)
+	cfg.set_value("display", "reduce_motion", reduce_motion)
 	cfg.set_value("display", "ambience", ambience)
 	if not hints_done.is_empty():
 		cfg.set_value("tutorial", "done", hints_done)
@@ -158,6 +178,12 @@ func save() -> Error:
 
 
 ## Any value -> a legal difficulty (50..200, nearest step of 25; junk = 100).
+## A [display] true/false switch; anything else is the default.
+static func _bool(cfg: ConfigFile, key: String, fallback: bool) -> bool:
+	var v = cfg.get_value("display", key, fallback)
+	return v if v is bool else fallback
+
+
 static func clean_difficulty(v) -> int:
 	if not (v is int or v is float):
 		return DEFAULT_DIFFICULTY

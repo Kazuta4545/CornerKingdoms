@@ -156,6 +156,7 @@ var toolbar_shown := true
 func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
+	Look.apply(settings)   # Settings > Graphics, read by every drawing script
 	Bots.set_level(settings.bot)   # the enemy bot's skill, picked on the start screen
 	settings.apply_audio()
 	Engine.time_scale = float(settings.speed)   # game speed x1 / x2 / x3
