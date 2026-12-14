@@ -104,6 +104,7 @@ func _initialize() -> void:
 	test_not_working_waits()
 	test_carrying()
 	test_cost()
+	test_pace()
 	await test_scene()
 	await test_scene_save()
 	Village.forced = 0
@@ -787,3 +788,101 @@ func test_plain() -> void:
 	check(main.view.carriers == null, "no carriers node outside village mode")
 	check(not main.economy.hauling() and main.economy.hauler == null, "and the economy is not hauling (flat production)")
 	main.free()
+
+
+# --- the pace: one carrier's round trip --------------------------------------
+
+## What one carrier's round trip takes (game seconds) in THIS rig: a Farm at
+## (26,20) with one farmer, a load of 5, plenty of stock, the economy and the
+## carrier stepped at 60 Hz as town.tick does, a Storehouse whose route is 4,
+## 12 or 22 tiles long. Measured 2026-12-14; the numbers are deterministic (a
+## manual clock, no frames). tests/probe_carry_pace.gd printed the same shape:
+## 12 tiles a drop every 22.1 s (13 drops in 5 minutes), 22 tiles every 39.9 s
+## (7 drops), and at 4 tiles the farm's fill (10 s for one load) sets the pace,
+## so the carrier keeps up (29 drops).
+## Nothing else here pins a carrier's pace: the other checks are comparative
+## (near beats far, a road beats grass) or read CarriersScript.WALK_SPEED itself,
+## so a slower walk, a longer load or drop, or a different route would pass them
+## all. A deliberate pacing change updates the table; an accident fails here.
+const CARRY_PACE := {
+	4: {"gap": 10.0, "drops": 29},    # the buffer's fill: the carrier is never the limit
+	12: {"gap": 22.1, "drops": 13},
+	22: {"gap": 39.9, "drops": 7},
+}
+## Every gap above may move by this share before the pace has really changed.
+const CARRY_PACE_TOLERANCE := 0.03
+## carriers.gd WALK_SPEED (px per second on grass): the walking half of the pace.
+const CARRY_WALK_SPEED := 18.0
+
+
+func test_pace() -> void:
+	print("the pace: one carrier's round trip stays where it was measured")
+	check(near(CarriersScript.WALK_SPEED, CARRY_WALK_SPEED, 0.001),
+		"the carrier still walks at %.0f px/s on grass (%.1f)" % [CARRY_WALK_SPEED, CarriersScript.WALK_SPEED])
+	for tiles in [4, 12, 22]:
+		_measure_carry(int(tiles))
+
+
+## A fresh rig, a Farm at (26,20) and a Storehouse whose route is `tiles` long,
+## one farmer; 5 minutes at 60 Hz. Checks the route, the drops, the gap between
+## them, that a round trip walks the ground of two ways, and that the walking
+## half is that ground at the pinned speed; where the trip is longer than the
+## farm's fill, that the gap is that walk plus the load and the drop.
+func _measure_carry(tiles: int) -> void:
+	var r := rig()
+	put(r, "storehouse", Vector2i(26 - tiles - 2, 20))
+	put(r, "farm", Vector2i(26, 20))
+	staff(r, "farmer", 1)
+	if r.carriers.carriers.size() != 1:
+		check(false, "(fixture) %d tiles: one carrier (got %d)" % [tiles, r.carriers.carriers.size()])
+		free_rig(r)
+		return
+	var c: Dictionary = r.carriers.carriers[0]
+	check(c.path.size() == tiles, "%d tiles: a %d-tile route (got %d)" % [tiles, tiles, c.path.size()])
+	var step := 1.0 / 60.0
+	var t := 0.0
+	var was_food := food(r)
+	var outside := 0.0
+	var snaps: Array = []   # {t, walked, outside} at every delivery
+	while t < 300.0:
+		var out_before: bool = r.carriers.is_outside(c)
+		r.economy.tick(step)
+		r.carriers.step(c, step)
+		t += step
+		if out_before:
+			outside += step
+		if food(r) > was_food + 0.00001:
+			was_food = food(r)
+			snaps.append({"t": t, "walked": float(c.walked), "outside": outside})
+	var want: Dictionary = CARRY_PACE[tiles]
+	check(snaps.size() == int(want.drops), "%d tiles: %d drops in 5 minutes (%d)" % [tiles, int(want.drops), snaps.size()])
+	var gap_sum := 0.0
+	var walked_ok := true
+	var walked_last := -1.0
+	var walk_time_ok := true
+	var walk_time_last := 0.0
+	for i in range(1, snaps.size()):
+		var w: float = float(snaps[i].walked) - float(snaps[i - 1].walked)
+		var o: float = float(snaps[i].outside) - float(snaps[i - 1].outside)
+		gap_sum += float(snaps[i].t) - float(snaps[i - 1].t)
+		# float32 positions: a way is 16 px to within ~1e-4 over a 5-minute walk
+		walked_ok = walked_ok and near(w, 2.0 * float(tiles - 1) * 16.0, 0.05)
+		if walked_last < 0.0 or absf(w - 2.0 * float(tiles - 1) * 16.0) > absf(walked_last - 2.0 * float(tiles - 1) * 16.0):
+			walked_last = w   # the trip that is furthest off, for the message
+		# A tick's remainder can be lost at each arrival of the trip (the way out, the way back).
+		walk_time_ok = walk_time_ok and absf(o - w / CARRY_WALK_SPEED) <= 2.0 / 60.0 + 0.01
+		if absf(o - w / CARRY_WALK_SPEED) > absf(walk_time_last):
+			walk_time_last = o - w / CARRY_WALK_SPEED
+	var mean := gap_sum / maxf(1.0, float(snaps.size() - 1))
+	var base: float = float(want.gap)
+	print("  %d tiles: a drop every %.2f s, %d in 5 minutes" % [tiles, mean, snaps.size()])
+	check(absf(mean - base) <= base * CARRY_PACE_TOLERANCE,
+		"%d tiles: a drop every %.1f s, as measured, within %d%% (%.2f s)" % [tiles, base, int(CARRY_PACE_TOLERANCE * 100.0), mean])
+	check(walked_ok, "%d tiles: a round trip walks two ways of %d tiles (%.0f px, got %.1f)" % [tiles, tiles - 1, 2.0 * float(tiles - 1) * 16.0, walked_last])
+	check(walk_time_ok, "%d tiles: the walking half is that ground at %.0f px/s (%.1f px, off by %.3f s)" % [tiles, CARRY_WALK_SPEED, walked_last, walk_time_last])
+	var trip_s := 2.0 * float(tiles - 1) * 16.0 / CARRY_WALK_SPEED
+	var ready := trip_s + CarriersScript.LOAD_SECONDS + CarriersScript.DROP_SECONDS
+	if ready > base:   # the trip, not the farm's fill, sets the gap
+		check(absf(mean - ready) <= 0.1,
+			"%d tiles: the gap is the walk %.2f s plus the load %.1f s and the drop %.1f s (%.2f s)" % [tiles, trip_s, CarriersScript.LOAD_SECONDS, CarriersScript.DROP_SECONDS, mean])
+	free_rig(r)
