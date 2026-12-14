@@ -8717,3 +8717,36 @@ Live check (14:10, the app's built-in browser, 1024 x 768, the served `/play`): 
 with no error in the console, `phone_canvas ... canvas=(256, 256)` (Normal = today's web game), the
 start screen shows, and Esc-menu Settings shows **Window [Normal]** with the page inside the 256
 canvas. Full screen was not clicked (it would take over the screen); Jamie tries it.
+
+## Carriers' pace pinned (2026-12-14, Hermes night shift)
+
+Goal: the job CHECKPOINT named next after the builders — a carrier's round trip had no
+absolute check. Every pace check in `tests/test_carriers.gd` was comparative (near beats
+far, a road beats grass) or compared a walk against `CarriersScript.WALK_SPEED` itself,
+so halving the walk, lengthening the load or rerouting the carrier passed them all.
+
+- `tests/probe_carry_pace.gd` (new, read-only) measured the shape first, at 60 Hz ticks as
+  `town.tick` does: a Farm at (26,20), one farmer, a load of 5, plenty of stock, and the
+  Storehouse's route 4 / 12 / 22 tiles long. A drop every 10.00 s (29 in 5 minutes: the
+  farm's fill sets the pace at 4 tiles), 22.10 s (13 drops), 39.90 s (7 drops). A round
+  trip is 2 x (tiles - 1) x 16 px of ground, and where the trip outlasts the fill the gap
+  is exactly that walk at 18 px/s + LOAD 1.5 s + DROP 1.0 s.
+- `test_pace` / `_measure_carry` (same suite, same rig as the rest of it) pin: `WALK_SPEED`
+  18; the drops in 5 minutes and the mean gap per distance, within 3% (deterministic: a
+  manual clock, no frames — three clean runs printed 10.00 / 22.10 / 39.90 s); a round
+  trip walks two ways of 16 px a tile (0.05 px: float32 positions); the walking half is
+  that ground at 18 px/s (2 ticks + 0.01 s); and where the trip outlasts the fill, the gap
+  is the walk plus the load and the drop (0.1 s, the per-arrival remainders at 60 Hz).
+  `test_carriers` 135 -> 151 checks. Game unchanged, no save change.
+- Teeth by mutation, both reverted before the commit: `WALK_SPEED` 18 -> 9 fails 10 checks
+  (the speed pin and every drop / gap / walking-half check, while the old road checks stay
+  green — that is the gap this part closes); `LOAD_SECONDS` 1.5 -> 3.0 fails the gap on 12
+  and 22 tiles (the 4-tile case is fill-limited and honestly does not move). The first red
+  the new part ever showed was its own message being wrong: 352.0 px reported as short of
+  352 because of a 0.01 px tolerance against float32 drift; the band is 0.05 px now.
+
+Verified: `test_carriers` alone 151 passed, 0 failed, rc 0, no `SCRIPT ERROR`, five times
+(two of them under a mutation); the full gate after the commit: **102 suites, 8,277
+passed, 0 failed** (`ck-qa/logs/night-1214-0312b`). Not verified: a real window (headless
+by design) and the web build. The 3% band is this PC's numbers; a deliberate pacing change
+updates `CARRY_PACE` there.

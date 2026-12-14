@@ -2,6 +2,20 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Night shift (2026-12-14 03:00-03:35, Hermes; PROGRESS "Carriers' pace pinned")
+
+- Gate before and after tonight's one change, same tree: **102 suites, 8,261 passed, 0 failed**
+  (`night-1214-0300`) then **102 suites, 8,277 passed, 0 failed** (`night-1214-0312b`), no
+  `SCRIPT ERROR`, rc 0. `test_carriers` 135 -> 151 is the only line that moved.
+- Changed (test-only, `2e892d5`): a carrier's round trip had no absolute check, so it is
+  pinned now — drops in 5 minutes and the gap between them at a 4 / 12 / 22-tile route
+  (29 / 13 / 7, 10.0 / 22.1 / 39.9 s, within 3%), a round trip's walk, the walking half at
+  18 px/s, and the gap = walk + load + drop where the trip outlasts the farm's fill. Probe:
+  `tests/probe_carry_pace.gd`. Teeth by mutation (`WALK_SPEED` 9, `LOAD_SECONDS` 3.0).
+  No game file changed; no save change; nothing pushed, nothing deployed.
+- Next for a night shift: the wall-clock check below (item 1). Everything else on the list
+  waits on Jamie.
+
 ## Where things stand (2026-12-13 14:10, end of Jamie's 13:08-14:53 away window)
 
 - `main` = origin = `b31b065`, gate **102 suites, 8,261 passed, 0 failed** (on `e6b7b59`; later
@@ -340,38 +354,43 @@ one on meadow and ashfall, so they stay red; whether they should go to the leftm
 "later" buildings (House, Manor) never fit ("Outside influence", one cell 0.5 tiles out),
 on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run here).
 
-## Next, in order
+## Next, in order (updated 2026-12-14 by the night shift)
 
-0. **The pacing pass**: the caves now get harder left to right (above). Open: should the
-   sims (`map_sim`, `balance_sim --village`, `impress_sim`) send the first army to the
-   leftmost cave? Then retune with them as the measure. Ease in early, overwhelm late.
-   `tools/make_maps.py` is the old 48 x 40 writer for 20 maps: running it would overwrite
-   the 48 x 64 maps (the JSON in `data/maps/` is the source now).
-1. ~~Stage 5 of the settlements plan~~ — **done 2026-12-13** (top section). Next: stage 6
-   (tuning + an ashfall pacing hook). `docs/SETTLEMENTS_PLAN.md` has the table and the rules.
-2. **Full screen** (`docs/FULLSCREEN_PLAN.md`, 4 stages; the map editor is done, all 6 stages).
-   Stage 1 (the canvas follows a size) is next; the switch only appears in stage 4.
-3. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or economy).
-   Stage 4 made the walls matter; the supply chain is still only decorative. Decide with Jamie
-   whether supply should also feed the clan (more party, faster builds) or stay decorative.
-4. **The two open ALIVE questions** (above): the wolf's look is `WOLF_LOOK` in
-   `tools/make_sprites.py`, then a re-run and `sprite_hashes.json`; pinning a camp per map
-   would be a small feature (a `camp_at` in `data/maps/<map>.json` that `camps.place_all`
-   tries first), and the suites' camp spots would move with it.
-5. `test_army_group_route`'s "manning the wall takes N ms (under 60)" is a **wall-clock check
+A night shift can take these without asking Jamie:
+
+1. `test_army_group_route`'s "manning the wall takes N ms (under 60)" is a **wall-clock check
    near its limit**: alone it takes 50-60 ms on the cloud box (stage 6 and stage 7 trees
    alike) and up to 76 ms inside a full gate. Make it robust (e.g. the best of three
-   orders), never looser.
-6. ~~`test_sfx`'s "even with every voice busy" flake~~ — **done 2026-12-12** (`200eb07`): the voices
-   were filled with real ~1.3 s streams and counted a frame later, so one long frame ended them
-   (probe: 0/16 after a 2 s stall). It now counts in the same frame as the fill, as two checks.
-5. ~~The builder's pace was unread~~ — **done 2026-12-13** (`b3130f3`): `tests/test_builders.gd`
-   Part 13 pins one builder's pace (House 50.6 s, Market 130.1 s, Monument 452.5 s in that suite's
-   own rig) with ±15% bands, plus the trip count, "never faster than the work", and "the walking
-   half is the ground covered at 18 px/s". A deliberate pacing change updates `PACE` there; the
-   probe's 33.7 / 91.8 / 297.0 s are its own rig (a Storehouse elsewhere, the site nearer the
-   Keep), not a disagreement. Next small job: the same bound for the **carriers** — a carrier's
-   round trip is the other half of how the town feels, and nothing asserts it either.
+   orders), never looser. It passed 23/0 on both gates on 2026-12-14.
+2. Nobody asserts what happens to a carrier's load when its **producer** is demolished while
+   it walks with the load (read, not run: `replan` rebuilds from `model.get_all_buildings()`,
+   so a gone producer's carrier is dropped and its `_give_back` never runs - the load leaves
+   the economy). The depot side is checked (`test_removal`, "removed mid-walk: gone"). Small
+   job: decide the intended outcome, then check it.
+
+These need Jamie's word or his eyes:
+
+0. **The pacing pass**: the caves get harder left to right. The sims send the first army to
+   the leftmost (easiest) cave (`cdb667f`) and `map_sim`, `balance_sim` (both ways) and
+   `impress_sim` pass at Noticed 48. Next is tuning with them as the measure: ease in early,
+   overwhelm late. `tools/make_maps.py` is the old 48 x 40 writer for 20 maps: running it
+   would overwrite the 48 x 64 maps (the JSON in `data/maps/` is the source now).
+1. **Settlements stage 6** (tuning + an ashfall pacing hook; `docs/SETTLEMENTS_PLAN.md` has
+   the table and the rules). Stage 5 is done and live.
+2. The camp's farm/woodcutter/quarry are still **scenery** (a camp has no villagers or
+   economy). Decide whether supply should feed the clan (more party, faster builds) or stay
+   decorative.
+3. **The two open ALIVE questions**: the wolf's look is `WOLF_LOOK` in `tools/make_sprites.py`
+   (then a re-run and `sprite_hashes.json`); pinning a camp per map would be a small feature
+   (a `camp_at` in `data/maps/<map>.json` that `camps.place_all` tries first), and the suites'
+   camp spots would move with it.
+4. A real full screen, a hand resize and the web build in a browser (Jamie plays it; never
+   seen here). Question 5 (install Playwright, ~150 MB) is still his call for web frame time.
+
+Done and off the list (history in PROGRESS): the builder's pace (2026-12-13, `b3130f3`), the
+carrier's pace (2026-12-14, `2e892d5`), the `test_sfx` busy-voice flake (2026-12-12, `200eb07`,
+counted in the same frame as the fill), the full screen plan (stages 1-4, `e6b7b59`) and the
+map editor (stages 1-6, `87fab4d`).
 
 ## Standing rules (unchanged)
 
