@@ -9149,3 +9149,84 @@ Jamie: sites should build up "in chunks", like Black & White, where each bit of 
 - **Gate** on `9e885e1`: **103 suites, 8,328 passed, 0 failed**, every rc 0, SCRIPT_ERROR 0 (`ck-qa/logs/build-chunks`). Main `64ec653`: 102 / 8,261; the difference is the new suite.
 - **Screenshots** (real window, `tests/site_chunks_shot.gd`, before = the same script on `64ec653`): `screenshots/chunks_house_before_after.png`, `chunks_monument_before_after.png`, `chunks_overview_before_after.png`.
 - **Not verified:** the web build and a real phone (the block cutting uses `Texture2D.get_image()`, as `terrain_view.gd` already does on the live web build); hand play with real builders (the drop and tok were seen in tests, not watched live); frame time with many sites. Not merged, not pushed.
+
+## Wolf orders: clicks on the map as well as the Den panel (2026-12-14, Claude, branch `claude/awesome-cartwright-67de49`)
+Jamie: "the wolf should be controlled through a mix of the display menu and also clicks to
+gather and attack and other things." Until now the Den panel's job (Free / Gather / Help build /
+Hunt) was the only way to steer it. His answers to the design questions (2026-12-14):
+- **Select**: tap / left-click the wolf itself, plus a **Command** button in the Den panel.
+- **Gather order**: keep hauling from that tree or rock until the tree is gone or the stock is full.
+- **Move order**: guard the spot a while (about 30 s), then back to the job.
+- **Range**: orders go anywhere on the map, AND free will now roams "about 10 units from the
+  influence ring" instead of staying by the Den (read as tiles).
+
+What changed (`scripts/wolf.gd` "Direct orders" and "The roam area"; numbers in `data/wolf.json`):
+- **Select**: a left click / finger tap on the wolf (`wolf.is_at`, the same body box as
+  `army.unit_at`) selects it: the select ring under it, any army flag let go, the status line
+  "Wolf: right click a target or the ground" (phone: "Wolf: hold a tree, rock, foe, site or
+  ground"). A click on the ground or a building, picking a flag, Esc or the deck's Cancel
+  (`main.drop_one`) lets it go. It is still never a soldier: `army.selected_units()` stays empty,
+  boxes and `select_kind` skip it. Not saved.
+- **Order** (`grid_view._secondary`: right click, or the long press of `touch_input.gd`, with the
+  wolf selected and no soldiers; `wolf.order_at`):
+  - a **rock** or a **grown tree** (or its crown, the tile above) -> `gather`: load after load from
+    that very source (a short `orders.pause_seconds` 2 s breather at the store), until the tree is
+    felled or the stock of that resource is full. Refused with "The store is full of Stone".
+  - an **enemy unit** -> `attack` it anywhere; a **camp's guard** -> attack it and hunt that camp
+    while the order runs (`quarry()`: `may_hit` and `hunts_camp` read it, so the camp turns
+    hostile as on Hunt); a **camp building** -> `wreck` it.
+  - a **building site** -> `build`: fetch what it lacks from the store and build until it stands
+    (it waits by when the stock has nothing for it).
+  - **open ground** (or one of the town's buildings: the tile beside it) -> `move`: walk there,
+    then guard the spot `orders.guard_seconds` 30 s, biting foes within `aggro` tiles of it.
+    Water / unwalkable -> "The wolf cannot go there".
+  - An attack order below `hunt.retreat_hp` ends and the wolf heals at the Den first.
+  - **Done** -> back to its Den job. A job picked in the panel (the newest command wins), the
+    panel's new **Back to job** button (greyed out with no order), its death or the Den's loss
+    end an order at once. The panel's last line reads "Order: Gathering Stone" etc.; the job
+    button stays marked. An attacked foe gets the target ring while the wolf is selected.
+- **Free will's area**: it roams (`roam_step` 10 tiles a hop) and fights on the town's land and
+  up to `roam_beyond_land` **10 tiles past the influence ring** (`territory.sources()`), never on
+  a cave's or a camp's land (`army.leash`, `territory.is_foreign`). Before: roam within 5 tiles of
+  the Den, fight within `leash` 18 tiles of it. With no ring (no Keep) the old 5-tile square holds.
+  Away from the area (after an order) with nothing to do, it walks back into it.
+- **Save version 20**: the "wolf" key adds `order` (a build order keeps its site's tile, since
+  site ids do not survive a load). A version 19 save loads with no order. The version pins
+  moved 19 -> 20 in `test_armies`, `test_army_pull`, `test_construction`, `test_day_night`,
+  `test_save_v16`, `test_save_v6`, `test_save_v7`, `test_save_v8`, `test_wolf_unit`.
+
+Tests (written first; on the old code the new suite stopped at its first two checks, the API missing):
+- New `tests/test_wolf_orders.gd`, **106 checks**, real clicks through `main` on Glacier Teeth:
+  select (and what lets it go, flag in both directions, no order without selection); gather a rock
+  (two loads from that rock only, no free-will Wood, ends when Stone fills, refused when full);
+  attack a foe 20 tiles off that free will leaves alone, then back to Gather; a camp's guard (may
+  bite it only while ordered) and a camp building (bitten); move + guard 30 s + a foe bitten + back;
+  a job / its death end the order; the Den panel's Command and Back to job; save and load mid-gather
+  and mid-guard (time left kept), a save without "order"; the roam area (never left in 400 s,
+  further than the old 5 tiles, its edge 10 tiles past the ring, no cave or camp leash in it, walks
+  back in from outside); help build a site to the end; a tree until it is felled; **iPhone 13
+  portrait with real fingers**: a tap selects, a long press on ground moves, on a rock gathers,
+  Cancel lets it go.
+- `test_wolf_unit` `_test_roam` follows the new rule (in the area; walks back in from outside).
+  Found on the way: its old bound "never more than 5 tiles from the Den" was never checked: the
+  lambda wrote `worst` into a copy (a GDScript lambda captures a float by value), so the check saw
+  0. The new suite keeps such values in an array.
+- `test_window_ui` drives the Den panel with a stand-in wolf that has no `order`: the panel now
+  reads it with `get()` (33 SCRIPT ERRORs on the first gate run, 0 after).
+
+Verified:
+- `wolf_sim` (30 min, real rules), every run PASS: Meadow default 72 raiders, 68 killed by the
+  wolf (main `d05bad9`: 66), 270 Wood + 160 Stone, nothing lost; Glacier Teeth and Ashfall Caldera
+  default 5/0 each; `--job=gather` Frost Warden 11.9 min after it came, `--job=build` 11.5 (both
+  exactly as main). **`--job=hunt` reaches the Night Pelt at 9.0 min (main: 13.0)**, 38 kills
+  (main 35): with no camp left, a Hunt wolf's free will now fights anywhere on its land + 10, not
+  within 18 tiles of the Den, so it meets more raiders. A balance change for Jamie to judge.
+- Screenshots (real window, `tests/wolf_order_shot.gd`, Green Meadow): `screenshots/wolf_orders_selected.png`
+  (the ring, the status line), `_gather.png` (the Den panel: Order line, Back to job live),
+  `_attack.png` (the target ring under the raider), `_phone_selected.png` and `_phone_panel.png`
+  (iPhone 13 portrait 256 x 497: the line fits, the panel off the deck), each with a 3x copy.
+- **Gate** on `5da911b` (rebased on main `d05bad9`, imported twice, each suite with its own
+  APPDATA): **105 suites, 8,516 passed, 0 failed**, every rc 0, SCRIPT_ERROR 0.
+
+Not verified: the web build and a real phone (the long press is the same `touch_input.gd` path
+soldiers use, tested with real touch events headless); hand play. Not merged, not pushed.
