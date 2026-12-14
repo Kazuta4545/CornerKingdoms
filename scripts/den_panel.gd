@@ -118,7 +118,7 @@ func build(top: float, p_sfx: Node = null) -> void:
 ## Full screen stage 2: centred on the canvas's real width, its own size
 ## unchanged, under the stock bar. 256 x 256 gives x 24, today's place.
 func place(canvas: Vector2i) -> void:
-	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
+	UiAnim.move_to(self, Vector2(roundf((canvas.x - WIDTH) / 2.0), _top))
 
 
 ## The button of job `j` (null for no such job).
@@ -129,7 +129,7 @@ func job_button(j: String) -> Button:
 func open(p_wolf: RefCounted, p_den: int) -> void:
 	wolf = p_wolf
 	den = p_den
-	visible = true
+	UiAnim.open_panel(self)   # D3: fades (and slides 4 px) in; a click still lands
 	move_to_front()   # above the quest overlay in the top-left corner
 	refresh()
 
@@ -179,7 +179,8 @@ func lean_text() -> String:
 	return lean_label.text
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	UiAnim.step(self, GameSpeed.real_delta(delta))   # the open fade keeps real seconds
 	if visible:
 		if wolf == null or wolf.den_id() == 0 or wolf.den_id() != den:
 			close()   # the Den is gone

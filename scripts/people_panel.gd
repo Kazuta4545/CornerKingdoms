@@ -195,7 +195,7 @@ func build(p_main: Node, top: float) -> void:
 ## Full screen stage 2: centred on the canvas's real width, its own size
 ## unchanged, under the stock bar. 256 x 256 gives x 22, today's place.
 func place(canvas: Vector2i) -> void:
-	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
+	UiAnim.move_to(self, Vector2(roundf((canvas.x - WIDTH) / 2.0), _top))
 
 
 func _jobs() -> Jobs:
@@ -424,7 +424,7 @@ func _on_latch(on: bool) -> void:
 
 
 func open() -> void:
-	visible = true
+	UiAnim.open_panel(self)   # D3: fades (and slides 4 px) in; a click still lands
 	refresh()
 	_hint_check()
 
@@ -456,6 +456,7 @@ func is_open() -> bool:
 
 
 func _process(delta: float) -> void:
+	UiAnim.step(self, GameSpeed.real_delta(delta))   # the open fade keeps real seconds
 	if not visible:
 		return
 	delta = GameSpeed.real_delta(delta)   # flashing / press-and-hold keep real seconds

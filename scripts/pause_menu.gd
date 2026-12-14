@@ -380,7 +380,7 @@ func is_open() -> bool:
 func open() -> void:
 	if visible:
 		return
-	visible = true
+	UiAnim.open_panel(self, false)   # D3: the whole menu fades in (no slide: it is anchored)
 	get_tree().paused = true
 	set_message("")
 	show_main()
@@ -403,6 +403,13 @@ func toggle() -> void:
 		close()
 	else:
 		open()
+
+
+## The open fade (D3). The menu keeps running while the game is paused, and the
+## fade keeps real seconds whatever the game speed.
+func _process(delta: float) -> void:
+	if UiAnim.animating(self):
+		UiAnim.step(self, GameSpeed.real_delta(delta))
 
 
 func show_main() -> void:

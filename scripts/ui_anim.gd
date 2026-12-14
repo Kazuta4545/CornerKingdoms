@@ -27,7 +27,8 @@ extends RefCounted
 
 const PRESS_PX := 2        ## how far a button dips while it is held
 const OPEN_SECONDS := 0.12 ## a panel's fade / slide
-const SLIDE_PX := 4.0      ## a panel rises this far while it fades in
+const SLIDE_PX := 4.0      ## a panel slides this far in (on x: a panel that
+                           ## fits the window top to bottom has no room below)
 const POP_SECONDS := 0.3   ## a number's scale and flash
 const POP_SCALE := 1.2
 const TIP_SECONDS := 0.1   ## a tooltip's fade
@@ -62,7 +63,7 @@ static func press(b: Control) -> void:
 static func release(b: Control) -> void:
 	if b == null or not b.has_meta("ui_press"):
 		return
-	b.erase_meta("ui_press")
+	b.remove_meta("ui_press")
 	b.position.y -= PRESS_PX
 
 
@@ -82,20 +83,25 @@ static func move_to(c: Control, pos: Vector2) -> void:
 
 
 ## A panel opening: visible at once (so a click during the fade still lands),
-## alpha 0 -> 1 and 4 px up into place. Instant under Reduce motion.
-static func open_panel(c: Control) -> void:
+## alpha 0 -> 1 and SLIDE_PX in from the right (horizontal, so it cannot push a
+## panel that already uses the whole height past the toolbar; no slide: `slide`
+## false, for a menu anchored to the whole window). Instant under Reduce motion.
+static func open_panel(c: Control, slide := true) -> void:
 	c.visible = true
 	var rest: Vector2 = c.get_meta("ui_rest", c.position)
 	if not Look.motion():
 		c.modulate.a = 1.0
-		c.erase_meta("ui_fade")
-		c.erase_meta("ui_slide")
+		c.remove_meta("ui_fade")
+		c.remove_meta("ui_slide")
 		c.position = rest
 		return
 	c.modulate.a = 0.0
 	c.set_meta("ui_fade", {"t": 0.0, "dur": OPEN_SECONDS})
+	if not slide:
+		c.remove_meta("ui_slide")
+		return
 	c.set_meta("ui_slide", {"t": 0.0, "dur": OPEN_SECONDS})
-	c.position = rest + Vector2(0, SLIDE_PX)
+	c.position = rest + Vector2(SLIDE_PX, 0)
 
 
 ## A tooltip (the toolbar's info box, the People panel's line) fading in.
@@ -104,7 +110,7 @@ static func fade_in(c: Control) -> void:
 		return
 	if not Look.motion():
 		c.modulate.a = 1.0
-		c.erase_meta("ui_fade")
+		c.remove_meta("ui_fade")
 		return
 	c.modulate.a = 0.0
 	c.set_meta("ui_fade", {"t": 0.0, "dur": TIP_SECONDS})
@@ -135,18 +141,20 @@ static func step(c: Control, dt: float) -> void:
 		c.modulate.a = clampf(float(f.t) / float(f.dur), 0.0, 1.0)
 		if float(f.t) >= float(f.dur):
 			c.modulate.a = 1.0
-			c.erase_meta("ui_fade")
-		c.set_meta("ui_fade", f)
+			c.remove_meta("ui_fade")
+		else:
+			c.set_meta("ui_fade", f)
 	if c.has_meta("ui_slide"):
 		var s: Dictionary = c.get_meta("ui_slide")
 		s.t = minf(float(s.t) + dt, float(s.dur))
 		var rest: Vector2 = c.get_meta("ui_rest", c.position)
 		var off := roundf(SLIDE_PX * (1.0 - float(s.t) / float(s.dur)))
-		c.position = Vector2(rest.x, rest.y + off)
+		c.position = Vector2(rest.x + off, rest.y)
 		if float(s.t) >= float(s.dur):
 			c.position = rest
-			c.erase_meta("ui_slide")
-		c.set_meta("ui_slide", s)
+			c.remove_meta("ui_slide")
+		else:
+			c.set_meta("ui_slide", s)
 	if c.has_meta("ui_pop"):
 		var p: Dictionary = c.get_meta("ui_pop")
 		p.t = minf(float(p.t) + dt, float(p.dur))
@@ -159,8 +167,9 @@ static func step(c: Control, dt: float) -> void:
 			# colour under it since: the label keeps the newest base colour.
 			if c.get_theme_color("font_color") == p.flash:
 				c.add_theme_color_override("font_color", p.base)
-			c.erase_meta("ui_pop")
-		c.set_meta("ui_pop", p)
+			c.remove_meta("ui_pop")
+		else:
+			c.set_meta("ui_pop", p)
 
 
 ## True while `c` still has something to animate (suites and _process use it).

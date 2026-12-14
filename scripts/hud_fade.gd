@@ -11,11 +11,15 @@ class_name HudFade
 const FADED := 0.5          ## opacity of a panel that is not hovered / touched
 const FADE_SECONDS := 0.15  ## ease time for the 50% <-> full change
 const TOUCH_HOLD := 3.0     ## seconds a touched panel stays full after the lift
+## D3: a control that comes back (the quest panel after Research closed, the
+## hint banner, the toast) fades up from nothing over this long. Reduce motion
+## shows it at once.
+const APPEAR_SECONDS := 0.12
 
 ## Tests set a point here to act as the mouse; Vector2.INF uses the real mouse.
 var test_mouse: Vector2 = Vector2.INF
 
-var _items: Array = []      ## [{ "c": Control, "held": bool, "hold": float }]
+var _items: Array = []      ## [{ "c": Control, "held": bool, "hold": float, "cur": float, "appear": float, "was": bool }]
 
 
 ## Start fading `c`: it drops to FADED now and lifts to full while hovered.
@@ -23,7 +27,8 @@ func add(c: Control) -> void:
 	if c == null or not _item(c).is_empty():
 		return
 	c.modulate.a = FADED
-	_items.append({"c": c, "held": false, "hold": 0.0})
+	_items.append({"c": c, "held": false, "hold": 0.0, "cur": FADED, "appear": 1.0,
+		"was": c.is_visible_in_tree()})
 
 
 func remove(c: Control) -> void:
@@ -44,17 +49,27 @@ func want(c: Control) -> float:
 
 
 ## Advance the hold timers and ease every control toward its wanted opacity.
+## A control that has just become visible fades up from nothing (D3, `appear`),
+## then the hover fade carries on from there; the two multiply.
 func tick(delta: float) -> void:
 	var rate := (1.0 - FADED) / maxf(FADE_SECONDS, 0.0001)
+	var appear_rate := 1.0 / maxf(APPEAR_SECONDS, 0.0001)
 	for it in _items:
 		var c: Control = it.c
 		if it.hold > 0.0:
 			it.hold = maxf(it.hold - delta, 0.0)
 		if not c.is_visible_in_tree():
+			it.was = false
 			continue
+		if not it.was:
+			it.was = true
+			it.cur = 0.0
+			it.appear = 0.0 if Look.motion() else 1.0
 		var target := 1.0 if (it.held or it.hold > 0.0 or _over(c)) else FADED
-		if absf(c.modulate.a - target) > 0.0005:
-			c.modulate.a = move_toward(c.modulate.a, target, rate * delta)
+		if absf(float(it.cur) - target) > 0.0005:
+			it.cur = move_toward(float(it.cur), target, rate * delta)
+		it.appear = move_toward(float(it.appear), 1.0, appear_rate * delta)
+		c.modulate.a = float(it.cur) * float(it.appear)
 
 
 ## A finger goes down at `pos`: every control there is full while it stays down.
