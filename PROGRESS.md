@@ -9123,7 +9123,7 @@ counter in a 40-minute `pacing_bot -- --map=glacier_teeth` run, reverted):
   left as it was.
 - Only `glacier_teeth` was timed with the bot; ashfall and meadow were not rerun. No real window, no
   phone, no web build.
-- Not pushed, not merged: waiting for Jamie.
+- Merged to `main` with Jamie's OK (2026-12-14, merge 4be776d). The gate on my branch merged with main as of 05b683c: 103 suites, 8,297 checks, all rc 0, 0 failed, no `SCRIPT ERROR` (`ck-qa/logs/glacierfix/gate2/summary.txt`). Not pushed.
 ## Chunked construction (2026-12-14, Claude local)
 
 Jamie: sites should build up "in chunks", like Black & White, where each bit of resource a villager brings builds it up a little more. Jamie chose: chunks plus extras, 8 x 8 px blocks, Claude builds it by hand, a soft limited tok, and scaffold art for the big buildings now. Branch `build-chunks` (worktree `ck_chunks`), from main `64ec653`.
