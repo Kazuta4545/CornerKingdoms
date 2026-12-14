@@ -191,8 +191,16 @@ func _test_thunk() -> void:
 		check(false, "no float-text drawer to squash on")
 		return
 	check(fx.thunk_left() == 0.0, "no squash before anything is placed")
-	var id: int = main.economy.try_place(main.catalog.get_type("house"), Vector2i(26, 46))
-	check(id != GridModel.NO_BUILDING, "a house goes down for the squash")
+	var e: Economy = main.economy
+	for r in e.resources.ids:
+		e.resources.caps.erase(r)
+		e.resources.stock[r] = 900.0
+	var why_k: String = e.try_place(main.catalog.get_type("keep"), Vector2i(22, 38))
+	check(why_k == "", "a Keep goes down first (%s)" % why_k)
+	fx.tick(0.2)                     # let the Keep's own squash finish
+	check(fx.thunk_left() == 0.0, "the Keep's squash is over")
+	var why: String = e.try_place(main.catalog.get_type("house"), Vector2i(24, 44))
+	check(why == "", "a house goes down for the squash (%s)" % why)
 	check(fx.thunk_left() > 0.0, "placing it starts the squash")
 	fx.tick(0.2)
 	check(fx.thunk_left() == 0.0, "the squash is over within 0.2 s")
