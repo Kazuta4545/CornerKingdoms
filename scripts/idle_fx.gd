@@ -24,6 +24,7 @@ const DATA_PATH := "res://data/idle_fx.json"
 const TILE := 16
 const COL_POLE := Color("2a2130")
 const COL_GOLD := Color("e6bf3e")
+const COL_OUTLINE := Color("1a1420")
 ## The cloth's last column, frame by frame: straight, one pixel up, one down.
 const WAVE := [0, -1, 1]
 
@@ -214,8 +215,11 @@ func _draw_pennants() -> void:
 		var pole: int = int(p.pole)
 		if pole > 0:
 			draw_rect(Rect2(at + Vector2(-1, -pole), Vector2(1, pole + h)), COL_POLE)
-		# The cloth: its last column steps with the wave, a shade darker.
+		# The cloth: its last column steps with the wave, a shade darker. The
+		# column's rest place is inked first, so a lifted column leaves outline
+		# (not the sprite's own cloth showing through behind it).
 		draw_rect(Rect2(at, Vector2(w - 1, h)), col)
+		draw_rect(Rect2(at + Vector2(w - 1, 0), Vector2(1, h)), COL_OUTLINE)
 		draw_rect(Rect2(at + Vector2(w - 1, int(p.dy)), Vector2(1, h)), col.darkened(0.25))
 		# A gold glint at the hoist, like the Keep's own roof flag.
 		draw_rect(Rect2(at + Vector2(1, 1), Vector2(1, 1)), COL_GOLD)
