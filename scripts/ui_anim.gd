@@ -1,11 +1,11 @@
 extends RefCounted
 ## Small, fast animations that answer the player's clicks (the polish pass's D3):
 ##   press / release   a 2 px press-down on a UI button, back up on the release
-##   open_panel        a panel fades in (and slides 4 px) over OPEN_SECONDS
+##   open_panel        a panel fades in over OPEN_SECONDS (no slide: a panel's
+##                     place() is checked by suites, and the fade is enough)
 ##   fade_in           a tooltip fades in over TIP_SECONDS
 ##   pop               a stock number scales 1.2 -> 1 and flashes green / red
 ##   step              advances whatever is running on that control
-##   move_to           where the control rests (the slide's end, one place)
 ## Every one of them does NOTHING but set the final state when Look.motion() is
 ## false (Settings > Graphics > Reduce motion): the UI then appears and moves
 ## exactly as it did before this pass. A colour flash is not motion, so pop()
@@ -27,8 +27,6 @@ extends RefCounted
 
 const PRESS_PX := 2        ## how far a button dips while it is held
 const OPEN_SECONDS := 0.12 ## a panel's fade / slide
-const SLIDE_PX := 4.0      ## a panel slides this far in (on x: a panel that
-                           ## fits the window top to bottom has no room below)
 const POP_SECONDS := 0.3   ## a number's scale and flash
 const POP_SCALE := 1.2
 const TIP_SECONDS := 0.1   ## a tooltip's fade
@@ -74,34 +72,18 @@ static func offset(b: Control) -> float:
 	return float(PRESS_PX)
 
 
-## Where the control rests (the slide's end). `place()` calls this instead of
-## setting position, so a canvas change during a fade cannot tear the slide.
-static func move_to(c: Control, pos: Vector2) -> void:
-	c.set_meta("ui_rest", pos)
-	if not c.has_meta("ui_slide"):
-		c.position = pos
-
-
 ## A panel opening: visible at once (so a click during the fade still lands),
-## alpha 0 -> 1 and SLIDE_PX in from the right (horizontal, so it cannot push a
-## panel that already uses the whole height past the toolbar; no slide: `slide`
-## false, for a menu anchored to the whole window). Instant under Reduce motion.
-static func open_panel(c: Control, slide := true) -> void:
+## alpha 0 -> 1 over OPEN_SECONDS. Nothing moves, so the panel is on its
+## resting rect from the first frame (where place() put it). Instant under
+## Reduce motion.
+static func open_panel(c: Control) -> void:
 	c.visible = true
-	var rest: Vector2 = c.get_meta("ui_rest", c.position)
 	if not Look.motion():
 		c.modulate.a = 1.0
 		c.remove_meta("ui_fade")
-		c.remove_meta("ui_slide")
-		c.position = rest
 		return
 	c.modulate.a = 0.0
 	c.set_meta("ui_fade", {"t": 0.0, "dur": OPEN_SECONDS})
-	if not slide:
-		c.remove_meta("ui_slide")
-		return
-	c.set_meta("ui_slide", {"t": 0.0, "dur": OPEN_SECONDS})
-	c.position = rest + Vector2(SLIDE_PX, 0)
 
 
 ## A tooltip (the toolbar's info box, the People panel's line) fading in.
@@ -144,17 +126,6 @@ static func step(c: Control, dt: float) -> void:
 			c.remove_meta("ui_fade")
 		else:
 			c.set_meta("ui_fade", f)
-	if c.has_meta("ui_slide"):
-		var s: Dictionary = c.get_meta("ui_slide")
-		s.t = minf(float(s.t) + dt, float(s.dur))
-		var rest: Vector2 = c.get_meta("ui_rest", c.position)
-		var off := roundf(SLIDE_PX * (1.0 - float(s.t) / float(s.dur)))
-		c.position = Vector2(rest.x + off, rest.y)
-		if float(s.t) >= float(s.dur):
-			c.position = rest
-			c.remove_meta("ui_slide")
-		else:
-			c.set_meta("ui_slide", s)
 	if c.has_meta("ui_pop"):
 		var p: Dictionary = c.get_meta("ui_pop")
 		p.t = minf(float(p.t) + dt, float(p.dur))
@@ -176,4 +147,4 @@ static func step(c: Control, dt: float) -> void:
 static func animating(c: Control) -> bool:
 	if c == null:
 		return false
-	return c.has_meta("ui_fade") or c.has_meta("ui_slide") or c.has_meta("ui_pop")
+	return c.has_meta("ui_fade") or c.has_meta("ui_pop")

@@ -380,7 +380,7 @@ func is_open() -> bool:
 func open() -> void:
 	if visible:
 		return
-	UiAnim.open_panel(self, false)   # D3: the whole menu fades in (no slide: it is anchored)
+	UiAnim.open_panel(self)   # D3: the whole menu fades in
 	get_tree().paused = true
 	set_message("")
 	show_main()

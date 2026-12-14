@@ -92,7 +92,6 @@ func _test_panel() -> void:
 	var p: Control = main.village.people_panel
 	p.place(Vector2i(256, 256))
 	var rest := p.position
-	UiAnim.move_to(p, rest)
 	p.close()
 	p.open()
 	check(p.visible, "the panel is visible from the first frame (a click can land)")
@@ -248,7 +247,6 @@ func _test_reduce_motion() -> void:
 	var p: Control = main.village.people_panel
 	p.place(Vector2i(256, 256))
 	var prem := p.position
-	UiAnim.move_to(p, prem)
 	p.close()
 	p.open()
 	check(absf(p.modulate.a - 1.0) < 0.001 and p.position == prem,

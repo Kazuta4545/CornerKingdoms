@@ -94,7 +94,7 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 ## Full screen stage 2: centred on the canvas's real width, its own size
 ## unchanged, under the stock bar. 256 x 256 gives x 10, today's place.
 func place(canvas: Vector2i) -> void:
-	UiAnim.move_to(self, Vector2(roundf((canvas.x - WIDTH) / 2.0), _top))
+	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
 ## Tiers that have techs, ascending ([1, 2, 3]).
@@ -205,7 +205,7 @@ func _needs_text(id: String) -> String:
 
 
 func open() -> void:
-	UiAnim.open_panel(self)   # D3: fades (and slides 4 px) in; a click still lands
+	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	if research.current != "":
 		tab = int(research.tech(research.current).get("tier", 1))
 	refresh()
