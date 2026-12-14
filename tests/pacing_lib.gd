@@ -46,8 +46,9 @@ extends RefCounted
 ##     at home instead of sending men one at a time). Nobody is spawned: the army is only what the
 ##     barracks trained.
 ##  9. Defence: from the first raid on, a garrison of a third of the army (4 to 10 soldiers) stands
-##     at the Keep and fights with the game's own auto-defence (defend_radius); it never marches.
-##     The army only comes home when the garrison is down to one soldier and raiders are in the
+##     at the Keep and fights with the game's own auto-defence (defend_radius); it never marches,
+##     and it is never so big that the army left to attack falls short of rule 7's count.
+##     The army only comes home when no soldier at all is left by the Keep and raiders are in the
 ##     town - a player leaving a holding party, and calling the field army back only when it fails.
 ## 10. Camps: the bot never attacks a camp on purpose - the army is for the caves, and a camp's
 ##     guards pay nothing toward the 5th expansion but cost soldiers. A camp that turns hostile is
@@ -554,9 +555,11 @@ func _army() -> void:
 	var army = main.army
 	var raiders: Array = main.raids.raiders()
 	var keep_c := _keep_centre()
-	# Rule 9: the garrison fell and raiders are in the town - then the army comes home.
-	if not raiders.is_empty() and phase != "defend" and _away(keep_c) and _guard.size() <= 1 \
-			and _raiders_near(raiders, keep_c):
+	# Rule 9: nobody is left at the Keep and raiders are in the town - then the army comes home.
+	# (The garrison is refilled from whoever is nearest, so its size alone never shows it fell:
+	# what counts is that no soldier at all stands by the Keep.)
+	if not raiders.is_empty() and phase != "defend" and _away(keep_c) \
+			and _defenders(keep_c) <= 1 and _raiders_near(raiders, keep_c):
 		phase = "defend"
 		_event("the garrison is down: the army comes home")
 		army.order_move(army.soldiers(), _post())
@@ -657,11 +660,21 @@ func _pick_guard() -> void:
 		want = GUARD_SIZE
 	if int(main.raids.faction_state.get("sent", 0)) > 0:
 		want = maxi(want, clampi(_soldiers() / GUARD_SHARE, GUARD_MIN, GUARD_MAX))
+	# Never hold back the men the next cave needs: with the garrison counted the army would sit
+	# at home for ever, too small to attack and too proud to leave (a player takes the garrison
+	# with them). A garrison of GUARD_SIZE always stays.
+	var need := ATTACK_BASE + ATTACK_PER_LAND * _land
+	want = mini(want, maxi(GUARD_SIZE if style == "cautious" else 0, _soldiers() - need))
 	var alive: Dictionary = {}
 	for u in main.army.soldiers():
 		if _guard.has(int(u.uid)):
 			alive[int(u.uid)] = true
-	_guard = alive
+	var kept: Dictionary = {}
+	for uid in alive:
+		if kept.size() >= want:
+			break
+		kept[uid] = true
+	_guard = kept
 	if _guard.size() >= want:
 		return
 	var kc := _keep_centre()
@@ -744,6 +757,15 @@ func _keep_centre() -> Vector2:
 		return Vector2(main.model.bounds.get_center())
 	var k: Dictionary = main.model.get_building(keep_id)
 	return Vector2(k.origin) + Vector2(k.size) / 2.0
+
+
+## Soldiers of the town standing within 14 tiles of the Keep (the garrison, in practice).
+func _defenders(keep_c: Vector2) -> int:
+	var n := 0
+	for u in main.army.soldiers():
+		if Vector2(u.pos / 16.0).distance_to(keep_c) <= 14.0:
+			n += 1
+	return n
 
 
 ## True when a raider stands within 12 tiles of the Keep.
