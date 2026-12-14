@@ -11,15 +11,21 @@
      "tint": [0.98, 0.92, 1.02], "sat": 0.85, "glow": 0.3, "cap": 0.98, "pool": 0.3}
   ],
   "lights": {
-    "keep": {"radius": 30, "down": 8},
+    "keep": {"radius": 30, "down": 8, "fire": true},
     "house": {"radius": 14, "down": 10},
     "manor": {"radius": 18, "down": 10},
-    "watchtower": {"radius": 24, "down": 10},
-    "barracks": {"radius": 16, "down": 10},
-    "archery_range": {"radius": 16, "down": 10}
+    "watchtower": {"radius": 24, "down": 10, "fire": true},
+    "barracks": {"radius": 16, "down": 10, "fire": true},
+    "archery_range": {"radius": 16, "down": 10, "fire": true},
+    "gate": {"radius": 14, "down": 4, "fire": true},
+    "wolf_den": {"radius": 14, "down": 6, "fire": true},
+    "camp_hall": {"radius": 18, "down": 10, "fire": true}
   },
   "windows": {
-    "house": [[5, 21, 3, 4], [23, 21, 3, 4]]
+    "house": [[5, 21, 3, 4], [23, 21, 3, 4]],
+    "manor": [[5, 18, 2, 4], [9, 18, 2, 4], [20, 18, 2, 4], [24, 18, 2, 4]]
   },
+  "camp_fire": {"radius": 18, "x": 16, "y": 30},
+  "glow": {"alpha": 0.28, "color": [1.0, 0.52, 0.18], "flicker": [1.0, 0.84, 0.93], "flicker_hz": 7},
   "max_lights": 64
 }

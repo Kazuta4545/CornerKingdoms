@@ -9230,3 +9230,333 @@ Verified:
 
 Not verified: the web build and a real phone (the long press is the same `touch_input.gd` path
 soldiers use, tested with real touch events headless); hand play. Not merged, not pushed.
+
+## Polish pass, setup and Stage L: cheap 2D light (2026-12-14, Claude, branch `polish`)
+
+Passover `C:\Users\jamie\prompts\ck-passover-2026-12-14-polish.md`. `polish` is the integration
+branch (worktree `ck_polish`, from main `d504c1d`); D1 idle, D2 effects and D3 UI animation run as
+Hermes jobs on `polish-idle` / `polish-vfx` / `polish-ui-anim` (briefs in
+`C:\Users\jamie\prompts\ck-polish\`), cut from `da9300c`.
+
+- **Settings > Graphics** (`e65090e`): a new page off Settings (the Settings page is full at 256 px)
+  with Lights, Shadows, Effects and Reduce motion, saved in `settings.cfg [display]` and copied into
+  the static `Look` (`scripts/look.gd`) that every drawing script reads; `Look.revision` tells cached
+  drawings to redraw. Landed before the jobs branched, so no two of them edit the pause menu.
+  `test_look` 31/0. `tools/run_suites.sh` takes `CK_DIR` so a worktree gates itself;
+  `tests/perf_probe.gd -- --night` measures from the middle of the night.
+- **Glows** (`scripts/lights.gd`): ONE Node2D on day_night's overlay layer (2), under the lit
+  windows, ADD blend, every glow a region of one stepped-disc atlas built at start (one disc per
+  radius in `data/day_night.json`, 4 rings). Strength = the phase's `glow` through `modulate`, so a
+  fade costs no redraw; it redraws at the flicker pace (7 Hz of game time), when a building comes or
+  goes (`buildings_revision`), when the camera moves 24 px, or a Look switch changes. Only lights
+  within 48 px of the view are gathered.
+- **Which lights**: the existing pools' entries plus `fire` and three new ones: Keep, Watchtower,
+  Barracks, Archery Range, Gate, Wolf Den and Camp Hall are fires (they flicker through
+  `glow.flicker`, held at 1 under Reduce motion); House and Manor glow steady. Neutral camps get a
+  `camp_fire` from camps.gd's list (out once won). The Manor now lights its 4 gold panes.
+- **Shadows**: `tex_cache.gd shadow_k` = 1 by day, 0.5 at dusk/dawn, 0 at night (three steps, so
+  the cached town view, tree chunks and camps redraw once per step); a unit's contact shadow keeps
+  40 % at night. Shadows off = none drawn. Day and night off = exactly as before the pass.
+- **Lights off** = no glows, no warm pools, no lit windows; the night tint itself stays (that is
+  Settings > Day and night).
+- **Save**: unchanged (checked: the collected state is identical with the switches on and off).
+- **Tests**: `test_lights` 53/0 (red first: `lights.gd` missing). `test_day_night` 131/0: its
+  "one House: two window panes" now takes the panes inside the House's own rect, because that
+  suite also places a Manor, which has four panes now; a new check counts all six. Also green:
+  `test_ambience` 69, `test_window_ui` 183, `test_trees` 117, `test_save_v2` 42, `test_wolf_unit` 339.
+- **Perf** (real window, GTX 1050 Ti): two runs each, `--night`, against the baseline on `da9300c`:
+  meadow `--levels=1` 1.50 / 1.43 ms, 55 / 52 draw calls (was 1.45 ms, 52); glacier_teeth `--zoom=0`
+  3.57 / 3.28 ms, 190 / 191 draw calls (was 2.98 ms, 271). Draw calls fall by 80 at night because
+  building and tree shadows are not drawn then (each broke a batch). The +0.3-0.6 ms on glacier was
+  measured while three Hermes jobs ran Godot on the same PC (the baseline ran as they started), so it
+  is an upper bound; the final probe on the merged branch decides.
+- **Shots** `C:\Users\jamie\prompts\ck-polish\shots\L\` (`tests/lights_shot.gd`): desk day / dusk /
+  night / night with Lights and Shadows off, iPhone 13 portrait day / night. Looked at: glows warm
+  the Keep, Houses, Manor and towers; windows lit; dusk shadows at half; the phone layout unchanged.
+- **Not verified**: the web build, Firefox, a real phone, a full 10-minute cycle watched in a window.
+
+## Polish D2: action effects (2026-12-14, Hermes)
+
+Polish pass, branch `polish-vfx` (cut from `polish` `da9300c`), one commit per feature.
+
+### What changed
+- **One pooled particle layer**, new `scripts/vfx.gd`: ONE Node2D added by `main.gd` in one
+  block (after the HUD's minimap exists), one `_draw()` over a fixed ring of **120** slots
+  (`MAX_PARTS`): with the pool full the oldest slot is reused. A particle is a plain
+  `draw_rect` of 1-2 px (a debris chunk 3-4 px) of one colour in this one canvas item, so the
+  whole layer batches into a draw call or two. Particles are culled to the camera's world rect
+  (`camera.cam` + `visible_world()`), aged on `GameSpeed.real_delta` and freed when their
+  life runs out; `fade_of()` is the alpha ramp. `Look.effects == false` makes no particle and
+  draws nothing (sounds untouched); the layer costs nothing then.
+- **Arrow trails** (2): a 3 px fading line (three 2 px dots, alpha .55/.32/.16) behind every
+  projectile in `army.projectiles`, drawn by the same `_draw`, culled, off with `Look.effects`.
+- **Hit sparks + death puff** (3): `vfx.gd` listens to `army.struck` / `army.unit_died`: 4
+  light sparks (1-2 px, palette gold3/white) along a melee hit, 2 dust pixels for an arrow
+  hit, 6 dust (`cc9b5a`) or dark-red (`8a2e30`) pixels when a unit dies. `impacts.gd` keeps
+  its sounds, its sprite effects and its timing.
+- **Building destroyed** (4): `model.building_removed` with `destroyed = true` -> 8 chunks
+  2-4 px in the building type's own colour, falling with gravity, under a 8-px dust cloud.
+  A demolish keeps today's dust only.
+- **Harvest puffs** (5): `vfx.gd` runs its own 0.8 s producer clock (read-only:
+  `economy.is_working` + each type's `produces`, up to 6 producers a pass rotating): 2 chips
+  in the resource's palette colour (wood `a5703c`, stone `aeaeb0`, grain/gold `e6bf3e`) at a
+  working farm, quarry or woodcutter. No economy rule changed.
+- **Level-up glow** (6): `army.gd` `_grant_xp` emits one line to `vfx.emit_level(u)`: a ring
+  of 10 pale-gold 1-2 px pixels spreading out around the soldier for 0.45 s.
+- **Raid warning** (7): `minimap.gd` `flash_raid(sides)` blinks a 3 px red band (palette
+  red3, the HUD sits at half opacity) on the box edge of each `raid_side` (0 N, 1 E, 2 S,
+  3 W) for 1.6 s; `vfx.gd` reads the sides off `raids.raid_started`. Off with `Look.effects`.
+- **Cave cleared burst** (8): `caves.cave_cleared` -> 16 gold sparks bursting out of the cave
+  centre (`60-110 px/s`, 0.45-0.75 s).
+- **Screen shake**: `impacts.gd:shake` now returns early when `Look.reduce_motion` is on as
+  well as when `settings.screen_shake` is off. `Look.reduce_motion` does not hide the
+  particles (they are information); it stops the shake.
+- Files: new `scripts/vfx.gd`; `scripts/impacts.gd` (the shake guard); `scripts/minimap.gd`
+  (the raid edge); `scripts/army.gd` (one `var vfx` + the one emit line); `scripts/main.gd`
+  (const, var and the one setup block); `scripts/building_hp.gd`, `scripts/caves.gd`,
+  `scripts/raids.gd` untouched (their existing signals are used). No save key, no data change.
+
+### Tests
+- New `tests/test_vfx.gd` (73 checks): one Node2D, a 120-slot pool; 4 particles fade and
+  return to the pool; 500 emits keep the cap at 120 with the newest kept; the camera cull;
+  arrow trail on/off screen and with Effects off; melee hit 4 sparks / arrow hit 2 dust
+  through `army.struck`; death 6 dust / 6 dark-red through `army.kill`; a destroyed house
+  16 particles (8 chunks 2-4 px + 8 dust); a farm, quarry and woodcutter chip grain, stone
+  and wood and the clock waits its turn; a rank-up ring of 10 (and none with Effects off);
+  `raids.raid_started` flashes the minimap on the sides the raiders came from and runs out;
+  a cleared cave bursts 16 gold sparks from the cave; `Look.effects = false` makes nothing at
+  all (particles, trail, flash, harvest) while `impacts` stays; the shake follows both
+  `settings.screen_shake` and `Look.reduce_motion`; a save taken with effects flying is
+  byte-identical and has no effects key. Seen failing first: on the old code the suite stops
+  at the first check (`main.vfx` missing -> SCRIPT ERROR, no result, non-zero).
+- Every feature commit kept `test_vfx` green on its own (18, 21, 30, 38, 53, 57, 62, 73).
+- `test_vfx` 73/0, `test_army` 77/0, `test_building_hp` 45/0, `test_caves` 29/0,
+  `test_raids` 42/0 (there is no `test_impacts` or `test_minimap` suite).
+- **Gate** on the branch tip: **107 suites, 8,620 passed, 0 failed**, SCRIPT_ERROR 0.
+
+### Perf (night, real window, this PC)
+- `perf_probe --levels=1 --night` (meadow): before 1.26 ms / 55 draw calls -> after 1.38 ms /
+  52 (+0.12 ms, -3 calls).
+- `perf_probe --levels=1 --map=glacier_teeth --zoom=0 --night`: before 3.07 ms / 272 ->
+  after 3.16 ms / 271 (+0.09 ms, -1 call). Both probes have no fight, so the layer is idle
+  (0 particles) there; the difference is noise-level.
+- `tests/vfx_perf.gd` (new, real window, 20 soldiers v 20 raiders topped up every frame on
+  meadow at night, 0.5x zoom, 240 frames): effects ON 2.47 ms / 104 calls / 41 live particles
+  against OFF 2.23 ms / 101 calls: **+3 draw calls, +0.24 ms** in a 40-unit fight.
+
+### Screenshots (`C:/Users/jamie/prompts/ck-polish/shots/d2/`, 1x and 3x)
+- `d2_fight_day.png` / `d2_fight_night.png` (256 x 256): six Shieldmen/Archers against six
+  Orcs, stepped by hand until arrows are in the air and hits are landing: sparks, a trail
+  behind the arrow, dust from the fallen.
+- `d2_fight_phone_day.png` / `_night.png` (256 x 497, iPhone 13 portrait): the same fight on
+  the portrait canvas with the phone deck.
+- `d2_events_day.png` (256 x 256): harvest chips at a farm, quarry, woodcutter, the debris and
+  dust of a fallen house, and a soldier's gold rank-up ring ("Shieldman reached Soldier!").
+- `d2_cave_day.png` (256 x 256) and `d2_cave_night.png` (256 x 497): a cleared cave's gold
+  burst with the minimap's red raid edge on its top and bottom.
+
+### Not verified
+- The web build / Firefox, a real phone, a long play. The effects were seen in desktop and
+  phone-canvas screenshots only. Not pushed, not merged.
+
+## Polish D1: idle looks (2026-12-14, Hermes)
+
+The town moves a little while nothing happens. Looks only: no rule, timer or saved number reads
+any of it; the save version is unchanged.
+
+- **Villagers fidget** (`scripts/walkers.gd`): a villager waiting at its door (it used to be inside
+  and not drawn at all) now stands there and looks about (1 px either way, half a second at a
+  time) and now and then sits (1 px lower for 3 s); a phase from its own route and slot, so no two
+  move together (`idle_pose`). With Reduce motion a waiting villager is inside and not drawn,
+  exactly as on polish. The drawn villagers are sorted by sprite so the extra ones batch (the
+  probe showed +11 draw calls before the sort, +4 after).
+- **Chimney smoke** (`scripts/idle_fx.gd`, numbers in `data/idle_fx.json`): ONE new node with ONE
+  `_draw()`, added in `main.gd` right after `ambience.setup(...)`; 3 grey puffs a chimney rising
+  8 px over 3 s and fading, 3 px each, plain rects (no texture: one batch), culled to the camera,
+  at most 40 at once, only on Houses and the Manor and never on a site (a site is its own type).
+  The House's ALIVE stage 5 loop already draws smoke (`data/ambience.json` "loops"): while the
+  ambience runs the House is not smoked a second time (the Manor's loop is a pennant, so its plume
+  is idle_fx's always).
+- **Flags and pennants**: the army flags' cloth in `flags_view.gd` has its last column step one
+  pixel up / straight / one pixel down every 0.3 s (3 frames, drawn again only when the frame
+  changes); `idle_fx.gd` waves a small pennant over the Keep's own roof flag (covering the baked
+  flag exactly: x 25..28, y 1..3 of keep.png) and puts a pole + pennant on the Barracks' ridge.
+- **Water glints**: `idle_fx.gd` lists the grid model's water tiles (setup, terrain changes, map
+  growth) and blinks a 1-2 px light pixel on the ones the camera shows, each on its own period,
+  at most 20.
+- **The wolf and the soldiers** (`scripts/army.gd`, unit draw code only): the wolf breathes (1 px
+  up for a third of every 1.5 s) and flicks its tail (a 2 px fur nub one row above the tail for
+  0.3 s every 4.2 s, from its uid); standing soldiers shift their weight 1 px one way then the
+  other every 5 s, each from its uid phase (none while walking, none for still things). Contact
+  shadows now go through `unit_shadow(u)` and follow `Look.shadows`: the wolf already had a pill
+  since stage 7, now every unit's shadow obeys the switch.
+- Reduce motion (Settings > Graphics) stops every one of them: `smoke_now` / `glints_now` /
+  `pennants_now` return [], the wave returns 0, `idle_shift_at` returns zero, the cloth is drawn
+  as on polish. The idle clock freezes with `grid_view.animate = false` and pauses with the tree.
+- `tests/perf_probe.gd`: `--alive` turns trees and the wolf on (`forced = 1`, back to -1 at the
+  end) and, since this pass, the idle looks too (`IdleFxScript.forced = 1`).
+
+Tests (`tests/test_idle_fx.gd`, written first: 0 passed 2 failed at its first run on polish, and
+each feature's checks were seen red before its code landed).
+- 112 checks: the data; off in a -s script; forced on; motion over time; Reduce motion returns
+  nothing; smoke (one House = 3 puffs at the chimney within 8 px, fading; House + Manor 6; a Farm
+  none; no second smoke while the ambience loop smokes the House; off screen none, on screen yes;
+  a site none and the finished House on the same tiles 3; the cap 40 reached exactly); water
+  glints (water tiles only, more than one over time, at most 20, none on the grass band); the wolf
+  (breathes, tail flicks, a 2-row contact shadow at its feet, Look.shadows off = none for wolf and
+  soldier, Reduce motion stops it); soldiers (sway, per-uid phase, sideways 1 px, none while
+  walking, none for a still thing); villagers (3+ poses, a sit, whole pixels, two phases differ);
+  the cloth's wave frames; nothing in a save (Reduce motion changes no saved number, no idle
+  field, the file reads back the same state).
+- Related suites green: `test_walkers`, `test_wolf_unit`, `test_army`, `test_army_flags`,
+  `test_army_flags_orders`, `test_ambience`, `test_look`, `test_builders`.
+
+Perf (real window, night, this PC), before -> after:
+- meadow `--levels=1 --night`: 1.27 ms / 55 draw calls -> 1.31 ms / 52 (idle looks are off in a
+  -s probe without `--alive`: noise).
+- glacier_teeth `--zoom=0 --night`: 3.60 ms / 272 -> 3.58 ms / 276 (and 3.14 / 283 before the
+  villagers were batched: +4 draw calls now).
+- `--levels=1 --night --alive` (trees, the wolf and the idle looks on): 1.76 ms / 53 -> 1.38,
+  1.45, 1.46 ms / 52, 52, 54 (within noise; idle_fx is one CanvasItem, at most +1 draw call).
+
+Screenshots (`tests/d1_idle_shot.gd`, real window) in `C:/Users/jamie/prompts/ck-polish/shots/d1/`:
+`d1i_desktop_day.png`, `d1i_desktop_night.png` (256 x 256), `d1i_iphone_day.png`,
+`d1i_iphone_night.png` (iPhone 13 portrait 256 x 497), each with a `_3x` copy: a meadow town on
+the lake's south shore, smoke above the House chimneys, the pennant on the Keep's roof flag and
+the pole + pennant on the Barracks, glints on the lake, villagers at their doors, a soldier and
+the wolf mid tail-flick.
+
+Gate on this branch: **107 suites, 8,660 passed, 0 failed**, every SCRIPT_ERROR 0.
+
+Not verified: the web build, a real phone, Firefox, a long play. Not pushed, not merged.
+
+## Polish D3: QoL animations (2026-12-14, Hermes/DeepSeek, branch `polish-ui-anim`)
+
+The interface answers the player: seven small, looks-only animations, all off (instant) under
+Settings > Graphics > Reduce motion. No save, `data/` or settings change; every click and tap works
+as before (a panel is visible and mouse-stop from the first frame of its fade).
+
+- **Button press bounce** — `scripts/ui_anim.gd` (new; the one place the UI animations live:
+  `wire/press/release/offset`, `open_panel`, `fade_in`, `pop`, `step`, stepped by hand like
+  economy.tick so a suite is exact). `button_down` dips a button 2 px, `button_up` puts it back
+  (relative, so a Container re-laying it out cannot leave it offset). Wired once per button factory:
+  `toolbar._style_button` (+ its 4 TextureButtons), `pause_menu._style_button`,
+  `people_panel.small_button`, `research_panel._small_button`, `den_panel._button`,
+  `hud._army_button`. The phone deck's own buttons (`phone_deck.gd`, off-limits) are not wired.
+- **Panels fade in** (0.12 s, real seconds) — People, Research, the Den panel, the pause menu
+  (fade only: a 4 px slide moved the panel off its rect for the fade and broke the "centred" and
+  16 x 16 hover-corner checks, so it was dropped; the brief allows fade and/or slide). `hud_fade.gd`
+  gained an `appear` factor: the quest panel coming back, the hint banner and the toast fade up
+  from 0, multiplied with the hover fade.
+- **Stock numbers pop** — `stock_bar.refresh()`: `|d| >= 3` and (`|d| >= 20` or `>= 10%` of what was
+  there) -> scale 1.2 -> 1 and a green (`b0c85a`) / red (`d9714a`) flash over 0.3 s. `stock_bar.text`
+  is unchanged.
+- **"+5 Wood" float text at the building** — `scripts/world_fx.gd` (new), ONE Node2D per city view
+  (`main._bind_world_fx`), drawing every float with `draw_string` in one `_draw()`: a producer's
+  buffer drops when its carrier takes a load (economy.take_load) -> "+5 Wood" rises 12 px over 0.9 s
+  at that building, `MAX_TEXT = 8` alive (oldest dropped); nothing drawn when idle.
+- **Placement feedback** — the ghost's valid / invalid fill breathes at 1.6 Hz with the redraw clock
+  grid_view already runs (only the hover-highlight block of `grid_view._draw` changed; outline stays
+  solid; off under Reduce motion and `animate = false`). The "thunk": `world_fx.thunk(id)` from
+  `main._on_building_placed` draws the new building's bottom `h - 2` rows only, rising back over
+  0.15 s, whole pixels, no scaling.
+- **Camera ease** — `camera_rig.gd`: `ease_to / jump_target / easing / ease_tick`, EASE_SECONDS 0.25
+  smoothstep, `cam` whole-pixel `Vector2i` every frame, lands exactly on the target; `set_cam`, a
+  drag or key/edge scroll cancels it; frozen while paused; `jump_to()` itself stays instant. Used by
+  "go to army" (`main.jump_to_flag`) and the minimap click (`minimap.gd`; the drag stays instant).
+- **Tooltips fade in** — the toolbar's hover info box (`toolbar._show_lines`), 0.1 s.
+- **Tests** — new `tests/test_ui_anim.gd` (50 checks: press/release offsets, tooltip + panel + menu
+  fades with a click during the fade, the pop rule and that `stock_bar.text` matches
+  `economy.stock_text()`, the camera ease landing on the exact whole-pixel target and a minimap
+  click easing, the float-text cap, the squash, and every case under `Look.reduce_motion = true`).
+  Red first (no ui_anim.gd -> parse error, then each feature red until built). Fixture moves, same
+  assertions: `cam.ease_tick(1.0)` before the camera checks after a click in `test_camera.gd` (2),
+  `test_army_flags.gd` (1) and `test_big_map.gd` (3).
+- **Gate** — 107 suites, **8,597 passed, 0 failed**, SCRIPT_ERROR 0 everywhere. Named suites green:
+  test_menu 76, test_settings 48, test_look 31, test_hud_fade 24, test_camera 44, test_camera_zoom 41,
+  all test_phone_* (18/342/309/5/165/32/43/121/16/66), test_people_panel 66, test_research 56,
+  test_review 46, test_ui_info 50, test_ui_anim 50.
+- **Perf** (real window, night): meadow `--levels=1` 1.38 -> 1.34 ms, 55 -> 55 draw calls;
+  glacier_teeth `--zoom=0` 3.83 -> 2.86 ms, 272 -> 270 draw calls.
+- **Shots** — `tests/d3_shot.gd` -> `ck-polish/shots/d3/d3_{desktop,phone}_{day,night}_{ui,panel,thunk,tooltip}.png`
+  (+ `ghost_dim`, + 3x copies); each looked at: the green / dim ghost tint, "+5 Wood" at the
+  Woodcutter, the popped green wood number, the People panel ~40 % faded in, the 2 px squash, the
+  tooltip half faded in with its button pressed, day and night, desktop and iPhone 13 portrait.
+
+Not verified: the web build (Firefox), a real phone, hand play, and the "+5 Wood" scan driven by a
+real carrier run into a picture (covered via `spawn()` in the suite and the shots). Not pushed, not
+merged. Open for Jamie: whether to wire the phone deck's buttons (phone_deck.gd) for the bounce.
+
+
+## Polish D4b: QoL changes (2026-12-14, Hermes/DeepSeek, branch `polish-qol`)
+
+Jamie's five picks (raid news priority, minimap raid frame, low-Food amber, red unaffordable costs,
+training queue on the flag). No save, `data/` or new toolbar button; the phone deck stays one page
+(17 buildings + Demolish).
+
+- **Raid news wins the status line** (`main.gd` `show_message` priority, `raids.gd _say`,
+  `town.gd notify`, `main._on_trained`): PRIO_CHATTER 0 / NORMAL 1 / URGENT 2. Raid news (`_say`:
+  party announced, lookouts, climb out), `"%s destroyed!"` and `"A villager left: ..."` are URGENT.
+  While URGENT plays, a `"N soldiers ready"` (CHATTER) is held as the latest count and shown when
+  the news ends, for MESSAGE_SECONDS; a new URGENT replaces an older one. Other messages keep
+  polish's behaviour (replace as before) because existing suites expect a click's answer / a test
+  refresh to show over an urgent raid alert; no "Keep hit" status message exists in the tree.
+- **Minimap frame red while raiders are in town** (`minimap.gd`: `raid_alert`, `raid_frame_on`,
+  `raid_frame_color`): when `raids.raiders()` is not empty the box's 2 px frame is drawn in D2's
+  `C_WARN` red (same red as the edge flash), on the same 250 ms blink beat, in the town view and
+  while a dungeon is on the minimap; steady under `Look.reduce_motion`, gone when no raider is left.
+  Not gated by Look.effects (it is an alert, not an effect).
+- **Low-Food amber** (`economy.food_seconds_left`, `stock_bar.gd`, `main._process` 4 Hz alert
+  check): Food turns palette gold3 amber `f6e49a` when `stock / -net < 60 s` at `net_rates()` food
+  (net < 0); red at 0 unchanged; no amber while net >= 0; D3's pop flashes on top and returns to
+  amber; `stock_bar.text` unchanged.
+- **Costs in red** (`economy.cost_parts` / `type_cost_parts`, `toolbar.gd`, `phone_deck.gd`,
+  `research_panel.gd`): each cost part the stock can't pay gets a red (`d9714a`) child Label laid
+  over it in the hover box Cost line, the phone info line, and the Research row cost; text and
+  layout untouched (base Labels' `.text` and sizes unchanged; existing suites pin them).
+- **Training queue on the flag** (`flags_view.flag_text`, `main.open_barracks_row`): the town flag
+  shows `ready/total` while pending > 0 ("0/10" right after a pull, "3/10" while training), the
+  plain count when done; dungeon flags unchanged. Clicking a military building with a queue shows
+  `Barracks.status_text(id)` instead of the recruit hint (when nothing more can be pulled the cap
+  reason comes first and the queue follows, keeping the pinned "Queue full" words); an empty queue
+  keeps today's flag hint word for word.
+- **Tests** — new `tests/test_qol.gd` (76 checks, a section per item). Each section was written and
+  run on the old code first: item 1 failed 5 checks (soldiers-ready replaced raid news; no latest
+  count after), item 2 failed 5 (no red frame / colour / steady under Reduce motion), item 3 failed
+  5 (no amber colour), item 4 failed 4 (no red marks), item 7 failed 6 (no flag text, hint instead
+  of the queue, Archery click). Then all green. **Gate**: 111 suites, **8,913 passed, 0 failed**,
+  every SCRIPT_ERROR 0, rc 0 (`ck-qa/logs/polish-d4/gate`). Named suites: test_qol 76,
+  test_phone_deck 342, test_phone_deck_states 309, test_research 56, test_review 46,
+  test_two_barracks 53, test_army_pull 60, test_ui_info 50, test_raids 42, test_raids_allsides 56,
+  test_vfx 73, test_ui_anim 50, test_idle_fx 112, test_tech_tree 125, test_shop 65,
+  test_window_ui 183, test_game_speed 39, test_phone_text 121, test_phone_turn 66.
+- **Perf** (real window, night, before -> after): meadow `--levels=1` 1.37 -> 1.28 ms (-0.09),
+  55 -> 55 draw calls; glacier_teeth `--zoom=0` 2.90 -> 2.95 ms (+0.05), 194 -> 194 draw calls.
+  Budget +2 draw calls / +0.1 ms.
+- **Shots** — `tests/d4_qol_shot.gd` -> `ck-polish/shots/d4/d4_{redframe,amberfood,costhover,costphone,flag310}_{desktop,phone}_{day,night}.png`
+  (+ 3x copies); each looked at: the red 2 px minimap frame vs the normal gold frame, the amber
+  "30" Food number, the red "10S" in the hover box and phone info line aligned over the base text,
+  and "3/10" legible over the flag; day and night, desktop and iPhone 13.
+
+Not verified: the web build (Firefox), a real phone, hand play. Not pushed, not merged.
+
+## Polish pass, integration and preview (2026-12-14, Claude, branch `polish`)
+
+- Merged into `polish` with `--no-ff`: `polish-vfx` (D2, `dc666e6`), `polish-idle` (D1, `0624b79`),
+  `polish-ui-anim` (D3, `67ae3b6`), `polish-qol` (D4b, `658235c`: Jamie's picks 1, 2, 3, 4 and 7 from
+  the D4a proposal, with his answers: food amber under 1 min left, the flag reads "3/10", "N soldiers
+  ready" waits behind raid news). Only PROGRESS.md conflicted (both sides kept). D3 added
+  `ease_tick(1.0)` before camera checks in test_camera / test_army_flags / test_big_map (no
+  assertion changed).
+- Gate on `658235c`: **111 suites, 8,913 passed, 0 failed**, SCRIPT_ERROR 0 (`ck-qa/logs/polish/gate_final`).
+  The mid-way gate on `67ae3b6` had `test_sfx` 159/1 ("knockback still showing", a timing check)
+  while a Hermes job ran Godot beside it; alone it was 160/0 twice, and 0 failed in the final gate.
+- Perf at night (real window) vs the baseline on `da9300c`: meadow 1.26-1.28 ms / 52-55 draw calls
+  (was 1.45 / 52); glacier_teeth `--zoom=0` 2.69-2.78 ms / 194 (was 2.98 / 271); meadow `--alive`
+  1.27 ms / 54. Inside the pass budget (+40 draw calls, +1.0 ms); fewer draw calls at night because
+  building and tree shadows are not drawn then.
+- Web export: `index.pck` 1,885,360 B, sha256 `771b1fa3b1d2f19f92e98b703371cfe5b03fb789a2cba73f044dbb40f44a1358`.
+  `tests/phone_portrait.js` from `ck_portrait` (files copied in and restored): **PASS, 696 passed, 0 failed**.
+- Site repo: branch `preview/polish` (`d3f8696`, from the live `main` `9d4cf0f`) pushed for a Vercel
+  preview. The live site and this repo's `main` are untouched until Jamie says "go live".
+- Not verified: Firefox, a real phone, a long hand play.

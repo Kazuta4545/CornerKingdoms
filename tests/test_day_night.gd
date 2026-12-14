@@ -302,9 +302,12 @@ func _test_lights() -> void:
 	var zoomed := Transform2D(0.0, Vector2(0.5, 0.5), 0.0, Vector2.ZERO)
 	var lz: Vector4 = dn.lights_on_screen(zoomed, all_screen, hh)[0]
 	check(is_equal_approx(lz.z, 7.0), "at 0.5x the House's pool is 7 screen px (%d)" % int(lz.z))
-	# Windows: two warm panes per House, on the sprite's window pixels.
-	var panes: Array = dn.windows_of()
+	# Windows: two warm panes per House, on the sprite's window pixels. (The
+	# Manor placed above has its own four since the polish pass's Stage L.)
+	var house_rect := Rect2(Vector2(house_at) * 16.0, Vector2(32, 32))
+	var panes: Array = dn.windows_of().filter(func(r): return house_rect.encloses(r))
 	check(panes.size() == 2, "one House: two window panes (%d)" % panes.size())
+	check(dn.windows_of().size() == 6, "the House's 2 and the Manor's 4 (%d)" % dn.windows_of().size())
 	if panes.size() == 2:
 		check(panes[0] == Rect2(Vector2(house_at) * 16.0 + Vector2(5, 21), Vector2(3, 4))
 			and panes[1] == Rect2(Vector2(house_at) * 16.0 + Vector2(23, 21), Vector2(3, 4)),

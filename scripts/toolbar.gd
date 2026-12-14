@@ -28,12 +28,14 @@ signal shop_toggled(open: bool)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const BUTTON_SIZE := Vector2i(20, 20)
 const ARROW_WIDTH := 10
 const GAP := 2
 const FONT_SIZE := UiKit.FONT_SIZE
 const TEXT_COLOR := Color("f4efe2")
+const COST_RED := Color("d9714a")   ## palette red3: a cost part the stock can't pay
 
 var _buttons: Array[Button] = []
 var _types: Array[Dictionary] = []
@@ -48,6 +50,7 @@ var _next: Button
 var _info: PanelContainer
 var _info_lines: VBoxContainer
 var _details: Callable  ## func(type) -> PackedStringArray, from main (economy)
+var _cost_parts: Callable  ## func(type) -> [{id, text, ok}], from main (economy)
 var per_page := 1
 var compact := false               ## true = no gaps, so 11 buttons fit one row
 var page := 0
@@ -77,9 +80,12 @@ var status_width_override := 0.0
 
 
 ## `strip_height` = free pixels below the grid; the toolbar fills that strip.
-## `details` (optional) returns the info-box lines for a type.
-func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = Callable()) -> void:
+## `details` (optional) returns the info-box lines for a type; `cost_parts`
+## (optional) returns its cost parts as [{id, text, ok}] for the red marks.
+func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = Callable(),
+		cost_parts: Callable = Callable()) -> void:
 	_details = details
+	_cost_parts = cost_parts
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	custom_minimum_size.y = maxi(strip_height, 0)
@@ -290,6 +296,7 @@ func add_menu_button(on_press: Callable) -> TextureButton:
 	menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_button.focus_mode = Control.FOCUS_NONE
 	menu_button.pressed.connect(on_press)
+	UiAnim.wire(menu_button)   # D3: a 2 px press-down
 	_status_row.add_child(menu_button)
 	return menu_button
 
@@ -312,6 +319,7 @@ func add_grip_button(on_down: Callable) -> TextureButton:
 		PackedStringArray(["Move window", "Hold and drag this grip", "Esc > Settings: Reset"])))
 	grip_button.mouse_exited.connect(_hide_info)
 	grip_button.visible = not WindowSizer.is_web()
+	UiAnim.wire(grip_button)   # D3: a 2 px press-down
 	_status_row.add_child(grip_button)
 	return grip_button
 
@@ -326,6 +334,7 @@ func add_pin_button(on_press: Callable) -> TextureButton:
 	pin_button.focus_mode = Control.FOCUS_NONE
 	pin_button.pressed.connect(on_press)
 	pin_button.visible = not WindowSizer.is_web()
+	UiAnim.wire(pin_button)   # D3: a 2 px press-down
 	_status_row.add_child(pin_button)
 	show_pin(true)
 	return pin_button
@@ -496,7 +505,41 @@ func _on_hover(i: int) -> void:
 	if _locked.has(str(t.id)):
 		lines.append("Locked: " + str(_locked[str(t.id)]))
 	_show_lines(_buttons[i], lines)
+	_color_cost(t)
 	hovered_index = i
+
+
+## Colour the unaffordable cost parts of the hover box just shown red (the line's
+## own text and layout stay exactly as they were).
+func _color_cost(t: Dictionary) -> void:
+	if not _cost_parts.is_valid():
+		return
+	for c in _info_lines.get_children():
+		if c is Label and str(c.text).begins_with("Cost: "):
+			_mark_cost(c, str(c.text), "Cost: ".length(), _cost_parts.call(t))
+			return
+
+
+## Red child Labels laid over the unaffordable parts of `label` (one per short
+## resource). Colour only: the base Label's text and size are untouched.
+func _mark_cost(label: Label, line_text: String, line_start: int, parts: Array) -> void:
+	var font: Font = label.get_theme_font("font")
+	var fs: int = label.get_theme_font_size("font_size")
+	var off := line_start
+	for p in parts:
+		var part_text := str(p.text)
+		if not bool(p.ok):
+			var mark := UiKit.label(part_text)
+			mark.name = "CostBad_" + str(p.id)
+			mark.set_meta("cost_bad", str(p.id))
+			mark.add_theme_color_override("font_color", COST_RED)
+			mark.add_theme_font_override("font", font)
+			mark.add_theme_font_size_override("font_size", fs)
+			label.add_child(mark)
+			mark.size = mark.get_minimum_size()
+			mark.position = Vector2(font.get_string_size(line_text.substr(0, off),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 0.0)
+		off += part_text.length() + 1   # the single space between parts
 
 
 func _show_lines(b: Control, lines: PackedStringArray) -> void:
@@ -508,9 +551,16 @@ func _show_lines(b: Control, lines: PackedStringArray) -> void:
 	for line in lines:
 		_info_lines.add_child(UiKit.label(line))
 	_info.visible = true
+	UiAnim.fade_in(_info)   # D3: the tooltip fades in over 0.1 s
 	_info.reset_size()
 	_place_info.call_deferred(b)
 	_place_info(b)
+
+
+## D3: the tooltip's fade keeps real seconds (nothing else here runs per frame).
+func _process(delta: float) -> void:
+	if _info != null and UiAnim.animating(_info):
+		UiAnim.step(_info, GameSpeed.real_delta(delta))
 
 
 ## Above the toolbar, centred on the button, clamped inside the window.
@@ -589,6 +639,7 @@ func add_shop_toggle(on_press: Callable) -> TextureButton:
 	shop_toggle.mouse_entered.connect(_show_lines.bind(shop_toggle,
 		PackedStringArray(["[B] Shop", "Open or close the build menu"])))
 	shop_toggle.mouse_exited.connect(_hide_info)
+	UiAnim.wire(shop_toggle)   # D3: a 2 px press-down
 	_status_row.add_child(shop_toggle)
 	_status_row.move_child(shop_toggle, 1)   # right after the status text
 	return shop_toggle
@@ -699,6 +750,7 @@ func _style_button(b: Button, color: Color) -> void:
 		b.add_theme_stylebox_override("hover", _box(color.darkened(0.25), Color(0, 0, 0, 0)))
 		b.add_theme_stylebox_override("pressed", _box(color.darkened(0.1), Color.WHITE))
 		b.add_theme_stylebox_override("hover_pressed", _box(color.darkened(0.1), Color.WHITE))
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 
 
 ## icons/<id>.png if it exists, else a 16x16 box in the data colour.

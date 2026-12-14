@@ -38,6 +38,7 @@ const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HudFadeScript := preload("res://scripts/hud_fade.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
+const VfxScript := preload("res://scripts/vfx.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
@@ -51,6 +52,7 @@ const DenPanelScript := preload("res://scripts/den_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const FloatTextScript := preload("res://scripts/float_text.gd")
+const WorldFxScript := preload("res://scripts/world_fx.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
@@ -58,11 +60,20 @@ const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
+const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
 const NEWS_SECONDS := 5.0     ## cave cleared / Keep placed messages
+## Status-line priorities (polish D4b). Important news (raid parties, a building
+## destroyed, a villager leaving) holds the status line for its full time; a
+## chatty "N soldiers ready" waits behind it (only the latest count shows when
+## the news ends). Anything else behaves exactly as before: equal or higher
+## replaces, and the quiet messages replace each other.
+const PRIO_CHATTER := 0
+const PRIO_NORMAL := 1
+const PRIO_URGENT := 2
 const STRIP := 48             ## toolbar strip at the bottom of a desktop / landscape canvas; the map ends above it
 ## Every UI Control lives on CanvasLayer UI_LAYER: above the day/night layer
 ## (scripts/day_night.gd LAYER = 1 and OVERLAY_LAYER = 2), never tinted.
@@ -84,6 +95,7 @@ var armies: Armies               ## armies.gd: the flags of the town on screen
 var caves: Node2D                ## caves.gd
 var barracks: Barracks
 var camera: Camera2D             ## camera_rig.gd
+var world_fx: Node2D             ## world_fx.gd: the "+5 wood" floats and the placement squash (D3)
 var touch: Node                  ## touch_input.gd (long press, queued touch orders, pan)
 ## True on phones/tablets/touch screens: the status line shows touch hints.
 var touch_mode := false
@@ -95,6 +107,9 @@ var open_barracks := GridModel.NO_BUILDING   ## military building opened (its ro
 ## "" when the toolbar fits its strip; otherwise the startup warning.
 var layout_problem := ""
 var _message_left := 0.0
+var _message_urgent := false   ## an important message is holding the status line
+var _held_ready := ""          ## the latest "N soldiers ready" waiting behind it
+var _stock_alert_left := 0.0   ## seconds until the low-Food colour is checked again
 ## Stage C2: the building site the player just tapped (0 = none). The phone
 ## layout's info box shows its lines while the message is up (phone_deck.gd).
 var peek_site := 0
@@ -105,6 +120,7 @@ var window_switch: Node
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
 var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
+var vfx: Node2D                  ## vfx.gd: the pooled action effects (polish D2)
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
 var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
 var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
@@ -135,6 +151,9 @@ var day_night: Node
 ## ambience.gd (ALIVE stage 4): the breeze, swaying trees and a living floor;
 ## built in every game, drawing nothing while off (every -s script).
 var ambience: Node
+## idle_fx.gd (polish D1): chimney smoke, roof pennants and water glints, one
+## node with one _draw(); the same forced / on() rule as the ambience.
+var idle_fx: Node
 var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
@@ -156,6 +175,7 @@ var toolbar_shown := true
 func _ready() -> void:
 	settings = SettingsStore.new()
 	settings.load_file()
+	Look.apply(settings)   # Settings > Graphics, read by every drawing script
 	Bots.set_level(settings.bot)   # the enemy bot's skill, picked on the start screen
 	settings.apply_audio()
 	Engine.time_scale = float(settings.speed)   # game speed x1 / x2 / x3
@@ -219,7 +239,7 @@ func _ready() -> void:
 	ui.add_child(deck_shield)
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
-	toolbar.build(catalog, STRIP, economy.type_details)
+	toolbar.build(catalog, STRIP, economy.type_details, economy.type_cost_parts)
 	phone_deck = PhoneDeckScript.new()   # above the toolbar's place, below the HUD; hidden unless portrait
 	ui.add_child(phone_deck)
 	phone_deck.build(self)
@@ -271,6 +291,11 @@ func _ready() -> void:
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
+	# Action effects (polish D2): one pooled particle layer over the world, and the
+	# minimap's raid-edge flash. Looks only: Look.effects turns the lot off.
+	vfx = VfxScript.new()
+	add_child(vfx)
+	vfx.setup(self)
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
 	hud_fade = HudFadeScript.new()
 	add_child(hud_fade)
@@ -366,6 +391,11 @@ func _ready() -> void:
 	ambience = AmbienceScript.new()
 	add_child(ambience)
 	ambience.setup(self)
+	# Idle looks (polish D1): chimney smoke, roof pennants and water glints, one
+	# node with one _draw() (scripts/idle_fx.gd).
+	idle_fx = IdleFxScript.new()
+	add_child(idle_fx)
+	idle_fx.setup(self)
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -421,6 +451,22 @@ func open_menu_settings() -> void:
 	menu.open_settings_from_start()
 
 
+## D3: the one shared drawer for "+5 wood" floats and the placement squash
+## (world_fx.gd). It sits on the city on screen and follows the town alias, so
+## a second city gets the same effects.
+func _bind_world_fx() -> void:
+	if view == null:
+		return
+	if world_fx == null:
+		world_fx = WorldFxScript.new()
+		world_fx.name = "WorldFx"
+	elif world_fx.get_parent() != view:
+		if world_fx.get_parent() != null:
+			world_fx.get_parent().remove_child(world_fx)
+		view.add_child(world_fx)
+	world_fx.setup(economy, model, catalog, view, camera)
+
+
 ## Point main's aliases (model, army, ...) at city `t`.
 func _bind_town(t: RefCounted) -> void:
 	town = t
@@ -434,6 +480,7 @@ func _bind_town(t: RefCounted) -> void:
 	map_objects = t.map_objects
 	barracks = t.barracks
 	view = t.view
+	_bind_world_fx()
 	impacts = t.impacts
 	dungeons = t.dungeons
 	raids = t.raids
@@ -481,7 +528,7 @@ func _town_at(i) -> RefCounted:
 
 func _on_trained(_id: int, units: Array, i: int) -> void:
 	_town_at(i).armies.joined(units)   # the men join the flag that ordered them
-	_town_at(i).notify("%d soldiers ready" % units.size(), MESSAGE_SECONDS)
+	_town_at(i).notify("%d soldiers ready" % units.size(), MESSAGE_SECONDS, PRIO_CHATTER)
 
 
 func _on_town_selection(i: int) -> void:
@@ -498,6 +545,8 @@ func _on_wolf_selection(i: int) -> void:
 		den_panel.close()
 	if t == town:
 		_message_left = 0.0
+		_message_urgent = false
+		_held_ready = ""
 		_show_selection_status()
 
 
@@ -507,6 +556,14 @@ func _process(delta: float) -> void:
 	# recorded play time stay in real seconds.
 	var real := GameSpeed.real_delta(delta)
 	play_time += real
+	# QoL: the stock bar's Food turns amber when under a minute is left at the
+	# current net rate; the net rate can change with no stock-text change, so
+	# check it a few times a second.
+	_stock_alert_left -= real
+	if _stock_alert_left <= 0.0 and stock_label != null and economy != null:
+		_stock_alert_left = 0.25
+		if stock_label.food_low(economy) != stock_label.low_food:
+			stock_label.refresh(economy)
 	if territory.has_keep():
 		_autosave_left -= real
 		if _autosave_left <= 0.0:
@@ -523,7 +580,14 @@ func _process(delta: float) -> void:
 	if _message_left > 0.0:
 		_message_left -= real
 		if _message_left <= 0.0:
-			_show_selection_status()
+			_message_urgent = false
+			if _held_ready != "":
+				# the important news is over: only the latest soldiers-ready count shows
+				var ready_text := _held_ready
+				_held_ready = ""
+				show_message(ready_text, MESSAGE_SECONDS, PRIO_CHATTER)
+			else:
+				_show_selection_status()
 	elif not _selected.is_empty() and view.hover_cell != view.NO_CELL and touch.finger_count() == 0:
 		# (not while a finger is down: the status line would describe the
 		# building the tap just put there and could stay after the finger lifts)
@@ -545,7 +609,18 @@ func _refresh_stock() -> void:
 		view.queue_redraw()  # affordability may have changed the highlight colour
 
 
-func show_message(text: String, seconds := MESSAGE_SECONDS) -> void:
+## The one status-line slot. An important message (`prio` PRIO_URGENT) holds it
+## for its whole `seconds` against the chatty "N soldiers ready" line
+## (PRIO_CHATTER): that one is kept as the latest count and shows when the news
+## ends, instead of cutting it off. A new important message replaces an older
+## one, and every other message replaces/behaves exactly as it always did.
+func show_message(text: String, seconds := MESSAGE_SECONDS, prio := PRIO_NORMAL) -> void:
+	if _message_left > 0.0 and _message_urgent and prio == PRIO_CHATTER:
+		_held_ready = text
+		return
+	_message_urgent = prio >= PRIO_URGENT
+	if prio == PRIO_CHATTER:
+		_held_ready = ""
 	toolbar.set_status(text)
 	_message_left = seconds
 	peek_site = 0   # a tapped site sets it again after this (stage C2)
@@ -562,6 +637,8 @@ func _on_building_placed(id: int, i = -1) -> void:
 		if placed_town.raids and not applying_save:
 			placed_town.raids.on_building_placed(id)
 		return
+	if world_fx != null and not applying_save:
+		world_fx.thunk(id)   # D3: a 2 px squash under the new building
 	var type := catalog.get_type(model.get_building(id).type)
 	var info0 := model.get_building(id)
 	var mid := Vector2i(floori(float(info0.origin.x) + float(info0.size.x) / 2.0),
@@ -607,7 +684,7 @@ func _on_building_destroyed(_id: int, info: Dictionary, i = -1) -> void:
 	if not camp.is_empty():   # a camp's piece (the wolf's Hunt, a raider): not the player's loss
 		t.notify("%s's %s wrecked" % [str(camp.get("name", "The camp")), bt.get("name", info.type)], NEWS_SECONDS)
 		return
-	t.notify("%s destroyed!" % bt.get("name", info.type), NEWS_SECONDS)
+	t.notify("%s destroyed!" % bt.get("name", info.type), NEWS_SECONDS, PRIO_URGENT)
 
 
 ## The Keep fell: the game stops on the "Your Keep fell" page (Load / New game).
@@ -877,9 +954,9 @@ func jump_to_flag(id: int) -> void:
 			var sum := Vector2.ZERO
 			for u in list:
 				sum += u.pos
-			camera.jump_to(sum / float(list.size()))
+			camera.ease_to(sum / float(list.size()))   # D3: eases over 0.25 s
 		return
-	camera.jump_to(armies.center_of(f.tile))
+	camera.ease_to(armies.center_of(f.tile))   # D3: eases over 0.25 s
 
 
 ## Q / E (and the old corner buttons): the next ARMY of that kind.
@@ -946,7 +1023,17 @@ func open_barracks_row(id: int) -> void:
 		view.queue_redraw()
 	if sfx != null:
 		sfx.play("click" if cap > 0 else "blocked")
-	show_message(flag_hint(id, kind, cap), MESSAGE_SECONDS)
+	# The click's answer: with a queue the building says what it is training;
+	# when nothing more can be pulled the limit's reason comes first (and the
+	# queue after it). An empty queue keeps today's recruit hint word for word.
+	var msg := ""
+	if not barracks.queue_of(id).is_empty():
+		msg = barracks.status_text(id)
+		if cap <= 0:
+			msg = barracks.cap_reason(id, kind) + "  " + msg
+	else:
+		msg = flag_hint(id, kind, cap)
+	show_message(msg, MESSAGE_SECONDS)
 
 
 ## "<Name>: drag its roof flag to recruit up to N" (or the cap's own reason).
@@ -1314,6 +1401,8 @@ func apply_save(s: Dictionary) -> void:
 	economy.resources.changed.emit()
 	_on_soldiers_changed(0)
 	_message_left = 0.0
+	_message_urgent = false
+	_held_ready = ""
 	_show_selection_status()
 	if village:
 		village.after_load(s)
@@ -1438,6 +1527,8 @@ func _on_type_selected(type: Dictionary) -> void:
 		view.set_demolish(false)
 	_selected = type
 	_message_left = 0.0
+	_message_urgent = false
+	_held_ready = ""
 	_show_selection_status()
 
 
@@ -1445,6 +1536,8 @@ func _on_demolish_toggled(on: bool) -> void:
 	view.set_demolish(on)
 	if on:
 		_message_left = 0.0
+		_message_urgent = false
+		_held_ready = ""
 	_show_selection_status()
 
 

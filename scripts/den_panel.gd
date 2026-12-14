@@ -18,6 +18,7 @@ extends PanelContainer
 signal job_picked(job: String)
 
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const WIDTH := 208
 const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
 const ORDER_BUTTON := Vector2(96, 16)     ## Command / Back to job
@@ -128,7 +129,7 @@ func job_button(j: String) -> Button:
 func open(p_wolf: RefCounted, p_den: int) -> void:
 	wolf = p_wolf
 	den = p_den
-	visible = true
+	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	move_to_front()   # above the quest overlay in the top-left corner
 	refresh()
 
@@ -178,7 +179,8 @@ func lean_text() -> String:
 	return lean_label.text
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	UiAnim.step(self, GameSpeed.real_delta(delta))   # the open fade keeps real seconds
 	if visible:
 		if wolf == null or wolf.den_id() == 0 or wolf.den_id() != den:
 			close()   # the Den is gone
@@ -245,4 +247,5 @@ func _button(text: String) -> Button:
 		sb.content_margin_top = 0
 		sb.content_margin_bottom = 0
 		b.add_theme_stylebox_override(k[0], sb)
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 	return b

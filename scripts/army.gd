@@ -123,6 +123,9 @@ const COL_HP_ENEMY := Color("d9714a")
 const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
 const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
 const COL_BOX := Color("f4efe2")
+## The wolf's tail flick (polish D1): palette grey4 fur, palette outline above.
+const COL_WOLF_TAIL := Color("d8d6cc")
+const COL_WOLF_OUTLINE := Color("1a1420")
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -144,6 +147,9 @@ var show_hp_text := true
 var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
+## The action-effects layer (vfx.gd): set by its setup(), one line is emitted
+## when a soldier ranks up. null in a test that never bound it.
+var vfx: Node = null
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
 ## Same map for enemy-side units (raiders): identical to `astar` except that
@@ -1221,6 +1227,8 @@ func _grant_xp(u: Dictionary, amount: float) -> void:
 	u["rank"] = new
 	_apply_hp_bonus(u)   # +its HP share, and the soldier heals by that much
 	u["rank_flash"] = float(levels.get("flash_seconds", 0.35))
+	if vfx != null:
+		vfx.emit_level(u)   # the ring of light pixels (vfx.gd; nothing with Effects off)
 	_rank_parts.append("%s reached %s!" % [str(def_of(u).get("name", u.kind)), rank_name(u)])
 	queue_redraw()
 
@@ -2901,6 +2909,57 @@ func sprite_of(u: Dictionary) -> String:
 	return str(u.get("look", def_of(u).get("sprite", u.kind)))
 
 
+## The contact shadow under unit `u`, row by row ([Rect2]), or [] where it has
+## none: still things (map objects, the dungeon's door), and every unit while
+## Settings > Graphics > Shadows is off (Look.shadows). The wolf casts the same
+## pill as every soldier. The pixels are Tex.draw_contact_shadow's.
+func unit_shadow(u: Dictionary) -> Array:
+	if not Look.shadows or u.get("static", false):
+		return []
+	var st := Tex.tex(UNIT_DIR + "%s_0.png" % sprite_of(u))
+	if st == null:
+		return []
+	var sp: Vector2 = elevated_pos(u).round() + kick_offset(u)
+	var foot: float = sp.y + (1 if u.get("elevated", false) else 5) - 1
+	var half := maxi(2, int(st.get_width() * 0.3))
+	return [Rect2(sp.x - half, foot, half * 2 + 1, 1), Rect2(sp.x - half + 1, foot + 1, half * 2 - 1, 1)]
+
+
+## The idle pose of a standing unit at idle time `t` (polish D1, looks only):
+## whole pixels it shifts from its own phase, so no two move together. A
+## soldier shifts its weight (1 px one way, then the other, every few seconds);
+## the wolf breathes (1 px up for a third of every 1.5 s). Zero while it walks,
+## for still things, and with Settings > Graphics > Reduce motion (the world
+## then looks exactly as on polish).
+func idle_shift_at(u: Dictionary, t: float) -> Vector2:
+	if not Look.motion() or u.get("static", false) or is_moving(u):
+		return Vector2.ZERO
+	var ph := float(absi(int(u.get("uid", 0)) * 37 + 11) % 97) / 97.0 * 6.0
+	if u.has("wolf"):
+		return Vector2(0, -1) if fposmod(t + ph, 1.5) < 0.5 else Vector2.ZERO
+	# Soldiers shift their weight: one pixel one way, then the other.
+	var g := fposmod(t + ph, 5.0)
+	if g < 1.2:
+		return Vector2(-1, 0)
+	if g < 2.4:
+		return Vector2(1, 0)
+	return Vector2.ZERO
+
+
+## The idle pose now (the army's own clock, which stops with animate = false).
+func idle_shift(u: Dictionary) -> Vector2:
+	return idle_shift_at(u, time)
+
+
+## True while the wolf's tail flicks: a short flick every 4.2 s from its own
+## phase, while it stands still and not with Reduce motion.
+func wolf_flick_at(u: Dictionary, t: float) -> bool:
+	if not Look.motion() or not u.has("wolf") or is_moving(u):
+		return false
+	var ph := float(absi(int(u.get("uid", 0)) * 53 + 7) % 89) / 89.0 * 4.2
+	return fposmod(t + ph, 4.2) < 0.3
+
+
 func _draw() -> void:
 	var sorted := units.duplicate()
 	sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
@@ -2912,14 +2971,10 @@ func _draw() -> void:
 	if wolf_on and str(wolf_brain.order.get("kind", "")) == "attack":
 		marked[int(wolf_brain.order.uid)] = true
 	# Contact shadows first, so one never falls across the unit standing behind.
+	# They follow Settings > Graphics > Shadows (Look.shadows), the wolf's too.
 	for u in sorted:
-		if u.get("static", false):
-			continue
-		var st := Tex.tex(UNIT_DIR + "%s_0.png" % sprite_of(u))
-		if st:
-			var sp: Vector2 = elevated_pos(u).round() + kick_offset(u)
-			var sfoot := 1 if u.get("elevated", false) else 5
-			Tex.draw_contact_shadow(self, sp.x, sp.y + sfoot - 1, st.get_width())
+		for r in unit_shadow(u):
+			draw_rect(r, Tex.SHADOW_COLOR)
 	for u in sorted:
 		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):
@@ -2943,6 +2998,7 @@ func _draw() -> void:
 		if tex == null:
 			tex = Tex.tex(UNIT_DIR + "%s_0.png" % sprite)
 		p += kick_offset(u)
+		p += idle_shift(u)   # polish D1: a standing unit breathes / shifts its weight
 		if tex:
 			var w := tex.get_width()
 			var h := tex.get_height()
@@ -2958,6 +3014,12 @@ func _draw() -> void:
 				draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
 			else:
 				draw_texture(tex, tl)
+			if u.has("wolf") and wolf_flick_at(u, time):
+				# The wolf's tail tips up now and then (polish D1): a 2 px nub of
+				# fur one row above the sprite's own tail, outlined like the art.
+				var rear := tl.x if u.face >= 0 else tl.x + w - 2
+				draw_rect(Rect2(rear, tl.y + 6, 2, 2), COL_WOLF_OUTLINE)
+				draw_rect(Rect2(rear, tl.y + 7, 2, 1), COL_WOLF_TAIL)
 			if int(u.get("carry_n", 0)) > 0:
 				# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
 				# under the tip of the snout (x = the sprite's front edge, 3 rows

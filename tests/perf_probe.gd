@@ -7,8 +7,16 @@ extends "res://tests/test_base.gd"
 ##   1. the same city at land 0, 1, 2 (grown by the real trigger): what scales with the land
 ##   2. at the last level, each processing node switched off in turn: its share
 ##   godot --headless --path . -s res://tests/perf_probe.gd [-- --levels=2 --city=120 --people=40 --speed=1]
+## --night: the day/night look on, from the middle of the night (480 s),
+## so the polish pass's lights and glows are measured at their busiest.
+## --alive: trees and the wolf on (and, once polish D1 is in, the idle looks),
+## so the polish pass's living world is measured too: -- --levels=1 --night --alive
 
 const Village := preload("res://scripts/village.gd")
+const DayNightScript := preload("res://scripts/day_night.gd")
+const TreesScript := preload("res://scripts/trees.gd")
+const WolfScript := preload("res://scripts/wolf.gd")
+const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const FRAMES := 240
 
 var main: Node
@@ -19,10 +27,16 @@ var speed := 1
 var last_extra := []
 var zoom_i := 1
 var map_id := ""
+var night := false
+var alive := false
 
 
 func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a == "--night":
+			night = true
+		if a == "--alive":
+			alive = true
 		var kv := a.trim_prefix("--").split("=")
 		if kv.size() == 2:
 			match kv[0]:
@@ -34,6 +48,12 @@ func _initialize() -> void:
 				"map": map_id = kv[1]
 	SettingsStore.default_path = "user://perf_probe.cfg"
 	Village.forced = 1
+	if night:
+		DayNightScript.forced = 1
+	if alive:
+		TreesScript.forced = 1
+		WolfScript.forced = 1
+		IdleFxScript.forced = 1   # the idle looks are off in -s scripts otherwise
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var rows := []
@@ -65,6 +85,10 @@ func _initialize() -> void:
 	for s in shares.slice(0, 25):
 		print("  %6.0f  %s" % [s[0], s[1]])
 	Village.forced = -1
+	DayNightScript.forced = -1
+	TreesScript.forced = -1
+	WolfScript.forced = -1
+	IdleFxScript.forced = -1
 	finish("perf probe")
 
 
@@ -89,6 +113,8 @@ func fresh(lv: int) -> Node:
 	var j = m.economy.jobs
 	j.pool = people
 	j.auto.set_latch(true)
+	if night and m.day_night != null and m.day_night.enabled:
+		m.day_night.load_time(480.0)   # the clock runs on: a few seconds over the probe
 	return m
 
 

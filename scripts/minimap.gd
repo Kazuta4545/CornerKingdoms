@@ -67,6 +67,13 @@ var raids: Node
 ## trees.gd (village mode): a tree tile draws as C_TREE instead of C_OBJECT.
 var trees: Node2D = null
 const C_RAID := Color("f6e49a")
+## Raid warning (polish D2): a raid party arrived from `sides` (0 N, 1 E, 2 S,
+## 3 W, as raids.gd writes on each raider): a red band blinks on that edge of
+## the box for RAID_FLASH seconds. Off with Settings > Graphics "Effects".
+const C_WARN := Color("d9714a")      ## palette red3 (bright: the HUD sits at half opacity unless hovered)
+const RAID_FLASH := 1.6
+var raid_flash := 0.0                ## seconds of warning left
+var raid_sides: Array = []
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territory,
@@ -185,7 +192,18 @@ func mark_dirty() -> void:
 	_dirty = true
 
 
-func _process(_delta: float) -> void:
+## A raid party arrived on `sides` (0 N, 1 E, 2 S, 3 W): blink a red band on the
+## box's edge on each of them (raid_warn, vfx.gd; nothing with Effects off).
+func flash_raid(sides: Array) -> void:
+	if not Look.effects:
+		return
+	raid_sides = sides.duplicate()
+	raid_flash = RAID_FLASH
+
+
+func _process(delta: float) -> void:
+	if raid_flash > 0.0:
+		raid_flash = maxf(0.0, raid_flash - delta)
 	if not is_visible_in_tree():
 		return
 	if _dirty:
@@ -193,6 +211,28 @@ func _process(_delta: float) -> void:
 	elif _part.size != Vector2i.ZERO:
 		_refresh_part(_part)
 	queue_redraw()
+
+
+## True while any raider is marching on or attacking the town. Reads the town's
+## army, so it is right while a dungeon is on the minimap too.
+func raid_alert() -> bool:
+	return raids != null and not raids.raiders().is_empty()
+
+
+## The one red of the raid warning: D2's edge flash and the frame share it.
+func raid_frame_color() -> Color:
+	return C_WARN
+
+
+## True while the red raid frame is drawn at time `ms` (now when negative).
+## Blinks on the same 250 ms beat as the raider marks; steady under Reduce motion.
+func raid_frame_on(ms: int = -1) -> bool:
+	if not raid_alert():
+		return false
+	if Look.reduce_motion:
+		return true
+	var t := Time.get_ticks_msec() if ms < 0 else ms
+	return int(t / 250) % 2 == 0
 
 
 ## Colour of tile `c` on the minimap (also used by tests).
@@ -324,7 +364,7 @@ func local_to_world(local: Vector2) -> Vector2:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		camera.jump_to(local_to_world(event.position))
+		camera.ease_to(local_to_world(event.position))   # D3: eases over 0.25 s
 		accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		camera.jump_to(local_to_world(event.position))
@@ -371,8 +411,31 @@ func _draw() -> void:
 			var c: Dictionary = caves.get_cave(str(p.cave))
 			if not c.is_empty():
 				draw_rect(Rect2(_mark_at(c.tile) - Vector2.ONE, Vector2(4, 4)), C_RAID, false, 1.0)
+	if Look.effects and town and raid_flash > 0.0:
+		# Raid warning: a blinking 3 px red band on the edge the party comes in from.
+		var a := (1.0 if int(raid_flash * 10.0) % 2 == 0 else 0.8) * clampf(raid_flash / 0.5, 0.0, 1.0)
+		var col := Color(C_WARN.r, C_WARN.g, C_WARN.b, a)
+		for side in raid_sides:
+			match int(side):
+				0:
+					draw_rect(Rect2(BORDER, BORDER, BOX.x, 3), col)
+				1:
+					draw_rect(Rect2(BORDER + BOX.x - 3, BORDER, 3, BOX.y), col)
+				2:
+					draw_rect(Rect2(BORDER, BORDER + BOX.y - 3, BOX.x, 3), col)
+				3:
+					draw_rect(Rect2(BORDER, BORDER, 3, BOX.y), col)
 	var v := view_rect()
 	draw_rect(Rect2(v.position.x, v.position.y, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.position.y, 1, v.size.y), C_VIEW)
 	draw_rect(Rect2(v.end.x - 1, v.position.y, 1, v.size.y), C_VIEW)
+	if raid_frame_on():
+		# QoL: raiders in the town blink the box's 2 px frame red (steady under
+		# Reduce motion), in the town view and while a dungeon is shown.
+		var col := raid_frame_color()
+		var th := 2.0
+		draw_rect(Rect2(0, 0, size.x, th), col)
+		draw_rect(Rect2(0, size.y - th, size.x, th), col)
+		draw_rect(Rect2(0, th, th, size.y - th * 2.0), col)
+		draw_rect(Rect2(size.x - th, th, th, size.y - th * 2.0), col)

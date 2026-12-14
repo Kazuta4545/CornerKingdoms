@@ -16,6 +16,7 @@ extends PanelContainer
 ## is where people are assigned. The game keeps running while it is open.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const UI_DIR := "res://assets/sprites/ui/"
 const WIDTH := 212
@@ -299,6 +300,7 @@ func small_button(text: String, skin := Vector2.ZERO, hit := Vector2.ZERO) -> Bu
 		b.add_theme_stylebox_override(k[0], sb if skin == Vector2.ZERO else SkinBox.new(sb, skin))
 	if hit != Vector2.ZERO:
 		b.custom_minimum_size = hit
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 	return b
 
 
@@ -422,7 +424,7 @@ func _on_latch(on: bool) -> void:
 
 
 func open() -> void:
-	visible = true
+	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	refresh()
 	_hint_check()
 
@@ -454,6 +456,7 @@ func is_open() -> bool:
 
 
 func _process(delta: float) -> void:
+	UiAnim.step(self, GameSpeed.real_delta(delta))   # the open fade keeps real seconds
 	if not visible:
 		return
 	delta = GameSpeed.real_delta(delta)   # flashing / press-and-hold keep real seconds

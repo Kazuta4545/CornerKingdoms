@@ -184,9 +184,10 @@ func _play(key: String, at: Vector2 = Vector2.INF) -> void:
 	sfx.play(key, at)
 
 
-## 1 px shake for `seconds` (no-op when turned off in Settings, paused or frozen).
+## 1 px shake for `seconds` (no-op when turned off in Settings, while Reduce
+## motion is on, paused or frozen).
 func shake(seconds: float) -> void:
-	if camera == null or not animating() or (settings and not settings.screen_shake):
+	if camera == null or not animating() or Look.reduce_motion or (settings and not settings.screen_shake):
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
