@@ -119,8 +119,7 @@ func _detect_deliveries() -> void:
 		var info: Dictionary = all[id]
 		var at := Vector2((float(info.origin.x) + float(info.size.x) * 0.5) * TILE,
 			float(info.origin.y) * TILE - 2.0)
-		var name: String = str(economy.short_names.get(res, res))
-		spawn("+%s %s" % [Economy.num_text(load), name], at)
+		spawn("+%s %s" % [Economy.num_text(load), res.capitalize()], at)   # "+5 Wood"
 
 
 func _draw() -> void:
