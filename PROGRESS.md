@@ -8885,3 +8885,70 @@ Not verified: the looks-only systems (day_night.gd, ambience.gd, wolf_fx.gd) are
 script by design; the wolf was left on its default Free job (the bot never opens the Den panel);
 the bot never goes down into a dungeon; no real window, no phone layout, no web build, no play by
 hand. `grow_sim`, `map_sim` and the other sims were not rerun (this stage does not touch them).
+
+## Glacier freeze: the army's two retry loops (2026-12-14, Claude, branch `perf/glacier-climb-route`)
+
+The pacing bot (stage 6b-1, question 1 above) found that on `glacier_teeth` game minutes 10-20 took
+347 s of wall clock (Hermes saw one run stuck past 900 s) once a wall stood on the map. In a real
+game that is multi-second stalls: a hang. Two causes, both "the same plan is asked again and again",
+both fixed without changing how a unit moves when a route is found.
+
+### What the profile showed
+Counting `_hybrid_route` calls and expanded states per caller and per game minute (a temporary
+counter in a 40-minute `pacing_bot -- --map=glacier_teeth` run, reverted):
+- **Cause 1, the climb search.** The bot's soldiers attack cave Berg's enemies, which no soldier can
+  reach. Their ground path is partial, so `_set_goal`'s climb branch asks `_hybrid_route`, which
+  finds nothing, having expanded every state the soldier can reach (~2600, ~36 ms on the 48 x 64
+  land). `_engage` asks again every `REPATH` (0.4 s), each soldier: minute 16 alone spent 10.2 s in
+  it (35 calls of 36 ms for one soldier, and the rest alike). `walls_present()` only decides
+  whether this search runs, which is why turning it off hid the freeze.
+- **Cause 2, the re-plan every tick.** With cause 1 fixed the run took 111 s, and `army.step` still
+  cost up to 8-13 s a game minute late on. Soldiers on attack orders were each spending 0.2-0.35 ms
+  in `_engage` EVERY tick: 25,200 failed plans a game minute (42 soldiers x 600 ticks), each an
+  `_approach_tile` plus a `_set_goal` that comes back empty. A soldier standing at the closest tile
+  has an empty path, and `_engage`'s wait (`if not u.path.is_empty() and u.repath > 0.0`) only held
+  while it still had a path, so the `REPATH_FAILED` (2 s) it had just set was never waited out.
+  This one is not about walls; it shows on any sealed target once soldiers arrive.
+
+### Done
+- **The "no route" memory** (`scripts/army.gd`, `_no_route_*`). A failed climb search is kept as a
+  bitmap (2 bytes a tile, the last 4 kept) of every state it reached. While nothing the search reads
+  has changed, a start inside that set and a goal outside it is the same "no" without searching.
+  It is exact, not a guess: everything reachable from such a start was already in the set
+  (reachability is transitive), and the only other input, a comrade's claim on a wall section, can
+  only remove steps (a claimed section cannot be climbed onto), so the memory is used only while every
+  section claimed then is still claimed. "Nothing changed" is a stamp: `model.buildings_revision`,
+  the new `model.terrain_revision` (`grid_model.gd`, bumped by `set_terrain` / `set_terrain_many`,
+  quiet changes too), the new `army.nav_revision` (bumped by `rebuild_nav`, `_nav_cell`,
+  `_build_leash`), `walls_enabled`, the land's origin and size, the climb flag and the unit's ground
+  grid. A found route is never kept. New perf counter: `army.route_expanded`.
+- **`_engage` waits out a failed plan** while standing still too: a `plan_failed` flag on the unit
+  (set when there is no approach tile or `_set_goal` leaves no path, cleared by any plan that goes
+  somewhere) holds the existing `REPATH` / `REPATH_FAILED` wait when the path is empty. A new order
+  sets `repath` to 0 as before, so it is obeyed at once (`test_attack_unreachable` section 2 still
+  checks that); an enemy that comes into range is still hit at once (that branch runs first).
+- **Tests, written first and seen failing.**
+  - `test_army_route` section 4 (`test_unreachable_with_a_wall`): the real `glacier_teeth`, the shut
+    door at cave Berg, one wall section in the town's half (so the climb search is on) and 13
+    soldiers ordered at a Berg enemy for 6 s. Before: **498,862** climb-search states, 61 ms a step
+    on average, worst 546 ms. After: **2,741** states (one search), 1.0-1.3 ms a step. Budget: 4 x
+    the land's tiles. It also routes a soldier onto that wall section, so the memory does not leak
+    into a reachable goal.
+  - `test_attack_unreachable` section 1: a soldier standing at the closest tile to a sealed enemy
+    for 2 s. Before: **120** path searches (one a tick). After: **1**. Budget: 4.
+- **The glacier bot run** (`pacing_bot -- --map=glacier_teeth --cap=40`, log
+  `ck-qa/logs/glacierfix/glacier40_b.log`): **40 game minutes in 35 s** of wall clock (10:00 at 4 s,
+  20:00 at 12 s, 29:59 at 20 s, 39:59 at 34 s), rc 0. Before: minutes 10-20 alone took 347 s; with
+  `walls_present()` forced off, 64 s. With only the memory fix: 111 s. The memory fix alone left the
+  game's event log identical to the unfixed run (checked to 15:59, where the unfixed run's stall
+  begins); the second fix makes blocked soldiers re-plan on the 2 s clock instead of every tick, so
+  the log first differs at 21:40 (a raid beaten 4 s later) and drifts slightly after.
+- **Gate:** every `tests/test_*.gd` except `test_base` (103 suites, 8,281 checks): all rc 0, 0 failed, no `SCRIPT ERROR` (`ck-qa/logs/glacierfix/gate/summary.txt`).
+
+### Not verified / left alone
+- The mage branch of `_engage` (too close to its target, `min_range`) also re-plans every tick while
+  its path is empty (`if u.path.is_empty() or u.repath <= 0.0`); no mage was in this run, so it is
+  left as it was.
+- Only `glacier_teeth` was timed with the bot; ashfall and meadow were not rerun. No real window, no
+  phone, no web build.
+- Not pushed, not merged: waiting for Jamie.

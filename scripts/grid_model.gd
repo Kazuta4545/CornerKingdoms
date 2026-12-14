@@ -39,6 +39,9 @@ var _next_id: int = 1
 ## Map features: Vector2i -> "water", "cave", "rock" or "object". Nothing can be built on
 ## them and nobody walks through them (see walkers.gd / army.gd).
 var _terrain: Dictionary = {}
+## Goes up by one each time a tile's map feature changes (quiet ones too), like
+## buildings_revision: caches of "where can a unit walk" compare it.
+var terrain_revision := 0
 
 
 func _init(w: int = 16, h: int = 16) -> void:
@@ -86,6 +89,7 @@ func set_terrain(cell: Vector2i, kind: String, quiet := false) -> void:
 		_terrain.erase(cell)
 	else:
 		_terrain[cell] = kind
+	terrain_revision += 1
 	if not quiet:
 		terrain_changed.emit(cell)
 
@@ -102,6 +106,7 @@ func set_terrain_many(cells: Array, kind: String) -> void:
 			_terrain.erase(cell)
 		else:
 			_terrain[cell] = kind
+		terrain_revision += 1
 		changed.append(cell)
 	if not changed.is_empty():
 		terrain_changed_many.emit(changed)

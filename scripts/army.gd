@@ -101,6 +101,10 @@ const REPATH := 0.4       ## seconds between re-plans while chasing
 ## freeze: 13 soldiers x a failed search a tick took 383 ms).
 const REPATH_FAILED := 2.0
 var path_searches := 0    ## A* searches run so far (perf tests count these)
+var route_expanded := 0   ## states the wall-climb search (_hybrid_route) expanded so far (perf tests)
+## Goes up whenever a tile of any nav grid is set (rebuild_nav, _nav_cell,
+## _build_leash): with the model's revisions it dates the "no route" memory.
+var nav_revision := 0
 const BREACH_AFTER := 1.2 ## s a walled-in raider waits before it breaks a wall
 const SCAN := 0.25        ## seconds between looks for a new enemy
 const DIRS8 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
@@ -354,6 +358,7 @@ func _setup_grid(g: AStarGrid2D, region: Rect2i) -> void:
 
 
 func rebuild_nav() -> void:
+	nav_revision += 1
 	var land := model.bounds
 	_setup_grid(astar, land)
 	_setup_grid(foe_astar, land)
@@ -379,6 +384,7 @@ func update_cells(cells: Array) -> void:
 ## One tile of every grid (soldiers, foes, each leash), by the rules of
 ## rebuild_nav() and _build_leash().
 func _nav_cell(c: Vector2i) -> void:
+	nav_revision += 1
 	var walk := walkable(c)
 	var gate := walk and gate_at(c)
 	if astar.is_in_boundsv(c):
@@ -425,6 +431,7 @@ func set_uid_base(n: int) -> void:
 
 
 func _build_leash(id: String) -> void:
+	nav_revision += 1
 	var L: Dictionary = leash[id]
 	var c: Vector2 = L.center / TILE
 	var r: float = L.radius / TILE
@@ -804,6 +811,9 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool, claims :=
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	var start_id := _route_id(start, start_elevated)
 	var goal_id := _route_id(goal, goal_elevated)
+	var stamp := _no_route_stamp(ctx)
+	if _no_route_known(stamp, start_id, goal_id, taken):
+		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	# A* ordered by Chebyshev distance to the goal (one step always closes that
 	# distance by at most 1, so the first route found is still the shortest).
 	# Plain breadth-first explored the WHOLE map before reaching a goal 25 tiles
@@ -820,6 +830,7 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool, claims :=
 		if expanded.has(id):
 			continue
 		expanded[id] = true
+		route_expanded += 1
 		if id == goal_id:
 			found = true
 			break
@@ -831,6 +842,7 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool, claims :=
 			previous[next_id] = id
 			_heap_push(heap_f, heap_id, depth + _route_heuristic(next_id, goal), next_id)
 	if not found:
+		_no_route_remember(stamp, expanded, taken)
 		return {"found": false, "path": [] as Array[Vector2i], "modes": [] as Array[bool]}
 	var states: Array[int] = []
 	var at := goal_id
@@ -849,6 +861,67 @@ func _hybrid_route(u: Dictionary, goal: Vector2i, goal_elevated: bool, claims :=
 		route.push_front(start)
 		modes.push_front(start_elevated)
 	return {"found": true, "path": route, "modes": modes}
+
+
+## --- The "no route" memory (pacing bot, 2026-12-14, glacier_teeth) ----------
+## A climb search that fails has expanded EVERY state its start can reach: the
+## whole land on a sealed cave (~2600 states, ~36 ms at 48 x 64). Soldiers
+## chasing a sealed enemy asked again every REPATH, each one, so a dozen of them
+## made minutes 10-20 of a game take 347 s of wall clock. A failed search is now
+## kept as a bitmap of the states it reached: while nothing the search reads has
+## changed, a start inside that set and a goal outside it is the same "no"
+## without searching. It is exact, never a guess: everything reachable from such
+## a start was already in the set (reachability is transitive), and the only
+## other input, a comrade's claim on a wall section, can only take steps away
+## (a claimed section cannot be climbed onto), so the memory is used only while
+## every section claimed then is still claimed. A found route is never kept.
+const NO_ROUTE_KEEP := 4   ## failed searches kept (newest first); each is 2 bytes a tile
+
+var _no_route: Array = []   ## [{stamp, reach: PackedByteArray, claimed: Array[Vector2i]}]
+
+
+## Everything a climb search reads besides the claims: the land (buildings,
+## map features, its size and place), the nav grids, the walls switch, the
+## climb flag and which ground grid the unit walks on.
+func _no_route_stamp(ctx: Dictionary) -> Array:
+	return [model.buildings_revision, model.terrain_revision, nav_revision, walls_enabled,
+		model.origin, model.width, model.height, bool(ctx.climb), (ctx.grid as AStarGrid2D).get_instance_id()]
+
+
+func _no_route_known(stamp: Array, start_id: int, goal_id: int, taken: Dictionary) -> bool:
+	for i in range(_no_route.size() - 1, -1, -1):
+		var memo: Dictionary = _no_route[i]
+		if memo.stamp != stamp:
+			_no_route.remove_at(i)   # the land changed since: that answer is gone
+			continue
+		var reach: PackedByteArray = memo.reach
+		if start_id < 0 or start_id >= reach.size() or goal_id < 0 or goal_id >= reach.size():
+			continue
+		if reach[start_id] == 0 or reach[goal_id] != 0:
+			continue
+		var same := true
+		for c in memo.claimed:
+			if not taken.has(c):
+				same = false   # a section came free: it may open a way
+				break
+		if same:
+			return true
+	return false
+
+
+func _no_route_remember(stamp: Array, expanded: Dictionary, taken: Dictionary) -> void:
+	var reach := PackedByteArray()
+	reach.resize(model.width * model.height * 2)
+	for id in expanded:
+		if id >= 0 and id < reach.size():
+			reach[id] = 1
+	var claimed: Array[Vector2i] = []
+	for c in taken:
+		if wall_at(c):
+			claimed.append(c)
+	_no_route.push_front({"stamp": stamp, "reach": reach, "claimed": claimed})
+	if _no_route.size() > NO_ROUTE_KEEP:
+		_no_route.resize(NO_ROUTE_KEEP)
 
 
 ## True while any standing wall or gate section exists on the land. The hybrid
@@ -2474,15 +2547,24 @@ func _engage(u: Dictionary, t: Dictionary, delta: float) -> void:
 	u.repath -= delta
 	if not u.path.is_empty() and u.repath > 0.0:
 		return                       # still walking: plan again on arrival or at REPATH
+	if u.repath > 0.0 and bool(u.get("plan_failed", false)):
+		# The last plan found nowhere to go. Standing still the path is empty,
+		# so the wait above never held and the plan ran again EVERY tick
+		# (pacing bot, 2026-12-14: 42 soldiers at a sealed glacier_teeth cave,
+		# 25,200 failed plans a game minute). A new order sets repath to 0.
+		return
 	var dest := _approach_tile(u, t)
 	if dest == NONE or (dest == u.goal and not u.path.is_empty()):
 		u.repath = REPATH
+		u["plan_failed"] = dest == NONE
 		return
 	u.repath = REPATH
+	u["plan_failed"] = false
 	if not _set_goal(u, dest, wall_at(dest)) and u.path.is_empty():
 		# Nowhere closer to stand: wait before searching again, and tell the
 		# player why (once, not every retry).
 		u.repath = REPATH_FAILED
+		u["plan_failed"] = true
 		_route_blocked(u, t)
 
 

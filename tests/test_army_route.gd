@@ -41,6 +41,7 @@ func _initialize() -> void:
 	await test_wall_shortcut()
 	Village.forced = 0
 	await test_unreachable_target()
+	await test_unreachable_with_a_wall()
 	finish("army route tests")
 
 
@@ -183,5 +184,78 @@ func test_unreachable_target() -> void:
 		u.order = "idle"
 		u.path.clear()
 		u.path_modes.clear()
+	main.queue_free()
+	await frames(2)
+
+
+## --- 4. the same door, once any wall stands on the land ----------------------
+## Evidence (pacing bot, 2026-12-14, glacier_teeth): once a wall stood anywhere
+## (walls_present() true), every soldier chasing a sealed cave enemy ran the
+## wall-climb search too, every REPATH (0.4 s). The ground path was partial, so
+## _set_goal asked the climb search; it found nothing and had searched the WHOLE
+## land (~2600 states, ~36 ms) to say so. A dozen soldiers at 2.5 times a second:
+## game minutes 10-20 took 347 s of wall clock. The climb search may now say "no"
+## without searching again while nothing it depends on changed.
+func test_unreachable_with_a_wall() -> void:
+	MapCatalog.pending_new = "glacier_teeth"
+	main = await new_main()
+	main.caves.set_process(false)
+	var a = main.army
+	# A wall section on open ground in the town's half, far from the cave: it
+	# helps nobody here, it only turns the climb search on.
+	var spot := Vector2i(-1, -1)
+	for c in a.free_tiles_near(Vector2i(14, 50), 40, [], null, 900, true):
+		if main.model.can_place(c, Vector2i(1, 1)):
+			spot = c
+			break
+	var wid: int = main.model.place("wall", spot, Vector2i(1, 1)) if spot != Vector2i(-1, -1) else GridModel.NO_BUILDING
+	check(wid != GridModel.NO_BUILDING and a.wall_at(spot), "a wall section stands at %s" % str(spot))
+	check(a.walls_present(), "the army sees the wall (the climb search is on)")
+	var tiles: Array = a.free_tiles_near(Vector2i(6, 33), 13, [], null, 600, true)
+	var mine: Array = []
+	for i in tiles.size():
+		mine.append(a.spawn("melee" if i % 2 == 0 else "ranged", tiles[i]))
+	check(mine.size() == 13, "13 soldiers ready (%d)" % mine.size())
+	var cave: Dictionary = main.caves.get_cave("berg")
+	if a.enemies().filter(func(o): return o.cave == "berg").is_empty():
+		main.caves.spawn_wave(cave)
+	var foes: Array = a.enemies().filter(func(o): return o.cave == "berg")
+	check(not foes.is_empty(), "cave berg has its enemies up")
+	if foes.is_empty():
+		main.queue_free()
+		return
+	var foe: Dictionary = foes[0]
+	a.order_attack(mine, foe)
+	# 6 s of game time: every soldier re-plans about 15 times (REPATH 0.4 s).
+	var cells: int = main.model.width * main.model.height
+	var exp0: int = a.route_expanded
+	var total := 0.0
+	var worst := 0.0
+	var n := 120
+	for _i in n:
+		var ms := step_ms(a)
+		total += ms
+		worst = maxf(worst, ms)
+	var expanded: int = a.route_expanded - exp0
+	print("R glacier_teeth berg with a wall: %d climb-search states in 6 s (land %d tiles), avg %.2f ms/step, worst %.2f ms" % [
+		expanded, cells, total / n, worst])
+	# One full search of the land is up to 2 states a tile; allow two of them
+	# (the first "no", and one more after something changed) for all 13 soldiers.
+	check(expanded <= cells * 4, "the climb search stops re-proving the same \"no\": %d states in 6 s (at most %d)" % [expanded, cells * 4])
+	check(total / n < LIMIT_MS, "army.step averages %.2f ms (under %d)" % [total / n, int(LIMIT_MS)])
+	var moving: int = mine.filter(func(u): return not u.path.is_empty()).size()
+	check(moving > 0, "the soldiers still walk as close as they can (%d with a path)" % moving)
+	# The wall still works on the same land: a soldier ordered onto the section
+	# is routed up it (the cached "no" answers do not leak into a reachable goal).
+	var climber: Dictionary = mine[0]
+	climber.order = "idle"
+	climber.target = 0
+	climber.path.clear()
+	climber.path_modes.clear()
+	var walk_spot: Array = a.free_tiles_near(spot, 1, [climber.uid], null, 200, true)
+	if not walk_spot.is_empty():
+		climber.pos = a.center_of(walk_spot[0])
+	check(a._set_goal(climber, spot, true), "a soldier beside it is still routed onto the wall section")
+	check(climber.path_modes.size() > 0 and bool(climber.path_modes[-1]), "and the route ends on top of the wall")
 	main.queue_free()
 	await frames(2)
