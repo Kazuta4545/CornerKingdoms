@@ -97,7 +97,10 @@ func _initialize() -> void:
 	_test_cap(main)
 	_test_cull(main)
 	_test_arrow(main)
+	_test_hit(main)
+	_test_death(main)
 	_test_shake(main)
+	_test_save(main)
 	main.queue_free()
 	await frames(2)
 	Look.reset()
@@ -176,6 +179,46 @@ func _test_arrow(m: Node) -> void:
 	m.army.projectiles.clear()
 
 
+func _test_hit(m: Node) -> void:
+	var a: Dictionary = m.army.spawn("melee", spot(Vector2i.ONE))
+	var b: Dictionary = m.army.spawn("orc", spot(Vector2i.ONE, Vector2i(20, 46)))
+	check(not a.is_empty() and not b.is_empty(), "a soldier and a raider stand")
+	m.vfx.clear()
+	# Through the army's own signal: vfx.gd listens to it (nothing else emits).
+	m.army.struck.emit(b, a, false, Vector2.RIGHT)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 4, "an army melee hit makes 4 sparks (got %d)" % m.vfx.live)
+	m.vfx.clear()
+	m.army.struck.emit(b, a, true, Vector2.RIGHT)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 2, "an arrow hit makes 2 dust pixels (got %d)" % m.vfx.live)
+	m.vfx.clear()
+	Look.effects = false
+	m.vfx.emit_hit(m.vfx.camera_rect().get_center(), Vector2.RIGHT)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 0, "Effects off: a hit makes no spark")
+	Look.reset()
+	m.army.kill(a)
+	m.vfx.clear()
+	m.army.kill(b)
+	m.vfx.clear()
+
+
+func _test_death(m: Node) -> void:
+	var a: Dictionary = m.army.spawn("melee", spot(Vector2i.ONE))
+	var b: Dictionary = m.army.spawn("orc", spot(Vector2i.ONE, Vector2i(20, 46)))
+	m.vfx.clear()
+	m.army.kill(a)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 6, "a soldier's death makes 6 dust pixels (got %d)" % m.vfx.live)
+	check(has_part(VfxScript.C_DUST), "a soldier's death puffs dust")
+	m.vfx.clear()
+	m.army.kill(b)
+	m.vfx.step(0.0)
+	check(count_parts(VfxScript.C_BLOOD) == 6, "an enemy's death puffs 6 dark-red pixels (got %d)" % count_parts(VfxScript.C_BLOOD))
+	m.vfx.clear()
+
+
 # --- Screen shake -------------------------------------------------------------------
 
 func _test_shake(m: Node) -> void:
@@ -199,3 +242,18 @@ func _test_shake(m: Node) -> void:
 	Look.reset()
 
 
+# --- The save -----------------------------------------------------------------------
+
+func _test_save(m: Node) -> void:
+	var before := JSON.stringify(m.collect_state())
+	var at: Vector2 = m.vfx.camera_rect().get_center()
+	for i in 20:
+		m.vfx.emit_hit(at, Vector2.RIGHT)
+		m.vfx.emit_death(at, "enemy")
+	m.vfx.step(0.05)
+	var after := JSON.stringify(m.collect_state())
+	check(before == after, "effects change nothing in the save")
+	var st: Dictionary = m.collect_state()
+	check(not st.has("vfx") and not st.has("effects") and not st.has("particles"),
+		"the save has no effects key")
+	m.vfx.clear()

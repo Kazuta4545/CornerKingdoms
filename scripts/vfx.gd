@@ -11,6 +11,9 @@ extends Node2D
 ## still aged but never drawn: the layer culls to the camera's world rect.
 ##
 ## Events (all cosmetic; Settings > Graphics "Effects" = Look.effects):
+##   melee hit      4 light sparks thrown along the hit       (army.struck)
+##   arrow hit      2 dust pixels where it stuck             (army.struck, ranged)
+##   unit died      6 dust / dark-red pixels                 (army.unit_died)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
 ##
 ## Sounds and their timing stay in impacts.gd. Screen shake obeys both
@@ -64,6 +67,9 @@ func setup(p_main: Node) -> void:
 	parts.clear()
 	for i in MAX_PARTS:
 		parts.append(_blank())
+	if army != null:
+		army.struck.connect(_on_struck)
+		army.unit_died.connect(_on_unit_died)
 
 
 func _blank() -> Dictionary:
@@ -73,7 +79,46 @@ func _blank() -> Dictionary:
 
 # --- Emitters -------------------------------------------------------------------
 
+## A melee hit (army.struck): four 1-2 px sparks thrown along `dir`, the brightest
+## first. Bigger than impacts.gd's 3-frame spark sprite on purpose (D2).
+func emit_hit(at: Vector2, dir: Vector2, ranged := false) -> void:
+	if not Look.effects:
+		return
+	var n := dir.normalized() if dir != Vector2.ZERO else Vector2(1, 0)
+	if ranged:
+		for i in 2:
+			_spawn(at, n * -6.0 + Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-14, -4)),
+				40.0, Vector2.ONE, C_DUST, 0.28)
+		return
+	for i in 4:
+		var v := (n * _rng.randf_range(20.0, 46.0)).rotated(_rng.randf_range(-0.7, 0.7))
+		var box := Vector2.ONE if i % 2 == 1 else Vector2(2, 2)
+		_spawn(at, v, 60.0, box, C_SPARK_HOT if i == 0 else C_SPARK, _rng.randf_range(0.16, 0.3))
+
+
+## A unit died: a few dust pixels (player) or dark-red ones (enemy), rising and
+## falling apart. Small on purpose: this is information, not gore.
+func emit_death(at: Vector2, side := "player") -> void:
+	if not Look.effects:
+		return
+	var col := C_DUST if side == "player" else C_BLOOD
+	for i in 6:
+		_spawn(at + Vector2(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2)),
+			Vector2(_rng.randf_range(-18, 18), _rng.randf_range(-26, -6)), 90.0,
+			Vector2.ONE if i % 3 == 2 else Vector2(2, 2), col, _rng.randf_range(0.35, 0.6))
+
+
 # --- Events -----------------------------------------------------------------------
+
+func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> void:
+	if t.is_empty():
+		return
+	emit_hit(Vector2(t.pos) + Vector2(0, -4), dir, ranged)
+
+
+func _on_unit_died(u: Dictionary) -> void:
+	emit_death(Vector2(u.pos) + Vector2(0, -4), str(u.side))
+
 
 # --- The pool ---------------------------------------------------------------------
 
