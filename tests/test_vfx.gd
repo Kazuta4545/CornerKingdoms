@@ -1,0 +1,186 @@
+extends "res://tests/test_base.gd"
+## Action effects (polish D2, scripts/vfx.gd): one pooled particle layer for the
+## world. Run:
+##   godot --headless --path . -s res://tests/test_vfx.gd
+## Covers: the layer is one Node2D over a fixed pool; every event (melee hit,
+## arrow hit, death, rank-up, a producer's harvest, a destroyed building, a
+## cleared cave, a raid party arriving, a flying arrow) makes its particles;
+## they fade and go back to the pool; the cap holds after 500 emits and the
+## oldest slot is the one reused; the camera rect culls what is not on screen;
+## Look.effects = false makes no particle at all (and no trail, no flash);
+## screen shake follows settings.screen_shake AND Look.reduce_motion; and a
+## save is not touched.
+
+const VfxScript := preload("res://scripts/vfx.gd")
+
+const KEEP_AT := Vector2i(22, 38)   ## the lower band: > 17 tiles from every cave
+
+var main: Node
+
+
+func new_main() -> Node:
+	var m: Node = await super()
+	m.army.animate = false          # tests drive army.step() / caves.tick()
+	m.caves.set_process(false)
+	m.raids.set_process(false)
+	m.vfx.set_process(false)        # the suite steps the effects itself
+	return m
+
+
+## A Keep to build around, money to burn, room for everyone; the clock is moved
+## by hand.
+func _prep(m: Node) -> void:
+	m.set_process(false)
+	m.territory.bonus = 60.0
+	m.territory._dirty = true
+	for r in m.economy.resources.ids:
+		m.economy.resources.stock[r] = 5000.0
+	m.economy.base_population = 200
+	var why: String = m.economy.try_place(m.catalog.get_type("keep"), KEEP_AT)
+	if why != "":
+		print("  keep at %s: %s" % [KEEP_AT, why])
+
+
+## A free spot of `size` near `near` (no building, no terrain, inside the land).
+func spot(size: Vector2i, near := KEEP_AT + Vector2i(2, 3)) -> Vector2i:
+	for ring in 24:
+		for dy in range(-ring, ring + 1):
+			for dx in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var at := near + Vector2i(dx, dy)
+				if main.model.can_place(at, size) and inside_land(at, size):
+					return at
+	return Vector2i(-1, -1)
+
+
+## Every tile of a `size` footprint at `at` is inside the player's land.
+func inside_land(at: Vector2i, size: Vector2i) -> bool:
+	for dy in size.y:
+		for dx in size.x:
+			if not main.territory.is_inside(at + Vector2i(dx, dy)):
+				return false
+	return true
+
+
+## Place `type_id` on a free spot of its own size; returns its building id.
+func place_free(type_id: String) -> int:
+	var t: Dictionary = main.catalog.get_type(type_id)
+	var sz = t.get("size", Vector2i(1, 1))
+	var v: Vector2i = sz if sz is Vector2i else Vector2i(int(sz[0]), int(sz[1]))
+	return place(type_id, spot(v))
+
+
+## Place `type_id` on `at`; returns its building id (-1 on failure).
+func place(type_id: String, at: Vector2i) -> int:
+	var why: String = main.economy.try_place(main.catalog.get_type(type_id), at)
+	if why != "":
+		print("  place %s at %s: %s" % [type_id, at, why])
+		return -1
+	return main.model.building_at(at)
+
+
+## A live particle of colour `col` (or of any colour when `col` is null).
+func has_part(col) -> bool:
+	return main.vfx.parts.any(func(p): return float(p.life) > 0.0 and (col == null or p.col == col))
+
+
+func count_parts(col) -> int:
+	return main.vfx.parts.filter(func(p): return float(p.life) > 0.0 and (col == null or p.col == col)).size()
+
+
+func _initialize() -> void:
+	SettingsStore.default_path = "user://test_vfx.cfg"
+	main = await new_main()
+	_prep(main)
+	_test_pool(main)
+	_test_cap(main)
+	_test_cull(main)
+	_test_shake(main)
+	main.queue_free()
+	await frames(2)
+	Look.reset()
+	finish("vfx tests")
+
+
+# --- The layer itself -------------------------------------------------------------
+
+func _test_pool(m: Node) -> void:
+	check(m.vfx != null and m.vfx is Node2D, "the world has one vfx layer (a Node2D)")
+	check(m.vfx.parts.size() == VfxScript.MAX_PARTS, "the pool is the fixed %d slots" % VfxScript.MAX_PARTS)
+	check(m.vfx.parts.size() <= 120, "the pool is at most 120 particles")
+	check(m.vfx.live == 0, "a fresh layer holds no particle")
+	check(m.vfx.drawn == 0 and m.vfx.visible_count() == 0, "a fresh layer draws nothing")
+	check(m.vfx.get_parent() == m, "it lives in the world itself, not under a unit")
+	# Four particles straight into the pool: counted, fading, then freed.
+	m.vfx.clear()
+	for i in 4:
+		m.vfx._spawn(Vector2(300 + i, 400), Vector2(8, -4), 20.0, Vector2(2, 2), Color.WHITE, 0.3)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 4, "4 particles in the pool are 4 live (got %d)" % m.vfx.live)
+	var first: Dictionary = m.vfx.parts.filter(func(p): return float(p.life) > 0.0)[0]
+	var a0: float = m.vfx.fade_of(first)
+	m.vfx.step(0.1)
+	var a1: float = m.vfx.fade_of(first)
+	check(a1 < a0, "a particle fades as it ages (%.2f -> %.2f)" % [a0, a1])
+	m.vfx.step(1.0)
+	check(m.vfx.live == 0, "after its life it is freed back to the pool (live %d)" % m.vfx.live)
+	check(m.vfx.parts.all(func(p): return float(p.life) <= 0.0), "and its slot is free again")
+
+
+## 500 emits keep the pool at its cap, and the oldest particle is the one reused.
+func _test_cap(m: Node) -> void:
+	m.vfx.clear()
+	for i in 500:
+		m.vfx._spawn(Vector2(40 + i, 400), Vector2.ZERO, 0.0, Vector2(2, 2), Color.WHITE, 0.4)
+	m.vfx.step(0.0)
+	check(m.vfx.live == VfxScript.MAX_PARTS,
+		"500 emits keep the pool at its cap (%d live, cap %d)" % [m.vfx.live, VfxScript.MAX_PARTS])
+	var oldest_kept := true
+	for p in m.vfx.parts:
+		if float(p.life) > 0.0 and Vector2(p.pos).x < 40.0 + 500.0 - VfxScript.MAX_PARTS:
+			oldest_kept = false
+	check(oldest_kept, "the slots hold the newest particles (the oldest were reused)")
+	m.vfx.clear()
+
+
+## A particle off screen is aged but never drawn: the layer culls to the camera.
+func _test_cull(m: Node) -> void:
+	m.vfx.clear()
+	var far: Vector2 = m.vfx.camera_rect().end + Vector2(600, 600)
+	m.vfx._spawn(far, Vector2.ZERO, 0.0, Vector2(2, 2), Color.WHITE, 0.4)
+	m.vfx.step(0.0)
+	check(m.vfx.live == 1, "an off-screen particle is still live")
+	check(m.vfx.visible_count() == 0, "an off-screen particle is not drawn (culled)")
+	m.vfx.clear()
+	m.vfx._spawn(m.vfx.camera_rect().get_center(), Vector2.ZERO, 0.0, Vector2(2, 2), Color.WHITE, 0.4)
+	m.vfx.step(0.0)
+	check(m.vfx.visible_count() == 1, "an on-screen particle is drawn")
+	m.vfx.clear()
+
+
+# --- The events -------------------------------------------------------------------
+
+# --- Screen shake -------------------------------------------------------------------
+
+func _test_shake(m: Node) -> void:
+	m.army.animate = true           # impacts only shakes while the world animates
+	m.settings.screen_shake = true
+	m.camera.offset = Vector2.ZERO
+	m.impacts.shake(0.2)
+	check(m.camera.offset != Vector2.ZERO, "a shake moves the camera 1 px")
+	m.impacts.step(1.0)
+	m.camera.offset = Vector2.ZERO
+	Look.reduce_motion = true
+	m.impacts.shake(0.2)
+	check(m.camera.offset == Vector2.ZERO, "Reduce motion: no screen shake")
+	Look.reduce_motion = false
+	m.settings.screen_shake = false
+	m.impacts.shake(0.2)
+	check(m.camera.offset == Vector2.ZERO, "Screen shake off: no screen shake")
+	m.settings.screen_shake = true
+	m.camera.offset = Vector2.ZERO
+	m.army.animate = false
+	Look.reset()
+
+

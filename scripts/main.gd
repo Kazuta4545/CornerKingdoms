@@ -38,6 +38,7 @@ const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HudFadeScript := preload("res://scripts/hud_fade.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
+const VfxScript := preload("res://scripts/vfx.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
 const DungeonsScript := preload("res://scripts/dungeons.gd")
@@ -105,6 +106,7 @@ var window_switch: Node
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
 var sfx: Node                    ## sfx.gd: sound player (SFX bus)
 var impacts: Node2D              ## impacts.gd: sounds + hit/death/build effects
+var vfx: Node2D                  ## vfx.gd: the pooled action effects (polish D2)
 var dungeons: Node               ## dungeons.gd: cave dungeons + Town/Dungeon view
 var window_drag: Node            ## window_drag.gd: the toolbar grip moves the window
 var building_hp: RefCounted      ## building_hp.gd: building HP, regen, destruction
@@ -272,6 +274,11 @@ func _ready() -> void:
 	home.setup_late()
 	_bind_town(home)
 	hud.minimap.raids = raids
+	# Action effects (polish D2): one pooled particle layer over the world, and the
+	# minimap's raid-edge flash. Looks only: Look.effects turns the lot off.
+	vfx = VfxScript.new()
+	add_child(vfx)
+	vfx.setup(self)
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
 	hud_fade = HudFadeScript.new()
 	add_child(hud_fade)
