@@ -26,7 +26,8 @@ const CHIMNEY := {"house": Vector2i(20, 0), "manor": Vector2i(24, 1)}
 
 var main: Node
 var Idle = null
-var house_at := Vector2i(22, 42)
+var house_at := Vector2i(26, 46)
+var _origin := Vector2i(24, 44)   ## the tile at the camera's top-left (set in _prep)
 
 
 func _initialize() -> void:
@@ -69,6 +70,15 @@ func _initialize() -> void:
 	main.queue_free()
 	await frames(2)
 
+	# --- a House site (construction forced on): no smoke until it stands ----
+	ConstructionScript.forced = 1
+	main = await new_main()
+	_prep()
+	_test_site()
+	main.queue_free()
+	await frames(2)
+	ConstructionScript.forced = -1
+
 	MapCatalog.pending_new = ""
 	Idle.forced = -1
 	Village.forced = -1
@@ -98,6 +108,23 @@ func _prep() -> void:
 		main.town.trees.clear()
 	main.camera.set_cam(Vector2i(24, 44) * 16)
 	check(main.economy.try_place(main.catalog.get_type("keep"), KEEP_AT) == "", "(set-up) the Keep")
+	# What the camera shows, in tiles: the fixtures sit inside it (the Probe's
+	# zoom is not this suite's business).
+	var v: Rect2 = main.idle_fx.view_rect()
+	_origin = Vector2i(floori(v.position.x / 16.0), floori(v.position.y / 16.0))
+	house_at = _origin + Vector2i(2, 2)
+
+
+## `off` tiles from the camera's top-left corner.
+func _at(off: Vector2i) -> Vector2i:
+	return _origin + off
+
+
+## Far enough from the camera's corner to be off this screen, and still on a
+## spot the camera can reach (the corner it clamps at).
+func _far() -> Vector2i:
+	var b: Rect2i = main.model.bounds
+	return Vector2i(b.end.x - 4, b.end.y - 4)
 
 
 # --- the numbers --------------------------------------------------------------
@@ -208,45 +235,50 @@ func _test_smoke(d: Dictionary) -> void:
 	check(greys.size() >= 2, "and they fade as they rise (%d greys)" % greys.size())
 
 	# The Manor smokes too; a Farm does not.
-	var manor := _place("manor", Vector2i(18, 42))
-	var farm := _place("farm", Vector2i(26, 42))
+	var manor := _place("manor", _at(Vector2i(6, 2)))
+	var farm := _place("farm", _at(Vector2i(10, 2)))
 	check(manor != GridModel.NO_BUILDING and farm != GridModel.NO_BUILDING, "(set-up) Manor and Farm")
 	fx.set_time(0.3)
 	var n2: int = fx.smoke_now().size()
 	check(n2 == puffs * 2, "House + Manor: %d puffs (%d)" % [puffs * 2, n2])
-	var farm_rect := Rect2(Vector2(26, 42) * 16, Vector2(32, 32))
+	var farm_rect := Rect2(Vector2(_at(Vector2i(10, 2))) * 16, Vector2(32, 32))
 	var in_farm := 0
 	for p in fx.smoke_now():
 		if farm_rect.has_point(p.at):
 			in_farm += 1
 	check(in_farm == 0, "a Farm smokes not at all (%d)" % in_farm)
 
+	# ALIVE stage 5's ambience loop already smokes a House: one plume a chimney.
+	var amb = main.ambience
+	var was_on: bool = amb.enabled
+	amb.enabled = true
+	check(fx.loop_smokes("house"), "the ambience's House loop draws smoke (data/ambience.json)")
+	check(not fx.loop_smokes("manor"), "the Manor's loop is a pennant, not smoke")
+	fx.set_time(0.3)
+	check(fx.smoke_now().size() == puffs, "no second smoke on a House while the loop smokes it (%d)" % fx.smoke_now().size())
+	amb.enabled = was_on
+
 	# Off screen: a House out of the camera's view adds nothing, on it smokes.
 	main.camera.set_cam(Vector2i(24, 44) * 16)
-	var far := _place("house", Vector2i(44, 58))
-	check(far != GridModel.NO_BUILDING, "(set-up) a House far from the camera")
+	var far_at := _far()
+	var far := _place("house", far_at)
+	check(far != GridModel.NO_BUILDING, "(set-up) a House far from the camera at %s" % str(far_at))
 	fx.set_time(0.3)
 	check(fx.smoke_now().size() == n2, "a House off screen adds no puff (%d)" % fx.smoke_now().size())
-	main.camera.set_cam(Vector2i(44, 56) * 16)
-	check(fx.smoke_now().size() > n2, "the same House smokes once the camera shows it")
+	main.camera.set_cam(far_at * 16)
+	var seen_far := 0
+	var far_air := Rect2(Vector2(far_at * 16) + Vector2(10, -12), Vector2(36, 30))
+	for p in fx.smoke_now():
+		if far_air.has_point(p.at):
+			seen_far += 1
+	check(seen_far == puffs, "the same House smokes once the camera shows it (%d of %d puffs at it)" % [seen_far, puffs])
 	main.camera.set_cam(Vector2i(24, 44) * 16)
-	main.economy.try_remove(Vector2i(44, 58))
-
-	# A site: a House being built does not smoke until it stands.
-	ConstructionScript.forced = 1
-	var site_at := Vector2i(20, 46)
-	var site_id := _place("house", site_at)
-	check(site_id != GridModel.NO_BUILDING and str(main.model.get_building(site_id).type) == "site",
-		"(set-up) the House at %s went up as a site" % str(site_at))
-	fx.set_time(0.3)
-	check(fx.smoke_now().size() == n2, "a site smokes not at all (%d)" % fx.smoke_now().size())
-	ConstructionScript.forced = 0
-	main.economy.try_remove(site_at)
+	main.economy.try_remove(far_at)
 
 	# The cap holds with many Houses on screen.
 	var placed := 0
 	for i in 18:
-		var at := Vector2i(16 + (i % 6) * 2, 44 + (i / 6) * 2)
+		var at := _at(Vector2i(2 + (i % 6) * 2, 6 + (i / 6) * 2))
 		if _place("house", at) != GridModel.NO_BUILDING:
 			placed += 1
 	fx.set_time(0.3)
@@ -256,8 +288,29 @@ func _test_smoke(d: Dictionary) -> void:
 	check(capped == int(s.cap), "many Houses reach the cap exactly (%d)" % capped)
 
 
-# --- water glints -------------------------------------------------------------
+# --- a site --------------------------------------------------------------------
 
+func _test_site() -> void:
+	print("a House site smokes not at all until it stands")
+	var fx = main.idle_fx
+	var at := _at(Vector2i(4, 4))
+	var why: String = main.economy.try_place(main.catalog.get_type("house"), at)
+	var id: int = main.model.building_at(at)
+	check(why == "" and id != GridModel.NO_BUILDING and str(main.model.get_building(id).type) == "site",
+		"(set-up) a House site at %s (%s)" % [str(at), why])
+	fx.set_time(0.3)
+	check(fx.smoke_now().is_empty(), "a site smokes not at all (%d)" % fx.smoke_now().size())
+	# The same tile, the House finished at once (construction off): it smokes.
+	main.economy.try_remove(at)
+	ConstructionScript.forced = 0
+	var id2 := _place("house", at)
+	check(id2 != GridModel.NO_BUILDING, "(set-up) the finished House on the same tiles")
+	fx.set_time(0.3)
+	check(fx.smoke_now().size() == int(main.idle_fx.cfg.smoke.puffs),
+		"the finished House on the same tiles smokes (%d)" % fx.smoke_now().size())
+
+
+# --- water glints -------------------------------------------------------------
 func _test_glints(d: Dictionary) -> void:
 	print("water glints: light pixels on water tiles on screen, capped")
 	var fx = main.idle_fx
@@ -373,10 +426,10 @@ func _test_soldiers() -> void:
 	check(moved > 0 and moved < 40, "a standing soldier sways now and then (%d of 40)" % moved)
 	check(both_same < 40, "each from its own phase: two soldiers differ (%d of 40 the same)" % both_same)
 	var sideways := 0
-	for i in 20:
+	for i in 80:
 		if army.idle_shift_at(a, 0.1 * float(i)).x != 0.0:
 			sideways += 1
-	check(sideways > 0, "the sway is sideways (%d of 20 moments)" % sideways)
+	check(sideways > 0, "the sway is sideways (%d of 80 moments)" % sideways)
 	check(army.idle_shift_at(a, 0.3).y == 0.0, "one pixel, never off its feet")
 	# Walking: no sway (the walk frames are the motion).
 	a.goal = Vector2i(30, 45)
@@ -455,5 +508,28 @@ func _test_save() -> void:
 	check(not st.has("idle_fx") and not st.has("idle"), "the state carries no idle field")
 	check(SaveGame.write(FILE, st) == "", "saved")
 	var back: Dictionary = SaveGame.read(FILE)
-	check(SaveGame.check_state(back.state) == "", "the file checks")
-	check(JSON.stringify(back.state) == a, "and reads back the same state")
+	var ok: bool = bool(back.get("ok", false))
+	check(ok and SaveGame.check_state(back.get("state", {})) == "", "the file reads and checks (%s)" % str(back.get("error", "")))
+	check(ok and _same(back.get("state", {}), st), "and reads back the same state")
+
+
+## Deep compare of two states (a JSON round trip turns whole numbers into
+## floats: compare numbers as numbers).
+func _same(a, b) -> bool:
+	if a is Dictionary and b is Dictionary:
+		if a.size() != b.size():
+			return false
+		for k in a:
+			if not b.has(k) or not _same(a[k], b[k]):
+				return false
+		return true
+	if a is Array and b is Array:
+		if a.size() != b.size():
+			return false
+		for i in a.size():
+			if not _same(a[i], b[i]):
+				return false
+		return true
+	if (a is int or a is float) and (b is int or b is float):
+		return absf(float(a) - float(b)) < 0.0001
+	return a == b
