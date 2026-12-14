@@ -177,6 +177,16 @@ func _test_camera() -> void:
 	check(not cam.easing(), "the ease ends")
 	check(cam.cam == want, "it ends exactly on the whole-pixel target (%s, want %s)" % [cam.cam, want])
 	check(cam.position == Vector2(cam.cam), "and draws exactly on it")
+	# The minimap click goes through the same ease (its drag stays instant).
+	main.village.people_panel.close()   # the centred panel lies over the minimap in 256 px
+	cam.set_cam(Vector2i(96, 400))
+	var mm: Control = main.hud.minimap
+	var mm_at: Vector2 = mm.get_global_rect().position + Vector2(mm.BORDER + 30, mm.BORDER + 20) + Vector2(0.5, 0.5)
+	click(MOUSE_BUTTON_LEFT, mm_at)
+	check(cam.easing(), "a minimap click eases the camera instead of jumping")
+	cam.ease_tick(1.0)
+	check(not cam.easing() and cam.cam == cam.jump_target(mm.local_to_world(mm_at - mm.get_global_rect().position)),
+		"and lands exactly where the click asked for (%s)" % cam.cam)
 	# Reduce motion: the same jump is instant.
 	Look.reduce_motion = true
 	cam.set_cam(Vector2i(96, 400))

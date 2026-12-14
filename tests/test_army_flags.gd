@@ -168,6 +168,7 @@ func _tests() -> void:
 	check(a.selected_id == id2, "the first click selects the flag's army again")
 	check(main.camera.cam == moved_from, "and leaves the camera where it was")
 	click(MOUSE_BUTTON_LEFT, scr(flag_world))
+	main.camera.ease_tick(1.0)   # D3: "go to army" eases over 0.25 s; let it land
 	var off: Vector2 = flag_world - (Vector2(main.camera.cam) + half)
 	check(main.camera.cam != moved_from, "the second click moves the camera (%s -> %s)" % [moved_from, main.camera.cam])
 	check(off.length() <= 1.0, "and centres it on the flag (off by %.2f px)" % off.length())

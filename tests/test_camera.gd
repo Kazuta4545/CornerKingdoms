@@ -199,10 +199,12 @@ func test_minimap(main: Node, cam: Camera2D) -> void:
 		"minimap view rectangle follows the camera (%s)" % mm.view_rect())
 	# Click jumps there (centred on the clicked tile, then clamped).
 	click(MOUSE_BUTTON_LEFT, o + Vector2(b + 30, b + 20) + Vector2(0.5, 0.5))
+	cam.ease_tick(1.0)   # D3: the click eases the camera over 0.25 s; let it land
 	var want := Vector2i(34 * 16 + 8 - 128, 32 * 16 + 8 - 104)
 	check(cam.cam == want, "minimap click on tile (34, 32) moves the camera to %s (got %s)" % [want, cam.cam])
 	check(main.model.occupied_count() == 9, "a minimap click builds nothing under it")
 	click(MOUSE_BUTTON_LEFT, o + Vector2(b + 0.5, b + 0.5))
+	cam.ease_tick(1.0)   # D3: let the ease land (the drag below is instant)
 	check(cam.cam == Vector2i.ZERO, "minimap click in the corner clamps to the map edge (%s)" % cam.cam)
 	button(MOUSE_BUTTON_LEFT, o + Vector2(b + 10.5, b + 10.5), true)
 	var e := InputEventMouseMotion.new()

@@ -324,7 +324,7 @@ func local_to_world(local: Vector2) -> Vector2:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-		camera.jump_to(local_to_world(event.position))
+		camera.ease_to(local_to_world(event.position))   # D3: eases over 0.25 s
 		accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
 		camera.jump_to(local_to_world(event.position))
