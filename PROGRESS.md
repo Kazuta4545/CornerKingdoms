@@ -8750,3 +8750,143 @@ Verified: `test_carriers` alone 151 passed, 0 failed, rc 0, no `SCRIPT ERROR`, f
 passed, 0 failed** (`ck-qa/logs/night-1214-0312b`). Not verified: a real window (headless
 by design) and the web build. The 3% band is this PC's numbers; a deliberate pacing change
 updates `CARRY_PACE` there.
+
+## Settlements stage 6a: proving the plan's Done when (2026-12-14, Hermes/DeepSeek, branch `settlements-6a`)
+
+Prompt: `C:\Users\jamie\prompts\ck-settlements\06a-tune-prove-hermes.md`. Worktree `ck_settle6a`,
+branch `settlements-6a` cut from `main` `64ec653`. Goal: stage 6's small half — prove
+`docs/SETTLEMENTS_PLAN.md`'s "Done when" end to end on the three New game maps, pin the difficulty
+ladder with a behaviour check, refresh the screenshots, docs. The pacing half is stage 6b (a
+separate job, not touched here). No gameplay, no `data/` change, no save bump.
+
+Commits: `8aab3d4` test: settlements prove walls, ladder, raid growth, save and capture on every
+map (stage 6a) · `ac5be80` screenshots: a settlement fresh, half-grown and walled (stage 6a) ·
+`7cd4fdb` docs: settlements - how a camp builds its base (stage 6a) · `789dd8f` test: tidy a label
+in the stage 6a save check (a duplicated `%d` argument, no behaviour) · this PROGRESS commit (the
+test suite re-run after it: **80 passed, 0 failed**).
+
+### Step 1: baseline (each alone, `APPDATA=ck-qa/appdata/settle6a`, `--headless`, rc 0, no `SCRIPT ERROR`)
+
+| suite | baseline | after |
+|---|---|---|
+| `test_settlement_build` | **35 passed, 0 failed** | **80 passed, 0 failed** |
+| `test_neutral_camps` | **98 passed, 0 failed** | **98 passed, 0 failed** |
+| `test_hostiles` | **30 passed, 0 failed** | **30 passed, 0 failed** |
+| `test_bots` | **34 passed, 0 failed** | **34 passed, 0 failed** |
+| `test_raids` | **42 passed, 0 failed** | **42 passed, 0 failed** |
+| `test_save_v2` | not run at baseline | **42 passed, 0 failed** |
+| `test_army` | not run at baseline | **77 passed, 0 failed** |
+
+### Step 2: parts a-e, written first, seen red, then green
+
+New part of `tests/test_settlement_build.gd` (the stages 1-3 checks above it untouched; only the
+finish title changed to "stages 1-6a"). Two helpers drive it: `boot(map_id, level)` makes a fresh
+Main on a map with the level in force and its camps back at t = 0 (nothing built, a full clock —
+`main._ready` applies the settings' level, so the level is set again after boot, as a New game
+does), and `advance(camps, c, want, limit)` feeds the game's own `camps.tick(1.0)` until the camp
+holds `want` pieces or `limit` s have gone by.
+
+- **(a) every map:** at Intermediate, the first camp's first wall inside 150 s and its 6 walls by
+  15:00, on meadow, glacier_teeth and ashfall_caldera; every piece in bounds, on the camp's own
+  ring, standing on the map, one per cell.
+- **(b) the ladder as behaviour:** the same 20 simulated minutes on meadow at Beginner /
+  Intermediate / Expert; Beginner < Intermediate < Expert and Expert >= 2 x Beginner; then each
+  level runs to its own `max_buildings` and is checked to stop there.
+- **(c) raiders grow with the base:** at each level, `raids._faction_party_size()` with the camp's
+  built list emptied vs with the walls it built (other camps' lists cleared first), and then with
+  30 walls: the gain equals `mini(built_bonus_max, walls / built_bonus_per)`.
+- **(d) save/load:** a 4+ piece base through `camps.save_state()` / `load_state()`: same types and
+  cells, the same `build_at` clock, and the next piece arrives after the saved time instead of a
+  whole `build_every`.
+- **(e) capture:** guards killed by a player soldier; the camp is won, every piece still at its
+  cell with its type, no camp claims it, all demolishable (stage 5's rule; test_neutral_camps'
+  helpers re-used).
+
+Red, seen (one deliberately wrong expectation: 3x instead of the plan's 2x):
+
+```
+FAIL: expert builds at least 3x beginner's base in the same time (13 vs 5)
+settlement build (stages 1-6a): 79 passed, 1 failed
+```
+
+`13 >= 2 x 5`, so the assertion was corrected to the plan's rule; **no number in `data/` was
+changed**. Green, printed by the run:
+
+```
+A meadow: first wall 150 s, 6 walls by 900 s, 6 pieces, centre (15.0, 53.0)
+A glacier_teeth: first wall 150 s, 6 walls by 900 s, 6 pieces, centre (17.0, 58.0)
+A ashfall_caldera: first wall 150 s, 6 walls by 900 s, 6 pieces, centre (8.0, 36.0)
+B beginner: 5 pieces in 20:00, 6 at its cap of 6 (6 walls, 240 s each)
+B intermediate: 8 pieces in 20:00, 12 at its cap of 12 (6 walls, 150 s each)
+B expert: 13 pieces in 20:00, 20 at its cap of 20 (6 walls, 90 s each)
+settlement build (stages 1-6a): 80 passed, 0 failed
+```
+
+rc 0, no `SCRIPT ERROR`. One decision worth knowing: the boundaries are exact, not slack — at
+Intermediate `build_at` starts at 150 s and one piece lands every 150 s, so the first wall is at
+150 s and the sixth at 900 s; the checks ask for "by 150 s" / "by 15:00" inclusively, which is the
+design (`build_every` = the first build's wait).
+
+### Step 3: the three screenshots
+
+`tests/settlement_shot.gd` rewritten (the old `settlement_0..5` loop replaced): ashfall_caldera,
+Intermediate, camera at 2x on the first camp (centre (8, 36)), a shot at 0 pieces, at 6 (half of
+its cap of 12) and at 12 (walled, at its cap). A real window (no `--headless`), 256 x 256, a few
+frames per shot; rc 0.
+
+- `screenshots/settlement_s6_fresh.png` — the gold-roofed Camp Hall on its brown land ring, three
+  guards to its right, nothing built yet (the tutorial hint and quest panel are the real New-game
+  state: this fixture never places the Keep).
+- `screenshots/settlement_s6_half.png` — 6 wall sections round the hall: a run up its left side
+  and a row along its bottom edge, the guards still outside them.
+- `screenshots/settlement_s6_full.png` — 12 pieces at the cap: the same 6 walls plus its supply
+  (two red-brown roofed buildings off the hall's right, the stone works along the bottom), 3 guards.
+
+At 2x the view is 8 tiles across, so the ring's own edge is just outside every shot; the base
+itself is fully in frame.
+
+### Step 4: the docs
+
+- `docs/SETTLEMENTS_BUILD_SPEC.md`: "What is NOT built yet" is now **"How it works"** — what a
+  camp builds and in what order (6 walls in one connected run, then farm/woodcutter/quarry,
+  cycling), the per-level ladder table (`build_every`, `max_buildings`, first wall, 6 walls, full
+  base), how walls feed the clan's raids (`built_bonus_per` / `built_bonus_max`, and that a won or
+  overrun camp's walls feed nothing), save/load (the built list and the clock), winning and losing
+  the base, and the stage commits (`7d8cd18`, `0b08717`, `aabd3f7`, `1fa9050`, `a566930`).
+- `docs/SETTLEMENTS_PLAN.md`: stage 6 split — **6a done 2026-12-14** (ladder numbers unchanged),
+  **6b** is the pacing half (a separate job); the "Done when" section now states how 6a proved it.
+
+### Step 5: the suites and the sims (final run, one at a time, same APPDATA)
+
+Counts are in the table above; every run rc 0, no `SCRIPT ERROR`. Other scripts changed: none
+(`tests/settlement_shot.gd` is a shot script, not a suite).
+
+Sims, each once (lines as printed; all unchanged from `main`, since no number changed):
+
+```
+balance_sim                 balance: PASS
+balance_sim -- --village    balance: PASS   (Mossy Hollow CLEARED 3:39, soldiers lost 2 of 6)
+raid_sim                    raid sim: PASS
+north_raid_sim              north raid sim: PASS
+map_sim                     meadow        Mossy Hollow [3, 4]  5:16  3 lost  PASS
+                            glacier_teeth Fang Hollow [3, 4]   5:26  4 lost  PASS
+                            ashfall_caldera Magma Hollow [3,4] 5:13  1 lost  PASS
+                            map balance: PASS
+```
+
+### Questions for Jamie
+
+None open. (Noted, not asked: the screenshots carry the tutorial hint "Place your Keep on open
+grass" because a fixture can place no Keep without changing what the camp does; say the word if
+you want a version with a Keep down and the hint gone.)
+
+### Not verified
+
+- The full gate — **not run**, the orchestrator runs it. Not run: `impress_sim`, `grow_sim`,
+  `raid_sim`'s `--techs` / `--no-defence` variants, `dungeon_sim`, `wolf_sim`, `burrow_sim`.
+- Real play: nobody has watched a settlement grow, be beaten or hand its base over on a phone or in
+  the web build; the evidence is the headless suites and the three shots (this PC's 256 x 256
+  window, 1x display scale).
+- No export, no deploy (no gameplay change), nothing merged or pushed; the branch is
+  `settlements-6a` only.
+
