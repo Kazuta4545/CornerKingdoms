@@ -6,7 +6,9 @@ extends Node2D
 ## stepped pools around lit buildings. This node, on day_night's overlay layer
 ## (2, follows the camera) under the lit windows, ADDS a warm round glow on top:
 ## Keep and camp fires, torches at gates, watchtowers, the Barracks, the Archery
-## Range and the Wolf Den, window light at Houses and the Manor. Which building
+## Range and the Wolf Den, window light at Houses and the Manor, and (Jamie,
+## 2026-12-14) the lava pools of a volcanic map's water tiles at night (by the
+## map's biome, capped, through the same atlas). Which building
 ## types glow, how far, and whether they are fires is data/day_night.json
 ## "lights" (the same entries as the pools); a neutral camp's fire is
 ## "camp_fire"; the colour, strength and flicker are "glow".
@@ -40,6 +42,16 @@ var _tick := -1
 var _view := Rect2()
 var _count := -1             ## the model's buildings_revision last gathered
 var _look_rev := -1
+## The volcanic map's lava pools (Jamie, 2026-12-14): warm pools on the lava
+## (water) tiles on screen, drawn through the same atlas, capped. Data
+## day_night.json "lava_pool": {biome, radius, max, alpha, color}.
+var lava_r := 0
+var lava_max := 0
+var lava_alpha := 0.5
+var lava_color := Color(1.0, 0.42, 0.16)
+var lava_biome := "volcanic"
+var _lava_tiles: Array[Vector2i] = []
+var _lava_bounds := Rect2i()
 
 
 func setup(p_day_night: Node) -> void:
@@ -61,6 +73,16 @@ func setup(p_day_night: Node) -> void:
 	var cf = day_night.cfg.get("camp_fire")
 	if cf is Dictionary:
 		radii[int(cf.get("radius", 0))] = true
+	var lp: Dictionary = day_night.cfg.get("lava_pool", {})
+	if not lp.is_empty():
+		lava_r = int(lp.get("radius", 0))
+		lava_max = int(lp.get("max", 24))
+		lava_alpha = float(lp.get("alpha", lava_alpha))
+		var lc: Array = lp.get("color", [lava_color.r, lava_color.g, lava_color.b])
+		lava_color = Color(float(lc[0]), float(lc[1]), float(lc[2]))
+		lava_biome = str(lp.get("biome", "volcanic"))
+		if lava_r > 0:
+			radii[lava_r] = true
 	radii.erase(0)
 	_build_atlas(radii.keys())
 	visible = false
@@ -121,7 +143,33 @@ func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
 			var at := (Vector2(c.origin) * TILE + Vector2(float(cf.get("x", 16)), float(cf.get("y", 16)))).round()
 			if r > 0 and reach.grow(r).has_point(at):
 				out.append({"pos": at, "r": r, "fire": true, "k": 1.0, "seed": hash(c.origin)})
+	# The volcanic map's lava pools (by the map's biome, not its id).
+	var md = main.get("map_data") if main != null else null
+	if lava_r > 0 and md is Dictionary and str(md.get("biome", "")) == lava_biome:
+		_scan_lava()
+		var n := 0
+		for cell in _lava_tiles:
+			if n >= lava_max:
+				break
+			var at := ((Vector2(cell) + Vector2(0.5, 0.5)) * TILE).round()
+			if reach.grow(lava_r).has_point(at):
+				out.append({"pos": at, "r": lava_r, "fire": false, "k": 1.0, "seed": hash(cell), "lava": true})
+				n += 1
 	return out
+
+
+## The map's lava (water) tiles, scanned once per map size.
+func _scan_lava() -> void:
+	var model = day_night.main.model
+	if not _lava_tiles.is_empty() and model.bounds == _lava_bounds:
+		return
+	_lava_bounds = model.bounds
+	_lava_tiles = []
+	for y in range(model.bounds.position.y, model.bounds.end.y):
+		for x in range(model.bounds.position.x, model.bounds.end.x):
+			var c := Vector2i(x, y)
+			if model.terrain_at(c) == "water":
+				_lava_tiles.append(c)
 
 
 ## Called by day_night every frame while its look shows: `glow` is the
@@ -166,6 +214,10 @@ func _draw() -> void:
 	for s in sources:
 		var reg: Rect2 = regions.get(int(s.r), Rect2())
 		if reg.size == Vector2.ZERO:
+			continue
+		if bool(s.get("lava", false)):
+			draw_texture_rect_region(atlas, Rect2(s.pos - reg.size / 2.0, reg.size), reg,
+				Color(lava_color.r, lava_color.g, lava_color.b, lava_alpha * float(s.k)))
 			continue
 		draw_texture_rect_region(atlas, Rect2(s.pos - reg.size / 2.0, reg.size), reg,
 			Color(color.r, color.g, color.b, alpha * float(s.k)))

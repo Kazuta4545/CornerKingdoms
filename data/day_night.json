@@ -27,5 +27,6 @@
   },
   "camp_fire": {"radius": 18, "x": 16, "y": 30},
   "glow": {"alpha": 0.28, "color": [1.0, 0.52, 0.18], "flicker": [1.0, 0.84, 0.93], "flicker_hz": 7},
-  "max_lights": 64
+  "max_lights": 64,
+  "lava_pool": {"biome": "volcanic", "radius": 9, "max": 24, "alpha": 0.55, "color": [1.0, 0.42, 0.16]}
 }

@@ -1,6 +1,6 @@
 # NIGHT_PROGRESS.md — night run 2026-12-14 (branch night-1214)
 
-Next: M5 — night ambience per map (looks only): read scripts/lights.gd / day_night.gd / look.gd; magma/lava tiles glow at night on magma biome maps through lights.gd's atlas (capped, follows darkness); meadow fireflies (green dots drifting slowly, each a tiny light, ~24 capped); glacier_teeth frost fairy essence (pale blue-white motes twinkling, tiny cool light, ~24); one new CanvasItem (scripts/night_fx.gd) or in lights.gd; off with Look.lights; still under Look.reduce_motion; nothing by day; pick biome from data/biomes.json not map id; perf probe before/after +12 draw calls and +0.3ms; screenshots each map at night (DayNight.forced=1, load_time(480.0)) desktop + iPhone 13 portrait; update NIGHT_PROGRESS, commit, then full gate if time or write not run.
+Next: none — M1-M5 done; NIGHT_DONE created. Full gate not run (targeted suites and sims listed below).
 
 ## M1 Raiders — DONE
 Commits:
@@ -92,6 +92,31 @@ Checks changed on purpose (old -> new, why):
 - tests/test_wolf_orders.gd `_test_gather_tree`: manually felled tree after one load + order ends -> the wolf's own trip fells the tree, wood == tree_wood(), order ends. Why: same.
 - tests/test_wolf_unit.gd legacy sections: reset wolf to level 1 in fresh()/put_wolf() (levels tested in test_wolf_growth); Night Pelt/Grey bite and life-steal expectations now multiply by `level_cfg()` (level 1 adds x1.25 bite and 12% steal); `read.version == 20` pin -> 21; `dmg_mult` pin includes level 1 multiplier; stomp check `hp == whp` -> `hp >= whp` (its own life steal may heal it, foes still land no blow). Why: level 1 is now the first row of the new table.
 - Save version pins 20 -> 21 in test_armies, test_army_pull, test_construction, test_day_night, test_save_v16/v6/v7/v8, test_wolf_unit, test_wolf_orders (strings note "21 its levels"). Why: SaveGame.VERSION bumped for saved wolf levels.
-## M5 Night ambience — not done
+## M5 Night ambience per map — DONE
+Commits:
+- (this commit) feat(night): biome night ambience (meadow fireflies, tundra frost motes, volcanic lava glow)
+
+What changed:
+- scripts/night_fx.gd (NEW, one CanvasItem on day_night.overlay_layer over the glows, additive): biome chosen by the map's biome key from data/biomes.json (`map_data.biome`, never map id): "meadow" fireflies (up to 24 green dots, slow drift + soft green halo), "tundra" frost fairy essence (up to 24 pale blue-white "e8f4ff" motes, slow drift, twinkle, cool "b8dcf0" halo), "volcanic" none (lava is drawn by lights.gd). Positions from seeded world-cell hashes (CELL 3 tiles, ~3 in 5 cells), only cells in view, capped MAX_MOTES=24. modulate follows day_night glow (nothing by day, fades at dusk/night), off with Look.lights; under Look.reduce_motion motes stand still (no drift, no twinkle).
+- scripts/lights.gd: volcanic lava pools: `lava_pool` from data/day_night.json {"biome":"volcanic","radius":9,"max":24,"alpha":0.55,"color":[1.0,0.42,0.16]}; radius 9 added to the existing atlas (`regions`), lava (water) tiles scanned once per map bounds, sources {"lava": true} on screen up to max, drawn from the atlas with the warm colour/alpha in the same _draw, modulate.a follows the darkness like the other glows, hidden with Look.lights.
+- scripts/day_night.gd: preloads night_fx.gd; creates `night_fx` on overlay_layer (after glows, before the windows overlay), exposed as `day_night.night_fx`; `_update_look` calls `night_fx.refresh(v.glow, world_view())`.
+- data/day_night.json: added `lava_pool` block.
+
+Checks added (seen red first): tests/test_night_ambience.gd (NEW, 37 checks): meadow fireflies (node exists, one CanvasItem, biome->firefly, nothing by day, visible full at night, 1..24 on screen and whole-map cap 24, green colours, dusk fade, Look.lights off, reduce_motion static, motion drifts/glows); tundra frost (biome->frost, 1..24, pale cool colours, twinkles, drifts, reduce_motion static); volcanic lava (atlas has radius 9 region, no motes, lava sources on the map's water tiles at night, capped 24 incl. whole-map collect, dusk fade, Look.lights off, warm colour); biome choice (biomes.json lists meadow/tundra/volcanic; kind_for mapping; meadow has 0 lava pools). Red first: 4 failed + missing methods (night_fx not on day_night, no lava region/sources).
+
+Suites green: test_night_ambience 37/0; test_lights 53/0; test_day_night 131/0; test_ambience 69/0; test_save 60/0 (exit 0, logs ../ck-qa/logs/night1214/m5_*.log).
+
+Perf (real window, perf_probe.gd, logs ../ck-qa/logs/night1214/m5_perf_before.log and m5_perf_after.log), LEVEL 1:
+- `--levels=1 --night`: before frame mean 1.35 ms, draw calls 55 -> after 1.44 ms (+0.09 ms), draw calls 53 (-2).
+- `--levels=1 --map=glacier_teeth --zoom=0 --night`: before 3.18 ms, draw calls 194 -> after 3.48 ms (+0.30 ms), draw calls 195 (+1).
+Rule: at most +12 draw calls and +0.3 ms: met (glacier +1 call, +0.30 ms at the limit).
+
+Screenshots (looked at, all 6): C:/Users/jamie/prompts/ck-night/shots/m5_{meadow,glacier_teeth,ashfall_caldera}_{desktop,portrait}.png (desktop 256x256, portrait iPhone 13 256x497; DayNight.forced=1, load_time(480.0)):
+- meadow: green firefly dots with soft halos at night; glacier_teeth: pale blue-white twinkling motes; ashfall_caldera: warm orange pools over the lava rows. Made by tests/night_ambience_shot.gd.
+
+Checks changed on purpose: none.
 
 Questions for Jamie: north_raid_sim now FAILs (buildings 10 -> 7) with the new nearest-building targeting — the sim's PASS requires every building to survive. No change made to the sim.
+
+Full gate: NOT RUN (time); targeted suites and sims listed per milestone. wolf_sim default/job runs not re-run after the wolf level/tree changes (only --level=all was run: L1 8 / L3 21 / L5 30 raiders at once); north_raid_sim FAIL reported, not loosened.
+All five milestones done: M1-M5 committed on night-1214; NIGHT_DONE created.

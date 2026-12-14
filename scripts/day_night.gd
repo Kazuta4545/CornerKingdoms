@@ -25,14 +25,17 @@ extends Node
 ## hidden: the dungeon has its own darkness.
 ##
 ## Stage L of the polish pass adds, on the overlay layer under the windows, the
-## soft added glows of lights.gd (fires, torches, windows; Settings > Graphics >
-## Lights hides them with the pools and the lit windows), and fades the ground
+## soft added glows of lights.gd (fires, torches, windows, and the lava pools
+## of a volcanic map; Settings > Graphics > Lights hides them with the pools and
+## the lit windows) and the biome's night motes of night_fx.gd (fireflies on
+## meadow, frost motes on tundra; Jamie, 2026-12-14), and fades the ground
 ## shadows with the sun (tex_cache.gd shadow_k: 1 by day, 0.5 at dusk and dawn,
 ## 0 at night; the cached world is redrawn once per step).
 
 const DATA_PATH := "res://data/day_night.json"
 const SHADER := preload("res://assets/shaders/day_night.gdshader")
 const LightsScript := preload("res://scripts/lights.gd")
+const NightFxScript := preload("res://scripts/night_fx.gd")
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
 ## Above the world canvas (layer 0), under every UI layer (main.UI_LAYER = 3).
@@ -88,6 +91,7 @@ var rect: ColorRect = null
 var mat: ShaderMaterial = null
 var overlay: Overlay = null
 var glows: Node2D = null        ## lights.gd: the added night glows (Stage L)
+var night_fx: Node2D = null      ## night_fx.gd: the biome's night motes (Jamie, 2026-12-14)
 ## Times the cached world was redrawn for a new shadow strength or Look switch.
 var shadow_redraws := 0
 var _look_rev := -1
@@ -133,6 +137,9 @@ func _build() -> void:
 	glows = LightsScript.new()
 	glows.setup(self)
 	overlay_layer.add_child(glows)   # under the lit windows
+	night_fx = NightFxScript.new()
+	night_fx.setup(self)
+	overlay_layer.add_child(night_fx)   # the biome's motes, over the glows, under the windows
 	overlay = Overlay.new()
 	overlay.name = "Glow"
 	var army_node = main.get("army")
@@ -339,6 +346,8 @@ func _update_look() -> void:
 	overlay.queue_redraw()   # the HP bars move every frame
 	if glows != null:
 		glows.refresh(v.glow, world_view())
+	if night_fx != null:
+		night_fx.refresh(v.glow, world_view())
 	_set_shadow_k(shadow_step(v.glow))
 
 
