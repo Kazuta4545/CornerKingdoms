@@ -9230,3 +9230,74 @@ Verified:
 
 Not verified: the web build and a real phone (the long press is the same `touch_input.gd` path
 soldiers use, tested with real touch events headless); hand play. Not merged, not pushed.
+
+## Polish D1: idle looks (2026-12-14, Hermes)
+
+The town moves a little while nothing happens. Looks only: no rule, timer or saved number reads
+any of it; the save version is unchanged.
+
+- **Villagers fidget** (`scripts/walkers.gd`): a villager waiting at its door (it used to be inside
+  and not drawn at all) now stands there and looks about (1 px either way, half a second at a
+  time) and now and then sits (1 px lower for 3 s); a phase from its own route and slot, so no two
+  move together (`idle_pose`). With Reduce motion a waiting villager is inside and not drawn,
+  exactly as on polish. The drawn villagers are sorted by sprite so the extra ones batch (the
+  probe showed +11 draw calls before the sort, +4 after).
+- **Chimney smoke** (`scripts/idle_fx.gd`, numbers in `data/idle_fx.json`): ONE new node with ONE
+  `_draw()`, added in `main.gd` right after `ambience.setup(...)`; 3 grey puffs a chimney rising
+  8 px over 3 s and fading, 3 px each, plain rects (no texture: one batch), culled to the camera,
+  at most 40 at once, only on Houses and the Manor and never on a site (a site is its own type).
+  The House's ALIVE stage 5 loop already draws smoke (`data/ambience.json` "loops"): while the
+  ambience runs the House is not smoked a second time (the Manor's loop is a pennant, so its plume
+  is idle_fx's always).
+- **Flags and pennants**: the army flags' cloth in `flags_view.gd` has its last column step one
+  pixel up / straight / one pixel down every 0.3 s (3 frames, drawn again only when the frame
+  changes); `idle_fx.gd` waves a small pennant over the Keep's own roof flag (covering the baked
+  flag exactly: x 25..28, y 1..3 of keep.png) and puts a pole + pennant on the Barracks' ridge.
+- **Water glints**: `idle_fx.gd` lists the grid model's water tiles (setup, terrain changes, map
+  growth) and blinks a 1-2 px light pixel on the ones the camera shows, each on its own period,
+  at most 20.
+- **The wolf and the soldiers** (`scripts/army.gd`, unit draw code only): the wolf breathes (1 px
+  up for a third of every 1.5 s) and flicks its tail (a 2 px fur nub one row above the tail for
+  0.3 s every 4.2 s, from its uid); standing soldiers shift their weight 1 px one way then the
+  other every 5 s, each from its uid phase (none while walking, none for still things). Contact
+  shadows now go through `unit_shadow(u)` and follow `Look.shadows`: the wolf already had a pill
+  since stage 7, now every unit's shadow obeys the switch.
+- Reduce motion (Settings > Graphics) stops every one of them: `smoke_now` / `glints_now` /
+  `pennants_now` return [], the wave returns 0, `idle_shift_at` returns zero, the cloth is drawn
+  as on polish. The idle clock freezes with `grid_view.animate = false` and pauses with the tree.
+- `tests/perf_probe.gd`: `--alive` turns trees and the wolf on (`forced = 1`, back to -1 at the
+  end) and, since this pass, the idle looks too (`IdleFxScript.forced = 1`).
+
+Tests (`tests/test_idle_fx.gd`, written first: 0 passed 2 failed at its first run on polish, and
+each feature's checks were seen red before its code landed).
+- 112 checks: the data; off in a -s script; forced on; motion over time; Reduce motion returns
+  nothing; smoke (one House = 3 puffs at the chimney within 8 px, fading; House + Manor 6; a Farm
+  none; no second smoke while the ambience loop smokes the House; off screen none, on screen yes;
+  a site none and the finished House on the same tiles 3; the cap 40 reached exactly); water
+  glints (water tiles only, more than one over time, at most 20, none on the grass band); the wolf
+  (breathes, tail flicks, a 2-row contact shadow at its feet, Look.shadows off = none for wolf and
+  soldier, Reduce motion stops it); soldiers (sway, per-uid phase, sideways 1 px, none while
+  walking, none for a still thing); villagers (3+ poses, a sit, whole pixels, two phases differ);
+  the cloth's wave frames; nothing in a save (Reduce motion changes no saved number, no idle
+  field, the file reads back the same state).
+- Related suites green: `test_walkers`, `test_wolf_unit`, `test_army`, `test_army_flags`,
+  `test_army_flags_orders`, `test_ambience`, `test_look`, `test_builders`.
+
+Perf (real window, night, this PC), before -> after:
+- meadow `--levels=1 --night`: 1.27 ms / 55 draw calls -> 1.31 ms / 52 (idle looks are off in a
+  -s probe without `--alive`: noise).
+- glacier_teeth `--zoom=0 --night`: 3.60 ms / 272 -> 3.58 ms / 276 (and 3.14 / 283 before the
+  villagers were batched: +4 draw calls now).
+- `--levels=1 --night --alive` (trees, the wolf and the idle looks on): 1.76 ms / 53 -> 1.38,
+  1.45, 1.46 ms / 52, 52, 54 (within noise; idle_fx is one CanvasItem, at most +1 draw call).
+
+Screenshots (`tests/d1_idle_shot.gd`, real window) in `C:/Users/jamie/prompts/ck-polish/shots/d1/`:
+`d1i_desktop_day.png`, `d1i_desktop_night.png` (256 x 256), `d1i_iphone_day.png`,
+`d1i_iphone_night.png` (iPhone 13 portrait 256 x 497), each with a `_3x` copy: a meadow town on
+the lake's south shore, smoke above the House chimneys, the pennant on the Keep's roof flag and
+the pole + pennant on the Barracks, glints on the lake, villagers at their doors, a soldier and
+the wolf mid tail-flick.
+
+Gate on this branch: **107 suites, 8,660 passed, 0 failed**, every SCRIPT_ERROR 0.
+
+Not verified: the web build, a real phone, Firefox, a long play. Not pushed, not merged.
