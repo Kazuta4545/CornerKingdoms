@@ -141,31 +141,46 @@ func _test_neutral_camp(main: Node) -> void:
 	check(guards.size() == 1, "the existing neutral camp system supplies its own guard")
 	main.raids.faction_state.source_tile = origin
 	var target: Dictionary = main.raids.pick_faction_target()
-	check(target.get("kind", "") == "camp" and target.get("id", "") == c.id,
-		"the faction recognizes neutral camps as settlements it can attack")
-	check(main.raids.send_faction_party(), "a later party is sent toward the neutral camp")
-	var camp_raiders: Array = main.raids.raiders().filter(func(u): return str(u.get("raid_camp", "")) == c.id)
-	check(camp_raiders.size() == 3, "the progressed party follows its camp target")
-	for u in camp_raiders:
+	check(target.get("kind", "") == "building" and int(target.get("id", 0)) == main.territory.keep_id(),
+		"the faction ignores the neutral camp and goes for the player's building (Jamie, 2026-12-14)")
+	check(main.raids.send_faction_party(), "a later party is sent toward a player building")
+	var camp_raiders: Array = main.raids.raiders().filter(func(u): return u.has("raid_camp"))
+	check(camp_raiders.is_empty(), "no raider targets a neutral camp")
+	var party: Array = main.raids.raiders().filter(func(u): return not u.get("raid_from_cave", false) \
+		and str(u.raid_cave) == str(main.caves.raid_source.id) and int(u.raid) == main.territory.keep_id())
+	check(not party.is_empty() and party.all(func(u): return int(u.raid) == main.territory.keep_id()),
+		"the party follows the nearest player building (%d raiders)" % party.size())
+	for u in party.duplicate():
 		main.army.remove_unit(u)
+	# A raider beside a neutral guard is left alone both ways: it does not hit
+	# the head-count camp, and the guard does not attack it.
 	var guard: Dictionary = guards[0]
-	guard.hp = 1
+	guard.hp = guard.max_hp
 	guard.cooldown = 50.0
 	var near: Array[Vector2i] = main.army.free_tiles_near(main.army.tile_of(guard), 4, [guard.uid], null, 600, true)
 	var raid_tile := near[0]
-	var attacker: Dictionary = main.army.spawn("burrowling", raid_tile, {"raid": -1, "raid_camp": c.id,
-		"raid_pos": Vector2i(c.center), "raid_home": raid_tile, "raid_state": "march", "raid_stuck": 0.0,
-		"order": "raid"})
-	for i in 100:
+	var attacker: Dictionary = main.army.spawn("burrowling", raid_tile, {"raid": main.territory.keep_id(),
+		"raid_home": raid_tile, "raid_state": "march", "raid_stuck": 0.0, "order": "raid"})
+	var attacker_hp: int = attacker.hp
+	for i in 30:
 		main.army.step(0.1)
-		if c.get("lost", false):
-			break
+	check(main.army.is_alive(guard.uid) and guard.hp == guard.max_hp,
+		"a raider does not attack a neutral camp's guard (camp not overrun by raiders)")
+	check(not c.get("lost", false) and not c.won, "the neutral camp is untouched by the raid")
+	check(attacker.hp == attacker_hp and not (guard.order == "attack" and int(guard.target) == attacker.uid),
+		"the neutral guard does not attack the raider")
+	if main.army.is_alive(attacker.uid):
+		main.army.remove_unit(attacker)
+	# The overrun rule still holds for an enemy that really beats the garrison.
+	var orc: Dictionary = main.army.spawn("orc", Vector2i(c.center) + Vector2i(8, 0))
+	for g in camps.guards(c).duplicate():
+		main.army.damage(g, 99999, orc)
 	check(c.lost and not c.won and main.model.terrain_at(origin) == "",
-		"raiders can defeat a neutral garrison without awarding its capture reward to the player")
+		"an enemy beating the last guard still overruns a neutral camp without rewarding the player")
 	var saved_camps: Array = camps.save_state()
 	camps.clear_all()
 	camps.load_state(saved_camps)
 	check(camps.get_camp(c.id).get("lost", false) and main.model.terrain_at(origin) == "",
 		"an overrun neutral camp remains lost after load")
-	if main.army.is_alive(attacker.uid):
-		main.army.remove_unit(attacker)
+	if main.army.is_alive(orc.uid):
+		main.army.remove_unit(orc)

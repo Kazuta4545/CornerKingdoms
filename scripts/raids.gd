@@ -9,9 +9,12 @@ extends Node
 ##   the door (skeleton, bone caller), with the dungeon's CURRENT level stats.
 ##   They are side "enemy" in the town army, so the difficulty slider scales
 ##   them like every other enemy.
-## Target: the destructible building (has "hp") nearest to the cave mouth,
-##   centre to centre in a straight line, lowest id on a tie; the Keep only
-##   when nothing else is left. Chosen when they climb out.
+## Target: the destructible player building nearest to the cave mouth (centre
+## to centre, lowest id on a tie), walls / stone walls / gates excluded, the
+## Keep just another building; when it falls, the next nearest. A hostile
+## settlement party uses the same rule from each raider's spawn tile. Neutral
+## camps and their pieces are never targets (Jamie, 2026-12-14). Chosen when
+## they climb out.
 ## How they act (army.gd, units with a "raid" field): walk to the target and
 ##   hit it; fight a soldier who hits them or comes within `notice` tiles,
 ##   until he dies or gets 3 tiles past their aggro range; then carry on. When
@@ -59,6 +62,7 @@ func setup(p_main: Node, path := DEFAULT_PATH) -> void:
 	if town == null:
 		town = main
 	town.army.raid_notice = notice
+	town.army.raid_target = pick_target_from_tile
 	var hostile_data = JSON.parse_string(FileAccess.get_file_as_string(HOSTILE_PATH))
 	if hostile_data is Dictionary:
 		hostile = hostile_data
@@ -318,39 +322,57 @@ func _choose_sides(n: int) -> Array:
 	return out
 
 
-## Prefer a nearby neutral camp while one still has guards, then target the
-## player's Keep or Outpost. Other town buildings are a fallback if the
-## settlement has not placed its centre yet.
-func pick_faction_target() -> Dictionary:
-	var source: Vector2 = Vector2(faction_state.get("source_tile", Vector2i.ZERO)) + Vector2.ONE
-	var candidates: Array[Dictionary] = []
-	if town.camps != null:
-		for camp in town.camps.camps:
-			if camp.get("won", false) or camp.get("lost", false):
-				continue
-			if town.camps.guards(camp).is_empty():
-				continue
-			candidates.append({"kind": "camp", "id": str(camp.id), "name": str(camp.name),
-				"pos": camp.center})
+## One shared targeting rule for every raider (Jamie, 2026-12-14): the nearest
+## destructible PLAYER building to `from` (the cave mouth or the spawn tile),
+## centre to centre, lowest id on a tie. Walls, stone walls and gates are not
+## targets (they are only hit when they block the way or shelter an archer);
+## the Keep is just another building. Living neutral camps' own pieces are not
+## the player's and are never picked. GridModel.NO_BUILDING when none is left.
+func pick_target_from_tile(from: Vector2i) -> int:
+	var origin := Vector2(from) + Vector2(0.5, 0.5)
 	var all: Dictionary = town.model.get_all_buildings()
-	var fallback: Array[Dictionary] = []
-	for id in all:
+	var ids := all.keys()
+	ids.sort()
+	var best := GridModel.NO_BUILDING
+	var best_d := INF
+	for id in ids:
 		if not town.building_hp.has_hp(id):
 			continue
 		var info: Dictionary = all[id]
-		var def: Dictionary = town.catalog.get_type(str(info.type))
-		var pos := Vector2(info.origin) + Vector2(info.size) / 2.0
-		var candidate := {"kind": "building", "id": int(id), "name": str(def.get("name", info.type)), "pos": pos}
-		if def.get("keep", false):
-			candidates.append(candidate)
-		else:
-			fallback.append(candidate)
-	if candidates.is_empty():
-		candidates = fallback
-	if candidates.is_empty():
+		if town.catalog.get_type(str(info.type)).get("wall", false):
+			continue
+		if _camp_owns(info):
+			continue
+		var d := (Vector2(info.origin) + Vector2(info.size) / 2.0).distance_to(origin)
+		if d < best_d:
+			best_d = d
+			best = int(id)
+	return best
+
+
+## True when a living neutral camp built (and still owns) this piece.
+func _camp_owns(info: Dictionary) -> bool:
+	if town.camps == null:
+		return false
+	for cell in town.model.footprint(info.origin, info.size):
+		if not town.camps.camp_of_cell(cell).is_empty():
+			return true
+	return false
+
+
+## The building a hostile-settlement party from the northern cave goes for:
+## the same nearest-not-wall rule as the cave raiders, from the clan's source
+## tile. Never a neutral camp (Jamie, 2026-12-14). {} when nothing is left.
+func pick_faction_target() -> Dictionary:
+	var id := pick_target_from_tile(Vector2i(faction_state.get("source_tile", Vector2i(-1, -1))))
+	if id == GridModel.NO_BUILDING:
 		return {}
-	candidates.sort_custom(func(a, b): return source.distance_to(a.pos) < source.distance_to(b.pos))
-	return candidates[0]
+	var info: Dictionary = town.model.get_building(id)
+	if info.is_empty():
+		return {}
+	var def: Dictionary = town.catalog.get_type(str(info.type))
+	return {"kind": "building", "id": id, "name": str(def.get("name", info.type)),
+		"pos": Vector2(info.origin) + Vector2(info.size) / 2.0}
 
 
 ## The unit kinds a party of `n` raiders is made of, in order: raider `i` is
@@ -415,20 +437,26 @@ func send_faction_party() -> bool:
 		for t in tiles:
 			spots.append({"tile": t, "side": -1})
 	var out: Array = []
+	var first_target := GridModel.NO_BUILDING
 	for i in mini(n, spots.size()):
 		var at: Dictionary = spots[i]
-		var extra := {"raid": int(target.id) if target.kind == "building" else -1,
+		# Each raider goes for the nearest player building to its own spawn tile.
+		var tgt := pick_target_from_tile(Vector2i(at.tile))
+		if tgt == GridModel.NO_BUILDING:
+			continue
+		if first_target == GridModel.NO_BUILDING:
+			first_target = tgt
+		var extra := {"raid": tgt,
 			"raid_home": at.tile, "raid_cave": str(source.id), "raid_state": "march",
 			"raid_stuck": 0.0, "order": "raid"}
 		if int(at.side) >= 0:
 			extra["raid_side"] = int(at.side)
-		if target.kind == "camp":
-			extra["raid_camp"] = str(target.id)
-			extra["raid_pos"] = Vector2i(target.pos)
 		var u: Dictionary = town.army.spawn(str(kinds[i]), at.tile, extra)
 		out.append(u)
 	if out.is_empty():
 		return false
+	var target_info: Dictionary = town.model.get_building(first_target)
+	var target_name := str(town.catalog.get_type(str(target_info.get("type", ""))).get("name", "your town"))
 	if not sides_used.is_empty():
 		faction_state["last_sides"] = sides_used
 	_faction_party_size_sent = out.size()
@@ -438,7 +466,7 @@ func send_faction_party() -> bool:
 		main.sfx.play("raid_horn", Vector2(source.tile * 16))
 	else:
 		main.sfx.play("raid_horn")
-	_say("%s sends %d raiders toward %s" % [faction_state.name, out.size(), target.name], main.NEWS_SECONDS)
+	_say("%s sends %d raiders toward %s" % [faction_state.name, out.size(), target_name], main.NEWS_SECONDS)
 	return true
 
 
@@ -486,27 +514,11 @@ func kind_for(cave_id: String, unit: String, level: int) -> String:
 	return kid
 
 
-## The building raiders from `cave` go for (GridModel.NO_BUILDING = none left).
+## The building raiders from `cave` go for: the shared nearest-not-wall rule
+## from the cave mouth (GridModel.NO_BUILDING = none left).
 func pick_target(cave: Dictionary) -> int:
-	var mouth := Vector2(town.dungeons.mouth_of(cave)) + Vector2(0.5, 0.5)
-	var all: Dictionary = town.model.get_all_buildings()
-	var ids := all.keys()
-	ids.sort()
-	var best := GridModel.NO_BUILDING
-	var best_d := INF
-	var keep := GridModel.NO_BUILDING
-	for id in ids:
-		if not town.building_hp.has_hp(id):
-			continue
-		var info: Dictionary = all[id]
-		if town.catalog.get_type(str(info.type)).get("keep", false):
-			keep = id
-			continue
-		var d := (Vector2(info.origin) + Vector2(info.size) / 2.0).distance_to(mouth)
-		if d < best_d:
-			best_d = d
-			best = id
-	return best if best != GridModel.NO_BUILDING else keep
+	var mouth: Vector2i = town.dungeons.mouth_of(cave)
+	return pick_target_from_tile(mouth)
 
 
 func spawn(p: Dictionary) -> Array:

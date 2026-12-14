@@ -53,6 +53,7 @@ func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false, place := 
 		var d: Dictionary = Dictionary(cfg.units[id]).duplicate(true)
 		town.army.defs[str(id)] = d
 	town.army.camp_hostile = is_hostile
+	town.army.camp_owns_cell = wall_at
 	town.army.camp_hit.connect(_on_camp_hit)
 	town.army.unit_died.connect(_on_unit_died)
 	if place:

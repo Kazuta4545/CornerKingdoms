@@ -48,8 +48,10 @@ extends Node2D
 ##   raid_home   tile next to their cave they walk back to and leave from
 ##   raid_state  "march" (to the building and hit it) or "leave"
 ## They hit buildings through `building_hp` (building_hp.gd), fight a soldier
-## who hits them or comes within raid_notice tiles, and leave (raider_left,
-## removed without a death) once their building is gone.
+## who hits them or comes within raid_notice tiles, go for the next nearest
+## player building when their target falls (raids.gd pick_target_from_tile) and
+## leave (raider_left, removed without a death) when nothing is left. They only
+## fight the player: never a neutral camp's guards (Jamie, 2026-12-14).
 ##
 ## Camp guards (village mode, camps.gd; only units with a "camp" field, so
 ## nothing else changes): side "neutral", leashed like cave enemies (their
@@ -168,6 +170,9 @@ var enemy_scale := 1.0
 ## (tiles) a soldier must come before they turn on him.
 var building_hp: RefCounted
 var raid_notice := 2.0
+## func(from_tile: Vector2i) -> int: the next player building raiders go for
+## (raids.gd pick_target_from_tile; unset = they leave when their target falls).
+var raid_target: Callable = Callable()
 ## Longbows tech: extra range (tiles) per unit type, e.g. {"ranged": 1.0}.
 var range_bonus: Dictionary = {}
 ## Veterans / Field Medics techs: extra max HP per unit type for player soldiers
@@ -186,6 +191,10 @@ var _rank_parts: Array = []
 var tower_cd: Dictionary = {}
 ## func(camp_id) -> bool: is that camp hostile? (camps.gd; unset = never)
 var camp_hostile: Callable = Callable()
+## func(cell: Vector2i) -> bool: does a living neutral camp own this tile's
+## building piece? (camps.gd wall_at; unset = no camps) Raiders never break
+## those.
+var camp_owns_cell: Callable = Callable()
 var _by_uid: Dictionary = {}
 var _next_uid := 1
 var _next_party := 1
@@ -1858,10 +1867,12 @@ func _nearest_foe(u: Dictionary, radius_px: float, filter: Callable = Callable()
 		# under it is (see _nearest_sheltered / _siege_wall).
 		if _shelter_any and u.side != "player" and shelter_of(o) != GridModel.NO_BUILDING:
 			continue
-		var raider_targeting_camp: bool = u.side == "enemy" and u.has("raid") \
-			and str(u.get("raid_camp", "")) == str(o.get("camp", ""))
-		if o.side == "neutral" and not ((u.side == "player" and _camp_is_hostile(o)) or raider_targeting_camp):
+		if o.side == "neutral" and not (u.side == "player" and _camp_is_hostile(o)):
 			continue   # calm camp guards (map objects are static anyway)
+		# Raiders never fight a neutral camp's guards or an enemy camp's: they
+		# only go for the player (Jamie, 2026-12-14).
+		if u.has("raid") and o.has("camp"):
+			continue
 		if filter.is_valid() and not filter.call(o):
 			continue
 		var d: float = u.pos.distance_to(o.pos)
@@ -1876,14 +1887,12 @@ func _camp_is_hostile(u: Dictionary) -> bool:
 
 
 ## Camp guard: patrol the ring; when the camp is hostile, fight player units
-## inside the leash.
+## inside the leash. A guard never fights raiders (Jamie, 2026-12-14).
 func _think_camp(u: Dictionary, delta: float) -> void:
 	var hostile := _camp_is_hostile(u)
 	if u.order == "attack":
 		var t := get_unit(u.target)
-		var defending_from_raid := not t.is_empty() and t.has("raid") \
-			and str(t.get("raid_camp", "")) == str(u.camp)
-		if t.is_empty() or (not hostile and not defending_from_raid) or not inside_leash(u, t.pos):
+		if t.is_empty() or not hostile or not inside_leash(u, t.pos):
 			u.order = "patrol"
 			u.target = 0
 			u.path.clear()
@@ -1891,13 +1900,12 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 		else:
 			_engage(u, t, delta)
 			return
-	if hostile or not guards_raid_in_leash(u).is_empty():
+	if hostile:
 		u.scan -= delta
 		if u.scan <= 0.0:
 			u.scan = SCAN
 			var t := _nearest_foe(u, float(def_of(u).get("aggro", 4)) * TILE,
-				func(o): return inside_leash(u, o.pos) and ((hostile and o.side == "player")
-					or (o.has("raid") and str(o.get("raid_camp", "")) == str(u.camp))))
+				func(o): return inside_leash(u, o.pos) and o.side == "player")
 			if not t.is_empty():
 				u.order = "attack"
 				u.target = t.uid
@@ -1908,10 +1916,6 @@ func _think_camp(u: Dictionary, delta: float) -> void:
 				func(o): return inside_leash(u, o.pos) and o.side == "player"):
 			return
 	_patrol(u)
-
-
-func guards_raid_in_leash(u: Dictionary) -> Array:
-	return units.filter(func(o): return o.has("raid") and str(o.get("raid_camp", "")) == str(u.camp) and inside_leash(u, o.pos))
 
 
 ## Next waypoint of `u.patrol` once the last one is reached (skips taken or
@@ -2163,9 +2167,6 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 	if u.raid_state == "leave":
 		_retreat_raider(u, delta)
 		return
-	if u.has("raid_camp"):
-		_think_camp_raider(u, delta)
-		return
 	# Someone on a standing wall section is shooting from above: break that
 	# section (the building raid below takes over from here).
 	var sh := _nearest_sheltered(u, (raid_notice + float(d.get("aggro", 4))) * TILE)
@@ -2187,9 +2188,22 @@ func _think_raider(u: Dictionary, delta: float) -> void:
 		u.raid_stuck = 0.0
 		info = model.get_building(int(u.raid))
 	if info.is_empty():
-		u.raid_state = "leave"
-		u.repath = 0.0
-		return
+		# Target fell: the next nearest player building to where this raider
+		# entered (Jamie, 2026-12-14); none left -> walk home.
+		var next := GridModel.NO_BUILDING
+		if raid_target.is_valid():
+			next = int(raid_target.call(Vector2i(u.raid_home)))
+		if next != GridModel.NO_BUILDING:
+			u.raid = next
+			u.erase("raid_main")
+			u.path.clear()
+			u.repath = 0.0
+			u.raid_stuck = 0.0
+			info = model.get_building(next)
+		if info.is_empty():
+			u.raid_state = "leave"
+			u.repath = 0.0
+			return
 	var rng := building_range_of(u) * TILE
 	if building_distance(u.pos, info) <= rng:
 		if not u.path.is_empty():
@@ -2305,6 +2319,16 @@ func _siege_wall(u: Dictionary, delta: float, radius_px: float, filter: Callable
 	return true
 
 
+## True when a living neutral camp built (owns) any tile of building `info`.
+func camp_owns_building(_id: int, info: Dictionary) -> bool:
+	if not camp_owns_cell.is_valid():
+		return false
+	for cell in model.footprint(info.origin, info.size):
+		if bool(camp_owns_cell.call(cell)):
+			return true
+	return false
+
+
 ## Id of the wall or gate nearest to raider `u` that it can walk up to (0 = none).
 func _breach_target(u: Dictionary) -> int:
 	var all := model.buildings_view()
@@ -2317,6 +2341,8 @@ func _breach_target(u: Dictionary) -> int:
 		var db: float = building_distance(u.pos, all[b])
 		return da < db if da != db else int(a) < int(b))
 	for id in walls.slice(0, 12):
+		if camp_owns_building(id, all[id]):
+			continue   # a camp's wall is never the raiders' to break
 		var tile := building_approach_tile(u, all[id])
 		if tile == NONE:
 			continue
@@ -2326,38 +2352,6 @@ func _breach_target(u: Dictionary) -> int:
 		if not p.is_empty() and p[-1] == tile:
 			return int(id)
 	return 0
-
-
-func _think_camp_raider(u: Dictionary, delta: float) -> void:
-	var camp_id := str(u.get("raid_camp", ""))
-	var defenders := units.filter(func(o): return str(o.get("camp", "")) == camp_id)
-	if defenders.is_empty():
-		u.raid_state = "leave"
-		u.repath = 0.0
-		return
-	var target: Vector2i = u.get("raid_pos", tile_of(u))
-	if u.pos.distance_to(center_of(target)) <= TILE * 2.0:
-		u.path.clear()
-		u.path_modes.clear()
-		u.goal = tile_of(u)
-		return
-	u.repath -= delta
-	if not u.path.is_empty() and u.repath > 0.0:
-		return
-	if u.repath > 0.0:
-		return
-	u.repath = REPATH
-	var candidates := free_tiles_near(target, 1, [u.uid], null, 600, true)
-	for dest in candidates:
-		if dest != tile_of(u) and path_for(u, dest).is_empty():
-			continue
-		u.raid_stuck = 0.0
-		_set_goal(u, dest)
-		return
-	u.raid_stuck = float(u.get("raid_stuck", 0.0)) + REPATH
-	if u.raid_stuck >= 10.0:
-		u.raid_state = "leave"
-		u.repath = 0.0
 
 
 func _retreat_raider(u: Dictionary, delta: float) -> void:

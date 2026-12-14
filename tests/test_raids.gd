@@ -111,11 +111,27 @@ func _test_failed_run() -> void:
 			if main.model.terrain_at(main.army.tile_of(u)) == "cave":
 				on_cave = true
 	check(main.model.get_building(house).is_empty(), "the House is destroyed (%.0f s)" % t)
-	check(main.model.get_building(farm).size() > 0, "the Farm is untouched (one target only)")
 	check(main.territory.has_keep(), "the Keep stands")
+	# Jamie, 2026-12-14: when a target falls the raiders go for the next nearest.
+	sim(main, 0.3)
+	check(main.raids.raiders().all(func(u): return int(u.raid) == farm), "when the House falls they go for the nearest left: the Farm")
+	while main.model.get_building(farm).size() > 0 and t < 480.0:
+		sim(main, 0.5)
+		t += 0.5
+		for u in main.raids.raiders():
+			if main.model.terrain_at(main.army.tile_of(u)) == "cave":
+				on_cave = true
+	check(main.model.get_building(farm).is_empty(), "the Farm is destroyed next (%.0f s)" % t)
+	var keep: int = main.territory.keep_id()
+	check(main.raids.raiders().all(func(u): return int(u.raid) == keep), "only the Keep left: they go for the Keep")
+	check(main.territory.has_keep(), "the Keep stands until they reach it")
 	check(not on_cave, "raiders never stand on cave tiles")
-	sim(main, 60.0)
-	check(main.raids.raiders().is_empty() and left[0] == 3, "after the House fell all 3 walked back into the cave (%d left)" % left[0])
+	main.building_hp.damage(keep, 99999)
+	var t3 := 0.0
+	while not main.raids.raiders().is_empty() and t3 < 120.0:
+		sim(main, 0.5)
+		t3 += 0.5
+	check(main.raids.raiders().is_empty() and left[0] == 3, "with nothing left to hit all 3 walked back into the cave (%d left)" % left[0])
 	check(w.soldier_count() == 0 and main.dungeons.all_soldiers().is_empty(), "no raider ever entered a dungeon")
 	main.queue_free()
 	await frames(2)
