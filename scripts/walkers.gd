@@ -398,20 +398,26 @@ func _draw() -> void:
 	# door while it waits, when idle motion is on. With Reduce motion a waiting
 	# villager is inside and not drawn, exactly as on polish.
 	var live := Look.motion()
-	var shown: Array = []   # [villager, idle offset, standing]
+	var shown: Array = []   # [villager, sprite key, idle offset, standing]
 	for i in walkers.size():
 		var w: Dictionary = walkers[i]
-		if is_outside(w):
-			shown.append([w, Vector2.ZERO, false])
-		elif live:
-			shown.append([w, idle_pose(w, i), true])
+		var standing := not is_outside(w)
+		if not standing and not live:
+			continue
+		var frame := 0 if standing else int(w.walked / 3.0) % 2
+		var off: Vector2 = idle_pose(w, i) if standing else Vector2.ZERO
+		shown.append([w, int(w.variant) * 2 + frame, off, standing])
+	# By sprite, so neighbours sharing a sprite go in one draw batch (polish D1
+	# draws more villagers: the ones waiting at a door).
+	shown.sort_custom(func(a, b): return a[1] < b[1])
 	for s in shown:   # contact shadows first, under every villager
 		var w: Dictionary = s[0]
 		Tex.draw_contact_shadow(self, w.pos.round().x, w.pos.round().y, 5)
 	for s in shown:
 		var w: Dictionary = s[0]
-		var tex: Texture2D = _frames[w.variant][0 if s[2] else int(w.walked / 3.0) % 2]
-		var p: Vector2 = w.pos.round() + (s[1] as Vector2)
+		var key: int = s[1]
+		var tex: Texture2D = _frames[key / 2][key % 2]
+		var p: Vector2 = w.pos.round() + (s[2] as Vector2)
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
 		else:

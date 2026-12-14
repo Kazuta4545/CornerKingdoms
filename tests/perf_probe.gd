@@ -16,6 +16,7 @@ const Village := preload("res://scripts/village.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
+const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const FRAMES := 240
 
 var main: Node
@@ -52,6 +53,7 @@ func _initialize() -> void:
 	if alive:
 		TreesScript.forced = 1
 		WolfScript.forced = 1
+		IdleFxScript.forced = 1   # the idle looks are off in -s scripts otherwise
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var rows := []
@@ -86,6 +88,7 @@ func _initialize() -> void:
 	DayNightScript.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
+	IdleFxScript.forced = -1
 	finish("perf probe")
 
 
