@@ -425,10 +425,15 @@ func _test_training_queue_flag() -> void:
 			var af: Dictionary = a.flags[n0]
 			check(_flag_text(fv, af) == "0/%d" % a.pending_of(int(af.id)),
 				"its flag shows the queue too (%s)" % _flag_text(fv, af))
+			main.barracks.tick(4.0)
+			await frames(2)
+			af = a.flag_of(int(af.id))
+			check(_flag_text(fv, af) == "1/10", "one Archer in: 1/10 (%s)" % _flag_text(fv, af))
 			main._message_left = 0.0
 			main._on_building_clicked(aid)
 			check(main.toolbar.status_text() == main.barracks.status_text(aid)
-				and main.toolbar.status_text().contains("Training Archer"),
+				and main.toolbar.status_text().contains("Training Archer")
+				and main.toolbar.status_text().contains("soldiers queued"),
 				"clicking the Archery Range says what is queued (%s)" % main.toolbar.status_text())
 	main.queue_free()
 	await frames(2)

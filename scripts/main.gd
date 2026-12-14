@@ -610,14 +610,13 @@ func _refresh_stock() -> void:
 
 
 ## The one status-line slot. An important message (`prio` PRIO_URGENT) holds it
-## for its whole `seconds`: a quiet message waits behind it instead of cutting
-## it off - a "soldiers ready" line (PRIO_CHATTER) is kept as the latest count,
-## any other is dropped - and a new important message replaces an older one.
-## Without important news everything replaces everything, exactly as before.
+## for its whole `seconds` against the chatty "N soldiers ready" line
+## (PRIO_CHATTER): that one is kept as the latest count and shows when the news
+## ends, instead of cutting it off. A new important message replaces an older
+## one, and every other message replaces/behaves exactly as it always did.
 func show_message(text: String, seconds := MESSAGE_SECONDS, prio := PRIO_NORMAL) -> void:
-	if _message_left > 0.0 and _message_urgent and prio < PRIO_URGENT:
-		if prio == PRIO_CHATTER:
-			_held_ready = text
+	if _message_left > 0.0 and _message_urgent and prio == PRIO_CHATTER:
+		_held_ready = text
 		return
 	_message_urgent = prio >= PRIO_URGENT
 	if prio == PRIO_CHATTER:
@@ -1024,10 +1023,17 @@ func open_barracks_row(id: int) -> void:
 		view.queue_redraw()
 	if sfx != null:
 		sfx.play("click" if cap > 0 else "blocked")
+	# The click's answer: with a queue the building says what it is training;
+	# when nothing more can be pulled the limit's reason comes first (and the
+	# queue after it). An empty queue keeps today's recruit hint word for word.
+	var msg := ""
 	if not barracks.queue_of(id).is_empty():
-		show_message(barracks.status_text(id), MESSAGE_SECONDS)
+		msg = barracks.status_text(id)
+		if cap <= 0:
+			msg = barracks.cap_reason(id, kind) + "  " + msg
 	else:
-		show_message(flag_hint(id, kind, cap), MESSAGE_SECONDS)
+		msg = flag_hint(id, kind, cap)
+	show_message(msg, MESSAGE_SECONDS)
 
 
 ## "<Name>: drag its roof flag to recruit up to N" (or the cap's own reason).
