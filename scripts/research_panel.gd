@@ -14,6 +14,7 @@ extends PanelContainer
 signal start_pressed(id: String)
 
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const UI_DIR := "res://assets/sprites/ui/"
 ## 236 (was 212): the widest locked row, "Needs Better Farms + Lookouts", is 156 px in
@@ -191,6 +192,7 @@ func _small_button(text: String) -> Button:
 		sb.content_margin_top = 0
 		sb.content_margin_bottom = 0
 		b.add_theme_stylebox_override(k[0], sb)
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 	return b
 
 
@@ -203,7 +205,7 @@ func _needs_text(id: String) -> String:
 
 
 func open() -> void:
-	visible = true
+	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	if research.current != "":
 		tab = int(research.tech(research.current).get("tier", 1))
 	refresh()
@@ -218,7 +220,8 @@ func is_open() -> bool:
 	return visible
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	UiAnim.step(self, GameSpeed.real_delta(delta))   # the open fade keeps real seconds
 	if visible:
 		refresh()
 

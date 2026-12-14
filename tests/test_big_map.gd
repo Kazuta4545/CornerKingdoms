@@ -205,12 +205,15 @@ func _test_minimap() -> void:
 	var at: Vector2 = mm.get_global_rect().position
 	click(MOUSE_BUTTON_LEFT, at + Vector2(5.5, 2.5))
 	await frames(1)
+	c.ease_tick(1.0)   # D3: a minimap click eases over 0.25 s; let it land
 	check(c.cam == c.min_cam(), "click on the top-left pixel: the camera goes to the land's corner (%s)" % c.cam)
 	click(MOUSE_BUTTON_LEFT, at + Vector2(5 + 20.5, 2 + 18.5))
 	await frames(1)
+	c.ease_tick(1.0)   # D3: let the ease land
 	check(c.cam == Vector2i(24 * 16 + 8 - 128, 25 * 16 + 8 - 104), "click on the Keep's pixel: the view is centred on the Keep (%s)" % c.cam)
 	click(MOUSE_BUTTON_LEFT, at + Vector2(5 + 40.5, 2 + 39.5))
 	await frames(1)
+	c.ease_tick(1.0)   # D3: let the ease land
 	check(c.cam == c.max_cam(), "click on the bottom-right pixel: the far corner (%s)" % c.cam)
 	button(MOUSE_BUTTON_LEFT, at + Vector2(5 + 10.5, 2 + 10.5), true)
 	drag_to(at + Vector2(5 + 30.5, 2 + 20.5))

@@ -9429,3 +9429,60 @@ the wolf mid tail-flick.
 Gate on this branch: **107 suites, 8,660 passed, 0 failed**, every SCRIPT_ERROR 0.
 
 Not verified: the web build, a real phone, Firefox, a long play. Not pushed, not merged.
+
+## Polish D3: QoL animations (2026-12-14, Hermes/DeepSeek, branch `polish-ui-anim`)
+
+The interface answers the player: seven small, looks-only animations, all off (instant) under
+Settings > Graphics > Reduce motion. No save, `data/` or settings change; every click and tap works
+as before (a panel is visible and mouse-stop from the first frame of its fade).
+
+- **Button press bounce** — `scripts/ui_anim.gd` (new; the one place the UI animations live:
+  `wire/press/release/offset`, `open_panel`, `fade_in`, `pop`, `step`, stepped by hand like
+  economy.tick so a suite is exact). `button_down` dips a button 2 px, `button_up` puts it back
+  (relative, so a Container re-laying it out cannot leave it offset). Wired once per button factory:
+  `toolbar._style_button` (+ its 4 TextureButtons), `pause_menu._style_button`,
+  `people_panel.small_button`, `research_panel._small_button`, `den_panel._button`,
+  `hud._army_button`. The phone deck's own buttons (`phone_deck.gd`, off-limits) are not wired.
+- **Panels fade in** (0.12 s, real seconds) — People, Research, the Den panel, the pause menu
+  (fade only: a 4 px slide moved the panel off its rect for the fade and broke the "centred" and
+  16 x 16 hover-corner checks, so it was dropped; the brief allows fade and/or slide). `hud_fade.gd`
+  gained an `appear` factor: the quest panel coming back, the hint banner and the toast fade up
+  from 0, multiplied with the hover fade.
+- **Stock numbers pop** — `stock_bar.refresh()`: `|d| >= 3` and (`|d| >= 20` or `>= 10%` of what was
+  there) -> scale 1.2 -> 1 and a green (`b0c85a`) / red (`d9714a`) flash over 0.3 s. `stock_bar.text`
+  is unchanged.
+- **"+5 Wood" float text at the building** — `scripts/world_fx.gd` (new), ONE Node2D per city view
+  (`main._bind_world_fx`), drawing every float with `draw_string` in one `_draw()`: a producer's
+  buffer drops when its carrier takes a load (economy.take_load) -> "+5 Wood" rises 12 px over 0.9 s
+  at that building, `MAX_TEXT = 8` alive (oldest dropped); nothing drawn when idle.
+- **Placement feedback** — the ghost's valid / invalid fill breathes at 1.6 Hz with the redraw clock
+  grid_view already runs (only the hover-highlight block of `grid_view._draw` changed; outline stays
+  solid; off under Reduce motion and `animate = false`). The "thunk": `world_fx.thunk(id)` from
+  `main._on_building_placed` draws the new building's bottom `h - 2` rows only, rising back over
+  0.15 s, whole pixels, no scaling.
+- **Camera ease** — `camera_rig.gd`: `ease_to / jump_target / easing / ease_tick`, EASE_SECONDS 0.25
+  smoothstep, `cam` whole-pixel `Vector2i` every frame, lands exactly on the target; `set_cam`, a
+  drag or key/edge scroll cancels it; frozen while paused; `jump_to()` itself stays instant. Used by
+  "go to army" (`main.jump_to_flag`) and the minimap click (`minimap.gd`; the drag stays instant).
+- **Tooltips fade in** — the toolbar's hover info box (`toolbar._show_lines`), 0.1 s.
+- **Tests** — new `tests/test_ui_anim.gd` (50 checks: press/release offsets, tooltip + panel + menu
+  fades with a click during the fade, the pop rule and that `stock_bar.text` matches
+  `economy.stock_text()`, the camera ease landing on the exact whole-pixel target and a minimap
+  click easing, the float-text cap, the squash, and every case under `Look.reduce_motion = true`).
+  Red first (no ui_anim.gd -> parse error, then each feature red until built). Fixture moves, same
+  assertions: `cam.ease_tick(1.0)` before the camera checks after a click in `test_camera.gd` (2),
+  `test_army_flags.gd` (1) and `test_big_map.gd` (3).
+- **Gate** — 107 suites, **8,597 passed, 0 failed**, SCRIPT_ERROR 0 everywhere. Named suites green:
+  test_menu 76, test_settings 48, test_look 31, test_hud_fade 24, test_camera 44, test_camera_zoom 41,
+  all test_phone_* (18/342/309/5/165/32/43/121/16/66), test_people_panel 66, test_research 56,
+  test_review 46, test_ui_info 50, test_ui_anim 50.
+- **Perf** (real window, night): meadow `--levels=1` 1.38 -> 1.34 ms, 55 -> 55 draw calls;
+  glacier_teeth `--zoom=0` 3.83 -> 2.86 ms, 272 -> 270 draw calls.
+- **Shots** — `tests/d3_shot.gd` -> `ck-polish/shots/d3/d3_{desktop,phone}_{day,night}_{ui,panel,thunk,tooltip}.png`
+  (+ `ghost_dim`, + 3x copies); each looked at: the green / dim ghost tint, "+5 Wood" at the
+  Woodcutter, the popped green wood number, the People panel ~40 % faded in, the 2 px squash, the
+  tooltip half faded in with its button pressed, day and night, desktop and iPhone 13 portrait.
+
+Not verified: the web build (Firefox), a real phone, hand play, and the "+5 Wood" scan driven by a
+real carrier run into a picture (covered via `spawn()` in the suite and the shots). Not pushed, not
+merged. Open for Jamie: whether to wire the phone deck's buttons (phone_deck.gd) for the bounce.

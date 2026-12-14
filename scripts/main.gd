@@ -52,6 +52,7 @@ const DenPanelScript := preload("res://scripts/den_panel.gd")
 const TownScript := preload("res://scripts/town.gd")
 const VillageScript := preload("res://scripts/village.gd")
 const FloatTextScript := preload("res://scripts/float_text.gd")
+const WorldFxScript := preload("res://scripts/world_fx.gd")
 const MapGrowthScript := preload("res://scripts/map_growth.gd")
 const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
@@ -86,6 +87,7 @@ var armies: Armies               ## armies.gd: the flags of the town on screen
 var caves: Node2D                ## caves.gd
 var barracks: Barracks
 var camera: Camera2D             ## camera_rig.gd
+var world_fx: Node2D             ## world_fx.gd: the "+5 wood" floats and the placement squash (D3)
 var touch: Node                  ## touch_input.gd (long press, queued touch orders, pan)
 ## True on phones/tablets/touch screens: the status line shows touch hints.
 var touch_mode := false
@@ -438,6 +440,22 @@ func open_menu_settings() -> void:
 	menu.open_settings_from_start()
 
 
+## D3: the one shared drawer for "+5 wood" floats and the placement squash
+## (world_fx.gd). It sits on the city on screen and follows the town alias, so
+## a second city gets the same effects.
+func _bind_world_fx() -> void:
+	if view == null:
+		return
+	if world_fx == null:
+		world_fx = WorldFxScript.new()
+		world_fx.name = "WorldFx"
+	elif world_fx.get_parent() != view:
+		if world_fx.get_parent() != null:
+			world_fx.get_parent().remove_child(world_fx)
+		view.add_child(world_fx)
+	world_fx.setup(economy, model, catalog, view, camera)
+
+
 ## Point main's aliases (model, army, ...) at city `t`.
 func _bind_town(t: RefCounted) -> void:
 	town = t
@@ -451,6 +469,7 @@ func _bind_town(t: RefCounted) -> void:
 	map_objects = t.map_objects
 	barracks = t.barracks
 	view = t.view
+	_bind_world_fx()
 	impacts = t.impacts
 	dungeons = t.dungeons
 	raids = t.raids
@@ -579,6 +598,8 @@ func _on_building_placed(id: int, i = -1) -> void:
 		if placed_town.raids and not applying_save:
 			placed_town.raids.on_building_placed(id)
 		return
+	if world_fx != null and not applying_save:
+		world_fx.thunk(id)   # D3: a 2 px squash under the new building
 	var type := catalog.get_type(model.get_building(id).type)
 	var info0 := model.get_building(id)
 	var mid := Vector2i(floori(float(info0.origin.x) + float(info0.size.x) / 2.0),
@@ -894,9 +915,9 @@ func jump_to_flag(id: int) -> void:
 			var sum := Vector2.ZERO
 			for u in list:
 				sum += u.pos
-			camera.jump_to(sum / float(list.size()))
+			camera.ease_to(sum / float(list.size()))   # D3: eases over 0.25 s
 		return
-	camera.jump_to(armies.center_of(f.tile))
+	camera.ease_to(armies.center_of(f.tile))   # D3: eases over 0.25 s
 
 
 ## Q / E (and the old corner buttons): the next ARMY of that kind.

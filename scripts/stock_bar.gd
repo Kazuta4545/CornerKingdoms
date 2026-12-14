@@ -6,16 +6,25 @@ extends PanelContainer
 
 const ICON_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const FONT_COLOR := Color("f4efe2")   # palette "white"
 const FULL_COLOR := Color("e6bf3e")   # palette "gold2": resource at its cap
 const HUNGRY_COLOR := Color("d9714a") # palette "red3": out of Food
 const SPEED_COLOR := Color("e6bf3e")  # palette "gold2": game speed above x1
+## D3: a stock number pops (scales 1.2 -> 1, flashes green / red) when it jumps
+## by a lot in ONE refresh: POP_MIN or more, or POP_FRACTION of what was there,
+## and never for a 1-2 unit wobble. A delivery of a load (+5 wood) on a small
+## pile pops; the slow +1 of a working Farm does not.
+const POP_MIN := 20.0
+const POP_FRACTION := 0.10
+const POP_FLOOR := 3.0
 
 var text: String = ""
 var speed_label: Label          ## "x2" / "x3" at the far right; hidden at x1
 var _amounts: Dictionary = {}  ## resource id -> Label
 var _pop: Label
 var _row: HBoxContainer
+var _last: Dictionary = {}      ## resource id -> the amount the bar showed before (the pop rule)
 
 
 func build(economy: Economy) -> void:
@@ -80,6 +89,7 @@ func refresh(economy: Economy) -> void:
 		var shown := str(floori(economy.resources.get_amount(id)))
 		if not ResourceLoader.exists(ICON_DIR + "icon_%s.png" % id):
 			shown = economy.short_names[id] + shown  # no icon: keep the letter
+		var amount: float = economy.resources.get_amount(id)
 		label.text = shown
 		var color := FONT_COLOR
 		if economy.resources.is_full(id):
@@ -87,6 +97,25 @@ func refresh(economy: Economy) -> void:
 		if economy.upkeep_per_worker.has(id) and economy.is_hungry():
 			color = HUNGRY_COLOR     # out of Food: only Farms work
 		label.add_theme_color_override("font_color", color)
+		# D3: the number pops when it jumped by a lot since the last refresh.
+		if _last.has(id):
+			var d: float = amount - float(_last[id])
+			if absf(d) >= POP_FLOOR and (absf(d) >= POP_MIN or absf(d) >= float(_last[id]) * POP_FRACTION):
+				UiAnim.pop(label, d > 0.0)
+		_last[id] = amount
 	_pop.text = "Pop %d/%d" % [economy.pop_used(), economy.population_capacity()]
+
+
+## The Label of resource `id` (null if the bar does not show it): tests read it.
+func amount_label(id: String) -> Label:
+	return _amounts.get(id, null)
+
+
+## D3: the scale and colour flash of a number that just jumped keep real seconds.
+func _process(delta: float) -> void:
+	var real := GameSpeed.real_delta(delta)
+	for id in _amounts:
+		if UiAnim.animating(_amounts[id]):
+			UiAnim.step(_amounts[id], real)
 
 

@@ -758,13 +758,19 @@ func _draw() -> void:
 		elif under == GridModel.NO_BUILDING:
 			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_HOVER_EMPTY)
 		return
-	var tint := COLOR_VALID if hover_is_valid() else COLOR_INVALID
+	var base_tint := COLOR_VALID if hover_is_valid() else COLOR_INVALID
+	# D3: the fill breathes at the redraw clock above (8 a second) so the spot
+	# under the cursor reads as live; the outline stays solid. Frozen with the
+	# rest of the animation (animate = false) and off under Reduce motion.
+	var tint := base_tint
+	if Look.motion() and animate:
+		tint.a = base_tint.a * (0.68 + 0.32 * (0.5 + 0.5 * sin(anim_time * TAU * 1.6)))
 	for cell in model.footprint(hover_cell, selected_type.size):
 		if model.in_bounds(cell):
 			draw_rect(Rect2(Vector2(cell * TILE), Vector2(TILE, TILE)), tint)
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
-	draw_rect(outline.grow(-0.5), Color(tint, 1.0), false, 1.0)
+	draw_rect(outline.grow(-0.5), Color(base_tint, 1.0), false, 1.0)
 
 
 ## A piece that lies on the ground (road, pond: autotiled, not a wall; a

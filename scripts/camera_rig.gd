@@ -25,6 +25,7 @@ const DATA_PATH := "res://data/camera.json"
 const SPEED := 160.0        ## px per second for keys and edge scrolling
 const EDGE := 4             ## edge-scroll zone, in game pixels from the window edge
 const EDGE_DELAY := 0.2     ## seconds the mouse must rest on the edge first
+const EASE_SECONDS := 0.25  ## D3: a jump-to eases over this long (Reduce motion: instant)
 const KEYS_LEFT := [KEY_LEFT, KEY_A]
 const KEYS_RIGHT := [KEY_RIGHT, KEY_D]
 const KEYS_UP := [KEY_UP, KEY_W]
@@ -50,6 +51,13 @@ var _edge_last := Vector2i.ZERO      ## edge direction the delay is counting for
 var _dragging := false
 var _drag_last := Vector2.ZERO
 var _touches: Dictionary = {}       ## finger index -> true while it is down
+## D3: the ease a jump-to is running. `cam` still moves on whole pixels every
+## frame and lands exactly on the target; any hand-driven move cancels it.
+var _easing := false
+var _ease_from := Vector2i.ZERO
+var _ease_to := Vector2i.ZERO
+var _ease_t := 0.0
+var _ease_dur := EASE_SECONDS
 
 ## The zoom stepped (index changed): the new factor.
 signal zoom_changed(z: float)
@@ -192,6 +200,7 @@ func clamp_cam(p: Vector2i) -> Vector2i:
 
 ## Put the view's top-left at `p` (clamped, whole pixels) right now.
 func set_cam(p: Vector2i) -> void:
+	_easing = false
 	cam = clamp_cam(p)
 	_exact = Vector2(cam)
 	position = Vector2(cam)
@@ -202,6 +211,50 @@ func set_cam(p: Vector2i) -> void:
 ## Centre the map area of the view on world pixel `world` (minimap click).
 func jump_to(world: Vector2) -> void:
 	set_cam(Vector2i((world - visible_world() / 2.0).round()))
+
+
+## Where jump_to(world) would land (clamped to the land, whole pixels).
+func jump_target(world: Vector2) -> Vector2i:
+	return clamp_cam(Vector2i((world - visible_world() / 2.0).round()))
+
+
+## D3: the same jump, but the camera eases over EASE_SECONDS instead of
+## jumping (the "go to army" button). `cam` is a whole-pixel Vector2i on every
+## frame and ends exactly on jump_target(world). Under Reduce motion it jumps.
+func ease_to(world: Vector2) -> void:
+	var target := jump_target(world)
+	if not Look.motion() or target == cam:
+		set_cam(target)
+		return
+	_ease_from = cam
+	_ease_to = target
+	_ease_t = 0.0
+	_ease_dur = EASE_SECONDS
+	_easing = true
+
+
+## True while a jump-to ease is running.
+func easing() -> bool:
+	return _easing
+
+
+## One step of the ease (also called by tests, exactly).
+func ease_tick(delta: float) -> void:
+	if not _easing:
+		return
+	_ease_t = minf(_ease_t + delta, _ease_dur)
+	var k := _ease_t / maxf(_ease_dur, 0.0001)
+	var s := k * k * (3.0 - 2.0 * k)        # smoothstep: leaves and lands gently
+	var next := clamp_cam(Vector2i(round(Vector2(_ease_from).lerp(Vector2(_ease_to), s))))
+	if next != cam:
+		cam = next
+		_exact = Vector2(cam)
+		position = Vector2(cam)
+		if is_inside_tree():
+			force_update_scroll()
+	if k >= 1.0:
+		_easing = false
+		set_cam(_ease_to)
 
 
 ## Which way the edge pushes for a mouse at `p` (each axis -1, 0 or 1).
@@ -291,7 +344,10 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		_edge_time = 0.0
 		return
-	step(GameSpeed.real_delta(delta))   # scrolling keeps real seconds at any game speed
+	var real := GameSpeed.real_delta(delta)   # scrolling keeps real seconds at any game speed
+	if _easing:
+		ease_tick(real)
+	step(real)
 
 
 ## One frame of key + edge scrolling (also called by tests).
@@ -311,6 +367,7 @@ func step(delta: float) -> void:
 		_exact = Vector2(cam)
 		return
 	dir = dir.clamp(Vector2(-1, -1), Vector2(1, 1))
+	_easing = false           # the player took the camera: a running ease stops here
 	# SPEED is in screen pixels: the land covers the same distance on screen
 	# whatever the zoom, so the camera moves SPEED / zoom world pixels a second.
 	_exact += dir * (SPEED / zoom_factor()) * delta
