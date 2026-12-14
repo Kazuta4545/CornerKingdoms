@@ -170,6 +170,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	impacts = ImpactsScript.new()
 	parent.add_child(impacts)     # drawn above the units
 	impacts.setup(main.sfx, army, caves, model, barracks, view)
+	view.impacts = impacts   # a site's block lands with dust and a tok
 	if view.builders != null:
 		view.builders.impacts = impacts   # the builder's build dust
 		view.builders.delivered.connect(_on_load_delivered)   # ALIVE stage 3: a puff per load

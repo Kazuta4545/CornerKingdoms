@@ -142,9 +142,21 @@ var animate := true:                ## false = freeze smoke, crops, water, walke
 		if terrain:
 			terrain.animate = v
 var anim_time := 0.0
-## ALIVE stage 3: building site id -> the target rows the last draw revealed
-## (tests read it: the drawn reveal must equal the construction progress).
+## Building site id -> the blocks the last draw showed (ALIVE stage 3 counted
+## pixel rows; since the chunked build it is blocks, site_chunks.gd). Tests read
+## it: the drawn build must equal the construction progress.
 var drawn_reveal: Dictionary = {}
+## impacts.gd (the town's): the dust where a block lands and its "tok". Optional.
+var impacts: Node = null
+## Chunked build (2026-12-14): site id -> blocks laid when last looked at, and
+## site id -> {block index: seconds since it started to drop}.
+var _site_seen: Dictionary = {}
+var _site_drops: Dictionary = {}
+var _site_order: Dictionary = {}   ## site id -> [origin, its blocks in laying order]
+const DROP_PX := 3              ## a new block starts this many px above its place
+const DROP_SECONDS := 0.2       ## and lands after this long (real seconds)
+const PILE_PER_ITEM := 5.0      ## one item in a site's pile per this much material
+const SITE_DIR := "res://assets/sprites/buildings/site_"
 ## ALIVE stage 5: ambience.gd while the ambience is built (the real game), else
 ## null. Its "loops" (data/ambience.json) give every building a small loop.
 var ambience: Node = null
@@ -196,6 +208,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog, biome := "") -> void:
 
 
 func _process(delta: float) -> void:
+	_update_sites(GameSpeed.real_delta(delta), animate)
 	if not animate:
 		return
 	var tick_before := floori(anim_time * 8.0)
@@ -993,50 +1006,47 @@ func _draw_wall_section(info: Dictionary) -> void:
 		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
 
 
-## A building site that rises (ALIVE stage 3; stage C1 drew a plain dirt pad):
-## the target's own sprite (frame 0) shows from the bottom up, as many of its
-## rows as the build has got (site_reveal_rows: floor(h x progress), and the
-## progress never passes what was delivered). The part still to come is the
-## dirt pad with scaffold posts up both sides and a plank along the line where
-## the building has got to; a 2 px progress bar stays along the bottom. Palette
-## colours only, whole pixels, flat on the ground (no shadow), for every size.
+## A building site built in chunks (Jamie, 2026-12-14; ALIVE stage 3 revealed
+## pixel rows, stage C1 drew a plain dirt pad). From the ground up: the
+## foundation (the target's own site_<id>_base.png, else a dirt pad with a
+## frame), a faint outline of the finished building, the scaffold (the target's
+## own site_<id>_scaffold.png, else the one of its size) in every block not yet
+## laid, the laid blocks of the target's sprite (a new one drops DROP_PX into
+## place), the pile of delivered material waiting to be laid, and the 2 px
+## progress bar. Whole pixels, flat on the ground (no shadow).
 func _draw_site(id: int, rect: Rect2) -> void:
+	var tex := site_texture(id)
+	var target := str(construction.record_of(id).get("target", ""))
+	var base := Tex.tex(SITE_DIR + target + "_base.png") if ResourceLoader.exists(SITE_DIR + target + "_base.png") else null
+	if base:
+		draw_texture_rect(base, rect, false)
+	else:
+		draw_rect(rect, COLOR_SITE_DIRT)
+		draw_rect(rect, COLOR_SITE_FRAME, false, 1.0)
+	var blocks := site_blocks(id)
+	var laid := site_laid(id)
+	drawn_reveal[id] = laid
+	if tex:
+		draw_texture_rect(tex, rect, false, Color(1, 1, 1, 0.3))   # what it will be
+	var scaffold := _scaffold_for(target, rect.size)
+	var drops: Dictionary = _site_drops.get(id, {})
+	var scale := rect.size / (tex.get_size() if tex else rect.size)
+	for i in blocks.size():
+		var b: Rect2i = blocks[i]
+		var dst := Rect2(rect.position + Vector2(b.position) * scale, Vector2(b.size) * scale)
+		if i >= laid:
+			if scaffold:
+				draw_texture_rect_region(scaffold, dst, Rect2(b))
+			continue
+		if tex:
+			dst.position.y -= drop_offset(float(drops.get(i, DROP_SECONDS)))
+			draw_texture_rect_region(tex, dst, Rect2(b))
+		else:
+			draw_rect(dst, COLOR_SITE_POST)
+	_draw_site_pile(id, rect)
 	var x0 := int(rect.position.x)
-	var y0 := int(rect.position.y)
 	var x1 := int(rect.end.x) - 1
 	var y1 := int(rect.end.y) - 1
-	var h := int(rect.size.y)
-	var rows := site_reveal_rows(id, h)
-	drawn_reveal[id] = rows
-	var line := y1 + 1 - rows            # the first row of the building that stands
-	# The pad: dirt under the whole footprint (it shows through the building's
-	# open pixels until the site is done), then over the unbuilt part its frame,
-	# the posts and the planks.
-	draw_rect(rect, COLOR_SITE_DIRT)
-	if rows < h:
-		draw_rect(Rect2(rect.position, Vector2(rect.size.x, 1)), COLOR_SITE_FRAME)
-		draw_rect(Rect2(rect.position, Vector2(1, h - rows)), COLOR_SITE_FRAME)
-		draw_rect(Rect2(Vector2(x1, y0), Vector2(1, h - rows)), COLOR_SITE_FRAME)
-		for px in [x0 + 2, x1 - 3]:
-			draw_rect(Rect2(Vector2(px, y0 + 1), Vector2(2, h - rows - 1)), COLOR_SITE_POST)
-			draw_rect(Rect2(Vector2(px + 1, y0 + 1), Vector2(1, h - rows - 1)), COLOR_SITE_FRAME)
-		var step := 8
-		var yy := line - step
-		while yy > y0 + 2:   # a light pole with its dark shade under it
-			draw_rect(Rect2(Vector2(x0 + 2, yy), Vector2(x1 - x0 - 3, 1)), COLOR_SITE_POST)
-			draw_rect(Rect2(Vector2(x0 + 2, yy + 1), Vector2(x1 - x0 - 3, 1)), COLOR_SITE_FRAME)
-			yy -= step
-	# The part that stands: the target's own rows, bottom-up.
-	var tex := site_texture(id)
-	if rows > 0 and tex != null:
-		var th := tex.get_height()
-		var src_rows := clampi(roundi(float(rows) * float(th) / float(h)), 0, th)
-		var src := Rect2(0, th - src_rows, tex.get_width(), src_rows)
-		draw_texture_rect_region(tex, Rect2(Vector2(x0, line), Vector2(rect.size.x, rows)), src)
-	elif rows > 0:
-		draw_rect(Rect2(Vector2(x0, line), Vector2(rect.size.x, rows)), COLOR_SITE_POST)
-	if rows > 0 and rows < h:
-		draw_rect(Rect2(Vector2(x0 + 1, line - 1), Vector2(x1 - x0 - 1, 1)), COLOR_SITE_POST)   # the plank on top
 	var bar := Rect2(Vector2(x0 + 2, y1 - 2), Vector2(x1 - x0 - 3, 2))
 	draw_rect(bar, COLOR_SITE_BAR_BG)
 	var fill := floori(bar.size.x * construction.fraction(id))
@@ -1046,15 +1056,131 @@ func _draw_site(id: int, rect: Rect2) -> void:
 		draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
 
 
-## ALIVE stage 3: how many of a site's `h` pixel rows show its building, from
-## the bottom: floor(h x progress), and never more than what was delivered
-## (construction.advance() already holds the progress there; this holds the
-## picture there too, whatever set the progress). 0 for anything not a site.
-func site_reveal_rows(id: int, h: int) -> int:
+## The scaffold over a site's unbuilt blocks: the target's own, else its size's.
+func _scaffold_for(target: String, px: Vector2) -> Texture2D:
+	var own := SITE_DIR + target + "_scaffold.png"
+	if ResourceLoader.exists(own):
+		return Tex.tex(own)
+	var size := SITE_DIR + "scaffold_%dx%d.png" % [roundi(px.x / TILE), roundi(px.y / TILE)]
+	return Tex.tex(size) if ResourceLoader.exists(size) else null
+
+
+## The material waiting on site `id` along its bottom-left, a few items per kind.
+func _draw_site_pile(id: int, rect: Rect2) -> void:
+	var pile := site_pile(id)
+	if pile.is_empty() or builders == null:
+		return
+	var x := rect.position.x + 2.0
+	var y := rect.end.y - 4.0
+	for r in pile:
+		var item: Texture2D = builders._items.get(str(construction.cfg.get("builder_items", {}).get(r, "")))
+		if item == null:
+			continue
+		for k in int(pile[r]):
+			var at := Vector2(x, y - item.get_height())
+			if at.x + item.get_width() > rect.end.x - 2.0:
+				x = rect.position.x + 2.0
+				y -= 3.0
+				at = Vector2(x, y - item.get_height())
+			draw_texture(item, at.round())
+			x += item.get_width() - 2.0
+
+
+## Site `id`'s blocks in laying order (site_chunks.gd): [] for anything else.
+func site_blocks(id: int) -> Array:
+	if construction == null or not construction.is_site(id):
+		return []
+	var origin := Vector2i(construction.record_of(id).get("origin", Vector2i.ZERO))
+	var hit: Array = _site_order.get(id, [])
+	if hit.is_empty() or hit[0] != origin:
+		hit = [origin, SiteChunks.order(SiteChunks.blocks_of(site_texture(id)), origin)]
+		_site_order[id] = hit
+	return hit[1]
+
+
+## How many of site `id`'s blocks stand: floor(N x progress), never past what
+## was delivered. 0 for anything not a site.
+func site_laid(id: int) -> int:
 	if construction == null or not construction.is_site(id):
 		return 0
-	var f := minf(construction.fraction(id), construction.delivered_fraction(id))
-	return clampi(floori(float(h) * f + 0.00001), 0, h)
+	return SiteChunks.laid(site_blocks(id).size(), construction.fraction(id), construction.delivered_fraction(id))
+
+
+## Blocks of site `id` still dropping: {block index: seconds since it started}.
+func site_drops(id: int) -> Dictionary:
+	return _site_drops.get(id, {})
+
+
+## How high (px) a block is `age` seconds after it started to drop.
+func drop_offset(age: float) -> int:
+	return clampi(ceili(DROP_PX * (1.0 - age / DROP_SECONDS)), 0, DROP_PX)
+
+
+## Delivered material not yet laid into site `id`: {resource: items to draw},
+## one item per PILE_PER_ITEM (rounded), at most 6 in all.
+func site_pile(id: int) -> Dictionary:
+	var out := {}
+	if construction == null or not construction.is_site(id):
+		return out
+	var rec: Dictionary = construction.record_of(id)
+	var n := site_blocks(id).size()
+	var used := float(site_laid(id)) / float(n) if n > 0 else 0.0
+	var left := 6
+	for r in rec.get("delivered", {}):
+		var waiting := float(rec.delivered[r]) - float(rec.cost.get(r, 0)) * used
+		var items := mini(floori((waiting + PILE_PER_ITEM * 0.5) / PILE_PER_ITEM), left)
+		if items > 0:
+			out[r] = items
+			left -= items
+	return out
+
+
+## Every frame: a site that gained blocks drops them in with a dust puff and a
+## soft "tok" (sfx.gd limits it); a site seen for the first time (a load, a
+## fresh site) takes its blocks as they are, without the show. `show` false
+## (animation off): just keep count.
+func _update_sites(delta: float, show: bool) -> void:
+	if construction == null:
+		return
+	var dropping := false
+	for id in _site_drops.keys():
+		if not construction.is_site(id):
+			_site_drops.erase(id)
+			continue
+		var d: Dictionary = _site_drops[id]
+		for i in d.keys():
+			d[i] = float(d[i]) + delta
+			if float(d[i]) >= DROP_SECONDS:
+				d.erase(i)
+		if d.is_empty():
+			_site_drops.erase(id)
+		else:
+			dropping = true
+	for id in _site_seen.keys():
+		if not construction.is_site(id):
+			_site_seen.erase(id)
+			_site_order.erase(id)
+	for id in construction.sites:
+		var now := site_laid(id)
+		var was := int(_site_seen.get(id, -1))
+		_site_seen[id] = now
+		if was < 0 or now <= was or not show:
+			continue
+		var d: Dictionary = _site_drops.get(id, {})
+		for i in range(was, now):
+			d[i] = 0.0
+		_site_drops[id] = d
+		dropping = true
+		var info := model.get_building(id)
+		var blocks := site_blocks(id)
+		if impacts and not info.is_empty() and now - 1 < blocks.size():
+			var b: Rect2i = blocks[now - 1]
+			var at := Vector2(info.origin * TILE) + Vector2(b.position) + Vector2(b.size.x * 0.5, b.size.y)
+			impacts.spawn("builddust", at)
+			if impacts.get("sfx"):
+				impacts.sfx.play("tok", at)
+	if dropping:
+		queue_redraw()
 
 
 ## The sprite a site reveals: its target's first frame (null with no art).
