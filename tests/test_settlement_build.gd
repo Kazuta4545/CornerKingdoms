@@ -276,7 +276,7 @@ func _test_save_load() -> void:
 	var model = m.towns[0].model
 	var c: Dictionary = camps.camps[0]
 	advance(camps, c, 4, 2000.0)
-	check(c.built.size() >= 4, "a base of %d pieces to save (%d)" % [c.built.size(), c.built.size()])
+	check(c.built.size() >= 4, "a base of %d pieces to save" % c.built.size())
 	advance(camps, c, 9999, 60.0)
 	var clock := float(c.build_at)
 	var pieces: Array = c.built.duplicate(true)
