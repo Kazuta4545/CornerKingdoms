@@ -109,6 +109,7 @@ var layout_problem := ""
 var _message_left := 0.0
 var _message_urgent := false   ## an important message is holding the status line
 var _held_ready := ""          ## the latest "N soldiers ready" waiting behind it
+var _stock_alert_left := 0.0   ## seconds until the low-Food colour is checked again
 ## Stage C2: the building site the player just tapped (0 = none). The phone
 ## layout's info box shows its lines while the message is up (phone_deck.gd).
 var peek_site := 0
@@ -555,6 +556,14 @@ func _process(delta: float) -> void:
 	# recorded play time stay in real seconds.
 	var real := GameSpeed.real_delta(delta)
 	play_time += real
+	# QoL: the stock bar's Food turns amber when under a minute is left at the
+	# current net rate; the net rate can change with no stock-text change, so
+	# check it a few times a second.
+	_stock_alert_left -= real
+	if _stock_alert_left <= 0.0 and stock_label != null and economy != null:
+		_stock_alert_left = 0.25
+		if stock_label.food_low(economy) != stock_label.low_food:
+			stock_label.refresh(economy)
 	if territory.has_keep():
 		_autosave_left -= real
 		if _autosave_left <= 0.0:

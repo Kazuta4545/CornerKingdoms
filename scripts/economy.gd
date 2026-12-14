@@ -436,6 +436,18 @@ func net_rates() -> Dictionary:
 	return rates
 
 
+## Seconds of Food left at the current net rate (production minus eating):
+## INFINITY while the net rate is >= 0 (it is not running out). Read-only: the
+## stock bar's amber warning asks this.
+func food_seconds_left() -> float:
+	if not resources.ids.has("food"):
+		return INF
+	var net := float(net_rates().get("food", 0.0))
+	if net >= 0.0:
+		return INF
+	return resources.get_amount("food") / -net
+
+
 ## Resource id -> total amount per second from all working buildings. With a
 ## hauler a carrying producer whose buffer is full is paused (it makes nothing);
 ## `direct_only` leaves the carrying producers out altogether (their goods
