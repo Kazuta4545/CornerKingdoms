@@ -6,7 +6,7 @@
     "life_s": 3.0,
     "rise_px": 8,
     "drift_px": 2,
-    "px": 2,
+    "px": 3,
     "cap": 40,
     "colours": ["d2d2d2", "b6b6b6", "9a9a9a"],
     "at": {
