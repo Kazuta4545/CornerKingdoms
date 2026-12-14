@@ -139,7 +139,7 @@ func emit_level(u: Dictionary) -> void:
 		var a := TAU * float(i) / float(n)
 		var d := Vector2(cos(a), sin(a) * 0.6)   # a flatter ring on the ground plane
 		_spawn(at + d * 4.0, d * 26.0, 0.0, Vector2(2, 2) if i % 2 == 0 else Vector2.ONE,
-			C_SPARK_HOT, 0.45)
+			C_SPARK, 0.45)
 
 
 ## A building fell (destroyed, not demolished): debris in its own colours, falling
@@ -169,8 +169,8 @@ func emit_cave_burst(at: Vector2) -> void:
 	for i in 16:
 		var a := TAU * float(i) / 16.0
 		var d := Vector2(cos(a), sin(a) * 0.6)
-		_spawn(at + Vector2(0, -6), d * _rng.randf_range(34, 64), 30.0, Vector2(2, 2),
-			C_GOLD if i % 3 != 0 else C_SPARK, _rng.randf_range(0.4, 0.7))
+		_spawn(at + Vector2(0, -6), d * _rng.randf_range(60, 110), 30.0, Vector2(2, 2),
+			C_GOLD if i % 3 != 0 else C_SPARK, _rng.randf_range(0.45, 0.75))
 
 
 ## A producer worked: wood chips at a woodcutter, stone chips at a quarry, grain
