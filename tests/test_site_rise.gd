@@ -1,10 +1,12 @@
 extends "res://tests/test_base.gd"
 ## Sites that rise (ALIVE stage 3): a building site shows its target's own
-## sprite, revealed from the bottom up as the build goes on, with scaffold and
-## dirt over the part still to come. The rows drawn are floor(h x progress), for
-## every type the shop builds as a site (the 2 x 2 village Storehouse yard and
-## the 3 x 3 Monument too), and never more than what has been delivered. Each
-## load a builder delivers puts a dust puff on the site.
+## sprite, built up from the bottom as the build goes on, with scaffold and
+## dirt over the part still to come. Since the chunked build (2026-12-14) the
+## sprite is laid in 8 x 8 blocks (test_site_chunks.gd): the blocks drawn are
+## floor(N x progress) of its N blocks (they were pixel rows, floor(h x
+## progress)), for every type the shop builds as a site (the 2 x 2 village
+## Storehouse yard and the 3 x 3 Monument too), and never more than what has
+## been delivered. Each load a builder delivers puts a dust puff on the site.
 ##   godot --headless --path . -s res://tests/test_site_rise.gd
 
 const ConstructionScript := preload("res://scripts/construction.gd")
@@ -72,7 +74,7 @@ func spot(size: Vector2i) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## The rows drawn for site `id` after a real draw of the view.
+## The blocks drawn for site `id` after a real draw of the view.
 func drawn_rows(id: int) -> int:
 	m.view.queue_redraw()
 	await process_frame
@@ -81,7 +83,7 @@ func drawn_rows(id: int) -> int:
 
 
 func _test_every_type() -> void:
-	print("every site type: the drawn rows are floor(h x progress)")
+	print("every site type: the drawn blocks are floor(N x progress)")
 	var c = m.town.construction
 	var types: Array = []
 	for t in m.catalog.types:
@@ -99,7 +101,7 @@ func _test_every_type() -> void:
 			continue
 		var id: int = m.model.building_at(at)
 		check(c.is_site(id), "%s is a site" % type_id)
-		var h := int(t.size.y) * 16
+		var n: int = m.view.site_blocks(id).size()
 		var tex: Texture2D = m.view.site_texture(id)
 		check(tex != null, "%s: the site has its target's sprite to reveal" % type_id)
 		var rec: Dictionary = c.record_of(id)
@@ -107,12 +109,12 @@ func _test_every_type() -> void:
 		var bad := []
 		for f in POINTS:
 			rec.done = float(rec.need) * f
-			var want := floori(float(h) * c.fraction(id) + 0.00001)
-			var rows: int = m.view.site_reveal_rows(id, h)
+			var want := floori(float(n) * c.fraction(id) + 0.00001)
+			var rows: int = m.view.site_laid(id)
 			var drawn: int = await drawn_rows(id)
 			if rows != want or drawn != want:
-				bad.append("%.2f: rows %d drawn %d want %d" % [f, rows, drawn, want])
-		check(bad.is_empty(), "%s (%d px tall): reveal = progress at 0/25/50/75/100%% %s" % [type_id, h, str(bad)])
+				bad.append("%.2f: blocks %d drawn %d want %d" % [f, rows, drawn, want])
+		check(n > 0 and bad.is_empty(), "%s (%d blocks): built = progress at 0/25/50/75/100%% %s" % [type_id, n, str(bad)])
 		check(m.economy.try_remove(at) == "", "(clean up) %s site demolished" % type_id)
 
 
@@ -127,12 +129,12 @@ func _test_never_past_delivered() -> void:
 	c.deliver(id, "wood", 30)   # 30 of 60
 	rec.done = float(rec.need)   # as if the work had run on
 	c.advance(id, 0.0)
-	var h := int(t.size.y) * 16
-	var rows: int = m.view.site_reveal_rows(id, h)
-	check(rows <= floori(float(h) * c.delivered_fraction(id) + 0.00001),
-		"rows %d <= the delivered %d" % [rows, floori(float(h) * c.delivered_fraction(id))])
+	var n: int = m.view.site_blocks(id).size()
+	var rows: int = m.view.site_laid(id)
+	check(rows <= floori(float(n) * c.delivered_fraction(id) + 0.00001),
+		"blocks %d <= the delivered %d" % [rows, floori(float(n) * c.delivered_fraction(id))])
 	rec.done = float(rec.need) * 0.5
-	check(m.view.site_reveal_rows(id, h) == h / 2, "half built: half the rows (%d)" % m.view.site_reveal_rows(id, h))
+	check(m.view.site_laid(id) == n / 2, "half built: half the blocks (%d of %d)" % [m.view.site_laid(id), n])
 	check(m.economy.try_remove(at) == "", "(clean up)")
 
 

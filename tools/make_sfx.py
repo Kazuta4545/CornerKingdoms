@@ -689,6 +689,22 @@ def howl():
 WOLF_SOUNDS = [howl]
 
 
+# --------------------------------------------------------------------------
+# Building sites built in chunks (2026-12-14). Its own list: SITE_SOUNDS.
+# --------------------------------------------------------------------------
+def tok():
+    """One block set into place: a small, dry wooden tap, softer and higher than
+    build's knock (it repeats a lot, so it stays short and quiet)."""
+    r = rng_for("tok")
+    out = buf(0.16)
+    mix(out, modal(0.12, 430, [1, 2.41, 3.7], [1, 0.4, 0.15], [0.035, 0.02, 0.012], r), 0.0, 1.0)
+    mix(out, env_exp(filt(noise(r, 0.02), "bp", 2200, 1.2), 0.004), 0.0, 0.25)
+    return fade(filt(out, "lp", 5000), 0.001, 0.03), -9.0
+
+
+SITE_SOUNDS = [tok]
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -708,7 +724,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -718,7 +734,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS) + len(WOLF_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS) + len(WOLF_SOUNDS) + len(SITE_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 
