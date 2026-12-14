@@ -10,6 +10,9 @@ extends Node2D
 ## canvas item, so they batch into a draw call or two. A particle off screen is
 ## still aged but never drawn: the layer culls to the camera's world rect.
 ##
+## Events (all cosmetic; Settings > Graphics "Effects" = Look.effects):
+##   every arrow    a 3 px fading trail behind it            (army.projectiles)
+##
 ## Sounds and their timing stay in impacts.gd. Screen shake obeys both
 ## `settings.screen_shake` and `Look.reduce_motion` (impacts.gd). With
 ## Look.effects false nothing is emitted and nothing is drawn: the world looks
@@ -18,6 +21,11 @@ extends Node2D
 
 const MAX_PARTS := 120           ## the pool: at most this many live particles
 const TILE := 16
+## The arrow's trail: TRAIL_DOTS 2 px dots, one per TRAIL_STEP pixels behind it.
+const TRAIL_DOTS := 3
+const TRAIL_STEP := 3.0
+const TRAIL_COL := Color("f4efe2")     ## palette white
+const TRAIL_ALPHA := [0.55, 0.32, 0.16]
 const C_SPARK := Color("f6e49a")       ## gold3
 const C_SPARK_HOT := Color("f4efe2")   ## white
 const C_GOLD := Color("e6bf3e")        ## gold2
@@ -119,6 +127,18 @@ func visible_count() -> int:
 	return n
 
 
+## How many arrow trails the next _draw() would draw (army.projectiles on screen).
+func trail_count() -> int:
+	if not Look.effects or army == null:
+		return 0
+	var v := camera_rect()
+	var n := 0
+	for pr in army.projectiles:
+		if v.has_point(Vector2(pr.pos)):
+			n += 1
+	return n
+
+
 # --- Tick -------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
@@ -159,6 +179,17 @@ func _draw() -> void:
 	if not Look.effects:
 		return
 	var view := camera_rect()
+	# Arrow trails, under the sparks: a short fading line behind each arrow.
+	if army != null:
+		for pr in army.projectiles:
+			var at: Vector2 = pr.pos
+			if not view.has_point(at):
+				continue
+			var d: Vector2 = pr.dir
+			for k in TRAIL_DOTS:
+				var o := at - d * (TRAIL_STEP * float(k + 1))
+				draw_rect(Rect2(o.floor(), Vector2(2, 2)),
+					Color(TRAIL_COL.r, TRAIL_COL.g, TRAIL_COL.b, float(TRAIL_ALPHA[k])))
 	# The pool: one rect per particle, all in this canvas item.
 	for p in parts:
 		if float(p.life) <= 0.0:

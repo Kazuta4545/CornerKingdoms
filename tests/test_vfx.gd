@@ -96,6 +96,7 @@ func _initialize() -> void:
 	_test_pool(main)
 	_test_cap(main)
 	_test_cull(main)
+	_test_arrow(main)
 	_test_shake(main)
 	main.queue_free()
 	await frames(2)
@@ -160,6 +161,20 @@ func _test_cull(m: Node) -> void:
 
 
 # --- The events -------------------------------------------------------------------
+
+func _test_arrow(m: Node) -> void:
+	var at: Vector2 = m.vfx.camera_rect().get_center()
+	m.army.projectiles.append({"pos": at, "start": at, "target": 0, "aim": at,
+		"dmg": 1, "speed": 110, "from": 0, "dir": Vector2.RIGHT, "sprite": "arrow"})
+	check(m.vfx.trail_count() == 1, "a flying arrow gets 1 trail (got %d)" % m.vfx.trail_count())
+	m.army.projectiles[-1].pos = m.vfx.camera_rect().end + Vector2(600, 600)
+	check(m.vfx.trail_count() == 0, "an off-screen arrow's trail is culled")
+	Look.effects = false
+	m.army.projectiles[-1].pos = at
+	check(m.vfx.trail_count() == 0, "Effects off: no arrow trail")
+	Look.reset()
+	m.army.projectiles.clear()
+
 
 # --- Screen shake -------------------------------------------------------------------
 
