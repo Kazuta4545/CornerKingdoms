@@ -67,6 +67,13 @@ var raids: Node
 ## trees.gd (village mode): a tree tile draws as C_TREE instead of C_OBJECT.
 var trees: Node2D = null
 const C_RAID := Color("f6e49a")
+## Raid warning (polish D2): a raid party arrived from `sides` (0 N, 1 E, 2 S,
+## 3 W, as raids.gd writes on each raider): a red band blinks on that edge of
+## the box for RAID_FLASH seconds. Off with Settings > Graphics "Effects".
+const C_WARN := Color("b54838")      ## palette red2
+const RAID_FLASH := 1.6
+var raid_flash := 0.0                ## seconds of warning left
+var raid_sides: Array = []
 
 
 func setup(p_model: GridModel, p_catalog: BuildingCatalog, p_territory: Territory,
@@ -185,7 +192,18 @@ func mark_dirty() -> void:
 	_dirty = true
 
 
-func _process(_delta: float) -> void:
+## A raid party arrived on `sides` (0 N, 1 E, 2 S, 3 W): blink a red band on the
+## box's edge on each of them (raid_warn, vfx.gd; nothing with Effects off).
+func flash_raid(sides: Array) -> void:
+	if not Look.effects:
+		return
+	raid_sides = sides.duplicate()
+	raid_flash = RAID_FLASH
+
+
+func _process(delta: float) -> void:
+	if raid_flash > 0.0:
+		raid_flash = maxf(0.0, raid_flash - delta)
 	if not is_visible_in_tree():
 		return
 	if _dirty:
@@ -371,6 +389,20 @@ func _draw() -> void:
 			var c: Dictionary = caves.get_cave(str(p.cave))
 			if not c.is_empty():
 				draw_rect(Rect2(_mark_at(c.tile) - Vector2.ONE, Vector2(4, 4)), C_RAID, false, 1.0)
+	if Look.effects and town and raid_flash > 0.0:
+		# Raid warning: a blinking 2 px band on the edge the party comes in from.
+		var a := (1.0 if int(raid_flash * 10.0) % 2 == 0 else 0.45) * clampf(raid_flash / 0.5, 0.0, 1.0)
+		var col := Color(C_WARN.r, C_WARN.g, C_WARN.b, a)
+		for side in raid_sides:
+			match int(side):
+				0:
+					draw_rect(Rect2(BORDER, BORDER, BOX.x, 2), col)
+				1:
+					draw_rect(Rect2(BORDER + BOX.x - 2, BORDER, 2, BOX.y), col)
+				2:
+					draw_rect(Rect2(BORDER, BORDER + BOX.y - 2, BOX.x, 2), col)
+				3:
+					draw_rect(Rect2(BORDER, BORDER, 2, BOX.y), col)
 	var v := view_rect()
 	draw_rect(Rect2(v.position.x, v.position.y, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)

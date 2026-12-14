@@ -102,6 +102,7 @@ func _initialize() -> void:
 	_test_debris(main)
 	_test_harvest(main)
 	_test_level(main)
+	_test_raid_flash(main)
 	_test_shake(main)
 	_test_save(main)
 	main.queue_free()
@@ -305,6 +306,24 @@ func _test_level(m: Node) -> void:
 	m.army.kill(u)
 	m.army.kill(v)
 	m.vfx.clear()
+
+
+func _test_raid_flash(m: Node) -> void:
+	var mm: Control = m.hud.minimap
+	mm.raid_flash = 0.0
+	# Through raids.gd's own signal; the raiders carry the side they came from.
+	m.raids.raid_started.emit({}, [{"raid_side": 0}, {"raid_side": 2}])
+	check(mm.raid_flash > 0.0, "a raid party arriving flashes the minimap edge")
+	check(mm.raid_sides == [0, 2], "the flash is on the sides the party came from (got %s)" % str(mm.raid_sides))
+	check(mm.raid_flash <= mm.RAID_FLASH, "the flash is brief (%.2f s)" % mm.RAID_FLASH)
+	mm.raid_sides = []
+	for i in 4:
+		mm._process(0.5)
+	check(mm.raid_flash == 0.0, "the flash runs out on its own")
+	Look.effects = false
+	mm.flash_raid([1])
+	check(mm.raid_flash == 0.0, "Effects off: no minimap raid flash")
+	Look.reset()
 
 
 # --- Screen shake -------------------------------------------------------------------

@@ -17,6 +17,7 @@ extends Node2D
 ##   ranked up      a ring of 10 light pixels around it      (army.gd, emit_level)
 ##   building fell  8 colour chunks + 8 dust pixels          (model.building_removed)
 ##   a producer     2 wood / stone / grain chips             (this layer's clock)
+##   a raid arrives a red flash on the minimap's edge        (raids.raid_started)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
 ##
 ## Sounds and their timing stay in impacts.gd. Screen shake obeys both
@@ -51,6 +52,7 @@ var army: Node2D
 var economy: Economy
 var catalog: BuildingCatalog
 var camera: Camera2D
+var minimap: Control = null      ## minimap.gd: the raid edge flash goes there
 
 ## The fixed pool. A slot with `life` 0 is free. `box` is the rect it draws.
 var parts: Array[Dictionary] = []
@@ -72,6 +74,8 @@ func setup(p_main: Node) -> void:
 	economy = p_main.economy
 	catalog = p_main.catalog
 	camera = p_main.camera
+	if p_main.hud != null:
+		minimap = p_main.hud.minimap
 	_rng.randomize()
 	parts.clear()
 	for i in MAX_PARTS:
@@ -82,6 +86,8 @@ func setup(p_main: Node) -> void:
 		army.unit_died.connect(_on_unit_died)
 	if model != null:
 		model.building_removed.connect(_on_building_removed)
+	if p_main.raids != null:
+		p_main.raids.raid_started.connect(_on_raid_started)
 
 
 func _blank() -> Dictionary:
@@ -218,6 +224,19 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 		return   # a demolish keeps impacts.gd's dust; debris is for a fall
 	emit_debris(Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE)),
 		str(info.get("type", "")))
+
+
+## A raid party arrived: the minimap flashes a red edge on the side it came from
+## (raids.gd writes each raider's "raid_side": 0 N, 1 E, 2 S, 3 W).
+func _on_raid_started(_cave: Dictionary, units: Array) -> void:
+	if not Look.effects or minimap == null:
+		return
+	var sides := {}
+	for u in units:
+		if u.has("raid_side"):
+			sides[int(u.raid_side)] = true
+	if not sides.is_empty():
+		minimap.flash_raid(sides.keys())
 
 
 # --- The pool ---------------------------------------------------------------------
