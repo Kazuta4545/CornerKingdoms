@@ -24,6 +24,7 @@ func _initialize() -> void:
 	await frames(2)
 	await _test_minimap_raid_frame()
 	await _test_low_food_amber()
+	await _test_unaffordable_red()
 	Village.forced = -1
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	finish("qol tests")
@@ -201,5 +202,107 @@ func _test_low_food_amber() -> void:
 	check(food.get_theme_color("font_color").is_equal_approx(amber),
 		"the net rate dropped under 60 s left: amber without a stock-text change (%s)" % str(food.get_theme_color("font_color")))
 	check(sb.text == eco.stock_text(), "stock_bar.text unchanged there too (%s)" % sb.text)
+	main.queue_free()
+	await frames(2)
+
+
+# --- 4. Unaffordable cost parts in red ------------------------------------------------
+
+func _cost_marks(label: Label) -> Dictionary:
+	var out := {}
+	if label == null:
+		return out
+	for c in label.get_children():
+		if c is Label and c.has_meta("cost_bad"):
+			out[str(c.get_meta("cost_bad"))] = c
+	return out
+
+
+func _test_unaffordable_red() -> void:
+	print("4. unaffordable cost parts are red in the three places")
+	await _fresh_main()
+	var eco: Economy = main.economy
+	var red := Color("d9714a")
+	for r in eco.resources.ids:
+		eco.resources.caps.erase(r)
+		eco.resources.stock[r] = 100.0
+	main.toolbar.set_locked({})
+	var bi: int = main.toolbar.type_ids().find("barracks")
+	check(bi >= 0 and str(main.catalog.types[bi].id) == "barracks",
+		"(setup) Barracks index in the toolbar and catalog (%d)" % bi)
+	var barracks: Dictionary = main.catalog.types[bi]
+	# --- the toolbar's hover box ---
+	eco.resources.stock["stone"] = 0.0
+	main.toolbar._on_hover(bi)
+	var cost_label: Label = null
+	for l in main.toolbar.info_lines():
+		if l.text.begins_with("Cost: "):
+			cost_label = l
+	check(cost_label != null, "the hover box has a Cost line")
+	if cost_label != null:
+		var want := "Cost: " + eco.amounts_text(eco.cost_of(barracks))
+		check(cost_label.text == want, "hover cost text unchanged (%s)" % cost_label.text)
+		var marks := _cost_marks(cost_label)
+		check(marks.has("stone") and not marks.has("wood"),
+			"hover box: only the unaffordable part is marked (%s)" % str(marks.keys()))
+		if marks.has("stone"):
+			var m: Label = marks["stone"]
+			check(m.text == "10S" and m.get_theme_color("font_color") == red,
+				"hover box: '10S' is red (%s, %s)" % [m.text, str(m.get_theme_color("font_color"))])
+		check(cost_label.get_theme_color("font_color") == main.toolbar.TEXT_COLOR,
+			"hover box: the base line colour is unchanged")
+	eco.resources.stock["wood"] = 0.0
+	main.toolbar._on_hover(bi)
+	cost_label = null
+	for l in main.toolbar.info_lines():
+		if l.text.begins_with("Cost: "):
+			cost_label = l
+	if cost_label != null:
+		var both := _cost_marks(cost_label)
+		check(both.has("wood") and both.has("stone"),
+			"hover box: two unaffordable parts are both marked (%s)" % str(both.keys()))
+	eco.resources.stock["wood"] = 100.0
+	eco.resources.stock["stone"] = 100.0
+	main.toolbar._on_hover(bi)
+	cost_label = null
+	for l in main.toolbar.info_lines():
+		if l.text.begins_with("Cost: "):
+			cost_label = l
+	check(cost_label != null and _cost_marks(cost_label).is_empty(),
+		"hover box: an affordable cost is not red")
+	main.toolbar.hide_info()
+	# --- the phone deck's info line ---
+	var deck = main.phone_deck
+	eco.resources.stock["stone"] = 0.0
+	deck._refresh_info(bi)
+	check(deck.info_label.text.contains("Cost: 30W 10S") and not deck.info_label.text.contains("["),
+		"phone info text unchanged (%s)" % deck.info_label.text.replace("\n", " | "))
+	var pmarks := _cost_marks(deck.info_label)
+	check(pmarks.has("stone") and not pmarks.has("wood"),
+		"phone info: only the unaffordable part is marked (%s)" % str(pmarks.keys()))
+	if pmarks.has("stone"):
+		var pm: Label = pmarks["stone"]
+		check(pm.text == "10S" and pm.get_theme_color("font_color") == red,
+			"phone info: '10S' is red (%s, %s)" % [pm.text, str(pm.get_theme_color("font_color"))])
+	eco.resources.stock["stone"] = 100.0
+	deck._refresh_info(bi)
+	check(_cost_marks(deck.info_label).is_empty(), "phone info: an affordable cost is not red")
+	deck._refresh_info(-1)
+	check(_cost_marks(deck.info_label).is_empty(), "phone info: no cost line, no red marks")
+	# --- the Research panel's rows ---
+	eco.resources.stock["stone"] = 0.0
+	main.research_panel.refresh()
+	var row: Dictionary = main.research_panel.rows["masonry"]
+	check(str(row.cost.text) == "30W 30S  45s", "Research row cost text unchanged (%s)" % str(row.cost.text))
+	var rmarks := _cost_marks(row.cost)
+	check(rmarks.has("stone") and not rmarks.has("wood"),
+		"Research row: only the unaffordable part is marked (%s)" % str(rmarks.keys()))
+	if rmarks.has("stone"):
+		var rm: Label = rmarks["stone"]
+		check(rm.text == "30S" and rm.get_theme_color("font_color") == red,
+			"Research row: '30S' is red (%s, %s)" % [rm.text, str(rm.get_theme_color("font_color"))])
+	eco.resources.stock["stone"] = 100.0
+	main.research_panel.refresh()
+	check(_cost_marks(row.cost).is_empty(), "Research row: an affordable cost is not red")
 	main.queue_free()
 	await frames(2)

@@ -239,7 +239,7 @@ func _ready() -> void:
 	ui.add_child(deck_shield)
 	toolbar = ToolbarScript.new()
 	ui.add_child(toolbar)
-	toolbar.build(catalog, STRIP, economy.type_details)
+	toolbar.build(catalog, STRIP, economy.type_details, economy.type_cost_parts)
 	phone_deck = PhoneDeckScript.new()   # above the toolbar's place, below the HUD; hidden unless portrait
 	ui.add_child(phone_deck)
 	phone_deck.build(self)
