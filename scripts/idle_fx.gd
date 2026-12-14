@@ -5,10 +5,12 @@ extends Node2D
 ##
 ## ONE node with ONE _draw(): chimney smoke over Houses and the Manor (a room
 ## warmed), a small pennant waved on the Keep's roof flag and on the Barracks'
-## ridge (the army's colours), drawn in whole pixels with plain rects (no
-## texture), so the whole lot is one draw batch. Only what the camera shows is
-## drawn, and every count has a cap. A building whose ALIVE stage 5 loop already
-## smokes it (the House, data/ambience.json "loops") is not smoked a second time.
+## ridge (the army's colours), and a few light pixels blinking on the map's
+## water tiles (the grid model's own water, followed as the map grows), drawn in
+## whole pixels with plain rects (no texture), so the whole lot is one draw
+## batch. Only what the camera shows is drawn, and every count has a cap. A
+## building whose ALIVE stage 5 loop already smokes it (the House,
+## data/ambience.json "loops") is not smoked a second time.
 ##
 ## Its clock runs in _process only while the picture runs: it stops while
 ## paused, follows Engine.time_scale, freezes with grid_view.animate = false
@@ -39,7 +41,8 @@ static func on() -> bool:
 var main: Node
 var cfg: Dictionary = {}
 var enabled := false
-var time := 0.0      ## seconds the idle looks have run (the puffs' clock)
+var time := 0.0      ## seconds the idle looks have run (puffs, pennants, glints)
+var _water: Array[Vector2i] = []   ## the map's water tiles (the glints' floor)
 var _drawn_rev := -1
 var _was_live := false
 
@@ -54,6 +57,14 @@ func setup(p_main: Node) -> void:
 		return
 	cfg = d
 	enabled = on()
+	if not enabled:
+		return   # a -s script: off, nothing is listed
+	main.model.terrain_changed.connect(_on_terrain_changed)
+	main.model.terrain_changed_many.connect(func(cells: Array):
+		for c in cells:
+			_on_terrain_changed(c))
+	main.model.bounds_changed.connect(func(_o, _n): _scan())
+	_scan()
 
 
 ## Puts the puff clock at `t` seconds (tests, the shot script).
@@ -87,6 +98,7 @@ func _draw() -> void:
 		return
 	_draw_smoke()
 	_draw_pennants()
+	_draw_glints()
 
 
 # --- Chimney smoke -----------------------------------------------------------------
@@ -205,3 +217,66 @@ func _draw_pennants() -> void:
 		draw_rect(Rect2(at + Vector2(w - 1, int(p.dy)), Vector2(1, h)), col.darkened(0.25))
 		# A gold glint at the hoist, like the Keep's own roof flag.
 		draw_rect(Rect2(at + Vector2(1, 1), Vector2(1, 1)), COL_GOLD)
+
+
+# --- Water glints -----------------------------------------------------------------
+
+## Lists every water tile of the map (setup and map growth).
+func _scan() -> void:
+	_water.clear()
+	if main == null or main.model == null:
+		return
+	var b: Rect2i = main.model.bounds
+	for y in range(b.position.y, b.end.y):
+		for x in range(b.position.x, b.end.x):
+			var c := Vector2i(x, y)
+			if main.model.terrain_at(c) == "water":
+				_water.append(c)
+
+
+## One tile changed (a lake dug or dried, a map object broken).
+func _on_terrain_changed(c: Vector2i) -> void:
+	var wet: bool = main.model.terrain_at(c) == "water"
+	if wet and not _water.has(c):
+		_water.append(c)
+	elif not wet:
+		_water.erase(c)
+
+
+## The water glints blinking now: [{tile: Vector2i, at: Vector2, col: Color, px}],
+## 1-2 px light pixels on water tiles the camera shows, at most `cap`; [] while
+## off or with Reduce motion.
+func glints_now() -> Array:
+	var out: Array = []
+	if not enabled or not Look.motion():
+		return out
+	var g: Dictionary = cfg.get("glints", {})
+	var every := maxf(float(g.get("every_s", 2.8)), 0.2)
+	var life := clampf(float(g.get("life_s", 0.4)), 0.05, every * 0.5)
+	var cap := int(g.get("cap", 20))
+	var cols: Array = g.get("colours", ["e8f6ff"])
+	var pxs: Array = g.get("px", [1, 2])
+	var view := view_rect()
+	for c in _water:
+		if not view.has_point(Vector2(c * TILE) + Vector2(TILE / 2.0, TILE / 2.0)):
+			continue   # off the screen
+		var h := absi(hash(c))
+		var age := fposmod(time + float(h % 997) / 997.0 * every, every)
+		if age >= life:
+			continue
+		var f := age / life
+		var col := Color(str(cols[mini(int(f * float(cols.size())), cols.size() - 1)]))
+		col.a = 1.0 - 0.65 * f
+		out.append({
+			"tile": c,
+			"at": Vector2(c * TILE) + Vector2(2 + (h / 7) % (TILE - 5), 2 + (h / 53) % (TILE - 5)),
+			"col": col, "px": mini(int(pxs[h % pxs.size()]), 2),
+		})
+		if out.size() >= cap:
+			break
+	return out
+
+
+func _draw_glints() -> void:
+	for p in glints_now():
+		draw_rect(Rect2(p.at, Vector2(int(p.px), 1)), p.col)
