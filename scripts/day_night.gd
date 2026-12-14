@@ -23,9 +23,17 @@ extends Node
 ##
 ## While a dungeon is on screen (`main.dungeons.viewing != ""`) both layers are
 ## hidden: the dungeon has its own darkness.
+##
+## Stage L of the polish pass adds, on the overlay layer under the windows, the
+## soft added glows of lights.gd (fires, torches, windows; Settings > Graphics >
+## Lights hides them with the pools and the lit windows), and fades the ground
+## shadows with the sun (tex_cache.gd shadow_k: 1 by day, 0.5 at dusk and dawn,
+## 0 at night; the cached world is redrawn once per step).
 
 const DATA_PATH := "res://data/day_night.json"
 const SHADER := preload("res://assets/shaders/day_night.gdshader")
+const LightsScript := preload("res://scripts/lights.gd")
+const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
 ## Above the world canvas (layer 0), under every UI layer (main.UI_LAYER = 3).
 const LAYER := 1
@@ -79,6 +87,10 @@ var overlay_layer: CanvasLayer = null
 var rect: ColorRect = null
 var mat: ShaderMaterial = null
 var overlay: Overlay = null
+var glows: Node2D = null        ## lights.gd: the added night glows (Stage L)
+## Times the cached world was redrawn for a new shadow strength or Look switch.
+var shadow_redraws := 0
+var _look_rev := -1
 
 
 ## Made by main._ready() once the town, the army and the HUD exist.
@@ -118,6 +130,9 @@ func _build() -> void:
 	overlay_layer.layer = OVERLAY_LAYER
 	overlay_layer.follow_viewport_enabled = true
 	main.add_child(overlay_layer)
+	glows = LightsScript.new()
+	glows.setup(self)
+	overlay_layer.add_child(glows)   # under the lit windows
 	overlay = Overlay.new()
 	overlay.name = "Glow"
 	var army_node = main.get("army")
@@ -139,10 +154,14 @@ func set_enabled(on_now: bool) -> void:
 		overlay.army.queue_redraw()
 	if enabled:
 		_update_look()
+	else:
+		_set_shadow_k(1.0)   # shadows exactly as before the pass
 
 
 func _process(delta: float) -> void:
 	if not enabled:
+		if Look.revision != _look_rev:
+			_set_shadow_k(1.0)   # Settings > Graphics > Shadows still redraws
 		return
 	advance(delta)
 	_update_look()
@@ -313,7 +332,46 @@ func _update_look() -> void:
 	for i in lights.size():
 		packed[i] = lights[i]
 	mat.set_shader_parameter("lights", packed)
-	mat.set_shader_parameter("light_count", lights.size())
+	var lit := Look.lights    # Settings > Graphics > Lights: pools, windows, glows
+	mat.set_shader_parameter("light_count", lights.size() if lit else 0)
 	overlay.strength = v.glow
-	overlay.spots = windows_of() if v.glow > 0.0 else []
+	overlay.spots = windows_of() if v.glow > 0.0 and lit else []
 	overlay.queue_redraw()   # the HP bars move every frame
+	if glows != null:
+		glows.refresh(v.glow, world_view())
+	_set_shadow_k(shadow_step(v.glow))
+
+
+## The world pixels the camera sees now.
+func world_view() -> Rect2:
+	var vp := get_viewport()
+	return vp.get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, vp.get_visible_rect().size)
+
+
+## The sun's share of the shadows for a phase glow (0 day .. 1 night), in three
+## steps (1, 0.5, 0) so the cached world is redrawn only a few times a cycle.
+static func shadow_step(glow: float) -> float:
+	var k := 1.0 - glow
+	if k >= 0.75:
+		return 1.0
+	return 0.5 if k >= 0.25 else 0.0
+
+
+## Set tex_cache's shadow strength; on a change (or a Look switch) redraw every
+## world drawing once: the town view, the tree chunks and the camps cache theirs.
+func _set_shadow_k(k: float) -> void:
+	if is_equal_approx(k, Tex.shadow_k) and Look.revision == _look_rev:
+		return
+	Tex.shadow_k = k
+	_look_rev = Look.revision
+	shadow_redraws += 1
+	if main == null:
+		return
+	var stack: Array = [main]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Control:
+			continue
+		if n is Node2D:
+			(n as Node2D).queue_redraw()
+		stack.append_array(n.get_children())

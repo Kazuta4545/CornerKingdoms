@@ -1,0 +1,171 @@
+extends Node2D
+## Stage L of the polish pass: the night's soft light, drawn the cheap 2D way.
+## Looks only: no rule, timer or saved number reads it.
+##
+## day_night.gd darkens the world (layer 1) and brings the day's colour back in
+## stepped pools around lit buildings. This node, on day_night's overlay layer
+## (2, follows the camera) under the lit windows, ADDS a warm round glow on top:
+## Keep and camp fires, torches at gates, watchtowers, the Barracks, the Archery
+## Range and the Wolf Den, window light at Houses and the Manor. Which building
+## types glow, how far, and whether they are fires is data/day_night.json
+## "lights" (the same entries as the pools); a neutral camp's fire is
+## "camp_fire"; the colour, strength and flicker are "glow".
+##
+## Cheap by design: ONE CanvasItem, every glow a region of ONE small atlas made
+## here at start (a stepped disc per radius in the data), so Godot batches them
+## into a draw call or two. Only buildings near the camera glow. The layer's
+## strength is its modulate (day_night's "glow" value: 0 by day, full at night),
+## so fading needs no redraw; it redraws at the flicker's pace (data
+## "flicker_hz", game time: it stops while paused) or when the camera moves on.
+## Fires step through the "flicker" levels; Reduce motion (Look) holds them at 1.
+## Settings > Graphics > Lights off (Look.lights) hides it.
+
+const TILE := 16
+## Alpha of the disc's rings, centre outwards (a stepped, pixel-art glow).
+const RINGS := [[0.30, 1.0], [0.55, 0.62], [0.80, 0.34], [1.0, 0.14]]
+## The camera may move this far (world px) before the glows are gathered again;
+## the gather looks this much past the view, so nothing pops in at the edge.
+const MARGIN := 48.0
+
+var day_night: Node
+var atlas: ImageTexture
+var regions := {}             ## radius (int) -> Rect2 in the atlas
+## [{pos: Vector2 (world px, centre), r: int, fire: bool, k: float}] being drawn
+var sources: Array = []
+var color := Color(1.0, 0.64, 0.30)
+var alpha := 0.34
+var flicker: Array = [1.0]
+var flicker_hz := 7.0
+var _tick := -1
+var _view := Rect2()
+var _count := -1             ## the model's buildings_revision last gathered
+var _look_rev := -1
+
+
+func setup(p_day_night: Node) -> void:
+	day_night = p_day_night
+	name = "Glows"
+	var mat := CanvasItemMaterial.new()
+	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	material = mat
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var g: Dictionary = day_night.cfg.get("glow", {})
+	var c: Array = g.get("color", [color.r, color.g, color.b])
+	color = Color(float(c[0]), float(c[1]), float(c[2]))
+	alpha = float(g.get("alpha", alpha))
+	flicker = g.get("flicker", flicker)
+	flicker_hz = float(g.get("flicker_hz", flicker_hz))
+	var radii := {}
+	for def in (day_night.cfg.get("lights", {}) as Dictionary).values():
+		radii[int(def.get("radius", 0))] = true
+	var cf = day_night.cfg.get("camp_fire")
+	if cf is Dictionary:
+		radii[int(cf.get("radius", 0))] = true
+	radii.erase(0)
+	_build_atlas(radii.keys())
+	visible = false
+
+
+## One row of stepped discs, one per radius, 1 px apart.
+func _build_atlas(radii: Array) -> void:
+	radii.sort()
+	var w := 0
+	var h := 1
+	for r in radii:
+		w += r * 2 + 1
+		h = maxi(h, r * 2)
+	var img := Image.create(maxi(w, 1), h, false, Image.FORMAT_RGBA8)
+	var x0 := 0
+	for r in radii:
+		for y in r * 2:
+			for x in r * 2:
+				var d := Vector2(x + 0.5 - r, y + 0.5 - r).length() / float(r)
+				for ring in RINGS:
+					if d <= ring[0]:
+						img.set_pixel(x0 + x, y, Color(1, 1, 1, ring[1]))
+						break
+		regions[r] = Rect2(x0, 0, r * 2, r * 2)
+		x0 += r * 2 + 1
+	atlas = ImageTexture.create_from_image(img)
+
+
+## The glows of `buildings` (default: the town's) and `camps` (default:
+## camps.gd's) whose disc reaches `view` (world px).
+func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
+	var out: Array = []
+	var defs: Dictionary = day_night.cfg.get("lights", {})
+	var main = day_night.main
+	var all: Dictionary = buildings
+	if all.is_empty() and camps == null and main != null and "model" in main:
+		all = main.model.buildings_view()
+	var reach := view.grow(MARGIN)
+	for id in all:
+		var b: Dictionary = all[id]
+		var def = defs.get(str(b.get("type", "")))
+		if not (def is Dictionary):
+			continue
+		var r := int(def.get("radius", 0))
+		var at := ((Vector2(b.origin) + Vector2(b.size) / 2.0) * TILE + Vector2(0, float(def.get("down", 0.0)))).round()
+		if r > 0 and reach.grow(r).has_point(at):
+			out.append({"pos": at, "r": r, "fire": bool(def.get("fire", false)), "k": 1.0, "seed": hash(id)})
+	var cf = day_night.cfg.get("camp_fire")
+	if camps == null:
+		camps = []
+		if buildings.is_empty() and main != null and main.get("camps") != null:
+			camps = main.camps.camps
+	if cf is Dictionary:
+		var r := int(cf.get("radius", 0))
+		for c in camps:
+			if c.get("won", false) or c.get("lost", false):
+				continue
+			var at := (Vector2(c.origin) * TILE + Vector2(float(cf.get("x", 16)), float(cf.get("y", 16)))).round()
+			if r > 0 and reach.grow(r).has_point(at):
+				out.append({"pos": at, "r": r, "fire": true, "k": 1.0, "seed": hash(c.origin)})
+	return out
+
+
+## Called by day_night every frame while its look shows: `glow` is the
+## phase's strength (0 by day), `view` the world pixels the camera sees.
+func refresh(glow: float, view: Rect2) -> void:
+	visible = glow > 0.0 and Look.lights
+	if not visible:
+		_tick = -1
+		return
+	modulate.a = clampf(glow, 0.0, 1.0)
+	var motion := Look.motion()
+	# Gathered again at the flicker's pace (once a second under Reduce motion),
+	# when a building comes or goes, the camera moves on, or a switch changes.
+	var tick := int(day_night.time * (flicker_hz if motion else 1.0))
+	var main = day_night.main
+	var rev: int = main.model.buildings_revision if main != null and "model" in main else 0
+	var moved := absf(view.position.x - _view.position.x) > MARGIN * 0.5 \
+		or absf(view.position.y - _view.position.y) > MARGIN * 0.5 or view.size != _view.size
+	if tick == _tick and not moved and rev == _count and Look.revision == _look_rev:
+		return
+	_tick = tick
+	_count = rev
+	_look_rev = Look.revision
+	_view = view
+	sources = collect(view)
+	for s in sources:
+		s.k = _flicker_at(int(s.seed), tick) if s.fire and motion else 1.0
+	queue_redraw()
+
+
+## A fire's level at flicker step `tick`: each fire has its own sequence.
+func _flicker_at(seed: int, tick: int) -> float:
+	if flicker.is_empty():
+		return 1.0
+	var n := absi(hash(seed + tick * 7919)) % flicker.size()
+	return float(flicker[n])
+
+
+func _draw() -> void:
+	if atlas == null:
+		return
+	for s in sources:
+		var reg: Rect2 = regions.get(int(s.r), Rect2())
+		if reg.size == Vector2.ZERO:
+			continue
+		draw_texture_rect_region(atlas, Rect2(s.pos - reg.size / 2.0, reg.size), reg,
+			Color(color.r, color.g, color.b, alpha * float(s.k)))
