@@ -101,6 +101,7 @@ func _initialize() -> void:
 	_test_death(main)
 	_test_debris(main)
 	_test_harvest(main)
+	_test_level(main)
 	_test_shake(main)
 	_test_save(main)
 	main.queue_free()
@@ -284,6 +285,26 @@ func _test_harvest(m: Node) -> void:
 	check(m.vfx.harvest(VfxScript.HARVEST_EVERY) == 0, "Effects off: no harvest pass")
 	Look.reset()
 	check(m.economy.try_remove(at) == "", "the farm comes down")
+
+
+func _test_level(m: Node) -> void:
+	var tile := spot(Vector2i.ONE)
+	check(tile != Vector2i(-1, -1), "a free tile for the soldier")
+	var u: Dictionary = m.army.spawn("melee", tile)
+	m.vfx.clear()
+	m.army.add_xp(u, 25.0)           # Recruit -> Soldier (data/levels.json: 20)
+	check(int(u.rank) >= 1, "the soldier ranked up")
+	m.vfx.step(0.0)
+	check(m.vfx.live == 10, "a rank-up makes a ring of 10 light pixels (got %d)" % m.vfx.live)
+	m.vfx.clear()
+	Look.effects = false
+	var v: Dictionary = m.army.spawn("melee", tile)
+	m.army.add_xp(v, 25.0)
+	check(int(v.rank) >= 1 and m.vfx.live == 0, "Effects off: a rank-up makes no glow")
+	Look.reset()
+	m.army.kill(u)
+	m.army.kill(v)
+	m.vfx.clear()
 
 
 # --- Screen shake -------------------------------------------------------------------

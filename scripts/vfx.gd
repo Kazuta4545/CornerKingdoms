@@ -14,6 +14,7 @@ extends Node2D
 ##   melee hit      4 light sparks thrown along the hit       (army.struck)
 ##   arrow hit      2 dust pixels where it stuck             (army.struck, ranged)
 ##   unit died      6 dust / dark-red pixels                 (army.unit_died)
+##   ranked up      a ring of 10 light pixels around it      (army.gd, emit_level)
 ##   building fell  8 colour chunks + 8 dust pixels          (model.building_removed)
 ##   a producer     2 wood / stone / grain chips             (this layer's clock)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
@@ -76,6 +77,7 @@ func setup(p_main: Node) -> void:
 	for i in MAX_PARTS:
 		parts.append(_blank())
 	if army != null:
+		army.vfx = self          # the rank-up glow (army.gd _grant_xp)
 		army.struck.connect(_on_struck)
 		army.unit_died.connect(_on_unit_died)
 	if model != null:
@@ -116,6 +118,19 @@ func emit_death(at: Vector2, side := "player") -> void:
 		_spawn(at + Vector2(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2)),
 			Vector2(_rng.randf_range(-18, 18), _rng.randf_range(-26, -6)), 90.0,
 			Vector2.ONE if i % 3 == 2 else Vector2(2, 2), col, _rng.randf_range(0.35, 0.6))
+
+
+## A soldier ranked up: a brief ring of light pixels spreading out around it.
+func emit_level(u: Dictionary) -> void:
+	if not Look.effects or u.is_empty():
+		return
+	var at: Vector2 = Vector2(u.pos) - Vector2(0, 5)
+	var n := 10
+	for i in n:
+		var a := TAU * float(i) / float(n)
+		var d := Vector2(cos(a), sin(a) * 0.6)   # a flatter ring on the ground plane
+		_spawn(at + d * 4.0, d * 26.0, 0.0, Vector2(2, 2) if i % 2 == 0 else Vector2.ONE,
+			C_SPARK_HOT, 0.45)
 
 
 ## A building fell (destroyed, not demolished): debris in its own colours, falling

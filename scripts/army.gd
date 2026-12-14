@@ -144,6 +144,9 @@ var show_hp_text := true
 var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
+## The action-effects layer (vfx.gd): set by its setup(), one line is emitted
+## when a soldier ranks up. null in a test that never bound it.
+var vfx: Node = null
 var box_rect := Rect2()            ## selection box being dragged (world px)
 var astar := AStarGrid2D.new()
 ## Same map for enemy-side units (raiders): identical to `astar` except that
@@ -1221,6 +1224,8 @@ func _grant_xp(u: Dictionary, amount: float) -> void:
 	u["rank"] = new
 	_apply_hp_bonus(u)   # +its HP share, and the soldier heals by that much
 	u["rank_flash"] = float(levels.get("flash_seconds", 0.35))
+	if vfx != null:
+		vfx.emit_level(u)   # the ring of light pixels (vfx.gd; nothing with Effects off)
 	_rank_parts.append("%s reached %s!" % [str(def_of(u).get("name", u.kind)), rank_name(u)])
 	queue_redraw()
 
