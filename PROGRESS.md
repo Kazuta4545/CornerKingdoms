@@ -8735,6 +8735,12 @@ land expansion**, printing how long it took and what it cost. Jamie's target: th
   `test_raids` **42 passed, 0 failed**; `test_save_v2` **42 passed, 0 failed** — every run rc 0,
   no `SCRIPT ERROR` line. Logs in `ck-qa/logs/pace1/base_*.log`.
 
+Commits on `pacing-bot` (three code, three PROGRESS): `2681691` PROGRESS: pacing bot stage 6b-1
+baseline; `fb3d501` test: pacing bot - the opening with builders (stage 6b-1); `eb6b56f` test:
+pacing bot - defence, camps and the cautious style (stage 6b-1); `63d20de` PROGRESS: pacing bot
+tables (stage 6b-1); `0c0c1f3` test: pacing bot - the garrison never starves the army of men
+(stage 6b-1); and the commit holding this section. Nothing was merged, pushed or deployed.
+
 ### Step 2: the smoke suite first, then the opening with builders (done)
 - `tests/test_pacing_bot.gd` written first, seen red for the right reason: 0 passed, 1 failed,
   "ERROR: Attempt to open script 'res://tests/pacing_lib.gd' ... File not found", rc 1.
@@ -8756,56 +8762,66 @@ land expansion**, printing how long it took and what it cost. Jamie's target: th
   ran out (no more Houses, so the population capped); the ring now keeps growing with the land
   (rule 2). It never answered the villagers' desires (mood and output fell) and left four builders
   holding a trowel in a hungry town; both are rules 2b and 3 now.
-- Commit `eb6b56f` `test: pacing bot - defence, camps and the cautious style (stage 6b-1)`.
+- The garrison was the last one: it is refilled from whoever stands nearest, so a "the garrison
+  fell" test could never fire, and with a third of the army held back the cautious style could sit
+  at home for ever, too small to attack (that is what turned a 37:59 run into 99:00). The garrison
+  now gives up the men the next cave needs and the town's own soldiers decide when the army comes
+  home (`0c0c1f3`).
 
 ### Step 4: raids, camps, the cautious style; the full runs (done)
-Good style, `ashfall_caldera`, Intermediate, seed 7 (`ck-qa/logs/pace1/3good_ashfall.log`):
+Good style, `ashfall_caldera`, Intermediate, seed 7 (`ck-qa/logs/pace1/6good_ashfall.log`):
 
 | Land | Reached | Cleared in | Caves | Terrain | Soldiers trained | Lost | Raids | Into the town | Buildings lost | Lowest Keep HP |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 0 | 0:00 | 10:14 | 4 | 48x64 | 25 | 12 | 3 | 0 | 0 | 150 |
-| 1 | 10:14 | 3:18 | 3 | 72x84 | 3 | 3 | 1 | 1 | 0 | 150 |
-| 2 | 13:33 | 8:28 | 4 | 96x104 | 50 | 33 | 5 | 3 | 0 | 150 |
-| 3 | 22:01 | 5:55 | 4 | 120x124 | 47 | 25 | 4 | 3 | 0 | 188 |
-| 4 | 27:57 | 7:54 | 5 | 144x144 | 115 | 101 | 4 | 4 | 0 | 188 |
-| 5 | 35:52 | - | 0 | 168x164 | 1 | 0 | 0 | 0 | 0 | 188 |
+| 0 | 0:00 | 10:03 | 4 | 48x64 | 30 | 17 | 3 | 0 | 0 | 150 |
+| 1 | 10:03 | 3:48 | 3 | 72x84 | 12 | 9 | 2 | 2 | 0 | 150 |
+| 2 | 13:52 | 7:42 | 4 | 96x104 | 50 | 39 | 4 | 3 | 0 | 150 |
+| 3 | 21:35 | 5:41 | 4 | 120x124 | 51 | 37 | 3 | 3 | 0 | 188 |
+| 4 | 27:16 | 9:03 | 5 | 144x144 | 120 | 102 | 6 | 4 | 0 | 188 |
+| 5 | 36:20 | - | 0 | 168x164 | 5 | 0 | 0 | 0 | 0 | 188 |
 
 `camps: Wrenfield (overrun), Millbrook / Thornwick / Ferncross / Ashby Fold x2 (untouched)`.
-Soldiers trained 241, lost 174; villager pool 35; 65 buildings.
-**PACING: 5th expansion at 35:59 (good, ashfall_caldera, intermediate)**, real time 37.9 s.
+Soldiers trained 268, lost 204; villager pool 42; 67 buildings.
+**PACING: 5th expansion at 36:59 (good, ashfall_caldera, intermediate)**, real time 51.3 s.
 
-Cautious style, same map/level/seed (`ck-qa/logs/pace1/3cautious_ashfall.log`):
+Cautious style, same map/level/seed (`6cautious_ashfall.log`):
 
 | Land | Reached | Cleared in | Caves | Terrain | Soldiers trained | Lost | Raids | Into the town | Buildings lost | Lowest Keep HP |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 0 | 0:00 | 10:54 | 4 | 48x64 | 31 | 17 | 3 | 0 | 0 | 150 |
-| 1 | 10:54 | 4:07 | 3 | 72x84 | 7 | 5 | 2 | 1 | 0 | 150 |
-| 2 | 15:01 | 8:39 | 4 | 96x104 | 39 | 25 | 5 | 5 | 0 | 150 |
-| 3 | 23:41 | 6:20 | 4 | 120x124 | 57 | 33 | 4 | 2 | 0 | 188 |
-| 4 | 30:01 | 33:03 | 5 | 144x144 | 180 | 208 | 19 | 12 | 0 | 188 |
-| 5 | 63:05 | - | 0 | 168x164 | 5 | 2 | 1 | 0 | 0 | 188 |
+| 0 | 0:00 | 10:28 | 4 | 48x64 | 36 | 19 | 3 | 0 | 0 | 150 |
+| 1 | 10:28 | 4:00 | 3 | 72x84 | 8 | 9 | 2 | 2 | 0 | 150 |
+| 2 | 14:29 | 7:57 | 4 | 96x104 | 59 | 46 | 4 | 4 | 1 | 150 |
+| 3 | 22:27 | 5:59 | 4 | 120x124 | 50 | 46 | 4 | 3 | 0 | 188 |
+| 4 | 28:27 | 9:02 | 5 | 144x144 | 108 | 103 | 5 | 3 | 0 | 188 |
+| 5 | 37:29 | - | 0 | 168x164 | 5 | 0 | 0 | 0 | 0 | 188 |
 
-`camps:` the same five, Wrenfield overrun, the rest untouched.
-Soldiers trained 319, lost 290; villager pool 133; 108 buildings.
-**PACING: 5th expansion at 63:59 (cautious, ashfall_caldera, intermediate)**, real time 117.0 s.
+Soldiers trained 266, lost 223; villager pool 47; 77 buildings; Wrenfield overrun, the rest of the
+camps untouched. **PACING: 5th expansion at 37:59 (cautious, ashfall_caldera, intermediate)**,
+real time 78.4 s.
 
-Other maps, good style: **PACING: 5th expansion at 39:59 (good, meadow, intermediate)**
-(`3good_meadow.log`, real time 46.3 s; meadow's six camps were all untouched; 248 soldiers trained,
-147 lost). `glacier_teeth`: **no PACING line - the run froze inside the game's army step** (see
-Questions for Jamie, item 1): `3good_glacier.log` stops after "progress: 10:00 of game time, land 0,
-4 s of wall clock" and was killed at 900 s. The same map and seed with the wall-climb route forced
-off (`walls_present() -> false`, a temporary local edit, not committed) ran 40 minutes of game time
-in 64 s and cleared 1 of that map's 2 caves, so the cost is the climb search.
+The same cautious run again, same seed (`6cautious_ashfall_b.log`) - it is **not repeatable past the
+first expansion**, see Question 3: land 4 took **69:28** (41 raids, 20 parties into the town, 280
+soldiers trained and 289 lost there, 410/392 for the whole run), 159 villagers, 117 buildings.
+**PACING: 5th expansion at 99:00 (cautious, ashfall_caldera, intermediate)**, real time 215.9 s.
 
-What made each land slow (good style): land 0 is the opening (Wood is the wall - 2 Woodcutters make
-~0.3/s and a House costs 15 - and the first raid lands at 5:00 while the first cave is under
-attack); lands 2 and 4 carry the losses (33 and 101 soldiers), both from the raider parties growing
-to 6-8 while the garrison is capped at a third of the army, and land 4's caves stand 40-60 tiles
-from the town, so every march costs ~40 s each way. The cautious run's whole cost sits in land 4:
-33:03 for 5 caves, 19 raids with 12 parties getting into the town and 208 soldiers lost - its
-"attack only with a healed army and keep 10 at home" rule kept it home while the clan's parties
-outgrew the garrison, and it rebuilt the army over and over (180 trained in that one land) instead
-of clearing the caves.
+Other map, good style (`6good_meadow.log`): **PACING: 5th expansion at 36:59 (good, meadow,
+intermediate)**, real time 54.5 s; 257 soldiers trained, 166 lost; the Keep was down to **82 HP** in
+land 1 (a party got through) and one camp, **Hollin Cross, was won** (it was hostile and its guards
+were killed, so its land and buildings are the player's), the other five camps untouched.
+`glacier_teeth`: **no PACING line - the run froze inside the game's army step** (Question 1):
+`3good_glacier.log` stops after "progress: 10:00 of game time, land 0, 4 s of wall clock" and was
+killed at 900 s. The same map and seed with the wall-climb route forced off (`walls_present() ->
+false`, a temporary local edit, not committed) ran 40 minutes of game time in 64 s and cleared 1 of
+that map's 2 caves, so the cost is the climb search.
+
+What made each land slow (good style): land 0 is the opening (Wood is the wall - two Woodcutters
+make ~0.3/s and a House costs 15 - and the first raid lands at 5:00 while the first cave is under
+attack); lands 2 and 4 carry the losses (39 and 102 soldiers), both from the raider parties growing
+to 6-8 while the garrison is a third of the army, and land 4's caves stand 40-60 tiles from the
+town, so every march costs ~40 s each way. The cautious style's cost is the same land 4, and it can
+multiply: the same rules gave 9:02 for it in one run and 69:28 in the next, where the clan's
+parties (up to 8 raiders every ~60 s) kept killing the garrison by the Keep while the army was away
+at the far caves - the town rebuilt 280 soldiers in that land and the clock ran to 99:00.
 
 ### Step 5: the suites, and what was not verified (done)
 Suites, each alone with APPDATA `appdata/pace1` and `--headless`, after the stage:
@@ -8830,13 +8846,14 @@ Veterans, Field Medics, Watchtowers, Granary, Lookouts, Stone Walls, Delving, Bu
 Banners. 6. Fight the leftmost uncleared cave, then the next. 6b. Leave a cave the army cannot get
 into after 5 minutes, try it again 15 minutes later. 7. Attack with 8 + 2 per land step soldiers at
 60% average HP. 8. Come home at 3 soldiers; men trained while the army is away hold the town.
-9. A garrison of a third of the army (4-10) holds the Keep from the first raid; the army comes home
-only if the garrison falls. 10. Camps are left alone (their guards pay nothing toward the
-expansion); each camp's fate is reported. 11. Take each new land as it grows. 12. STUCK after 20
-minutes with nothing built, no cave and no growth. 13. The report: a line every 5 minutes, one per
-event, a table per land, the PACING line. 14. Cautious: the garrison is never below 3 and stands
-from the start. 15. Cautious: 12 wall sections 2 tiles round the Keep from spare Wood once the
-Barracks stands. 16. Cautious: no cave until the army is full and healed (90% of its HP).
+9. A garrison of a third of the army (4-10) holds the Keep from the first raid, never larger than
+the army minus rule 7's count; the army comes home only if no soldier is left by the Keep and
+raiders are in the town. 10. Camps are left alone (their guards pay nothing toward the expansion);
+each camp's fate is reported. 11. Take each new land as it grows. 12. STUCK after 20 minutes with
+nothing built, no cave and no growth. 13. The report: a line every 5 minutes, one per event, a
+table per land, the PACING line. 14. Cautious: the garrison is never below 3 and stands from the
+start. 15. Cautious: 12 wall sections 2 tiles round the Keep from spare Wood once the Barracks
+stands. 16. Cautious: no cave until the army is full and healed (90% of its HP).
 
 Questions for Jamie:
 1. **`glacier_teeth` freezes the game's army step.** Two bot runs reached 10:00 of game time in 4 s
@@ -8848,18 +8865,21 @@ Questions for Jamie:
    player's game would hang once camps have walls up. No game code was changed (this stage
    measures only), so there is no glacier PACING number. Logs: `ck-qa/logs/pace1/dbg_glacier*.log`
    and `3good_glacier.log`.
-2. **The pace is under your target on ashfall:** a good player reaches the 5th expansion at
-   **35:59** and a cautious one at **63:59**, against 60-90 minutes. The good style pays for it in
-   bodies (241 trained, 174 lost - about 5 a minute); the cautious style loses 290. Which way
-   should stage 6b-2 turn: slower caves and raids, tighter Wood, or is 36 minutes with that
+2. **The pace is under your target on ashfall.** A good player reaches the 5th expansion at
+   **36:59** and a cautious one at **37:59** (99:00 in an unlucky second run), against 60-90
+   minutes. The good style pays for it in bodies: 268 trained, 204 lost (about 5 a minute). Which
+   way should stage 6b-2 turn - slower caves and raids, tighter Wood, or is 37 minutes with that
    butcher's bill acceptable?
-3. Smaller ones left alone: a run is only repeatable up to the first expansion (after it
-   `raids.gd` picks its raid sides with `rng.randomize()`, so two cautious runs of the same seed
-   diverged - one reached the 5th expansion at 63:59, the other was still at land 4 at 80:30);
-   Stone and Gold hit their storage cap (1000 and 500) in the last two lands, so the later caves'
-   rewards are worth nothing; and the clan overruns one camp (Wrenfield on ashfall) in the first 20
-   minutes while every other camp is never touched, because faction raids pick camps before the
-   Keep.
+3. **A run is only repeatable up to the first expansion.** After it, `raids.gd` picks its raid
+   sides with `rng.randomize()` (`_choose_sides` / `side_spawn_tiles`), so the same seed gave the
+   cautious style 37:59 in one run and 99:00 in the next (its land 4 took 9:02 against 69:28).
+   Everything before the first growth is identical run to run (the smoke suite pins 8 minutes of
+   it). If a repeatable measurement matters for 6b-2, that is the one place to seed.
+4. Smaller ones left alone: Stone and Gold hit their storage cap (1000 and 500) in the last two
+   lands, so the later caves' rewards are worth nothing; and the clan overruns one camp
+   (Wrenfield on ashfall) in the first 20 minutes while the other camps are never touched, because
+   faction raids pick camps before the Keep. On meadow one camp (Hollin Cross) went the other way
+   and was won, so its land and buildings are the player's now.
 
 Not verified: the looks-only systems (day_night.gd, ambience.gd, wolf_fx.gd) are off in a `-s`
 script by design; the wolf was left on its default Free job (the bot never opens the Den panel);
