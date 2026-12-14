@@ -899,9 +899,9 @@ func jump_to_flag(id: int) -> void:
 			var sum := Vector2.ZERO
 			for u in list:
 				sum += u.pos
-			camera.jump_to(sum / float(list.size()))
+			camera.ease_to(sum / float(list.size()))   # D3: eases over 0.25 s
 		return
-	camera.jump_to(armies.center_of(f.tile))
+	camera.ease_to(armies.center_of(f.tile))   # D3: eases over 0.25 s
 
 
 ## Q / E (and the old corner buttons): the next ARMY of that kind.
