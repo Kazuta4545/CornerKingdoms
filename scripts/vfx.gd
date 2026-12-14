@@ -14,6 +14,7 @@ extends Node2D
 ##   melee hit      4 light sparks thrown along the hit       (army.struck)
 ##   arrow hit      2 dust pixels where it stuck             (army.struck, ranged)
 ##   unit died      6 dust / dark-red pixels                 (army.unit_died)
+##   building fell  8 colour chunks + 8 dust pixels          (model.building_removed)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
 ##
 ## Sounds and their timing stay in impacts.gd. Screen shake obeys both
@@ -70,6 +71,8 @@ func setup(p_main: Node) -> void:
 	if army != null:
 		army.struck.connect(_on_struck)
 		army.unit_died.connect(_on_unit_died)
+	if model != null:
+		model.building_removed.connect(_on_building_removed)
 
 
 func _blank() -> Dictionary:
@@ -108,6 +111,26 @@ func emit_death(at: Vector2, side := "player") -> void:
 			Vector2.ONE if i % 3 == 2 else Vector2(2, 2), col, _rng.randf_range(0.35, 0.6))
 
 
+## A building fell (destroyed, not demolished): debris in its own colours, falling
+## with a little gravity, under a small dust cloud.
+func emit_debris(r: Rect2, type_id := "") -> void:
+	if not Look.effects or r.size == Vector2.ZERO:
+		return
+	var base := _building_color(type_id)
+	var dark := base.darkened(0.35)
+	for i in 8:
+		var at := Vector2(r.position.x + _rng.randf_range(2.0, maxf(r.size.x - 2.0, 3.0)),
+			r.position.y + _rng.randf_range(2.0, maxf(r.size.y * 0.7, 3.0)))
+		_spawn(at, Vector2(_rng.randf_range(-26, 26), _rng.randf_range(-40, -14)), 150.0,
+			Vector2(_rng.randi_range(3, 4), _rng.randi_range(2, 3)), dark if i % 2 == 0 else base,
+			_rng.randf_range(0.5, 0.9), true)
+	for i in 8:
+		var at := Vector2(r.get_center().x + _rng.randf_range(-r.size.x / 2.0, r.size.x / 2.0),
+			r.end.y - _rng.randf_range(2.0, maxf(r.size.y, 3.0)))
+		_spawn(at, Vector2(_rng.randf_range(-12, 12), _rng.randf_range(-16, -4)), 30.0,
+			Vector2(2, 2), C_DUST, _rng.randf_range(0.5, 0.9))
+
+
 # --- Events -----------------------------------------------------------------------
 
 func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> void:
@@ -118,6 +141,13 @@ func _on_struck(t: Dictionary, _src: Dictionary, ranged: bool, dir: Vector2) -> 
 
 func _on_unit_died(u: Dictionary) -> void:
 	emit_death(Vector2(u.pos) + Vector2(0, -4), str(u.side))
+
+
+func _on_building_removed(_id: int, info: Dictionary) -> void:
+	if not info.get("destroyed", false):
+		return   # a demolish keeps impacts.gd's dust; debris is for a fall
+	emit_debris(Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE)),
+		str(info.get("type", "")))
 
 
 # --- The pool ---------------------------------------------------------------------
@@ -144,6 +174,15 @@ func clear() -> void:
 		p.age = 0.0
 	live = 0
 	drawn = 0
+
+
+func _building_color(type_id: String) -> Color:
+	var t: Dictionary = catalog.get_type(type_id) if catalog != null else {}
+	var c = t.get("color", null)
+	if c is Color:
+		return c
+	var h := str(c) if c != null else ""
+	return Color(h) if h != "" else C_DUST
 
 
 ## The camera's world rect, grown by a few pixels so an effect on its very edge

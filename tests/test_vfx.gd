@@ -99,6 +99,7 @@ func _initialize() -> void:
 	_test_arrow(main)
 	_test_hit(main)
 	_test_death(main)
+	_test_debris(main)
 	_test_shake(main)
 	_test_save(main)
 	main.queue_free()
@@ -217,6 +218,27 @@ func _test_death(m: Node) -> void:
 	m.vfx.step(0.0)
 	check(count_parts(VfxScript.C_BLOOD) == 6, "an enemy's death puffs 6 dark-red pixels (got %d)" % count_parts(VfxScript.C_BLOOD))
 	m.vfx.clear()
+
+
+func _test_debris(m: Node) -> void:
+	var at := spot(Vector2i.ONE)
+	var id := place("house", at)
+	check(id >= 0, "a house stands")
+	check(m.building_hp.has_hp(id), "the house has HP")
+	m.vfx.clear()
+	check(m.building_hp.damage(id, 999), "the house is destroyed")
+	m.vfx.step(0.0)
+	check(m.vfx.live == 16, "a destroyed building makes 8 chunks + 8 dust pixels (got %d)" % m.vfx.live)
+	var chunks: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and bool(p.chunk))
+	check(chunks.size() == 8, "and 8 of them are debris chunks (got %d)" % chunks.size())
+	check(chunks.all(func(p): return Vector2(p.box).y <= 4.0 and Vector2(p.box).y >= 2.0),
+		"the chunks are 2-4 px, not a full tile")
+	check(has_part(VfxScript.C_DUST), "a dust cloud rises from the footprint")
+	m.vfx.clear()
+	Look.effects = false
+	m.vfx.emit_debris(Rect2(200, 400, 32, 32), "house")
+	check(m.vfx.live == 0, "Effects off: a falling building makes no debris")
+	Look.reset()
 
 
 # --- Screen shake -------------------------------------------------------------------
