@@ -58,7 +58,16 @@ func _initialize() -> void:
 	# tile (about 2.7 s for 4 tiles) before snapshotting it.
 	ticks(180)
 	var resting: Vector2i = army.tile_of(soldier)
+	# Standing at the closest tile its path is empty: the REPATH_FAILED wait
+	# must hold there too. Evidence (pacing bot, 2026-12-14, glacier_teeth): the
+	# wait only applied while a soldier still had a path, so 42 soldiers at a
+	# sealed cave re-planned every tick (25,200 failed plans a game minute, 8 s
+	# of wall clock a minute).
+	before = army.path_searches
 	ticks(120)
+	var resting_searches: int = army.path_searches - before
+	print("   2.0 s standing at the closest tile: %d path searches" % resting_searches)
+	check(resting_searches <= 4, "a soldier with nowhere closer to go waits REPATH_FAILED between plans (%d searches in 2.0 s)" % resting_searches)
 	check(army.tile_of(soldier) == resting, "and does not shuffle once it is at the closest tile (%s -> %s)" % [resting, army.tile_of(soldier)])
 	check(int(enemy.hp) == enemy_hp, "the sealed enemy is untouched (%d/%d)" % [int(enemy.hp), enemy_hp])
 

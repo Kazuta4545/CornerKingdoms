@@ -8890,3 +8890,237 @@ you want a version with a Keep down and the hint gone.)
 - No export, no deploy (no gameplay change), nothing merged or pushed; the branch is
   `settlements-6a` only.
 
+## Pacing bot (stage 6b-1) — a bot that plays a real New game (2026-12-14, Hermes/DeepSeek, branch `pacing-bot`)
+
+Plan: `docs/SETTLEMENTS_PLAN.md` stage 6, the pacing half; prompt
+`C:\Users\jamie\prompts\ck-settlements\06b1-pacing-bot-hermes.md`. Worktree
+`Projects for Deepseek/ck_pace1`, cut from `main` `64ec653`. Goal: a bot that plays a **real New game**
+on `ashfall_caldera` at Intermediate like a good player (and a cautious one) up to the map's **5th
+land expansion**, printing how long it took and what it cost. Jamie's target: the 5th expansion at
+**60 to 90 minutes**. This stage only MEASURES: no balance number changes.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout: `--headless --path . --import`, rc 0, Godot 4.7.2.stable.
+- Baselines, each alone with `APPDATA=Projects for Deepseek/ck-qa/appdata/pace1` and
+  `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`:
+  `test_builders` **199 passed, 0 failed**; `test_neutral_camps` **98 passed, 0 failed**;
+  `test_raids` **42 passed, 0 failed**; `test_save_v2` **42 passed, 0 failed** — every run rc 0,
+  no `SCRIPT ERROR` line. Logs in `ck-qa/logs/pace1/base_*.log`.
+
+Commits on `pacing-bot` (three code, three PROGRESS): `2681691` PROGRESS: pacing bot stage 6b-1
+baseline; `fb3d501` test: pacing bot - the opening with builders (stage 6b-1); `eb6b56f` test:
+pacing bot - defence, camps and the cautious style (stage 6b-1); `63d20de` PROGRESS: pacing bot
+tables (stage 6b-1); `0c0c1f3` test: pacing bot - the garrison never starves the army of men
+(stage 6b-1); and the commit holding this section. Nothing was merged, pushed or deployed.
+
+### Step 2: the smoke suite first, then the opening with builders (done)
+- `tests/test_pacing_bot.gd` written first, seen red for the right reason: 0 passed, 1 failed,
+  "ERROR: Attempt to open script 'res://tests/pacing_lib.gd' ... File not found", rc 1.
+- Then `tests/pacing_lib.gd` (the bot, its play rules at the top) and `tests/pacing_bot.gd` (the
+  runner: `-- --style=good|cautious -- --map= -- --level= -- --cap= -- --seed=`).
+- Green: **10 passed, 0 failed**, 7.4 s of real time for its two 8-minute runs, rc 0, no SCRIPT
+  ERROR. The suite checks the Keep, a House, a Storehouse (finished buildings, so the builders
+  built them), construction on, the bot's builder crew, the villager pool, 4+ buildings, at most
+  two sites, and that two runs with the same seed log the same events.
+- Commit `fb3d501` `test: pacing bot - the opening with builders (stage 6b-1)`.
+
+### Step 3: the land loop to the 5th expansion (done)
+- Good style on ashfall_caldera, Intermediate: **PACING: 5th expansion at 35:59**, 37.9 s of wall
+  clock (`ck-qa/logs/pace1/3good_ashfall.log`).
+- What the runs taught (each of these was the bot, not the game, and was fixed in the bot):
+  recalling the whole army for every raid made it walk the map all day and clear nothing; it was
+  changed to a standing garrison (rule 9). Sending every idle soldier at the cave one by one fed
+  the raids; only the soldiers that marched fight now (rule 8). It stopped building when the ring
+  ran out (no more Houses, so the population capped); the ring now keeps growing with the land
+  (rule 2). It never answered the villagers' desires (mood and output fell) and left four builders
+  holding a trowel in a hungry town; both are rules 2b and 3 now.
+- The garrison was the last one: it is refilled from whoever stands nearest, so a "the garrison
+  fell" test could never fire, and with a third of the army held back the cautious style could sit
+  at home for ever, too small to attack (that is what turned a 37:59 run into 99:00). The garrison
+  now gives up the men the next cave needs and the town's own soldiers decide when the army comes
+  home (`0c0c1f3`).
+
+### Step 4: raids, camps, the cautious style; the full runs (done)
+Good style, `ashfall_caldera`, Intermediate, seed 7 (`ck-qa/logs/pace1/6good_ashfall.log`):
+
+| Land | Reached | Cleared in | Caves | Terrain | Soldiers trained | Lost | Raids | Into the town | Buildings lost | Lowest Keep HP |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0:00 | 10:03 | 4 | 48x64 | 30 | 17 | 3 | 0 | 0 | 150 |
+| 1 | 10:03 | 3:48 | 3 | 72x84 | 12 | 9 | 2 | 2 | 0 | 150 |
+| 2 | 13:52 | 7:42 | 4 | 96x104 | 50 | 39 | 4 | 3 | 0 | 150 |
+| 3 | 21:35 | 5:41 | 4 | 120x124 | 51 | 37 | 3 | 3 | 0 | 188 |
+| 4 | 27:16 | 9:03 | 5 | 144x144 | 120 | 102 | 6 | 4 | 0 | 188 |
+| 5 | 36:20 | - | 0 | 168x164 | 5 | 0 | 0 | 0 | 0 | 188 |
+
+`camps: Wrenfield (overrun), Millbrook / Thornwick / Ferncross / Ashby Fold x2 (untouched)`.
+Soldiers trained 268, lost 204; villager pool 42; 67 buildings.
+**PACING: 5th expansion at 36:59 (good, ashfall_caldera, intermediate)**, real time 51.3 s.
+
+Cautious style, same map/level/seed (`6cautious_ashfall.log`):
+
+| Land | Reached | Cleared in | Caves | Terrain | Soldiers trained | Lost | Raids | Into the town | Buildings lost | Lowest Keep HP |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0 | 0:00 | 10:28 | 4 | 48x64 | 36 | 19 | 3 | 0 | 0 | 150 |
+| 1 | 10:28 | 4:00 | 3 | 72x84 | 8 | 9 | 2 | 2 | 0 | 150 |
+| 2 | 14:29 | 7:57 | 4 | 96x104 | 59 | 46 | 4 | 4 | 1 | 150 |
+| 3 | 22:27 | 5:59 | 4 | 120x124 | 50 | 46 | 4 | 3 | 0 | 188 |
+| 4 | 28:27 | 9:02 | 5 | 144x144 | 108 | 103 | 5 | 3 | 0 | 188 |
+| 5 | 37:29 | - | 0 | 168x164 | 5 | 0 | 0 | 0 | 0 | 188 |
+
+Soldiers trained 266, lost 223; villager pool 47; 77 buildings; Wrenfield overrun, the rest of the
+camps untouched. **PACING: 5th expansion at 37:59 (cautious, ashfall_caldera, intermediate)**,
+real time 78.4 s.
+
+The same cautious run again, same seed (`6cautious_ashfall_b.log`) - it is **not repeatable past the
+first expansion**, see Question 3: land 4 took **69:28** (41 raids, 20 parties into the town, 280
+soldiers trained and 289 lost there, 410/392 for the whole run), 159 villagers, 117 buildings.
+**PACING: 5th expansion at 99:00 (cautious, ashfall_caldera, intermediate)**, real time 215.9 s.
+
+Other map, good style (`6good_meadow.log`): **PACING: 5th expansion at 36:59 (good, meadow,
+intermediate)**, real time 54.5 s; 257 soldiers trained, 166 lost; the Keep was down to **82 HP** in
+land 1 (a party got through) and one camp, **Hollin Cross, was won** (it was hostile and its guards
+were killed, so its land and buildings are the player's), the other five camps untouched.
+`glacier_teeth`: **no PACING line - the run froze inside the game's army step** (Question 1):
+`3good_glacier.log` stops after "progress: 10:00 of game time, land 0, 4 s of wall clock" and was
+killed at 900 s. The same map and seed with the wall-climb route forced off (`walls_present() ->
+false`, a temporary local edit, not committed) ran 40 minutes of game time in 64 s and cleared 1 of
+that map's 2 caves, so the cost is the climb search.
+
+What made each land slow (good style): land 0 is the opening (Wood is the wall - two Woodcutters
+make ~0.3/s and a House costs 15 - and the first raid lands at 5:00 while the first cave is under
+attack); lands 2 and 4 carry the losses (39 and 102 soldiers), both from the raider parties growing
+to 6-8 while the garrison is a third of the army, and land 4's caves stand 40-60 tiles from the
+town, so every march costs ~40 s each way. The cautious style's cost is the same land 4, and it can
+multiply: the same rules gave 9:02 for it in one run and 69:28 in the next, where the clan's
+parties (up to 8 raiders every ~60 s) kept killing the garrison by the Keep while the army was away
+at the far caves - the town rebuilt 280 soldiers in that land and the clock ran to 99:00.
+
+### Step 5: the suites, and what was not verified (done)
+Suites, each alone with APPDATA `appdata/pace1` and `--headless`, after the stage:
+`test_pacing_bot` **10/0** (7.4 s), `test_builders` **199/0**, `test_construction` **159/0**,
+`test_neutral_camps` **98/0**, `test_raids` **42/0**, `test_save_v2` **42/0** - every one rc 0, no
+SCRIPT ERROR line. Before the stage (step 1): `test_builders` 199/0, `test_neutral_camps` 98/0,
+`test_raids` 42/0, `test_save_v2` 42/0 - identical counts, so nothing else moved. Nothing in
+`scripts/` was changed: every edit made to diagnose the glacier freeze was reverted
+(`git diff HEAD -- scripts/` is empty).
+
+The bot's play rules (as written at the top of `tests/pacing_lib.gd`; good style, the cautious
+style's extra rules are 14-16): 1. Keep at the map's start tile, then House, Farm, Storehouse,
+2 Woodcutters, House, Farm, Quarry, Barracks, House, Archery Range, then the BUILD_ORDER ring (a
+Woodcutter only where a grown tree is in reach). 2. Build only what the shop has unlocked and the
+stock pays for, in ring order; once the ring stands the town keeps growing with the land (a House
+when the population nears its cap, the economy buildings up to 3 + the land step). 2b. Answer the
+villagers' banner: a Pond for rest, a Market for a Trader, a House for a home. 3. The Always switch
+gives the jobs; the bot sets only the builder crew (1 + one per 4 villagers, cap 3; a single one
+while Food is under 20 or Wood under 10). 4. Train non-stop (2 orders per military building) while
+Food is 20+ and not falling. 5. Research Drill Yard, Longbows, Better Farms, Masonry, Repair Crews,
+Veterans, Field Medics, Watchtowers, Granary, Lookouts, Stone Walls, Delving, Bulk Orders, Wide
+Banners. 6. Fight the leftmost uncleared cave, then the next. 6b. Leave a cave the army cannot get
+into after 5 minutes, try it again 15 minutes later. 7. Attack with 8 + 2 per land step soldiers at
+60% average HP. 8. Come home at 3 soldiers; men trained while the army is away hold the town.
+9. A garrison of a third of the army (4-10) holds the Keep from the first raid, never larger than
+the army minus rule 7's count; the army comes home only if no soldier is left by the Keep and
+raiders are in the town. 10. Camps are left alone (their guards pay nothing toward the expansion);
+each camp's fate is reported. 11. Take each new land as it grows. 12. STUCK after 20 minutes with
+nothing built, no cave and no growth. 13. The report: a line every 5 minutes, one per event, a
+table per land, the PACING line. 14. Cautious: the garrison is never below 3 and stands from the
+start. 15. Cautious: 12 wall sections 2 tiles round the Keep from spare Wood once the Barracks
+stands. 16. Cautious: no cave until the army is full and healed (90% of its HP).
+
+Questions for Jamie:
+1. **`glacier_teeth` freezes the game's army step.** Two bot runs reached 10:00 of game time in 4 s
+   and then never came back from `army.step()` - 900 s of wall clock at full CPU with
+   `main.army.time` stuck. The last prints inside the unit loop put it in a unit's `_move` route
+   search while camp walls stand on the map (`walls_present()` true). Forcing `walls_present()` to
+   `false` (a local edit, reverted) made the same run finish 40 minutes of game time in 64 s, so
+   the hybrid wall-climb route (`_hybrid_route` / `_set_goal`'s climb branch) is where a real
+   player's game would hang once camps have walls up. No game code was changed (this stage
+   measures only), so there is no glacier PACING number. Logs: `ck-qa/logs/pace1/dbg_glacier*.log`
+   and `3good_glacier.log`.
+2. **The pace is under your target on ashfall.** A good player reaches the 5th expansion at
+   **36:59** and a cautious one at **37:59** (99:00 in an unlucky second run), against 60-90
+   minutes. The good style pays for it in bodies: 268 trained, 204 lost (about 5 a minute). Which
+   way should stage 6b-2 turn - slower caves and raids, tighter Wood, or is 37 minutes with that
+   butcher's bill acceptable?
+3. **A run is only repeatable up to the first expansion.** After it, `raids.gd` picks its raid
+   sides with `rng.randomize()` (`_choose_sides` / `side_spawn_tiles`), so the same seed gave the
+   cautious style 37:59 in one run and 99:00 in the next (its land 4 took 9:02 against 69:28).
+   Everything before the first growth is identical run to run (the smoke suite pins 8 minutes of
+   it). If a repeatable measurement matters for 6b-2, that is the one place to seed.
+4. Smaller ones left alone: Stone and Gold hit their storage cap (1000 and 500) in the last two
+   lands, so the later caves' rewards are worth nothing; and the clan overruns one camp
+   (Wrenfield on ashfall) in the first 20 minutes while the other camps are never touched, because
+   faction raids pick camps before the Keep. On meadow one camp (Hollin Cross) went the other way
+   and was won, so its land and buildings are the player's now.
+
+Not verified: the looks-only systems (day_night.gd, ambience.gd, wolf_fx.gd) are off in a `-s`
+script by design; the wolf was left on its default Free job (the bot never opens the Den panel);
+the bot never goes down into a dungeon; no real window, no phone layout, no web build, no play by
+hand. `grow_sim`, `map_sim` and the other sims were not rerun (this stage does not touch them).
+
+## Glacier freeze: the army's two retry loops (2026-12-14, Claude, branch `perf/glacier-climb-route`)
+
+The pacing bot (stage 6b-1, question 1 above) found that on `glacier_teeth` game minutes 10-20 took
+347 s of wall clock (Hermes saw one run stuck past 900 s) once a wall stood on the map. In a real
+game that is multi-second stalls: a hang. Two causes, both "the same plan is asked again and again",
+both fixed without changing how a unit moves when a route is found.
+
+### What the profile showed
+Counting `_hybrid_route` calls and expanded states per caller and per game minute (a temporary
+counter in a 40-minute `pacing_bot -- --map=glacier_teeth` run, reverted):
+- **Cause 1, the climb search.** The bot's soldiers attack cave Berg's enemies, which no soldier can
+  reach. Their ground path is partial, so `_set_goal`'s climb branch asks `_hybrid_route`, which
+  finds nothing, having expanded every state the soldier can reach (~2600, ~36 ms on the 48 x 64
+  land). `_engage` asks again every `REPATH` (0.4 s), each soldier: minute 16 alone spent 10.2 s in
+  it (35 calls of 36 ms for one soldier, and the rest alike). `walls_present()` only decides
+  whether this search runs, which is why turning it off hid the freeze.
+- **Cause 2, the re-plan every tick.** With cause 1 fixed the run took 111 s, and `army.step` still
+  cost up to 8-13 s a game minute late on. Soldiers on attack orders were each spending 0.2-0.35 ms
+  in `_engage` EVERY tick: 25,200 failed plans a game minute (42 soldiers x 600 ticks), each an
+  `_approach_tile` plus a `_set_goal` that comes back empty. A soldier standing at the closest tile
+  has an empty path, and `_engage`'s wait (`if not u.path.is_empty() and u.repath > 0.0`) only held
+  while it still had a path, so the `REPATH_FAILED` (2 s) it had just set was never waited out.
+  This one is not about walls; it shows on any sealed target once soldiers arrive.
+
+### Done
+- **The "no route" memory** (`scripts/army.gd`, `_no_route_*`). A failed climb search is kept as a
+  bitmap (2 bytes a tile, the last 4 kept) of every state it reached. While nothing the search reads
+  has changed, a start inside that set and a goal outside it is the same "no" without searching.
+  It is exact, not a guess: everything reachable from such a start was already in the set
+  (reachability is transitive), and the only other input, a comrade's claim on a wall section, can
+  only remove steps (a claimed section cannot be climbed onto), so the memory is used only while every
+  section claimed then is still claimed. "Nothing changed" is a stamp: `model.buildings_revision`,
+  the new `model.terrain_revision` (`grid_model.gd`, bumped by `set_terrain` / `set_terrain_many`,
+  quiet changes too), the new `army.nav_revision` (bumped by `rebuild_nav`, `_nav_cell`,
+  `_build_leash`), `walls_enabled`, the land's origin and size, the climb flag and the unit's ground
+  grid. A found route is never kept. New perf counter: `army.route_expanded`.
+- **`_engage` waits out a failed plan** while standing still too: a `plan_failed` flag on the unit
+  (set when there is no approach tile or `_set_goal` leaves no path, cleared by any plan that goes
+  somewhere) holds the existing `REPATH` / `REPATH_FAILED` wait when the path is empty. A new order
+  sets `repath` to 0 as before, so it is obeyed at once (`test_attack_unreachable` section 2 still
+  checks that); an enemy that comes into range is still hit at once (that branch runs first).
+- **Tests, written first and seen failing.**
+  - `test_army_route` section 4 (`test_unreachable_with_a_wall`): the real `glacier_teeth`, the shut
+    door at cave Berg, one wall section in the town's half (so the climb search is on) and 13
+    soldiers ordered at a Berg enemy for 6 s. Before: **498,862** climb-search states, 61 ms a step
+    on average, worst 546 ms. After: **2,741** states (one search), 1.0-1.3 ms a step. Budget: 4 x
+    the land's tiles. It also routes a soldier onto that wall section, so the memory does not leak
+    into a reachable goal.
+  - `test_attack_unreachable` section 1: a soldier standing at the closest tile to a sealed enemy
+    for 2 s. Before: **120** path searches (one a tick). After: **1**. Budget: 4.
+- **The glacier bot run** (`pacing_bot -- --map=glacier_teeth --cap=40`, log
+  `ck-qa/logs/glacierfix/glacier40_b.log`): **40 game minutes in 35 s** of wall clock (10:00 at 4 s,
+  20:00 at 12 s, 29:59 at 20 s, 39:59 at 34 s), rc 0. Before: minutes 10-20 alone took 347 s; with
+  `walls_present()` forced off, 64 s. With only the memory fix: 111 s. The memory fix alone left the
+  game's event log identical to the unfixed run (checked to 15:59, where the unfixed run's stall
+  begins); the second fix makes blocked soldiers re-plan on the 2 s clock instead of every tick, so
+  the log first differs at 21:40 (a raid beaten 4 s later) and drifts slightly after.
+- **Gate:** every `tests/test_*.gd` except `test_base` (103 suites, 8,281 checks): all rc 0, 0 failed, no `SCRIPT ERROR` (`ck-qa/logs/glacierfix/gate/summary.txt`).
+
+### Not verified / left alone
+- The mage branch of `_engage` (too close to its target, `min_range`) also re-plans every tick while
+  its path is empty (`if u.path.is_empty() or u.repath <= 0.0`); no mage was in this run, so it is
+  left as it was.
+- Only `glacier_teeth` was timed with the bot; ashfall and meadow were not rerun. No real window, no
+  phone, no web build.
+- Not pushed, not merged: waiting for Jamie.
