@@ -86,6 +86,7 @@ var economy: Economy                ## optional: costs, population, influence
 var catalog: BuildingCatalog
 var territory: Territory            ## optional: draws the influence ring
 var army: Node2D                    ## optional: army.gd (selection + orders)
+var wolf = null                     ## optional: wolf.gd, picked by a click and ordered by a right click
 ## Optional: armies.gd (the flags). With it, the world flag is the only way to
 ## select soldiers; without it nothing about selection changes (bare test rigs).
 var armies: Armies
@@ -406,6 +407,12 @@ func secondary_click(screen: Vector2, append_waypoint := false) -> void:
 func _secondary(world: Vector2, append_waypoint := false) -> void:
 	if has_tool():
 		tool_cancel_requested.emit()
+	elif wolf != null and wolf.selected and (army == null or army.selected_units().is_empty()):
+		var r: Dictionary = wolf.order_at(world)   # gather, attack, wreck, build or move (wolf.gd)
+		if str(r.kind) == "":
+			action_blocked.emit(str(r.text))
+		else:
+			action_done.emit(str(r.text))
 	elif cave_handler.is_valid() and cave_handler.call(_cell_at(world)):
 		return   # a cleared cave took it (soldiers go down / "Select soldiers first")
 	elif army and not army.selected_units().is_empty():
@@ -530,6 +537,9 @@ func _finish_left(world: Vector2, screen: Vector2, additive: bool) -> void:
 		return   # a drag on open ground: nothing (there is no box select any more)
 	if additive:
 		return
+	if wolf != null and wolf.is_at(world):
+		wolf.select(true)   # main lets the flag go and says how to order it
+		return
 	_open_building_at(world)
 
 
@@ -604,6 +614,8 @@ func _finish_flag_drag(world: Vector2, dragged: bool) -> void:
 
 ## A click on a building opens it (main decides what), anywhere else is ground.
 func _open_building_at(world: Vector2) -> void:
+	if wolf != null:
+		wolf.select(false)
 	var cell := _cell_at(world)
 	var id := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
 	if id != GridModel.NO_BUILDING:

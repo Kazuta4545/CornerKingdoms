@@ -2908,6 +2908,9 @@ func _draw() -> void:
 	for u in units:
 		if u.selected and u.order == "attack":
 			marked[u.target] = true
+	var wolf_on: bool = wolf_brain != null and wolf_brain.selected   # the wolf picked by a click (wolf.gd)
+	if wolf_on and str(wolf_brain.order.get("kind", "")) == "attack":
+		marked[int(wolf_brain.order.uid)] = true
 	# Contact shadows first, so one never falls across the unit standing behind.
 	for u in sorted:
 		if u.get("static", false):
@@ -2921,8 +2924,9 @@ func _draw() -> void:
 		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):
 			continue   # the dungeon draws its door itself
-		if u.selected or marked.has(u.uid):
-			var m := Tex.tex(FX_DIR + ("select.png" if u.selected else "target.png"))
+		var sel: bool = u.selected or (wolf_on and u.has("wolf"))
+		if sel or marked.has(u.uid):
+			var m := Tex.tex(FX_DIR + ("select.png" if sel else "target.png"))
 			if m:
 				draw_texture(m, p + Vector2(-6, 2))
 		var sprite := sprite_of(u)

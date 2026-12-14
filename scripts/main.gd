@@ -457,6 +457,12 @@ func _wire_town(t: RefCounted) -> void:
 	t.army.selection_changed.connect(_on_town_selection.bind(i))
 	t.army.rank_up.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
 	t.army.order_blocked.connect(func(text): _town_at(i).notify(text, MESSAGE_SECONDS))
+	if t.wolf != null:   # wolf orders: a click picks it (grid_view.gd), never with a flag
+		t.wolf.selection_changed.connect(_on_wolf_selection.bind(i))
+		t.armies.changed.connect(func():
+			var tw: RefCounted = _town_at(i)
+			if tw.armies.selected_id != 0 and tw.wolf.selected:
+				tw.wolf.select(false))
 	t.caves.cave_cleared.connect(_on_cave_cleared.bind(i))
 	t.map_objects.broken.connect(_on_object_broken.bind(i))
 	t.barracks.trained.connect(_on_trained.bind(i))
@@ -480,6 +486,18 @@ func _on_trained(_id: int, units: Array, i: int) -> void:
 
 func _on_town_selection(i: int) -> void:
 	if _town_at(i) == town:
+		_show_selection_status()
+
+
+## The wolf was picked (a click, the Den panel's Command) or let go: a picked wolf
+## drops the flag, and the status line says how to order it.
+func _on_wolf_selection(i: int) -> void:
+	var t: RefCounted = _town_at(i)
+	if t.wolf.selected:
+		t.armies.clear_selection()
+		den_panel.close()
+	if t == town:
+		_message_left = 0.0
 		_show_selection_status()
 
 
@@ -1049,6 +1067,8 @@ func drop_one(in_dungeon: bool, with_shop := true) -> bool:
 		close_barracks()   # a military building has no train row, but it is still open
 	elif with_shop and village and toolbar.shop_open and territory.has_keep():
 		toolbar.close_shop()
+	elif town.wolf != null and town.wolf.selected:
+		town.wolf.select(false)
 	elif not army.selected_units().is_empty():
 		armies.clear_selection()
 	else:
@@ -1453,6 +1473,9 @@ func _show_selection_status() -> void:
 			else "Demolish: click buildings (half refund)")
 	elif not _selected.is_empty():
 		toolbar.set_status(economy.type_summary(_selected))
+	elif town.wolf != null and town.wolf.selected:
+		toolbar.set_status("Wolf: hold a tree, rock, foe, site or ground" if touch_ui()
+			else "Wolf: right click a target or the ground")
 	elif armies.selected_id != 0:
 		var f: Dictionary = armies.selected()
 		var here: int = army.selected_units().size()

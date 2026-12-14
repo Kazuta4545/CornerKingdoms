@@ -9,7 +9,8 @@ extends "res://tests/test_base.gd"
 ##    a stomp that stuns, on a cooldown with 2+ foes around, with a howl);
 ##    else haul 12 Wood or Stone (whichever the stock holds less of) from a
 ##    tree or a rock near the Den to the nearest store, without felling or
-##    breaking anything; else roam within 5 tiles of the Den.
+##    breaking anything; else roam the town's land and up to 10 tiles past its
+##    influence ring (Jamie, 2026-12-14; before: within 5 tiles of the Den).
 ##  - It never harms the player's units or buildings.
 ##  - Killed, it comes back after 90 s; with its Den gone it leaves the map.
 ##  - Saved: the wolf with its HP and place, and the time until it returns.
@@ -627,26 +628,37 @@ func _rock_count() -> int:
 
 
 func _test_roam() -> void:
-	print("roam: with nothing to fight or haul it wanders within 5 tiles of the Den")
+	# Jamie (2026-12-14): no longer 5 tiles round the Den, but the town's land and up to
+	# `roam_beyond_land` (10) tiles past its influence ring (test_wolf_orders has the area).
+	print("roam: with nothing to fight or haul it wanders the town's land and up to 10 tiles past its ring")
+	m.territory.bonus = 0.0   # the real ring (the fixture's 60 covers the map)
 	var u := put_wolf(DEN + Vector2i(-1, 2))
 	u.wt = 0.0
 	u.wtask = "idle"
 	var tiles := {}
-	var worst := 0
+	var out := []
 	advance(90.0, func():
 		var t: Vector2i = m.army.tile_of(w())
 		tiles[t] = true
-		worst = maxi(worst, den_gap(t))
+		if not wolf.in_roam_area(t):
+			out.append(t)
 		return false)
-	var home := int(wolf.cfg.home_radius)
-	check(worst <= home, "never more than %d tiles from the Den (%d)" % [home, worst])
+	check(out.is_empty(), "never out of the area (%s)" % str(out.slice(0, 3)))
 	check(tiles.size() >= 4, "and it moves about (%d tiles)" % tiles.size())
-	# Away from home (a delivery at a far store) with nothing to haul: it walks back, then roams.
-	u = put_wolf(DEN + Vector2i(-12, 0))
+	# Away (after an order or a far delivery) with nothing to haul: it walks back, then roams.
+	var away := Vector2i(-1, -1)
+	for y in range(16, 32):
+		for x in [2, 3, 45, 44]:
+			var t := Vector2i(x, y)
+			if away.x < 0 and m.army.walkable(t) and not wolf.in_roam_area(t):
+				away = t
+	check(away.x >= 0, "(a tile out of the area: %s)" % away)
+	u = put_wolf(away)
 	u.wt = 0.0
 	u.wtask = "idle"
-	var back := advance(40.0, func(): return den_gap(m.army.tile_of(w())) <= home)
-	check(back, "from %d tiles away it walks home within 40 s (%d)" % [den_gap(DEN + Vector2i(-12, 0)), den_gap(m.army.tile_of(w()))])
+	var back := advance(60.0, func(): return wolf.in_roam_area(m.army.tile_of(w())))
+	check(back, "from %s it walks back into the area within 60 s (%s)" % [away, m.army.tile_of(w())])
+	m.territory.bonus = 60.0
 	tiles.clear()
 	advance(40.0, func():
 		tiles[m.army.tile_of(w())] = true
@@ -1329,7 +1341,7 @@ func _test_save() -> void:
 
 func _test_save_v19() -> void:
 	print("save version 19: job, spirit, form, power timers and watered Farms; a version 18 save loads as a Grey Elder on Free")
-	check(SaveGame.VERSION == 19, "save version is 19 (19: the wolf's job, spirit, form and powers)")
+	check(SaveGame.VERSION == 20, "save version is 20 (19: the wolf's job, spirit, form and powers; 20 its orders)")
 	var u := _home()
 	var farm_at := DEN + Vector2i(-6, 4)
 	check(m.economy.try_place(m.catalog.get_type("farm"), farm_at) == "", "(a Farm)")
@@ -1352,7 +1364,7 @@ func _test_save_v19() -> void:
 	var state: Dictionary = m.collect_state()
 	check(SaveGame.write(FILE, state) == "", "written")
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == 19, "reads back as version 19 (%d)" % int(read.get("version", 0)))
+	check(read.ok and int(read.version) == 20, "reads back as version 20 (%d)" % int(read.get("version", 0)))
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false

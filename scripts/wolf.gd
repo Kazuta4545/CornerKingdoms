@@ -26,7 +26,18 @@ extends RefCounted
 ##          within `haul.radius` tiles of the Den. It works `work_seconds` at the
 ##          source, carries the load to the nearest Storehouse (or the Keep) and
 ##          the stock gains it there. It never fells a tree or breaks a rock.
-##   ROAM   to a free tile within `home_radius` tiles of the Den, then sits.
+##   ROAM   to a free tile within `roam_step` tiles of it, on the town's land or up
+##          to `roam_beyond_land` tiles past its influence ring (never a cave's or a
+##          camp's land: in_roam_area), then sits. Free will fights only there too.
+##          Without a ring (no Keep): within `home_radius` tiles of the Den.
+## ORDERS  (Jamie, 2026-12-14) come before all of it but the arrival and the leaving:
+##          a click / tap on the wolf selects it (or the Den panel's Command), and a
+##          right click / long press then gives it one (order_at): gather a tree or a
+##          rock until it is gone or the stock is full, attack a foe anywhere (a camp's
+##          guard or building: it hunts that camp while the order runs), help build a
+##          site until it stands, or walk to a spot and guard it `orders.guard_seconds`.
+##          Done, it goes back to its Den job; a job picked in the panel, Back to job,
+##          its death or the Den's loss end it at once.
 ## Killed, it comes back after `respawn_seconds` (counting only while a Den
 ## stands). With no Den it walks off the nearest map edge and is gone (no death);
 ## a new Den calls it back at once.
@@ -38,6 +49,7 @@ extends RefCounted
 
 signal arrived
 signal form_changed(old: String, new: String)
+signal selection_changed       ## the wolf was selected or let go (main: the status line)
 
 const DEFAULT_PATH := "res://data/wolf.json"
 const WolfFxScript := preload("res://scripts/wolf_fx.gd")
@@ -94,9 +106,20 @@ var dreads := 0                ## times it bristled (wolf_sim)
 var form_at := 0.0             ## army.time when it took its form
 var _self_ask := false         ## on_the_way() leaves its own load out (while it weighs a load)
 var fx: Node2D                 ## wolf_fx.gd: Dread's motes, the watered Farms' drops
+## Direct orders (Jamie, 2026-12-14; see the top). `order` is {} or one of
+##   {"kind": "gather", "tile": Vector2i, "res": "wood" | "stone"}
+##   {"kind": "attack", "uid": int, "camp": String (only for a camp's guard)}
+##   {"kind": "wreck", "id": building id, "camp": String}
+##   {"kind": "build", "tile": Vector2i (the site's top-left: site ids do not survive a load)}
+##   {"kind": "move", "tile": Vector2i, "guard": seconds of guard left (-1 = still walking)}
+var selected := false          ## picked by a click / tap (never saved)
+var order: Dictionary = {}
+var orders_given := 0          ## (tests)
 var _rng := RandomNumberGenerator.new()
 var _den := 0
 var _den_dirty := true
+var _land: Array = []          ## territory.sources(), cached for in_roam_area
+var _land_at := -999.0         ## army.time it was read
 
 
 func setup(p_town, path := DEFAULT_PATH) -> void:
@@ -121,8 +144,12 @@ func setup(p_town, path := DEFAULT_PATH) -> void:
 		crew.extra_on_the_way = on_the_way
 	army.unit_died.connect(_on_unit_died)
 	army.cleaved.connect(_on_cleaved)
-	model.building_placed.connect(func(_id): _den_dirty = true)
-	model.building_removed.connect(func(_id, _info): _den_dirty = true)
+	model.building_placed.connect(func(_id):
+		_den_dirty = true
+		_land_at = -999.0)
+	model.building_removed.connect(func(_id, _info):
+		_den_dirty = true
+		_land_at = -999.0)
 
 
 static func _load(path: String) -> Dictionary:
@@ -174,10 +201,12 @@ func jobs() -> Array:
 func set_job(j: String) -> bool:
 	if not jobs().has(j):
 		return false
+	var u := unit()
+	if not order.is_empty():
+		_end_order(u)   # the newest command wins: a job picked ends a direct order
 	if j == job:
 		return true
 	job = j
-	var u := unit()
 	falling_back = false
 	if j != "hunt":
 		hunt_camp = ""
@@ -197,10 +226,20 @@ func hunting() -> bool:
 	return active_job() == "hunt" and hunt_camp != ""
 
 
+## The camp it hunts now ("" = none): the one a direct order sends it against
+## (a guard or a building of it), else Hunt's.
+func quarry() -> String:
+	var c := str(order.get("camp", ""))
+	if c != "":
+		return c
+	return hunt_camp if hunting() else ""
+
+
 ## True when the wolf counts as an intruder of camp `id` (camps.gd): only the camp it
 ## hunts, and not while it walks home to heal.
 func hunts_camp(id: String) -> bool:
-	if not hunting() or id != hunt_camp:
+	var q := quarry()
+	if q == "" or id != q:
 		return false
 	var u := unit()
 	return not u.is_empty() and not ["retreat", "heal", "arrive", "leave"].has(str(u.get("wtask", "")))
@@ -213,9 +252,10 @@ func may_hit(o: Dictionary) -> bool:
 		return false
 	if str(o.get("side", "")) == "enemy":
 		return true
-	if not o.has("camp") or not hunting() or str(o.camp) != hunt_camp:
+	var q := quarry()
+	if not o.has("camp") or q == "" or str(o.camp) != q:
 		return false
-	var c := _camp(hunt_camp)
+	var c := _camp(q)
 	return not c.is_empty() and not c.won and not c.get("lost", false)
 
 
@@ -352,6 +392,8 @@ func status_text() -> String:
 	if u.is_empty():
 		return "The wolf has fallen: back in %d s" % ceili(respawn_left) if respawn_left > 0.0 else "The wolf is coming"
 	var task := str(u.get("wtask", "idle"))
+	if not order.is_empty() and not ["arrive", "leave", "retreat", "heal"].has(task):
+		return "Order: " + order_text()
 	var res := str(u.get("carry", ""))
 	var lead := "Nothing to do: free will. " if falling_back else ""
 	match task:
@@ -379,7 +421,7 @@ func status_text() -> String:
 			return "Back to the den to heal"
 		"water":
 			return lead + "Watering a Farm"
-	return lead + "Roaming by the den"
+	return lead + "Roaming the town"
 
 
 # --- Town tick: the Den, the arrival, the return and the leaving ------------------
@@ -395,6 +437,8 @@ func tick(delta: float) -> void:
 		dig_left = _dig_after()
 	var u := unit()
 	if u.is_empty():
+		if selected:
+			select(false)
 		if den == 0:
 			return
 		if respawn_left > 0.0:
@@ -411,6 +455,8 @@ func tick(delta: float) -> void:
 		var drift := float(cfg.get("spirit", {}).get("drift_per_minute", 1.0)) / 60.0 * delta
 		set_spirit(signf(spirit) * maxf(0.0, absf(spirit) - drift))
 	if den == 0 and task != "leave":
+		order = {}   # no Den: it leaves the map, orders or not
+		select(false)
 		_drop_fight(u)
 		_set_task(u, "leave")
 		_go(u, _edge_tile(army.tile_of(u)))
@@ -548,15 +594,28 @@ func think(u: Dictionary, delta: float) -> void:
 		elif u.path.is_empty():
 			_go(u, _edge_tile(army.tile_of(u)))
 		return
-	if active_job() == "hunt" and not ["retreat", "heal"].has(task) \
+	if not order.is_empty():
+		if not _order_valid(u):
+			_end_order(u)   # done (its foe fell, the tree is gone, the site stands, the stock is full)
+			task = str(u.get("wtask", "idle"))
+		elif str(order.kind) == "move" and float(order.get("guard", -1.0)) >= 0.0:
+			order.guard = maxf(0.0, float(order.guard) - delta)   # the guard runs out, fights or not
+			if float(order.guard) <= 0.0:
+				_end_order(u)
+				task = str(u.get("wtask", "idle"))
+	var attacking := ["attack", "wreck"].has(str(order.get("kind", "")))
+	if (active_job() == "hunt" or attacking) and not ["retreat", "heal"].has(task) \
 			and float(u.hp) < float(cfg.get("hunt", {}).get("retreat_hp", 0.35)) * float(u.max_hp):
+		if attacking:
+			_end_order(u)   # an attack order ends here: home to heal, then its job
+			u.order_heal = true
 		_drop_fight(u)   # hurt on the hunt: home to heal first
 		u.erase("wreck")
 		_set_task(u, "retreat")
 		if den != 0:
 			_go(u, _home_tile(den, int(u.uid)))
 		return
-	if falling_back and job != "free":
+	if falling_back and job != "free" and order.is_empty():
 		_recheck -= delta
 		if _recheck <= 0.0:
 			_recheck = 2.0
@@ -608,7 +667,9 @@ func think(u: Dictionary, delta: float) -> void:
 			if _arrived(u) or u.path.is_empty() or u.wt <= 0.0:
 				_set_task(u, "heal", 999.0)
 		"heal":
-			if float(u.hp) >= float(cfg.get("hunt", {}).get("return_hp", 0.9)) * float(u.max_hp) or active_job() != "hunt":
+			if float(u.hp) >= float(cfg.get("hunt", {}).get("return_hp", 0.9)) * float(u.max_hp) \
+					or (active_job() != "hunt" and not u.get("order_heal", false)):
+				u.erase("order_heal")
 				_set_task(u, "idle")
 		"hunt_go":
 			if _arrived(u) or u.path.is_empty() or u.wt <= 0.0:
@@ -636,6 +697,15 @@ func think(u: Dictionary, delta: float) -> void:
 					u.wt = TRAVEL_LIMIT
 		"build":
 			_build_tick(u, delta)
+		"move_go":
+			if _arrived(u):
+				order.guard = float(cfg.get("orders", {}).get("guard_seconds", 30.0))
+				_set_task(u, "guard", 999.0)
+			elif u.wt <= 0.0 or u.path.is_empty():
+				_set_task(u, "idle", 0.0)   # _decide_order walks on (or gives up)
+		"guard":
+			if u.path.is_empty() and not _arrived(u):
+				_set_task(u, "idle", 0.0)   # pushed off its spot (a fight): back to it
 		_:
 			_decide(u, den)
 
@@ -679,6 +749,8 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 	var task := str(u.get("wtask", ""))
 	if task == "retreat":
 		return {}   # hurt on the hunt: it runs home
+	if not order.is_empty():
+		return _foe_order(u)
 	var aj := active_job()
 	if aj == "hunt" and task != "heal":
 		var c := _camp(hunt_camp)
@@ -693,7 +765,6 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 	var home: Vector2 = _den_center(den) if den != 0 else u.pos
 	var aggro := float(cfg.get("aggro", 7.0)) * TILE
 	var guard := float(cfg.get("guard_radius", 12.0)) * TILE
-	var leash := float(cfg.get("leash", 18.0)) * TILE
 	var hitter := int(u.get("last_hit_uid", 0))
 	var hit_lately: bool = army.time - float(u.get("last_combat", -999.0)) < 5.0
 	var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
@@ -705,8 +776,8 @@ func _foe(u: Dictionary, den: int) -> Dictionary:
 		var fair: bool = o.side == "enemy" and (o.has("raid") or str(o.get("cave", "")) == "")
 		if not fair and not (int(o.uid) == hitter and hit_lately and may_hit(o)):
 			continue   # (a camp guard that hit it is not fought back outside a hunt)
-		if o.pos.distance_to(home) > leash:
-			continue
+		if not in_roam_area(army.tile_of(o)):
+			continue   # (Jamie 2026-12-14: its land, not `leash` tiles round the Den)
 		var d: float = u.pos.distance_to(o.pos)
 		if d > aggro and o.pos.distance_to(home) > guard and int(o.uid) != hitter:
 			continue
@@ -844,6 +915,8 @@ func _on_cleaved(u: Dictionary, _hits: Array) -> void:
 
 func _on_unit_died(u: Dictionary) -> void:
 	if u.has("wolf"):
+		order = {}   # an order dies with it
+		select(false)
 		_give_back(u)   # a load for a site was paid by the stock: it goes back
 		respawn_left = float(cfg.get("respawn_seconds", 90.0))
 		deaths += 1
@@ -855,6 +928,8 @@ func _on_unit_died(u: Dictionary) -> void:
 	if int(u.get("last_hit_uid", 0)) == int(w.uid):
 		kills += 1
 		push("kill", 1.0)
+	if str(order.get("kind", "")) == "attack" and int(order.get("uid", 0)) == int(u.uid):
+		_end_order(w)   # the foe it was sent at is down: back to its job
 	if str(w.get("wtask", "")) == "fight" and int(w.get("target", 0)) == int(u.uid):
 		_drop_fight(w)   # its foe is down: it looks for the next one or goes back to work
 		_set_task(w, "idle")
@@ -865,6 +940,8 @@ func _on_unit_died(u: Dictionary) -> void:
 func _decide(u: Dictionary, den: int) -> void:
 	if den == 0:
 		_set_task(u, "sit", 2.0)
+		return
+	if not order.is_empty() and _decide_order(u):
 		return
 	if int(u.get("carry_n", 0)) > 0:
 		if int(u.get("site", 0)) != 0:   # a load for a building site
@@ -1036,7 +1113,10 @@ func _deliver(u: Dictionary) -> void:
 		_set_task(u, "rest", float(cfg.haul.get("rest_seconds", 6.0)))   # a full store: it rests
 	elif not _try_water(u):
 		var p: Array = cfg.haul.get("pause_seconds", [0.0, 0.0])
-		_set_task(u, "sit", _rng.randf_range(float(p[0]), float(p[1])))   # a breather by the store after each trip
+		var pause := _rng.randf_range(float(p[0]), float(p[1]))   # a breather by the store after each trip
+		if str(order.get("kind", "")) == "gather":
+			pause = float(cfg.get("orders", {}).get("pause_seconds", 2.0))   # ordered: a short one
+		_set_task(u, "sit", pause)
 
 
 # --- The Frost Warden waters the fields -------------------------------------------------
@@ -1155,16 +1235,21 @@ func _tick_dread(u: Dictionary, delta: float) -> void:
 
 
 func _roam(u: Dictionary, den: int) -> void:
+	var here: Vector2i = army.tile_of(u)
+	var inside := in_roam_area(here)   # away (after an order or a far delivery): back toward the Den
+	var step := int(cfg.get("roam_step", 10))
 	var info := model.get_building(den)
 	var r := int(cfg.get("home_radius", 5))
-	var area := Rect2i(info.origin - Vector2i(r, r), info.size + Vector2i(2 * r, 2 * r))
-	var home := area.has_point(army.tile_of(u))   # away (after a far delivery): any path back will do
 	for _i in 12:
-		var c := Vector2i(_rng.randi_range(area.position.x, area.end.x - 1), _rng.randi_range(area.position.y, area.end.y - 1))
-		if c == army.tile_of(u) or not army.grid_ok(army.astar, c) or army.claimed_by(c, int(u.uid)) != 0:
+		var c: Vector2i
+		if inside:
+			c = here + Vector2i(_rng.randi_range(-step, step), _rng.randi_range(-step, step))
+		else:
+			c = info.origin + Vector2i(_rng.randi_range(-r, info.size.x + r - 1), _rng.randi_range(-r, info.size.y + r - 1))
+		if c == here or not in_roam_area(c) or not army.grid_ok(army.astar, c) or army.claimed_by(c, int(u.uid)) != 0:
 			continue
 		var path: Array[Vector2i] = army.path_for(u, c)
-		if path.is_empty() or path[-1] != c or (home and path.any(func(p): return not area.has_point(p))):
+		if path.is_empty() or path[-1] != c or (inside and path.any(func(p): return not in_roam_area(p))):
 			continue
 		if _go(u, c):
 			_set_task(u, "roam")
@@ -1246,7 +1331,7 @@ func _camp_building(u: Dictionary, c: Dictionary) -> int:
 
 ## True for a building of the camp it hunts (never one of the player's).
 func _is_hunted_building(id: int) -> bool:
-	var c := _camp(hunt_camp)
+	var c := _camp(quarry())
 	if c.is_empty() or id == GridModel.NO_BUILDING:
 		return false
 	for p in c.get("built", []):
@@ -1282,7 +1367,7 @@ func _try_hunt(u: Dictionary, den: int) -> bool:
 func _wreck(u: Dictionary) -> void:
 	var id := int(u.get("wreck", 0))
 	var info := model.get_building(id) if id != 0 else {}
-	if info.is_empty() or not hunting() or not _is_hunted_building(id):
+	if info.is_empty() or quarry() == "" or not _is_hunted_building(id):
 		u.erase("wreck")
 		_set_task(u, "idle")
 		return
@@ -1409,6 +1494,12 @@ func _try_build(u: Dictionary, den: int) -> bool:
 	var id := _site_to_help(den)
 	if id == 0:
 		return false
+	return _try_build_site(u, id)
+
+
+## Fetch what site `id` lacks from the store, or go and build there. False when it
+## cannot help it now.
+func _try_build_site(u: Dictionary, id: int) -> bool:
 	u.site = id
 	for r in _uncommitted(id):
 		var want := mini(_build_load(), int(_uncommitted(id)[r]))
@@ -1485,7 +1576,7 @@ func _deliver_to_site(u: Dictionary) -> void:
 ## a few seconds for the crew's loads, then picks again.
 func _build_tick(u: Dictionary, delta: float) -> void:
 	var id := int(u.get("site", 0))
-	if not _is_site(id) or active_job() != "build":
+	if not _is_site(id) or (active_job() != "build" and str(order.get("kind", "")) != "build"):
 		u.site = 0
 		_set_task(u, "idle")
 		return
@@ -1555,6 +1646,360 @@ func _give_back(u: Dictionary) -> void:
 	u.site = 0
 
 
+# --- Direct orders (Jamie, 2026-12-14): a click picks the wolf, a right click orders it --
+
+## Select the wolf (a click / tap on it, the Den panel's Command) or let it go.
+func select(on := true) -> void:
+	if on and unit().is_empty():
+		on = false
+	if on == selected:
+		return
+	selected = on
+	selection_changed.emit()
+	if army != null:
+		army.queue_redraw()
+
+
+## True when world point `p` is on the wolf (army.unit_at's body box, or its tile).
+func is_at(p: Vector2) -> bool:
+	var u := unit()
+	if u.is_empty() or ["arrive", "leave"].has(str(u.get("wtask", ""))):
+		return false
+	var at: Vector2 = army.elevated_pos(u)
+	return Rect2(at - Vector2(6, 11), Vector2(12, 15)).has_point(p) or army.tile_of(u) == army.tile_at(p)
+
+
+## A right click / long press at world point `p` with the wolf selected: what is
+## there decides the order (see the top). {"kind": the order's kind, "" when refused;
+## "text": the status line's words, or why not}.
+func order_at(p: Vector2) -> Dictionary:
+	var u := unit()
+	if u.is_empty() or den_id() == 0:
+		return _said("", "The wolf is away")
+	if ["arrive", "leave"].has(str(u.get("wtask", ""))):
+		return _said("", "The wolf is not at its den yet")
+	var tile: Vector2i = army.tile_at(p)
+	var o: Dictionary = army.unit_at(p)
+	if not o.is_empty() and not o.has("wolf") and not o.get("static", false) and str(o.get("side", "")) != "player":
+		if o.has("camp"):
+			var c := _camp(str(o.camp))
+			if not c.is_empty() and not c.won and not c.get("lost", false):
+				return _give(u, {"kind": "attack", "uid": int(o.uid), "camp": str(o.camp)},
+					"The wolf hunts %s" % str(c.get("name", "the camp")))
+		elif str(o.get("side", "")) == "enemy":
+			return _give(u, {"kind": "attack", "uid": int(o.uid)}, "The wolf attacks")
+	var id := model.building_at(tile)
+	if id != GridModel.NO_BUILDING:
+		if _is_site(id):
+			return _give(u, {"kind": "build", "tile": Vector2i(model.get_building(id).origin)},
+				"The wolf helps build the %s" % _site_name(id))
+		var cid := _camp_of_building(id)
+		if cid != "":
+			return _give(u, {"kind": "wreck", "id": id, "camp": cid}, "The wolf hunts %s" % str(_camp(cid).get("name", "the camp")))
+		return _move_order(u, army.building_approach_tile(u, model.get_building(id)))   # one of the town's: it goes there
+	var tree := _tree_tile(tile)
+	if tree != NONE:
+		return _gather_order(u, tree, "wood")
+	if model.terrain_at(tile) == "rock":
+		return _gather_order(u, tile, "stone")
+	return _move_order(u, tile)
+
+
+## End the order now (the Den panel's Back to job): back to its job.
+func clear_order() -> void:
+	_end_order(unit())
+
+
+## What the order does now, in a few words (the panel's last line: "Order: ...").
+func order_text() -> String:
+	var u := unit()
+	var task := str(u.get("wtask", "")) if not u.is_empty() else ""
+	var res := str(order.get("res", "")).capitalize()
+	match str(order.get("kind", "")):
+		"gather":
+			if ["carry", "drop"].has(task):
+				return "Carrying %s to the store" % res
+			return "Gathering %s" % res
+		"attack":
+			if str(order.get("camp", "")) != "":
+				return "Hunting %s" % str(_camp(str(order.camp)).get("name", "a camp"))
+			return "Attacking"
+		"wreck":
+			return "Hunting %s" % str(_camp(str(order.get("camp", ""))).get("name", "a camp"))
+		"build":
+			var id := _order_site()
+			if task == "load_up":
+				return "Fetching %s for the %s" % [str(u.get("carry", "")).capitalize(), _site_name(id)]
+			return "Building the %s" % _site_name(id)
+		"move":
+			if float(order.get("guard", -1.0)) >= 0.0:
+				return "Guarding a spot (%d s)" % ceili(float(order.guard))
+			return "On its way"
+	return ""
+
+
+func _said(kind: String, text: String) -> Dictionary:
+	return {"kind": kind, "text": text}
+
+
+## Take order `o` now: whatever it was doing stops (a load from the stock for a
+## site goes back; a load of its own stays in its jaws and is delivered later).
+func _give(u: Dictionary, o: Dictionary, text: String) -> Dictionary:
+	if not order.is_empty():
+		order = {}
+	_give_back(u)
+	u.erase("order_heal")
+	u.erase("wreck")
+	u.erase("watering")
+	falling_back = false
+	order = o
+	if str(o.kind) == "move":
+		order.guard = -1.0
+	orders_given += 1
+	_drop_fight(u)
+	_set_task(u, "idle", 0.0)
+	return _said(str(o.kind), text)
+
+
+func _gather_order(u: Dictionary, tile: Vector2i, res: String) -> Dictionary:
+	if not economy.resources.stock.has(res):
+		return _said("", "Nothing to gather there")
+	if economy.resources.is_full(res):
+		return _said("", "The store is full of %s" % res.capitalize())
+	if _stand_by(u, tile) == NONE:
+		return _said("", "The wolf cannot reach that")
+	return _give(u, {"kind": "gather", "tile": tile, "res": res}, "The wolf gathers %s there" % res.capitalize())
+
+
+func _move_order(u: Dictionary, tile: Vector2i) -> Dictionary:
+	if tile == NONE or not model.bounds.has_point(tile) or not army.grid_ok(army.astar, tile):
+		return _said("", "The wolf cannot go there")
+	return _give(u, {"kind": "move", "tile": tile}, "The wolf goes there")
+
+
+## The grown tree at `tile`, or the one whose crown is drawn there (the tile below).
+func _tree_tile(tile: Vector2i) -> Vector2i:
+	if town.trees == null:
+		return NONE
+	for t in [tile, tile + Vector2i(0, 1)]:
+		var tr: Dictionary = town.trees.tree_at(t)
+		if not tr.is_empty() and str(tr.get("state", "")) == "grown":
+			return t
+	return NONE
+
+
+## The camp whose standing building `id` is ("" = none, or a camp already won).
+func _camp_of_building(id: int) -> String:
+	var camps = town.get("camps")
+	if camps == null:
+		return ""
+	for c in camps.camps:
+		if c.won or c.get("lost", false):
+			continue
+		for p in c.get("built", []):
+			if model.building_at(Vector2i(p.get("cell", NONE))) == id:
+				return str(c.id)
+	return ""
+
+
+## The build order's site now (0 = none: it stands, or it fell).
+func _order_site() -> int:
+	var id := model.building_at(Vector2i(order.get("tile", NONE)))
+	return id if id != GridModel.NO_BUILDING and _is_site(id) else 0
+
+
+## False once the order is done or cannot be done any more.
+func _order_valid(u: Dictionary) -> bool:
+	match str(order.get("kind", "")):
+		"gather":
+			var res := str(order.res)
+			if economy.resources.is_full(res) and int(u.get("carry_n", 0)) <= 0:
+				return false   # the stock is full
+			if res == "wood":
+				return _tree_tile(Vector2i(order.tile)) == Vector2i(order.tile)   # felled
+			return model.terrain_at(Vector2i(order.tile)) == "rock"
+		"attack":
+			var t: Dictionary = army.get_unit(int(order.uid))
+			return not t.is_empty() and army.is_alive(int(order.uid)) and may_hit(t)
+		"wreck":
+			var c := _camp(str(order.camp))
+			return not c.is_empty() and not c.won and not c.get("lost", false) \
+				and not model.get_building(int(order.id)).is_empty() and _is_hunted_building(int(order.id))
+		"build":
+			return _order_site() != 0
+		"move":
+			return true
+	return false
+
+
+## The order is over: back to its job. A load in its jaws is delivered as usual.
+func _end_order(u: Dictionary) -> void:
+	if order.is_empty():
+		return
+	order = {}
+	if u.is_empty():
+		return
+	u.erase("wreck")
+	if not ["arrive", "leave", "carry", "drop", "retreat", "heal"].has(str(u.get("wtask", ""))):
+		_drop_fight(u)
+		_set_task(u, "idle", 0.0)
+
+
+## The order's next errand (_decide, with nothing in hand). False = none: its job picks.
+func _decide_order(u: Dictionary) -> bool:
+	var carry := int(u.get("carry_n", 0))
+	var site := int(u.get("site", 0))
+	match str(order.kind):
+		"gather":
+			if carry > 0:
+				if site != 0:
+					_give_back(u)
+				else:
+					_to_store(u)
+					return true
+			u.site = 0
+			u.want = 0
+			var res := str(order.res)
+			var src := Vector2i(order.tile)
+			var stand := _stand_by(u, src)
+			if stand != NONE and _go(u, stand):
+				u.src = src
+				u.carry = res
+				_set_task(u, "fetch")
+				return true
+		"build":
+			var id := _order_site()
+			if id == 0:
+				_end_order(u)
+				return false
+			if carry > 0:
+				if site == id and _go(u, _site_stand(u, id)):
+					_set_task(u, "to_site")
+					return true
+				if site != 0:
+					_give_back(u)
+				else:
+					_to_store(u)
+					return true
+			u.carry = ""
+			if _try_build_site(u, id):
+				return true
+			u.site = 0
+			_set_task(u, "sit", 3.0)   # nothing in stock for it yet: it waits by
+			return true
+		"wreck":
+			if site != 0:
+				_give_back(u)
+			var info := model.get_building(int(order.id))
+			var stand: Vector2i = army.building_approach_tile(u, info) if not info.is_empty() else NONE
+			if stand != NONE and _go(u, stand):
+				u.wreck = int(order.id)
+				_set_task(u, "wreck", 20.0)
+				return true
+		"move":
+			if site != 0:
+				_give_back(u)
+			var spot := Vector2i(order.tile)
+			var guarding := float(order.get("guard", -1.0)) >= 0.0
+			if guarding and army.tile_of(u).distance_to(spot) <= 1.5:
+				_set_task(u, "guard", 999.0)
+				return true
+			var dest := spot
+			if army.claimed_by(spot, int(u.uid)) != 0:
+				var near: Array[Vector2i] = army.free_tiles_near(spot, 1, [int(u.uid)])
+				dest = near[0] if not near.is_empty() else spot
+			if _go(u, dest):
+				_set_task(u, "guard" if guarding else "move_go")
+				return true
+	_end_order(u)   # it cannot get there: back to its job
+	return false
+
+
+## The foe of an order: the one it was sent at; on guard, a raider near the spot;
+## else only one that bites it (like Gather and Help build).
+func _foe_order(u: Dictionary) -> Dictionary:
+	match str(order.kind):
+		"attack":
+			var t: Dictionary = army.get_unit(int(order.uid))
+			return t if may_hit(t) else {}
+		"move":
+			if float(order.get("guard", -1.0)) >= 0.0:
+				return _foe_guard(u, army.center_of(Vector2i(order.tile)))
+	return _foe_self_defence(u)
+
+
+## On guard at `spot`: a foe (as free will's: from a raid or the wilds, or whoever
+## hit it lately) within `aggro` tiles of the spot; it stays on the one it fights while
+## that stays within half as far again.
+func _foe_guard(u: Dictionary, spot: Vector2) -> Dictionary:
+	var aggro := float(cfg.get("aggro", 7.0)) * TILE
+	var hitter := int(u.get("last_hit_uid", 0))
+	var hit_lately: bool = army.time - float(u.get("last_combat", -999.0)) < 5.0
+	var cur: Dictionary = army.get_unit(int(u.get("target", 0)))
+	var best := {}
+	var best_d := INF
+	for o in army.units:
+		if o.get("static", false) or str(o.get("side", "")) == "player":
+			continue
+		var fair: bool = str(o.side) == "enemy" and (o.has("raid") or str(o.get("cave", "")) == "")
+		if not fair and not (int(o.uid) == hitter and hit_lately and may_hit(o)):
+			continue
+		var from_spot: float = o.pos.distance_to(spot)
+		if not cur.is_empty() and int(o.uid) == int(cur.uid) and from_spot <= aggro * 1.5:
+			return o
+		if from_spot > aggro:
+			continue
+		var d: float = u.pos.distance_to(o.pos)
+		if d < best_d:
+			best_d = d
+			best = o
+	return best
+
+
+# --- The roam area: the town's land and `roam_beyond_land` tiles past its ring ------------
+
+## True for a tile free will may wander to and fight on (Jamie, 2026-12-14): within
+## `roam_beyond_land` tiles of the influence ring (territory.sources), never on a
+## cave's or a camp's land (army.leash, territory.is_foreign). With no ring (no Keep):
+## within `home_radius` tiles of the Den, as before.
+func in_roam_area(tile: Vector2i) -> bool:
+	var src := _land_sources()
+	if src.is_empty():
+		var den := den_id()
+		if den == 0:
+			return false
+		var info := model.get_building(den)
+		var r := int(cfg.get("home_radius", 5))
+		return Rect2i(info.origin - Vector2i(r, r), info.size + Vector2i(2 * r, 2 * r)).has_point(tile)
+	if not model.bounds.has_point(tile):
+		return false
+	var at := Vector2(tile) + Vector2(0.5, 0.5)
+	var beyond := float(cfg.get("roam_beyond_land", 10))
+	var near := false
+	for s in src:
+		if at.distance_to(s[0]) <= float(s[1]) + beyond:
+			near = true
+			break
+	if not near:
+		return false
+	var px := at * TILE
+	for L in army.leash.values():
+		if army._in_leash_area(L, px):
+			return false
+	return town.territory == null or not town.territory.is_foreign(tile)
+
+
+## The influence sources, read again when a building comes or goes or 5 s went by.
+func _land_sources() -> Array:
+	var ter = town.territory
+	if ter == null or not ter.has_keep():
+		return []
+	if army.time - _land_at > 5.0 or army.time < _land_at:
+		_land = ter.sources()
+		_land_at = army.time
+	return _land
+
+
 # --- Sounds --------------------------------------------------------------------------
 
 func _howl(u: Dictionary) -> void:
@@ -1573,7 +2018,8 @@ func _play(key: String, at: Vector2) -> void:
 ## Save version 18: respawn, dig, kills, deaths, delivered. Version 19 (the jobs and
 ## forms): job, spirit, form, form_at, the power timers (raise_cd, dread_cd, dread_left,
 ## dread_tick, dread_n), steal, watered {Farm id: seconds}, hunt_camp, falling_back
-## and the tallies (wrecked, raises, dreads, pushed). Building ids survive a load; a
+## and the tallies (wrecked, raises, dreads, pushed). Version 20: the order (see
+## `order`; a build order keeps its site's tile, never its id). Building ids survive a load; a
 ## site's do not (construction.gd), so a load for a site goes back to the stock.
 func save_state() -> Dictionary:
 	var wet := {}
@@ -1583,7 +2029,41 @@ func save_state() -> Dictionary:
 		"job": job, "spirit": spirit, "form": form, "form_at": form_at,
 		"raise_cd": raise_cd, "dread_cd": dread_cd, "dread_left": dread_left, "dread_tick": dread_tick, "dread_n": dread_n,
 		"steal": steal, "watered": wet, "hunt_camp": hunt_camp, "falling_back": falling_back,
-		"wrecked": wrecked, "raises": raises, "dreads": dreads, "pushed": pushed.duplicate()}
+		"wrecked": wrecked, "raises": raises, "dreads": dreads, "pushed": pushed.duplicate(),
+		"order": _order_save()}
+
+
+## Version 20: the order, its tiles as [x, y].
+func _order_save() -> Dictionary:
+	var o := order.duplicate()
+	if o.has("tile"):
+		o.tile = [int(o.tile.x), int(o.tile.y)]
+	return o
+
+
+func _order_load(d) -> Dictionary:
+	if not (d is Dictionary) or not d.has("kind"):
+		return {}
+	var t = d.get("tile", null)
+	var tile := Vector2i(int(t[0]), int(t[1])) if t is Array and t.size() == 2 else NONE
+	match str(d.kind):
+		"gather":
+			if tile != NONE and ["wood", "stone"].has(str(d.get("res", ""))):
+				return {"kind": "gather", "tile": tile, "res": str(d.res)}
+		"attack":
+			var o := {"kind": "attack", "uid": int(d.get("uid", 0))}
+			if str(d.get("camp", "")) != "":
+				o.camp = str(d.camp)
+			return o
+		"wreck":
+			return {"kind": "wreck", "id": int(d.get("id", 0)), "camp": str(d.get("camp", ""))}
+		"build":
+			if tile != NONE:
+				return {"kind": "build", "tile": tile}
+		"move":
+			if tile != NONE:
+				return {"kind": "move", "tile": tile, "guard": float(d.get("guard", -1.0))}
+	return {}
 
 
 func load_state(s) -> void:
@@ -1615,6 +2095,8 @@ func load_state(s) -> void:
 	dread_n = maxi(0, int(d.get("dread_n", 0)))
 	steal = clampf(float(d.get("steal", 0.0)), 0.0, 0.9999)
 	hunt_camp = str(d.get("hunt_camp", ""))
+	order = _order_load(d.get("order", {}))   # version 20; older saves: none
+	selected = false
 	falling_back = bool(d.get("falling_back", false))
 	wrecked = int(d.get("wrecked", 0))
 	raises = int(d.get("raises", 0))
