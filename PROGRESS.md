@@ -9230,3 +9230,47 @@ Verified:
 
 Not verified: the web build and a real phone (the long press is the same `touch_input.gd` path
 soldiers use, tested with real touch events headless); hand play. Not merged, not pushed.
+
+## Polish pass, setup and Stage L: cheap 2D light (2026-12-14, Claude, branch `polish`)
+
+Passover `C:\Users\jamie\prompts\ck-passover-2026-12-14-polish.md`. `polish` is the integration
+branch (worktree `ck_polish`, from main `d504c1d`); D1 idle, D2 effects and D3 UI animation run as
+Hermes jobs on `polish-idle` / `polish-vfx` / `polish-ui-anim` (briefs in
+`C:\Users\jamie\prompts\ck-polish\`), cut from `da9300c`.
+
+- **Settings > Graphics** (`e65090e`): a new page off Settings (the Settings page is full at 256 px)
+  with Lights, Shadows, Effects and Reduce motion, saved in `settings.cfg [display]` and copied into
+  the static `Look` (`scripts/look.gd`) that every drawing script reads; `Look.revision` tells cached
+  drawings to redraw. Landed before the jobs branched, so no two of them edit the pause menu.
+  `test_look` 31/0. `tools/run_suites.sh` takes `CK_DIR` so a worktree gates itself;
+  `tests/perf_probe.gd -- --night` measures from the middle of the night.
+- **Glows** (`scripts/lights.gd`): ONE Node2D on day_night's overlay layer (2), under the lit
+  windows, ADD blend, every glow a region of one stepped-disc atlas built at start (one disc per
+  radius in `data/day_night.json`, 4 rings). Strength = the phase's `glow` through `modulate`, so a
+  fade costs no redraw; it redraws at the flicker pace (7 Hz of game time), when a building comes or
+  goes (`buildings_revision`), when the camera moves 24 px, or a Look switch changes. Only lights
+  within 48 px of the view are gathered.
+- **Which lights**: the existing pools' entries plus `fire` and three new ones: Keep, Watchtower,
+  Barracks, Archery Range, Gate, Wolf Den and Camp Hall are fires (they flicker through
+  `glow.flicker`, held at 1 under Reduce motion); House and Manor glow steady. Neutral camps get a
+  `camp_fire` from camps.gd's list (out once won). The Manor now lights its 4 gold panes.
+- **Shadows**: `tex_cache.gd shadow_k` = 1 by day, 0.5 at dusk/dawn, 0 at night (three steps, so
+  the cached town view, tree chunks and camps redraw once per step); a unit's contact shadow keeps
+  40 % at night. Shadows off = none drawn. Day and night off = exactly as before the pass.
+- **Lights off** = no glows, no warm pools, no lit windows; the night tint itself stays (that is
+  Settings > Day and night).
+- **Save**: unchanged (checked: the collected state is identical with the switches on and off).
+- **Tests**: `test_lights` 53/0 (red first: `lights.gd` missing). `test_day_night` 131/0: its
+  "one House: two window panes" now takes the panes inside the House's own rect, because that
+  suite also places a Manor, which has four panes now; a new check counts all six. Also green:
+  `test_ambience` 69, `test_window_ui` 183, `test_trees` 117, `test_save_v2` 42, `test_wolf_unit` 339.
+- **Perf** (real window, GTX 1050 Ti): two runs each, `--night`, against the baseline on `da9300c`:
+  meadow `--levels=1` 1.50 / 1.43 ms, 55 / 52 draw calls (was 1.45 ms, 52); glacier_teeth `--zoom=0`
+  3.57 / 3.28 ms, 190 / 191 draw calls (was 2.98 ms, 271). Draw calls fall by 80 at night because
+  building and tree shadows are not drawn then (each broke a batch). The +0.3-0.6 ms on glacier was
+  measured while three Hermes jobs ran Godot on the same PC (the baseline ran as they started), so it
+  is an upper bound; the final probe on the merged branch decides.
+- **Shots** `C:\Users\jamie\prompts\ck-polish\shots\L\` (`tests/lights_shot.gd`): desk day / dusk /
+  night / night with Lights and Shadows off, iPhone 13 portrait day / night. Looked at: glows warm
+  the Keep, Houses, Manor and towers; windows lit; dusk shadows at half; the phone layout unchanged.
+- **Not verified**: the web build, Firefox, a real phone, a full 10-minute cycle watched in a window.
