@@ -1024,7 +1024,10 @@ func open_barracks_row(id: int) -> void:
 		view.queue_redraw()
 	if sfx != null:
 		sfx.play("click" if cap > 0 else "blocked")
-	show_message(flag_hint(id, kind, cap), MESSAGE_SECONDS)
+	if not barracks.queue_of(id).is_empty():
+		show_message(barracks.status_text(id), MESSAGE_SECONDS)
+	else:
+		show_message(flag_hint(id, kind, cap), MESSAGE_SECONDS)
 
 
 ## "<Name>: drag its roof flag to recruit up to N" (or the cap's own reason).
