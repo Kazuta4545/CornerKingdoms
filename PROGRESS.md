@@ -9486,3 +9486,56 @@ as before (a panel is visible and mouse-stop from the first frame of its fade).
 Not verified: the web build (Firefox), a real phone, hand play, and the "+5 Wood" scan driven by a
 real carrier run into a picture (covered via `spawn()` in the suite and the shots). Not pushed, not
 merged. Open for Jamie: whether to wire the phone deck's buttons (phone_deck.gd) for the bounce.
+
+
+## Polish D4b: QoL changes (2026-12-14, Hermes/DeepSeek, branch `polish-qol`)
+
+Jamie's five picks (raid news priority, minimap raid frame, low-Food amber, red unaffordable costs,
+training queue on the flag). No save, `data/` or new toolbar button; the phone deck stays one page
+(17 buildings + Demolish).
+
+- **Raid news wins the status line** (`main.gd` `show_message` priority, `raids.gd _say`,
+  `town.gd notify`, `main._on_trained`): PRIO_CHATTER 0 / NORMAL 1 / URGENT 2. Raid news (`_say`:
+  party announced, lookouts, climb out), `"%s destroyed!"` and `"A villager left: ..."` are URGENT.
+  While URGENT plays, a `"N soldiers ready"` (CHATTER) is held as the latest count and shown when
+  the news ends, for MESSAGE_SECONDS; a new URGENT replaces an older one. Other messages keep
+  polish's behaviour (replace as before) because existing suites expect a click's answer / a test
+  refresh to show over an urgent raid alert; no "Keep hit" status message exists in the tree.
+- **Minimap frame red while raiders are in town** (`minimap.gd`: `raid_alert`, `raid_frame_on`,
+  `raid_frame_color`): when `raids.raiders()` is not empty the box's 2 px frame is drawn in D2's
+  `C_WARN` red (same red as the edge flash), on the same 250 ms blink beat, in the town view and
+  while a dungeon is on the minimap; steady under `Look.reduce_motion`, gone when no raider is left.
+  Not gated by Look.effects (it is an alert, not an effect).
+- **Low-Food amber** (`economy.food_seconds_left`, `stock_bar.gd`, `main._process` 4 Hz alert
+  check): Food turns palette gold3 amber `f6e49a` when `stock / -net < 60 s` at `net_rates()` food
+  (net < 0); red at 0 unchanged; no amber while net >= 0; D3's pop flashes on top and returns to
+  amber; `stock_bar.text` unchanged.
+- **Costs in red** (`economy.cost_parts` / `type_cost_parts`, `toolbar.gd`, `phone_deck.gd`,
+  `research_panel.gd`): each cost part the stock can't pay gets a red (`d9714a`) child Label laid
+  over it in the hover box Cost line, the phone info line, and the Research row cost; text and
+  layout untouched (base Labels' `.text` and sizes unchanged; existing suites pin them).
+- **Training queue on the flag** (`flags_view.flag_text`, `main.open_barracks_row`): the town flag
+  shows `ready/total` while pending > 0 ("0/10" right after a pull, "3/10" while training), the
+  plain count when done; dungeon flags unchanged. Clicking a military building with a queue shows
+  `Barracks.status_text(id)` instead of the recruit hint (when nothing more can be pulled the cap
+  reason comes first and the queue follows, keeping the pinned "Queue full" words); an empty queue
+  keeps today's flag hint word for word.
+- **Tests** — new `tests/test_qol.gd` (76 checks, a section per item). Each section was written and
+  run on the old code first: item 1 failed 5 checks (soldiers-ready replaced raid news; no latest
+  count after), item 2 failed 5 (no red frame / colour / steady under Reduce motion), item 3 failed
+  5 (no amber colour), item 4 failed 4 (no red marks), item 7 failed 6 (no flag text, hint instead
+  of the queue, Archery click). Then all green. **Gate**: 111 suites, **8,913 passed, 0 failed**,
+  every SCRIPT_ERROR 0, rc 0 (`ck-qa/logs/polish-d4/gate`). Named suites: test_qol 76,
+  test_phone_deck 342, test_phone_deck_states 309, test_research 56, test_review 46,
+  test_two_barracks 53, test_army_pull 60, test_ui_info 50, test_raids 42, test_raids_allsides 56,
+  test_vfx 73, test_ui_anim 50, test_idle_fx 112, test_tech_tree 125, test_shop 65,
+  test_window_ui 183, test_game_speed 39, test_phone_text 121, test_phone_turn 66.
+- **Perf** (real window, night, before -> after): meadow `--levels=1` 1.37 -> 1.28 ms (-0.09),
+  55 -> 55 draw calls; glacier_teeth `--zoom=0` 2.90 -> 2.95 ms (+0.05), 194 -> 194 draw calls.
+  Budget +2 draw calls / +0.1 ms.
+- **Shots** — `tests/d4_qol_shot.gd` -> `ck-polish/shots/d4/d4_{redframe,amberfood,costhover,costphone,flag310}_{desktop,phone}_{day,night}.png`
+  (+ 3x copies); each looked at: the red 2 px minimap frame vs the normal gold frame, the amber
+  "30" Food number, the red "10S" in the hover box and phone info line aligned over the base text,
+  and "3/10" legible over the flag; day and night, desktop and iPhone 13.
+
+Not verified: the web build (Firefox), a real phone, hand play. Not pushed, not merged.
