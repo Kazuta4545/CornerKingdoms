@@ -9539,3 +9539,24 @@ training queue on the flag). No save, `data/` or new toolbar button; the phone d
   and "3/10" legible over the flag; day and night, desktop and iPhone 13.
 
 Not verified: the web build (Firefox), a real phone, hand play. Not pushed, not merged.
+
+## Polish pass, integration and preview (2026-12-14, Claude, branch `polish`)
+
+- Merged into `polish` with `--no-ff`: `polish-vfx` (D2, `dc666e6`), `polish-idle` (D1, `0624b79`),
+  `polish-ui-anim` (D3, `67ae3b6`), `polish-qol` (D4b, `658235c`: Jamie's picks 1, 2, 3, 4 and 7 from
+  the D4a proposal, with his answers: food amber under 1 min left, the flag reads "3/10", "N soldiers
+  ready" waits behind raid news). Only PROGRESS.md conflicted (both sides kept). D3 added
+  `ease_tick(1.0)` before camera checks in test_camera / test_army_flags / test_big_map (no
+  assertion changed).
+- Gate on `658235c`: **111 suites, 8,913 passed, 0 failed**, SCRIPT_ERROR 0 (`ck-qa/logs/polish/gate_final`).
+  The mid-way gate on `67ae3b6` had `test_sfx` 159/1 ("knockback still showing", a timing check)
+  while a Hermes job ran Godot beside it; alone it was 160/0 twice, and 0 failed in the final gate.
+- Perf at night (real window) vs the baseline on `da9300c`: meadow 1.26-1.28 ms / 52-55 draw calls
+  (was 1.45 / 52); glacier_teeth `--zoom=0` 2.69-2.78 ms / 194 (was 2.98 / 271); meadow `--alive`
+  1.27 ms / 54. Inside the pass budget (+40 draw calls, +1.0 ms); fewer draw calls at night because
+  building and tree shadows are not drawn then.
+- Web export: `index.pck` 1,885,360 B, sha256 `771b1fa3b1d2f19f92e98b703371cfe5b03fb789a2cba73f044dbb40f44a1358`.
+  `tests/phone_portrait.js` from `ck_portrait` (files copied in and restored): **PASS, 696 passed, 0 failed**.
+- Site repo: branch `preview/polish` (`d3f8696`, from the live `main` `9d4cf0f`) pushed for a Vercel
+  preview. The live site and this repo's `main` are untouched until Jamie says "go live".
+- Not verified: Firefox, a real phone, a long hand play.
