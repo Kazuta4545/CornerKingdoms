@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: tools/run_suites.sh [logdir]
+# usage: [CK_DIR=<worktree>] [APPDATA=<folder>] tools/run_suites.sh [logdir]
 # Every tests/test_*.gd except test_base, one Godot process at a time.
 # Prints one line per suite: name  "N passed, M failed"  SCRIPT_ERROR=n
 # exit 0 only if every suite printed "0 failed" and no SCRIPT ERROR.
@@ -9,7 +9,8 @@
 # font/atlas, which turns ~12 UI-fit suites red with no code change. The
 # first import after adding PNGs once crashed on exit; a second run is clean.
 set -u
-cd "C:/Users/jamie/Documents/Projects for Deepseek/CornerKingdoms" || exit 9
+# CK_DIR: the worktree to test (default: the main checkout).
+cd "${CK_DIR:-C:/Users/jamie/Documents/Projects for Deepseek/CornerKingdoms}" || exit 9
 GODOT="${GODOT:-C:/Users/jamie/Documents/Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe}"
 LOG="${1:-C:/Users/jamie/Documents/Projects for Deepseek/ck-qa/logs/run}"
 mkdir -p "$LOG"
