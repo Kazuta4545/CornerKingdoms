@@ -9274,3 +9274,87 @@ Hermes jobs on `polish-idle` / `polish-vfx` / `polish-ui-anim` (briefs in
   night / night with Lights and Shadows off, iPhone 13 portrait day / night. Looked at: glows warm
   the Keep, Houses, Manor and towers; windows lit; dusk shadows at half; the phone layout unchanged.
 - **Not verified**: the web build, Firefox, a real phone, a full 10-minute cycle watched in a window.
+
+## Polish D2: action effects (2026-12-14, Hermes)
+
+Polish pass, branch `polish-vfx` (cut from `polish` `da9300c`), one commit per feature.
+
+### What changed
+- **One pooled particle layer**, new `scripts/vfx.gd`: ONE Node2D added by `main.gd` in one
+  block (after the HUD's minimap exists), one `_draw()` over a fixed ring of **120** slots
+  (`MAX_PARTS`): with the pool full the oldest slot is reused. A particle is a plain
+  `draw_rect` of 1-2 px (a debris chunk 3-4 px) of one colour in this one canvas item, so the
+  whole layer batches into a draw call or two. Particles are culled to the camera's world rect
+  (`camera.cam` + `visible_world()`), aged on `GameSpeed.real_delta` and freed when their
+  life runs out; `fade_of()` is the alpha ramp. `Look.effects == false` makes no particle and
+  draws nothing (sounds untouched); the layer costs nothing then.
+- **Arrow trails** (2): a 3 px fading line (three 2 px dots, alpha .55/.32/.16) behind every
+  projectile in `army.projectiles`, drawn by the same `_draw`, culled, off with `Look.effects`.
+- **Hit sparks + death puff** (3): `vfx.gd` listens to `army.struck` / `army.unit_died`: 4
+  light sparks (1-2 px, palette gold3/white) along a melee hit, 2 dust pixels for an arrow
+  hit, 6 dust (`cc9b5a`) or dark-red (`8a2e30`) pixels when a unit dies. `impacts.gd` keeps
+  its sounds, its sprite effects and its timing.
+- **Building destroyed** (4): `model.building_removed` with `destroyed = true` -> 8 chunks
+  2-4 px in the building type's own colour, falling with gravity, under a 8-px dust cloud.
+  A demolish keeps today's dust only.
+- **Harvest puffs** (5): `vfx.gd` runs its own 0.8 s producer clock (read-only:
+  `economy.is_working` + each type's `produces`, up to 6 producers a pass rotating): 2 chips
+  in the resource's palette colour (wood `a5703c`, stone `aeaeb0`, grain/gold `e6bf3e`) at a
+  working farm, quarry or woodcutter. No economy rule changed.
+- **Level-up glow** (6): `army.gd` `_grant_xp` emits one line to `vfx.emit_level(u)`: a ring
+  of 10 pale-gold 1-2 px pixels spreading out around the soldier for 0.45 s.
+- **Raid warning** (7): `minimap.gd` `flash_raid(sides)` blinks a 3 px red band (palette
+  red3, the HUD sits at half opacity) on the box edge of each `raid_side` (0 N, 1 E, 2 S,
+  3 W) for 1.6 s; `vfx.gd` reads the sides off `raids.raid_started`. Off with `Look.effects`.
+- **Cave cleared burst** (8): `caves.cave_cleared` -> 16 gold sparks bursting out of the cave
+  centre (`60-110 px/s`, 0.45-0.75 s).
+- **Screen shake**: `impacts.gd:shake` now returns early when `Look.reduce_motion` is on as
+  well as when `settings.screen_shake` is off. `Look.reduce_motion` does not hide the
+  particles (they are information); it stops the shake.
+- Files: new `scripts/vfx.gd`; `scripts/impacts.gd` (the shake guard); `scripts/minimap.gd`
+  (the raid edge); `scripts/army.gd` (one `var vfx` + the one emit line); `scripts/main.gd`
+  (const, var and the one setup block); `scripts/building_hp.gd`, `scripts/caves.gd`,
+  `scripts/raids.gd` untouched (their existing signals are used). No save key, no data change.
+
+### Tests
+- New `tests/test_vfx.gd` (73 checks): one Node2D, a 120-slot pool; 4 particles fade and
+  return to the pool; 500 emits keep the cap at 120 with the newest kept; the camera cull;
+  arrow trail on/off screen and with Effects off; melee hit 4 sparks / arrow hit 2 dust
+  through `army.struck`; death 6 dust / 6 dark-red through `army.kill`; a destroyed house
+  16 particles (8 chunks 2-4 px + 8 dust); a farm, quarry and woodcutter chip grain, stone
+  and wood and the clock waits its turn; a rank-up ring of 10 (and none with Effects off);
+  `raids.raid_started` flashes the minimap on the sides the raiders came from and runs out;
+  a cleared cave bursts 16 gold sparks from the cave; `Look.effects = false` makes nothing at
+  all (particles, trail, flash, harvest) while `impacts` stays; the shake follows both
+  `settings.screen_shake` and `Look.reduce_motion`; a save taken with effects flying is
+  byte-identical and has no effects key. Seen failing first: on the old code the suite stops
+  at the first check (`main.vfx` missing -> SCRIPT ERROR, no result, non-zero).
+- Every feature commit kept `test_vfx` green on its own (18, 21, 30, 38, 53, 57, 62, 73).
+- `test_vfx` 73/0, `test_army` 77/0, `test_building_hp` 45/0, `test_caves` 29/0,
+  `test_raids` 42/0 (there is no `test_impacts` or `test_minimap` suite).
+- **Gate** on the branch tip: **107 suites, 8,620 passed, 0 failed**, SCRIPT_ERROR 0.
+
+### Perf (night, real window, this PC)
+- `perf_probe --levels=1 --night` (meadow): before 1.26 ms / 55 draw calls -> after 1.38 ms /
+  52 (+0.12 ms, -3 calls).
+- `perf_probe --levels=1 --map=glacier_teeth --zoom=0 --night`: before 3.07 ms / 272 ->
+  after 3.16 ms / 271 (+0.09 ms, -1 call). Both probes have no fight, so the layer is idle
+  (0 particles) there; the difference is noise-level.
+- `tests/vfx_perf.gd` (new, real window, 20 soldiers v 20 raiders topped up every frame on
+  meadow at night, 0.5x zoom, 240 frames): effects ON 2.47 ms / 104 calls / 41 live particles
+  against OFF 2.23 ms / 101 calls: **+3 draw calls, +0.24 ms** in a 40-unit fight.
+
+### Screenshots (`C:/Users/jamie/prompts/ck-polish/shots/d2/`, 1x and 3x)
+- `d2_fight_day.png` / `d2_fight_night.png` (256 x 256): six Shieldmen/Archers against six
+  Orcs, stepped by hand until arrows are in the air and hits are landing: sparks, a trail
+  behind the arrow, dust from the fallen.
+- `d2_fight_phone_day.png` / `_night.png` (256 x 497, iPhone 13 portrait): the same fight on
+  the portrait canvas with the phone deck.
+- `d2_events_day.png` (256 x 256): harvest chips at a farm, quarry, woodcutter, the debris and
+  dust of a fallen house, and a soldier's gold rank-up ring ("Shieldman reached Soldier!").
+- `d2_cave_day.png` (256 x 256) and `d2_cave_night.png` (256 x 497): a cleared cave's gold
+  burst with the minimap's red raid edge on its top and bottom.
+
+### Not verified
+- The web build / Firefox, a real phone, a long play. The effects were seen in desktop and
+  phone-canvas screenshots only. Not pushed, not merged.
