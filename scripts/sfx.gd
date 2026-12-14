@@ -72,6 +72,12 @@ const RAID_SOUNDS := {
 const WOLF_SOUNDS := {
 	"howl":              {"db": -2.0, "limit": 1, "pitch": 0.03},
 }
+## Building sites built in chunks (2026-12-14): a block lands with a soft tok.
+## Many blocks land at once in a busy town, so it is quiet and at most one every
+## 330 ms (about 3 a second, Jamie).
+const SITE_SOUNDS := {
+	"tok":               {"db": -8.0, "limit": 2, "pitch": 0.10, "gap": 330},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
@@ -88,7 +94,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys():
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys() + SITE_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -122,7 +128,7 @@ func stop_all() -> void:
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, {}))))
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, SITE_SOUNDS.get(key, {})))))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))
