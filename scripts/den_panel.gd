@@ -9,7 +9,10 @@ extends PanelContainer
 ##   <form name>                     <which way it leans>
 ##   [ the spirit: dark ... light, marks where the forms begin and end ]
 ##   [ Free ][ Gather ][ Build ][ Hunt ]          (the chosen job marked)
-##   <what the wolf is doing now>
+##   [ Command ][ Back to job ]   (wolf orders, Jamie 2026-12-14: Command selects the
+##                                wolf for a right click / long press on the map;
+##                                Back to job ends its order, greyed out with none)
+##   <what the wolf is doing now ("Order: ..." while it has one)>
 ## Close: its x, Esc, a second tap on the Den or a tap on another building.
 
 signal job_picked(job: String)
@@ -17,6 +20,7 @@ signal job_picked(job: String)
 const UiKit := preload("res://scripts/ui_kit.gd")
 const WIDTH := 208
 const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
+const ORDER_BUTTON := Vector2(96, 16)     ## Command / Back to job
 const BAR_H := 5
 const COL_TITLE := Color("e6bf3e")        ## palette gold2
 const COL_TEXT := Color("f4efe2")         ## white
@@ -38,6 +42,8 @@ var lean_label: Label
 var status: Label
 var bar: Control
 var buttons: Dictionary = {}              ## job -> Button
+var command_button: Button                ## selects the wolf (then the map orders it)
+var back_button: Button                   ## ends its order: back to its job
 var sfx: Node = null
 ## The row under the stock bar (build's `top`): place() keeps it on every canvas.
 var _top := 0.0
@@ -88,6 +94,18 @@ func build(top: float, p_sfx: Node = null) -> void:
 		b.pressed.connect(pick.bind(str(j)))
 		jobs_row.add_child(b)
 		buttons[str(j)] = b
+	var order_row := HBoxContainer.new()
+	order_row.add_theme_constant_override("separation", 2)
+	order_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(order_row)
+	command_button = _button("Command")
+	command_button.custom_minimum_size = ORDER_BUTTON
+	command_button.pressed.connect(command)
+	order_row.add_child(command_button)
+	back_button = _button("Back to job")
+	back_button.custom_minimum_size = ORDER_BUTTON
+	back_button.pressed.connect(back_to_job)
+	order_row.add_child(back_button)
 	status = UiKit.label("")
 	status.add_theme_color_override("font_color", COL_DIM)
 	status.clip_text = true
@@ -132,6 +150,26 @@ func pick(j: String) -> void:
 	refresh()
 
 
+## Command: the wolf is selected (main says how to order it) and the panel closes.
+func command() -> void:
+	if wolf == null or wolf.unit().is_empty():
+		return
+	if sfx != null:
+		sfx.play("click")
+	wolf.select(true)
+	close()
+
+
+## Back to job: its order ends, it goes back to its job.
+func back_to_job() -> void:
+	var o = wolf.get("order") if wolf != null else null
+	if o is Dictionary and not o.is_empty():
+		wolf.clear_order()
+		if sfx != null:
+			sfx.play("click")
+	refresh()
+
+
 func form_text() -> String:
 	return form_label.text
 
@@ -155,6 +193,10 @@ func refresh() -> void:
 	form_label.add_theme_color_override("font_color", FORM_COLORS.get(str(wolf.form), COL_TEXT))
 	lean_label.text = wolf.lean_text()
 	status.text = wolf.status_text()
+	var o = wolf.get("order")   # (a stand-in wolf in a test may have none)
+	var no_order: bool = not (o is Dictionary) or o.is_empty()
+	if back_button.disabled != no_order:
+		back_button.disabled = no_order
 	for j in buttons:
 		var b: Button = buttons[j]
 		var on := str(wolf.job) == str(j)

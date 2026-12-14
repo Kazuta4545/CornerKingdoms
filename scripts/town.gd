@@ -178,6 +178,7 @@ func build(p_main: Node, p_parent: Node, p_index: int, p_map_id: String, p_catal
 	building_hp.damaged.connect(view.queue_redraw.unbind(3))
 	wolf = WolfScript.new()   # ALIVE stage 7: a Wolf Den calls the wolf
 	wolf.setup(self)
+	view.wolf = wolf   # a click picks it, a right click orders it (grid_view.gd)
 
 
 func _on_impress_level(level: int, up: bool) -> void:
