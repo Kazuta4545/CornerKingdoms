@@ -40,8 +40,13 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await bot.start(self, cfg)
+	var chunk := 0
 	while bot.t < float(cfg.cap) - 0.0001 and int(bot._land) < 5:
 		await bot.run_to(minf(float(cfg.cap), bot.t + CHUNK))
+		chunk += 1
+		if chunk % 10 == 0:   # a line every 10 minutes of game time: the run is alive
+			print("progress: %s of game time, land %d, %.0f s of wall clock" % [bot._clock(),
+				int(bot._land), (Time.get_ticks_msec() - bot.real_start) / 1000.0])
 		if bot.stuck:
 			break
 	bot.report()

@@ -36,6 +36,9 @@ extends RefCounted
 ##     Granary, Lookouts, then Stone Walls, Delving, Bulk Orders, Wide Banners.
 ##  6. The cave to fight: the LEFTMOST uncleared cave (caves get harder left to right on every
 ##     map), then the next; the army marches to 5 tiles in front of it and fights.
+##  6b. A cave the army has stood at for CAVE_PATIENCE (5) minutes without clearing it is left for
+##     another one (a choke of rock, water or the cave's own ground can refuse every route: a
+##     player tries the other cave), and tried again CAVE_RETRY (15) minutes later.
 ##  7. The army attacks when it has ATTACK_BASE + ATTACK_PER_LAND x the land's growth step soldiers
 ##     (8, 10, 12 ...) and their average HP is at least HEAL_MIN_GOOD: a player who heals first.
 ##  8. It comes home at RETREAT_AT soldiers (3) if the cave is not cleared, and goes again when it
@@ -80,7 +83,7 @@ const FOOD_LOW := 20.0         ## below this the builder crew drops to one and F
 const ATTACK_BASE := 8         ## soldiers for the first cave ...
 const ATTACK_PER_LAND := 2     ## ... and +2 per land the map grew
 const HEAL_MIN_GOOD := 0.6     ## average HP the good style sets off with
-const HEAL_MIN_MAN := 1.0      ## the cautious style waits for full HP
+const HEAL_MIN_MAN := 0.9      ## the cautious style waits for a healed army (90% of its HP)
 const RETREAT_AT := 3          ## come home with this few soldiers (cave not cleared)
 const GUARD_SIZE := 3          ## cautious: at least this many soldiers hold the Keep
 const GUARD_SHARE := 3         ## good: a garrison of a third of the army ...
@@ -88,6 +91,8 @@ const GUARD_MIN := 4           ## ... at least this many ...
 const GUARD_MAX := 10          ## ... and at most this many
 const WALL_SPARE := 45.0       ## cautious: walls are built from Wood above this
 const WALL_SECTIONS := 12
+const CAVE_PATIENCE := 300.0   ## rule 6b: leave a cave the army cannot get into after this
+const CAVE_RETRY := 900.0      ## ... and try it again this much later
 const STUCK_AFTER := 1200.0    ## no progress for this long = STUCK
 const LOG_EVERY := 300.0       ## a status line every 5 minutes
 const BUILDER_MAX := 3
@@ -142,6 +147,8 @@ var _next_log := 0.0
 var _last_progress := 0.0
 var _guard: Dictionary = {}    ## soldier uid -> true (the garrison, rules 9 and 14)
 var _marchers: Dictionary = {} ## soldier uid -> true (the soldiers that marched on the cave)
+var _cave_since := 0.0         ## when the current cave was ordered
+var _blocked: Dictionary = {}  ## cave id -> game time until which the bot tries another cave
 var _wall_count := 0
 var _train_side := 0           ## which kind of order the next training is
 var _built_by_builders := false
@@ -184,6 +191,7 @@ func start(p_host, cfg: Dictionary) -> void:
 	_camp_cells.clear()
 	_guard.clear()
 	_marchers.clear()
+	_blocked.clear()
 	stuck = false
 	phase = "build"
 	cave = {}
@@ -379,8 +387,15 @@ func _next_steps() -> Array:
 	if out.is_empty():
 		var room := int(main.economy.population_capacity()) - int(main.economy.pop_used())
 		var tail: Array = []
+		var food := float(main.economy.resources.get_amount("food"))
+		if food < FOOD_LOW * 3.0 and float(main.economy.net_rates().get("food", 0.0)) < 1.0:
+			tail.append("farm")   # the larder comes before anything else
 		if room < 4:
 			tail.append("house")
+		if _count("barracks") < 1 + _land / 2:
+			tail.append("barracks")
+		if _count("archery_range") < 1 + _land / 2:
+			tail.append("archery_range")
 		if _count("farm") < 3 + _land:
 			tail.append("farm")
 		if _count("woodcutter") < 3 + _land / 2:
@@ -556,19 +571,29 @@ func _army() -> void:
 		cave = {}
 		phase = "build"
 		_marchers.clear()
+	# Rule 6b: a cave the army has stood at for CAVE_PATIENCE minutes without clearing it is
+	# left for another one (rock, water and a one-tile choke refused every route there: a player
+	# tries the other cave instead of waiting for ever), and tried again CAVE_RETRY later.
+	if phase in ["march", "fight"] and t - _cave_since > CAVE_PATIENCE and _next_cave() != {}:
+		_blocked[str(cave.id)] = t + CAVE_RETRY
+		_event("no way in to %s after %d minutes: leaving it for now" % [str(cave.name),
+			int(CAVE_PATIENCE / 60.0)])
+		phase = "retreat"
+		army.order_move(main.army.soldiers().filter(func(u): return _marchers.has(int(u.uid))), _post())
 	match phase:
 		"build":
 			var next := _next_cave()
 			if next.is_empty() or not _ready():
 				return
 			cave = next
+			_cave_since = t
 			phase = "march"
 			_marchers = {}
 			for u in _force():
 				_marchers[int(u.uid)] = true
 			_event("march on %s with %d soldiers (%d waves, enemies x%.1f)" % [str(cave.name),
 				_marchers.size(), cave.waves.size(), float(cave.get("mult", 1.0))])
-			army.order_move(_force(), _in_front(cave, keep_c))
+			army.order_move(_force(), _approach(cave, keep_c))
 		"march":
 			if not _marching():
 				phase = "fight"
@@ -659,15 +684,43 @@ func _post_guard() -> void:
 		main.army.order_move(to_move, _post())
 
 
-## Rule 6: the leftmost uncleared cave (the easiest; then the next).
+## Rule 6: the leftmost uncleared cave (the easiest; then the next), skipping the ones rule 6b
+## has given up on - unless every one left is skipped, then the nearest to try again.
 func _next_cave() -> Dictionary:
 	var best: Dictionary = {}
+	var fallback: Dictionary = {}
+	var fallback_until := INF
 	for c in main.caves.caves:
 		if bool(c.cleared):
 			continue
+		var until := float(_blocked.get(str(c.id), -1.0))
+		if until > t:
+			if until < fallback_until:
+				fallback_until = until
+				fallback = c
+			continue
 		if best.is_empty() or float(c.center.x) < float(best.center.x):
 			best = c
-	return best
+	return best if not best.is_empty() else fallback
+
+
+## A tile in front of cave `c` the army can really walk to (rock, water and the cave itself
+## refuse routes; a player walks round, and a soldier ordered to an unreachable tile re-plans
+## every tick). Tries the town's side first, then a ring round the cave.
+func _approach(c: Dictionary, from_c: Vector2) -> Vector2i:
+	var force: Array = _force()
+	var tries: Array = [_in_front(c, from_c)]
+	for radius in [5, 7, 9]:
+		for k in 8:
+			var a := TAU * k / 8.0
+			tries.append(Vector2i((c.center + Vector2(cos(a), sin(a)) * radius).round()))
+	if force.is_empty():
+		return _in_front(c, from_c)
+	for dest in tries:
+		if main.model.in_bounds(dest) and main.army.can_reach(force[0], dest):
+			return dest
+	_event("no reachable way to %s: marching at the front tile anyway" % str(c.name))
+	return _in_front(c, from_c)
 
 
 ## A marching tile 5 tiles in front of cave `c`, on the town's side of it.
