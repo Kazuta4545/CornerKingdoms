@@ -8717,3 +8717,20 @@ Live check (14:10, the app's built-in browser, 1024 x 768, the served `/play`): 
 with no error in the console, `phone_canvas ... canvas=(256, 256)` (Normal = today's web game), the
 start screen shows, and Esc-menu Settings shows **Window [Normal]** with the page inside the 256
 canvas. Full screen was not clicked (it would take over the screen); Jamie tries it.
+
+## Pacing bot (stage 6b-1) — a bot that plays a real New game (2026-12-14, Hermes/DeepSeek, branch `pacing-bot`)
+
+Plan: `docs/SETTLEMENTS_PLAN.md` stage 6, the pacing half; prompt
+`C:\Users\jamie\prompts\ck-settlements\06b1-pacing-bot-hermes.md`. Worktree
+`Projects for Deepseek/ck_pace1`, cut from `main` `64ec653`. Goal: a bot that plays a **real New game**
+on `ashfall_caldera` at Intermediate like a good player (and a cautious one) up to the map's **5th
+land expansion**, printing how long it took and what it cost. Jamie's target: the 5th expansion at
+**60 to 90 minutes**. This stage only MEASURES: no balance number changes.
+
+### Step 1: import and baseline (done)
+- Import once after the checkout: `--headless --path . --import`, rc 0, Godot 4.7.2.stable.
+- Baselines, each alone with `APPDATA=Projects for Deepseek/ck-qa/appdata/pace1` and
+  `GODOT=Projects for Deepseek/tools/godot/Godot_v4.7.2-stable_win64_console.exe`:
+  `test_builders` **199 passed, 0 failed**; `test_neutral_camps` **98 passed, 0 failed**;
+  `test_raids` **42 passed, 0 failed**; `test_save_v2` **42 passed, 0 failed** — every run rc 0,
+  no `SCRIPT ERROR` line. Logs in `ck-qa/logs/pace1/base_*.log`.
