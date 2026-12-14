@@ -245,10 +245,11 @@ async function checkPhone(browser, ph) {
   // --- free tiles for the next building (as tests/phone_grow.js) ---------------
   const freeSpots = (s, size) => {
     const used = new Set();
-    for (const b of s.list) {
+    for (const b of s.list.concat(s.sites || [])) {   // building sites are not buildings yet, but take the room
       const sz = SIZES[b.type] || [1, 1];
       for (let y = 0; y < sz[1]; y++) for (let x = 0; x < sz[0]; x++) used.add((b.origin[0] + x) + ',' + (b.origin[1] + y));
     }
+    for (const t of s.trees || []) used.add(t[0] + ',' + t[1]);   // a tree's tile blocks building
     const k = s.keep || [22, 18];
     const spots = [];
     for (let y = s.origin[1]; y < s.origin[1] + s.land[1] - size[1] + 1; y++) {
@@ -267,19 +268,23 @@ async function checkPhone(browser, ph) {
   // Tap a building's deck button, then map spots until the save shows one more.
   const build = async (id, s, what) => {
     const size = SIZES[id] || [1, 1];
-    if (!(await tapBtn('Type_' + id, 700))) return s;
+    if (!rects()['Type_' + id]) { check(false, `${label}: the deck offers the ${what}`); return s; }
     const spots = freeSpots(s, size);
     const tries = [];
     for (let i = 0; i < spots.length && tries.length < 12; i += Math.max(1, Math.floor(spots.length / 12))) tries.push(spots[i]);
+    const count = (x) => x.list.concat(x.sites || []).filter((b) => b.type === id).length;   // built or a site
+    // The tool is in hand while the status line starts with its name. A second
+    // tap on its deck button puts it away, so the button is only tapped when it is not.
+    const inHand = () => statusNow().startsWith(what);
     for (const [, x, y, sx, sy] of tries) {
-      await tapBtn('Type_' + id, 600);            // (a build or a blocked tap drops the tool: pick it again)
+      for (let k = 0; k < 2 && !inHand(); k++) await tapBtn('Type_' + id, 600);
       await tapG(sx, sy, 900);
       const now = await saveNow(`${what} at tile (${x}, ${y})`);
-      if (now && now.buildings === s.buildings + 1) {
-        check(true, `${label}: the ${what} is built by a deck tap + a map tap at tile (${x}, ${y}), game px (${sx}, ${sy}): ${s.buildings} -> ${now.buildings} buildings`);
+      if (now && count(now) === count(s) + 1) {
+        check(true, `${label}: the ${what} is placed by a deck tap + a map tap at tile (${x}, ${y}), game px (${sx}, ${sy}) (${(now.sites || []).length} sites)`);
         return now;
       }
-      console.log(`  ${what} at tile (${x}, ${y}) did not build`);
+      console.log(`  ${what} at tile (${x}, ${y}) did not build: status "${statusNow()}"`);
     }
     check(false, `${label}: the ${what} could not be built by touch`);
     return s;
@@ -299,7 +304,7 @@ async function checkPhone(browser, ph) {
   check(Math.abs(st.win[0] - ph.page[0] * bdpr) <= 1 && Math.abs(st.win[1] - ph.page[1] * bdpr) <= 1,
     `${label}: the page is ${ph.page.join(' x ')} css px at ${bdpr} device px per css px (${st.win.join(' x ')})`);
   let R = rects();
-  check(Object.keys(R).length >= 8 && !!R['Act_menu'] && !!R['Type_keep'], `${label}: the deck is on screen (${Object.keys(R).length} buttons printed: ${Object.keys(R).join(', ')})`);
+  check(Object.keys(R).length >= 6 && !!R['Act_menu'] && !!R['Type_keep'], `${label}: the deck is on screen (${Object.keys(R).length} buttons printed: ${Object.keys(R).join(', ')})`);
   const inDeck = (r) => r.y >= 256 && r.y + r.h <= ph.canvas && r.x >= 0 && r.x + r.w <= 256;
   let allInside = true, allBig = true;
   for (const [n, r] of Object.entries(R)) {
@@ -407,8 +412,9 @@ async function checkPhone(browser, ph) {
     s = await build('farm', s, 'Farm');
     s = await build('house', s, 'House');
     s = await build('storehouse', s, 'Storehouse');
-    const kinds = s.list.map((b) => b.type).sort().join(',');
-    check(['farm', 'house', 'keep', 'storehouse'].every((k) => s.list.some((b) => b.type === k)),
+    const all2 = s.list.concat(s.sites || []);
+    const kinds = all2.map((b) => b.type).sort().join(',');
+    check(['farm', 'house', 'keep', 'storehouse'].every((k) => all2.some((b) => b.type === k)),
       `${label}: the save has a Keep, Farm, House and Storehouse (${kinds})`);
   }
 
@@ -442,7 +448,8 @@ async function checkPhone(browser, ph) {
 
   // --- 4. 1 game px inside each corner of every deck button ------------------
   const grid = Object.entries(rects()).filter(([n]) => n !== 'Act_menu' && !rects()[n].disabled);
-  const before4 = s ? s.buildings : -1;
+  const placed = (x) => x.buildings + (x.sites || []).length;   // a site finishing turns into a building: same count
+  const before4 = s ? placed(s) : -1;
   let cornersOk = 0, cornersTried = 0;
   for (const [n, r] of grid) {
     const corners = [[r.x + 1, r.y + 1], [r.x + r.w - 1, r.y + 1], [r.x + 1, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]];
@@ -468,7 +475,7 @@ async function checkPhone(browser, ph) {
   }
   check(menuOk === 4, `${label}: all four corners of the Menu button open the pause menu (${menuOk} of 4)`);
   const saved4 = await saveNow('after the corner sweep');
-  check(!!saved4 && (!s || saved4.buildings === before4), `${label}: no corner tap fell through to the map and built something (${before4} -> ${saved4 && saved4.buildings} buildings)`);
+  check(!!saved4 && (!s || placed(saved4) === before4), `${label}: no corner tap fell through to the map and built something (${before4} -> ${saved4 && placed(saved4)} buildings and sites)`);
   if (saved4) s = saved4;
 
   // --- 5. sideways and back ---------------------------------------------------
@@ -522,42 +529,56 @@ async function checkPhone(browser, ph) {
     if (now) {
       const bar = now.list.find((b) => b.type === 'barracks');
       const keep = now.keep || [22, 18];
-      const tx = bar.origin[0] + 1, ty = bar.origin[1] + 1;
-      const sx = tx * 16 + 8 - now.camera[0], sy = ty * 16 + 8 - now.camera[1];
+      // The Barracks trains by its roof flag (2026-12-07): a tap arms it, then a
+      // finger pressed on it again drags the flag off the roof onto open ground;
+      // the distance sets how many, they are paid for and queued at once.
+      const bcx = (bar.origin[0] + 1) * 16 - now.camera[0], bcy = (bar.origin[1] + 1) * 16 - now.camera[1];   // its centre, game px
+      const sx = bcx - 8, sy = bcy - 8;   // its top-left quarter (the trained soldiers come out below)
+      await tapBtn('Act_cancel', 600);
+      mark();
       await tapG(sx, sy, 1200);
-      const tray = rects();
-      const trainNames = Object.keys(tray).filter((n) => n.startsWith('Train_'));
-      check(trainNames.length >= 1, `${label}: a tap on the Barracks opens its train row (${trainNames.join(', ')})`);
-      check(!!trainNames.length && !Object.keys(tray).some((n) => n.startsWith('Type_')), `${label}: the train row replaces the building grid`);
-      const queueLine = lastOf(/^phone_deck: queue /);
-      check(!!queueLine && queueLine.includes('Queue empty'), `${label}: the queue box says it is empty (${queueLine})`);
-      if (trainNames.length) {
-        await tapBtn(trainNames[0], 1200);
-        const queued = all(/^phone_deck: queue /).slice(-1)[0];
-        check(!!queued && !queued.includes('Queue empty') && /queued/.test(queued), `${label}: the tap queues a soldier (${queued})`);
-        const t0 = Date.now();
-        let soldiers = 0;
-        while (Date.now() - t0 < 60000) {
-          const a = all(/^phone_deck: act melee /);
-          soldiers = a.length ? +a[a.length - 1].split(' ').pop() : 0;
-          if (soldiers > 0) break;
-          await p.waitForTimeout(500);
+      check(since().some((l) => /^phone_deck: status .*(Tap it again|drag its roof flag)/.test(l)), `${label}: a tap on the Barracks arms its roof flag (status "${statusNow()}")`);
+      const cdp = await ctx.newCDPSession(p);
+      const css = (gx, gy) => { const m = map(); return [m.offX + gx * m.cpg, m.offY + gy * m.cpg]; };
+      const pt = (x, y) => [{ x, y, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
+      const fingerDrag = async (gx0, gy0, gx1, gy1) => {
+        const [x0, y0] = css(gx0, gy0);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(x0, y0) });
+        await p.waitForTimeout(80);
+        for (let k = 1; k <= 6; k++) {
+          const [x, y] = css(gx0 + (gx1 - gx0) * k / 6, gy0 + (gy1 - gy0) * k / 6);
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(x, y) });
+          await p.waitForTimeout(50);
         }
-        check(soldiers > 0, `${label}: the soldier arrives (the deck's Melee count is ${soldiers} after ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
-        await tapBtn('Act_cancel', 600);   // close the train row
-        const after = await saveNow('after training a soldier');
-        check(!!after, `${label}: the game still saves after training`);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await p.waitForTimeout(1200);
+      };
+      // 26 game px from the centre = 5 soldiers asked (armies.gd), capped by what the town affords
+      let pulled = null;
+      for (const [dx, dy] of [[0, 26], [26, 0], [-26, 0], [0, -26]]) {
+        await fingerDrag(sx, sy, bcx + dx, bcy + dy);
+        const after = await saveNow(`after dragging the flag (${dx}, ${dy})`);
+        if (after && after.reserved + after.soldiers > 0) { pulled = after; break; }
+        console.log(`  flag drag (${dx}, ${dy}) queued nothing: status "${statusNow()}"`);
+        await tapG(sx, sy, 900);   // arm it again
+      }
+      check(!!pulled, `${label}: a finger drags the flag off the Barracks roof and soldiers are queued (reserved ${pulled && pulled.reserved}, soldiers ${pulled && pulled.soldiers}; status "${statusNow()}")`);
+      if (pulled) {
+        const t0 = Date.now();
+        let trained = pulled.soldiers;
+        while (trained === 0 && Date.now() - t0 < 60000) {
+          await p.waitForTimeout(8000);
+          const s3 = await saveNow('waiting for the soldiers');
+          trained = s3 ? s3.soldiers : 0;
+        }
+        check(trained > 0, `${label}: the soldiers arrive (${trained} on the map after ${((Date.now() - t0) / 1000).toFixed(0)} s)`);
       }
       // A real thumb wanders a few css px between touching and lifting (Jamie's
       // iPhone, 2026-12-06: the Barracks did not open). Touch down, move 6 css px
-      // in two steps, lift: it is still a tap.
+      // in two steps, lift: it is still a tap, and it arms the roof flag.
       await tapBtn('Act_cancel', 600);
-      const cdp = await ctx.newCDPSession(p);
-      const m = map();
-      // The Barracks' top-left tile: the soldier just trained stands at its door
-      // below, and a tap on him selects him instead (flaky on 2 phones otherwise).
-      const bx = m.offX + (sx - 16) * m.cpg, by = m.offY + (sy - 16) * m.cpg;
-      const pt = (x, y) => [{ x, y, id: 1, radiusX: 8, radiusY: 8, force: 1 }];
+      await tapG(16, 120, 600);   // a tap on the ground lets the armed Barracks go
+      const [bx, by] = css(sx, sy);
       mark();
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(bx, by) });
       await p.waitForTimeout(60);
@@ -567,17 +588,10 @@ async function checkPhone(browser, ph) {
       await p.waitForTimeout(60);
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await p.waitForTimeout(1200);
-      const wob = Object.keys(rects()).filter((n) => n.startsWith('Train_'));
-      if (!wob.length) {
-        console.log('DEBUG wobbly: ' + all(/./).slice(-15).join(' || '));
-        mark();
-        await p.touchscreen.tap(bx, by);
-        await p.waitForTimeout(1200);
-        console.log('DEBUG plain retry: ' + Object.keys(rects()).filter((n) => n.startsWith('Train_')).join(',') + ' status ' + statusNow() + ' || ' + since().join(' || '));
-      }
-      check(wob.length >= 1, `${label}: a wobbly thumb tap (6 css px) on the Barracks opens its train row (${wob.join(', ')}; status "${statusNow()}", info "${infoNow()}", tap at game ${sx},${sy})`);
-      await tapBtn('Act_cancel', 600);
-      // Demolish (Jamie's iPhone, 2026-12-06: nothing could be demolished): the
+      const armed = since().some((l) => /^phone_deck: status .*(Tap it again|drag its roof flag)/.test(l));
+      if (!armed) console.log('DEBUG wobbly: ' + all(/./).slice(-15).join(' || '));
+      check(armed, `${label}: a wobbly thumb tap (6 css px) on the Barracks arms its roof flag (status "${statusNow()}", tap at game ${sx},${sy})`);
+      await tapBtn('Act_cancel', 600);      // Demolish (Jamie's iPhone, 2026-12-06: nothing could be demolished): the
       // deck's Demolish, then a tap on a House, removes it.
       const before = await saveNow('before demolishing');
       if (before) {

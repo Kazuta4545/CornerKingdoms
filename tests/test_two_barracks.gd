@@ -232,7 +232,7 @@ func _test_panel() -> void:
 	var cap_b: int = main.barracks.accept_cap(bid, "melee")
 	var hint_b: String = main.flag_hint(bid, "melee", cap_b)
 	check(main.toolbar.train_entries().is_empty() and hint_b.contains("Barracks:")
-		and hint_b.contains("up to %d" % cap_b) and hint_b.contains("Shieldman"),
+		and hint_b.contains("up to %d" % cap_b) and hint_b.contains("Shieldman" if cap_b == 1 else "Shieldmen"),
 		"the Barracks does the same: no panel, a hint naming the flag (%s)" % hint_b)
 	check(main.barracks.status_text(bid).begins_with("Barracks:")
 		and main.barracks.status_text(bid).contains("roof flag"),

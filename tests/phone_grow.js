@@ -60,7 +60,8 @@ const summary = (text) => {
   const b = level > 0 ? g.steps[level - 1].bounds : [0, 0, 48, 40];
   return { version: j.version, level, origin: [b[0], b[1]], land: [b[2], b[3]], buildings: s.buildings.length,
     houses: s.buildings.filter((x) => x.type === 'house').length, camera: s.camera,
-    keep: (s.buildings.find((x) => x.type === 'keep') || {}).origin, list: s.buildings };
+    keep: (s.buildings.find((x) => x.type === 'keep') || {}).origin, list: s.buildings,
+    trees: (s.trees || []).map((t) => t.tile), sites: (s.construction || []).map((c) => ({ type: c.target, origin: c.origin })), reserved: s.reserved || 0, soldiers: ((s.army && s.army.units) || []).filter((u) => u.side === 'player').length };
 };
 const short = (s) => s && JSON.stringify({ version: s.version, level: s.level, land: s.land.join('x'), buildings: s.buildings, houses: s.houses, camera: s.camera });
 // The camera's range (top-left of the view, px) on that land: the view is 256 x 208 above the toolbar.

@@ -954,8 +954,10 @@ func flag_hint(id: int, kind: String, cap: int) -> String:
 	if cap <= 0:
 		return barracks.cap_reason(id, kind)
 	var nm: String = str(catalog.get_type(str(model.get_building(id).type)).get("name", "Barracks"))
-	return "%s: drag its roof flag to recruit up to %d %s" % [nm, cap,
-		"Shieldman" if kind == "melee" else "Archer"]
+	var unit := "Shieldman" if kind == "melee" else "Archer"
+	if cap != 1:
+		unit = "Shieldmen" if kind == "melee" else "Archers"
+	return "%s: drag its roof flag to recruit up to %d %s" % [nm, cap, unit]
 
 
 func close_barracks() -> void:

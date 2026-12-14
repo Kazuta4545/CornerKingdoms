@@ -109,7 +109,9 @@ func load_file() -> bool:
 	scale = clampi(int(s), 1, WindowSizer.MAX_SCALE) if (s is int or s is float) else DEFAULT_SCALE
 	mode = clean_mode(cfg.get_value("display", "mode", DEFAULT_MODE))
 	pixel = clean_pixel(cfg.get_value("display", "pixel", DEFAULT_PIXEL))
-	window_rect = clean_window_rect(cfg.get_value("display", "window_rect", null))
+	# A null default makes Godot log "no default was given" when the key is
+	# missing (every web load: the web build never saves a window rect).
+	window_rect = clean_window_rect(cfg.get_value("display", "window_rect")) if cfg.has_section_key("display", "window_rect") else Rect2i()
 	var sh = cfg.get_value("display", "shake", DEFAULT_SHAKE)
 	screen_shake = sh if sh is bool else DEFAULT_SHAKE
 	var top = cfg.get_value("display", "on_top", DEFAULT_ON_TOP)
