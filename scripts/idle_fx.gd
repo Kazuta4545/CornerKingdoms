@@ -158,7 +158,9 @@ func smoke_now() -> Array:
 func _draw_smoke() -> void:
 	var px := maxi(int(cfg.get("smoke", {}).get("px", 2)), 1)
 	for p in smoke_now():
-		draw_rect(Rect2(p.at, Vector2(px, px)), p.col)
+		var at: Vector2 = p.at
+		var col: Color = p.col
+		draw_rect(Rect2(at, Vector2(px, px)), col)
 
 
 # --- Roof pennants -----------------------------------------------------------------
@@ -279,4 +281,6 @@ func glints_now() -> Array:
 
 func _draw_glints() -> void:
 	for p in glints_now():
-		draw_rect(Rect2(p.at, Vector2(int(p.px), 1)), p.col)
+		var at: Vector2 = p.at
+		var col: Color = p.col
+		draw_rect(Rect2(at, Vector2(int(p.px), 1)), col)
