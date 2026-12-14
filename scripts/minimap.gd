@@ -213,6 +213,28 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## True while any raider is marching on or attacking the town. Reads the town's
+## army, so it is right while a dungeon is on the minimap too.
+func raid_alert() -> bool:
+	return raids != null and not raids.raiders().is_empty()
+
+
+## The one red of the raid warning: D2's edge flash and the frame share it.
+func raid_frame_color() -> Color:
+	return C_WARN
+
+
+## True while the red raid frame is drawn at time `ms` (now when negative).
+## Blinks on the same 250 ms beat as the raider marks; steady under Reduce motion.
+func raid_frame_on(ms: int = -1) -> bool:
+	if not raid_alert():
+		return false
+	if Look.reduce_motion:
+		return true
+	var t := Time.get_ticks_msec() if ms < 0 else ms
+	return int(t / 250) % 2 == 0
+
+
 ## Colour of tile `c` on the minimap (also used by tests).
 func tile_color(c: Vector2i) -> Color:
 	return _ranked(c)[1]
@@ -408,3 +430,12 @@ func _draw() -> void:
 	draw_rect(Rect2(v.position.x, v.end.y - 1, v.size.x, 1), C_VIEW)
 	draw_rect(Rect2(v.position.x, v.position.y, 1, v.size.y), C_VIEW)
 	draw_rect(Rect2(v.end.x - 1, v.position.y, 1, v.size.y), C_VIEW)
+	if raid_frame_on():
+		# QoL: raiders in the town blink the box's 2 px frame red (steady under
+		# Reduce motion), in the town view and while a dungeon is shown.
+		var col := raid_frame_color()
+		var th := 2.0
+		draw_rect(Rect2(0, 0, size.x, th), col)
+		draw_rect(Rect2(0, size.y - th, size.x, th), col)
+		draw_rect(Rect2(0, th, th, size.y - th * 2.0), col)
+		draw_rect(Rect2(size.x - th, th, th, size.y - th * 2.0), col)
