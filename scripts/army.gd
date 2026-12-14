@@ -2932,6 +2932,12 @@ func idle_shift_at(u: Dictionary, t: float) -> Vector2:
 	var ph := float(absi(int(u.get("uid", 0)) * 37 + 11) % 97) / 97.0 * 6.0
 	if u.has("wolf"):
 		return Vector2(0, -1) if fposmod(t + ph, 1.5) < 0.5 else Vector2.ZERO
+	# Soldiers shift their weight: one pixel one way, then the other.
+	var g := fposmod(t + ph, 5.0)
+	if g < 1.2:
+		return Vector2(-1, 0)
+	if g < 2.4:
+		return Vector2(1, 0)
 	return Vector2.ZERO
 
 
