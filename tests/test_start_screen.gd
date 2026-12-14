@@ -22,6 +22,10 @@ func _initialize() -> void:
 	SettingsStore.default_path = PATH
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(PATH))
 	_clean_saves()
+	# Jamie, 2026-12-14: the very first start (no tutorial record, no save) now
+	# goes straight into the meadow tutorial (tests/test_first_start.gd). This
+	# suite is about the start screen, so it starts on the second-start path.
+	_seed_tutorial_record()
 	await _test_no_screen_in_a_suite()
 	await _test_launch()
 	await _test_start_game()
@@ -40,6 +44,13 @@ func _clean_saves() -> void:
 	for slot in [SaveGame.MANUAL, SaveGame.AUTO]:
 		for p in [SaveGame.path_for(slot), SaveGame.path_for(slot) + ".bak"]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+## A settings.cfg that already records the tutorial run: the start screen shows.
+func _seed_tutorial_record() -> void:
+	var s := SettingsStore.new()
+	s.tutorial_started = true
+	s.save()
 
 
 ## The engine's launch: main.tscn becomes the current scene.

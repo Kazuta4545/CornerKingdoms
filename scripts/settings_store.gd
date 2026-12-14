@@ -33,7 +33,9 @@ extends RefCounted
 ##             zoom = 0.25..4               (the camera's zoom step: data/camera.json
 ##                                          holds 0.5 / 1 / 2; missing = 1. Not in
 ##                                          the save file: a view setting)
-##   [tutorial] done = ["keep", ...]        (village mode: hints already learnt;
+##   [tutorial] started = true              (the first-run tutorial start was
+##                                          used: missing = false)
+##             done = ["keep", ...]        (village mode: hints already learnt;
 ##                                          only written once there is one)
 ## On Windows the file is %APPDATA%\Godot\app_userdata\Corner Kingdoms\settings.cfg.
 ## Missing or broken values fall back to the defaults below.
@@ -104,6 +106,9 @@ var effects := DEFAULT_EFFECTS            ## action effects (sparks, puffs, debr
 var reduce_motion := DEFAULT_REDUCE_MOTION  ## no idle animation, flicker, easing or shake
 var window_pos := WindowSizer.NO_POS   ## NO_POS = bottom-right corner
 var hints_done: Array = []             ## tutorial hint ids (village mode)
+## True once the very first start ran the tutorial new game (main.first_run);
+## missing = false. Written to settings.cfg [tutorial] started.
+var tutorial_started := false
 
 
 func _init(p_path: String = "") -> void:
@@ -145,7 +150,16 @@ func load_file() -> bool:
 	window_pos = wp if WindowSizer.valid_pos(wp) else WindowSizer.NO_POS
 	var hd = cfg.get_value("tutorial", "done", [])
 	hints_done = Array(hd).filter(func(x): return x is String) if hd is Array else []
+	var ts = cfg.get_value("tutorial", "started", false)
+	tutorial_started = ts if ts is bool else false
 	return true
+
+
+## True when settings.cfg already records the tutorial run (the first-run
+## start was used, or a hint is done: the tutorial was played). Missing record
+## and no save = the very first start (Jamie, 2026-12-14).
+func has_tutorial_record() -> bool:
+	return tutorial_started or not hints_done.is_empty()
 
 
 func save() -> Error:
@@ -174,6 +188,8 @@ func save() -> Error:
 	cfg.set_value("display", "ambience", ambience)
 	if not hints_done.is_empty():
 		cfg.set_value("tutorial", "done", hints_done)
+	if tutorial_started:
+		cfg.set_value("tutorial", "started", true)
 	return cfg.save(path)
 
 

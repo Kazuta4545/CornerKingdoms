@@ -408,11 +408,35 @@ func _ready() -> void:
 	# started this scene (tests and sims add main.tscn themselves) and no game
 	# has been started or loaded this run (those reload the scene).
 	if get_tree().current_scene == self and not StartScreenScript.started_session:
-		show_start_screen()
+		if first_run():
+			start_first_run()
+		else:
+			show_start_screen()
 	# Full screen stage 4: settings.cfg's mode (Window / Full screen) is applied
 	# after the first frame, once every UI piece exists.
 	if settings.mode != "corner":
 		_boot_mode.call_deferred()
+
+
+## The very first start (Jamie, 2026-12-14): no tutorial record in settings.cfg
+## and no save file (manual or autosave). That start skips the start screen's
+## choices and goes straight into the grassland map with the tutorial.
+func first_run() -> bool:
+	return not settings.has_tutorial_record() \
+		and not SaveGame.exists(SaveGame.MANUAL) and not SaveGame.exists(SaveGame.AUTO)
+
+
+## First run: a New game on the grassland map (meadow) at the default
+## difficulty and bot level, tutorial / opening quests running - exactly what
+## Start game on the start screen would give. The tutorial record is saved so
+## the second start shows the normal start screen.
+func start_first_run() -> void:
+	settings.tutorial_started = true
+	settings.difficulty = SettingsStore.DEFAULT_DIFFICULTY
+	settings.bot = SettingsStore.DEFAULT_BOT
+	settings.save()
+	Bots.set_level(settings.bot)
+	new_game("meadow")
 
 
 ## The start screen (see start_screen.gd): pauses the world until Start / Load.

@@ -1,6 +1,6 @@
 # NIGHT_PROGRESS.md — night run 2026-12-14 (branch night-1214)
 
-Next: M3 — mandatory first-run tutorial: read start_screen.gd, tutorial.gd, quests.gd, settings_store.gd (hints_done), tests/test_start_screen.gd, tests/test_tutorial_quests.gd; red-first checks: fresh settings file -> meadow + tutorial, no start screen; second start -> start screen; web path same code.
+Next: M4 — the wolf: read scripts/wolf.gd, data/wolf.json, tests/wolf_sim.gd, scripts/vfx.gd / wolf_fx.gd; (1) whole tree in one go carrying the woodcutters' per-tree amount; (2) own levels/XP from kills saved (SaveGame.VERSION 20 -> 21 + old v20 load test), data/wolf.json curve, wolf_sim --level=; (3) level-up burst, level aura, bite impact in pooled vfx/wolf_fx (off with Look.effects, idle still under Look.reduce_motion).
 
 ## M1 Raiders — DONE
 Commits:
@@ -48,7 +48,22 @@ Checks changed on purpose (old -> new, why):
 - `_test_save`: done list included watchtowers -> granary; needs_tech == "watchtowers" -> "" (no tech after load).
 - tests/test_research.gd: rows.size() 14 (6+5+3) -> 13 (6+4+3).
 - tests/test_building_loops.gd, test_site_rise.gd: learn(["stone_walls","watchtowers"]) -> learn(["stone_walls"]).
-## M3 Mandatory first-run tutorial — not done
+## M3 Mandatory first-run tutorial — DONE
+Commits:
+- (this commit) feat(start): first start skips the start screen and starts the meadow tutorial
+
+What changed:
+- scripts/settings_store.gd: new `tutorial_started` bool saved as `[tutorial] started = true`; loaded in load_file; `has_tutorial_record()` = tutorial_started or hints_done not empty. Doc updated.
+- scripts/main.gd: at launch (current_scene == self, not started_session): `first_run()` (no tutorial record AND no manual/autostart save) -> `start_first_run()` which marks the tutorial record, sets difficulty 100 (DEFAULT_DIFFICULTY) and bot intermediate (DEFAULT_BOT), saves settings and calls `new_game("meadow")` (reloads into meadow with village layer: tutorial hints + opening quests exactly as picking Start game on meadow). Otherwise `show_start_screen()` as before. Same code path on web.
+
+Checks added (seen red first): tests/test_first_start.gd (new, 28 checks): fresh settings + no save -> no start screen, not paused, map meadow, difficulty 100, BOT intermediate, village on, tutorial hint "Place your Keep on open grass", quest "keep", settings.cfg records [tutorial] started; second start -> start screen visible + paused; save + no settings record -> start screen; settings with done hints -> start screen; web (WindowSizer.pretend_web) first start -> meadow + tutorial no screen, second web start -> start screen without Exit. Red first: 4 failed (no-screen, paused, record, web no-screen).
+
+Suites green: test_first_start 28/0; test_start_screen 151/0; test_settings 48/0; test_tutorial_quests 67/0; test_map_editor_play 100/0 (exit 0, logs ../ck-qa/logs/night1214/m3_*.log).
+
+Screenshots (looked at): C:/Users/jamie/prompts/ck-night/shots/m3_first_start_desktop.png (256x256: Green Meadow, Quest 1/13 Place your Keep, hint "Place your Keep on open grass") and m3_first_start_portrait.png (256x497 iPhone 13 portrait: same, deck + hint in deck). Made by tests/first_start_shot.gd.
+
+Checks changed on purpose (old -> new, why):
+- tests/test_start_screen.gd `_initialize`: wrote nothing / expected the first launch to show the start screen -> seeds a settings.cfg with tutorial_started=true (via `_seed_tutorial_record`) so its launches are the second-start path; the first-start path is tested by tests/test_first_start.gd. Why: Jamie's mandatory first run.
 ## M4 Wolf — not done
 ## M5 Night ambience — not done
 
