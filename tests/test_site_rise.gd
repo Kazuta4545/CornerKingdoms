@@ -52,7 +52,7 @@ func _prep() -> void:
 		m.economy.resources.stock[r] = 5000.0
 	m.economy.base_population = 200
 	m.economy.impress_lock = Callable()   # the Monument asks for impressiveness
-	learn(["stone_walls", "watchtowers"])   # the Gate, the Stone Wall and the Watchtower
+	learn(["stone_walls"])   # the Gate and the Stone Wall
 
 
 func learn(ids: Array) -> void:

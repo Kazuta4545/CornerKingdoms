@@ -107,7 +107,7 @@ const BUILD_ORDER := ["keep", "house", "farm", "storehouse", "woodcutter", "wood
 	"farm", "quarry", "house", "house", "farm"]
 ## Rule 5: what is studied, in order.
 const RESEARCH_ORDER := ["drill_yard", "longbows", "better_farms", "masonry", "repair_crews",
-	"veterans", "field_medics", "watchtowers", "granary", "lookouts", "stone_walls",
+	"veterans", "field_medics", "granary", "lookouts", "stone_walls",
 	"delving", "bulk_orders", "wide_banners"]
 
 var host                       ## the SceneTree (frames are awaited through it; no type: it is a MainLoop)

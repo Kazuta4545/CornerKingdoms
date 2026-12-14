@@ -873,7 +873,7 @@ func _on_research_finished(t: Dictionary) -> void:
 	sfx.play("research_done")
 	show_message("%s researched! %s" % [t.name, t.get("info", "")], NEWS_SECONDS)
 	if village:
-		village.shop.refresh()   # Stone Walls / Watchtowers unlock their buildings
+		village.shop.refresh()   # Stone Walls unlocks its walls and gate
 		for i in towns.size():
 			village.impress_event(i, "tech")
 

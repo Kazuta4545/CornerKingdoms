@@ -16,8 +16,8 @@ extends Node
 ##   food_mult         food production x (Better Farms)
 ##   train_speed       Barracks training speed x (Drill Yard)
 ##   range_bonus       {unit type: extra tiles} (Longbows)
-##   unlock            [building ids] shown unlocked in the shop (Stone Walls,
-##                     Watchtowers); those buildings carry "needs_tech"
+##   unlock            [building ids] shown unlocked in the shop (Stone Walls);
+##                     those buildings carry "needs_tech"
 ##   storage_mult      Storehouse storage x (Granary)
 ##   unit_hp_bonus     {unit type: max HP} for every soldier (Veterans)
 ##   soldier_regen_mult  soldier regen speed x (Field Medics)

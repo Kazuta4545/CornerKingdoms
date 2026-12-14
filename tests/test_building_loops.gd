@@ -102,7 +102,7 @@ func _prep() -> void:
 	if m.economy.jobs != null:
 		m.economy.jobs.pool = 40   # enough villagers for every job slot
 	m.economy.impress_lock = Callable()   # the Monument asks for impressiveness
-	learn(["stone_walls", "watchtowers"])
+	learn(["stone_walls"])
 	m.camera.set_cam(KEEP_AT * 16 - Vector2i(160, 96))
 	placed.clear()
 	if m.model.building_at(KEEP_AT) == GridModel.NO_BUILDING:

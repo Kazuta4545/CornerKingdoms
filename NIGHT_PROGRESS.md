@@ -1,6 +1,6 @@
 # NIGHT_PROGRESS.md — night run 2026-12-14 (branch night-1214)
 
-Next: M2 — Watchtower unlocked from the start: remove the unlock from data/techs.json tech "watchtowers" (keep/remove per whether it still does something; fix needs that name it), red-first check that a New game can place a Watchtower with no research, green test_research / test_review / test_phone_deck / test_phone_deck_states / test_tech_tree.
+Next: M3 — mandatory first-run tutorial: read start_screen.gd, tutorial.gd, quests.gd, settings_store.gd (hints_done), tests/test_start_screen.gd, tests/test_tutorial_quests.gd; red-first checks: fresh settings file -> meadow + tutorial, no start screen; second start -> start screen; web path same code.
 
 ## M1 Raiders — DONE
 Commits:
@@ -26,7 +26,28 @@ Checks changed on purpose (old -> new, why):
 
 Not verified: full gate not run; other suites that may depend on new targeting (pacing_bot, walls, etc.) run only if time after M5.
 
-## M2 Watchtower — not done
+## M2 Watchtower — DONE
+Commits:
+- (this commit) feat(techs): Watchtower needs no research; drop the Watchtowers tech
+
+What changed:
+- data/buildings.json: watchtower no longer has "needs_tech" (still on the toolbar, cost 25W 15S, 60 HP, shoots raiders).
+- data/techs.json: removed tech "watchtowers" (its only effect was unlocking the tower); bulk_orders needs ["granary", "veterans"]; 13 techs (6 + 4 + 3).
+- scripts/research.gd doc + scripts/main.gd comment updated. Tests/scripts that learned "watchtowers": removed (test_building_loops, test_site_rise, loops_shot, pacing_lib).
+
+Checks added (seen red first): tests/test_tech_tree.gd `_test_watchtower_free` — needs_tech empty, New game with nothing researched can check_place + place a Watchtower and its tower_cd is registered. Red first: 3 failed (needs_tech / Research Watchtowers lock / not placed).
+
+Suites green: test_tech_tree 129/0; test_research 56/0; test_review 46/0; test_phone_deck 342/0; test_phone_deck_states 309/0; test_building_loops 71/0; test_site_rise 57/0 (exit 0, logs ../ck-qa/logs/night1214/m2_*.log). Phone deck still one page (no button added).
+
+Checks changed on purpose (old -> new, why):
+- tests/test_tech_tree.gd `_test_data`: 14 techs {1:6,2:5,3:3}, 14 cells -> 13 techs {1:6,2:4,3:3}, 13 cells (tech removed).
+- `_test_unlocks`: Watchtower "Research Watchtowers"/locked -> ""/open from the start (Jamie: no research needed).
+- `_test_shop_locks`: locks had watchtower "Research Watchtowers", toolbar locked it -> watchtower not locked in shop or toolbar; learn list no longer names watchtowers.
+- `_test_tower`: locked until Watchtowers / learn(watchtowers) -> open with no research.
+- `_test_panel`: rows per tab 6+5+3 -> 6+4+3; bulk_orders cost text "Needs Granary + Watchtowers" -> "Needs Granary + Veterans".
+- `_test_save`: done list included watchtowers -> granary; needs_tech == "watchtowers" -> "" (no tech after load).
+- tests/test_research.gd: rows.size() 14 (6+5+3) -> 13 (6+4+3).
+- tests/test_building_loops.gd, test_site_rise.gd: learn(["stone_walls","watchtowers"]) -> learn(["stone_walls"]).
 ## M3 Mandatory first-run tutorial — not done
 ## M4 Wolf — not done
 ## M5 Night ambience — not done

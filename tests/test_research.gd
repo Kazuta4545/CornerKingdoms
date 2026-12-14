@@ -84,7 +84,7 @@ func _test_toolbar_and_panel() -> void:
 	check(panel.is_open(), "clicking the Research building opens the panel")
 	var pr: Rect2 = panel.get_global_rect()
 	check(win.encloses(pr) and pr.end.y <= tb.get_global_rect().position.y, "panel fits 256 px above the toolbar %s" % str(pr))
-	check(panel.rows.size() == 14, "a row per tech (tier tabs show 6 + 5 + 3)")
+	check(panel.rows.size() == 13, "a row per tech (tier tabs show 6 + 4 + 3)")
 	var r0: Dictionary = panel.rows["masonry"]
 	check(r0.start.visible and not r0.start.disabled, "Masonry: Start button")
 	check(panel.rows["repair_crews"].state.text == "Locked", "Repair Crews: Locked (needs Masonry)")

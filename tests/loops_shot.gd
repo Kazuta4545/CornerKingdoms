@@ -83,7 +83,7 @@ func _prep() -> void:
 		m.economy.resources.stock[r] = 5000.0
 	m.economy.base_population = 200
 	m.economy.impress_lock = Callable()
-	for id in ["stone_walls", "watchtowers"]:
+	for id in ["stone_walls"]:
 		_learn(id)
 
 

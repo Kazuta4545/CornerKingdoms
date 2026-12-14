@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
-## Part 2, the tech tree: 14 techs in 3 tiers (a tier 2 or 3 tech needs two
-## earlier ones), building unlocks (Stone Wall, Gate, Watchtower), the new
+## Part 2, the tech tree: 13 techs in 3 tiers (a tier 2 or 3 tech needs two
+## earlier ones), building unlocks (Stone Wall, Gate; the Watchtower is open
+## from the start), the new
 ## effects (Veterans, Field Medics, Granary, Bulk Orders, Wide Banners,
 ## Delving), gates that only the player walks through, raiders that break a
 ## wall they are sealed in by, the Watchtower, and the tabbed tech panel.
@@ -18,6 +19,7 @@ func _initialize() -> void:
 	await fresh()
 	_test_data()
 	await _test_unlocks()
+	await _test_watchtower_free()
 	await _test_shop_locks()
 	_test_soldier_techs()
 	await _test_economy_techs()
@@ -73,7 +75,7 @@ func run(seconds: float) -> void:
 # --- data ----------------------------------------------------------------------
 
 func _test_data() -> void:
-	print("data: 14 techs, 3 tiers, every higher tech needs two earlier ones")
+	print("data: 13 techs, 3 tiers, every higher tech needs two earlier ones")
 	var r = main.research
 	var per := {1: 0, 2: 0, 3: 0}
 	var good := true
@@ -92,9 +94,9 @@ func _test_data() -> void:
 			good = good and not d.is_empty() and (int(d.tier) < int(t.tier) or (int(t.tier) == 1 and int(d.tier) == 1))
 		good = good and ResourceLoader.exists("res://assets/sprites/icons/%s.png" % t.icon) \
 			and not t.cost.is_empty() and int(t.seconds) > 0 and str(t.info) != ""
-	check(r.techs.size() == 14 and per == {1: 6, 2: 5, 3: 3}, "6 + 5 + 3 techs: %s" % str(per))
+	check(r.techs.size() == 13 and per == {1: 6, 2: 4, 3: 3}, "6 + 4 + 3 techs: %s" % str(per))
 	check(good, "tier 1: at most one need (inside the tier); tier 2 and 3: exactly two, all from lower tiers; icons, costs, texts present")
-	check(cells.size() == 14, "every tech has its own [column, row] spot in the tree")
+	check(cells.size() == 13, "every tech has its own [column, row] spot in the tree")
 	var links_ok := true
 	for type in main.catalog.types:
 		var need := str(type.get("needs_tech", ""))
@@ -114,7 +116,7 @@ func _test_data() -> void:
 # --- unlocks -------------------------------------------------------------------
 
 func _test_unlocks() -> void:
-	print("unlocks: Stone Wall + Gate need Stone Walls, the Watchtower needs Watchtowers")
+	print("unlocks: Stone Wall + Gate need Stone Walls; the Watchtower needs no tech")
 	main.territory.bonus = 60.0
 	place("keep", Vector2i(22, 38))
 	await frames(2)
@@ -122,7 +124,7 @@ func _test_unlocks() -> void:
 	var sw: Dictionary = main.catalog.get_type("stone_wall")
 	check(eco.check_place(sw, Vector2i(10, 10)) == "Research Stone Walls", "Stone Wall locked: '%s'" % eco.check_place(sw, Vector2i(10, 10)))
 	check(eco.check_place(main.catalog.get_type("gate"), Vector2i(11, 10)) == "Research Stone Walls", "Gate locked")
-	check(eco.check_place(main.catalog.get_type("watchtower"), Vector2i(12, 10)) == "Research Watchtowers", "Watchtower locked")
+	check(eco.check_place(main.catalog.get_type("watchtower"), Vector2i(12, 10)) == "", "Watchtower locked -> open from the start")
 	check(eco.check_place(main.catalog.get_type("wall"), Vector2i(13, 10)) == "", "the wood Wall is open from the start")
 	place("research", Vector2i(26, 38))
 	var r = main.research
@@ -138,7 +140,24 @@ func _test_unlocks() -> void:
 	check(r.is_done("stone_walls"), "Stone Walls done")
 	check(eco.check_place(sw, Vector2i(10, 10)) == "" and eco.check_place(main.catalog.get_type("gate"), Vector2i(11, 10)) == "",
 		"Stone Wall and Gate can be built now")
-	check(eco.check_place(main.catalog.get_type("watchtower"), Vector2i(12, 10)) == "Research Watchtowers", "the Watchtower is still locked")
+	check(eco.check_place(main.catalog.get_type("watchtower"), Vector2i(12, 10)) == "", "the Watchtower is still open after Stone Walls")
+
+
+## Jamie, 2026-12-14: the Watchtower needs no research. A New game can place
+## one straight away with nothing studied.
+func _test_watchtower_free() -> void:
+	await fresh()
+	main.territory.bonus = 60.0
+	place("keep", Vector2i(22, 38))
+	await frames(2)
+	var wt: Dictionary = main.catalog.get_type("watchtower")
+	check(str(wt.get("needs_tech", "")) == "", "the Watchtower carries no needs_tech")
+	check(main.research.done.is_empty(), "(nothing researched)")
+	check(main.economy.check_place(wt, Vector2i(12, 10)) == "",
+		"a New game can place a Watchtower with no research: '%s'" % main.economy.check_place(wt, Vector2i(12, 10)))
+	var tower := place("watchtower", Vector2i(12, 10))
+	check(tower != 0 and main.army.tower_cd.has(tower), "Watchtower placed and registered with no research")
+	check(main.economy.check_place(wt, Vector2i(14, 10)) != "Research", "no research lock on the Watchtower")
 
 
 ## The real game (village mode): the shop / toolbar grey the locked buildings.
@@ -151,16 +170,16 @@ func _test_shop_locks() -> void:
 	var ti: int = main.catalog.types.find(main.catalog.get_type("watchtower"))
 	var locks: Dictionary = shop.locked_ids(main.town)
 	check(locks.get("gate", "") == "Research Stone Walls" and locks.get("stone_wall", "") == "Research Stone Walls"
-		and locks.get("watchtower", "") == "Research Watchtowers" and not locks.has("wall"),
+		and not locks.has("watchtower") and not locks.has("wall"),
 		"the shop lists the locked buildings and why: %s" % str(locks.get("gate", "")))
-	check(main.toolbar.is_locked(gi) and main.toolbar.is_locked(ti), "the toolbar greys the Gate and the Watchtower out")
+	check(main.toolbar.is_locked(gi) and not main.toolbar.is_locked(ti), "the toolbar greys the Gate out, not the Watchtower")
 	check(main.toolbar.lock_reason("gate") == "Research Stone Walls", "hovering the Gate says why: '%s'" % main.toolbar.lock_reason("gate"))
 	learn(["stone_walls"])
-	check(not shop.locked_ids(main.town).has("gate") and shop.locked_ids(main.town).has("watchtower"),
-		"Stone Walls unlocks the Gate, not the Watchtower")
-	check(not main.toolbar.is_locked(gi) and main.toolbar.is_locked(ti), "the toolbar follows at once")
-	learn(["watchtowers", "bulk_orders", "wide_banners", "delving"])
-	check(not shop.locked_ids(main.town).has("watchtower"), "Watchtowers unlocks the Watchtower")
+	check(not shop.locked_ids(main.town).has("gate") and not shop.locked_ids(main.town).has("watchtower"),
+		"Stone Walls unlocks the Gate; the Watchtower was never locked")
+	check(not main.toolbar.is_locked(gi) and not main.toolbar.is_locked(ti), "the toolbar follows at once")
+	learn(["bulk_orders", "wide_banners", "delving"])
+	check(not shop.locked_ids(main.town).has("watchtower"), "the Watchtower needs no tech")
 	var quest_locks := 0
 	for r in shop.rules:
 		if not shop.is_unlocked(main.town, str(r.id)):
@@ -375,8 +394,7 @@ func _test_tower() -> void:
 	await fresh()
 	main.territory.bonus = 60.0
 	place("keep", Vector2i(22, 38))
-	check(main.economy.check_place(main.catalog.get_type("watchtower"), Vector2i(30, 50)) == "Research Watchtowers", "locked until Watchtowers is researched")
-	learn(["watchtowers"])
+	check(main.economy.check_place(main.catalog.get_type("watchtower"), Vector2i(30, 50)) == "", "open with no research")
 	var tower := place("watchtower", Vector2i(30, 50))
 	check(tower != 0 and main.army.tower_cd.has(tower), "Watchtower built and registered")
 	check(int(main.building_hp.max_of(tower)) == int(60 * main.building_hp.hp_mult), "it has 60 HP")
@@ -422,9 +440,9 @@ func _test_panel() -> void:
 		var pr: Rect2 = panel.get_global_rect()
 		check(win.encloses(pr) and pr.end.y <= tb.get_global_rect().position.y and pr.size.y <= 190.5,
 			"tab %d fits above the toolbar %s" % [tier, str(pr)])
-	check(visible_per == {1: 6, 2: 5, 3: 3}, "rows per tab: %s" % str(visible_per))
+	check(visible_per == {1: 6, 2: 4, 3: 3}, "rows per tab: %s" % str(visible_per))
 	check(panel.rows["stone_walls"].cost.text == "Needs Masonry + Repair Crews", "Stone Walls says what it needs: '%s'" % panel.rows["stone_walls"].cost.text)
-	check(panel.rows["bulk_orders"].cost.text == "Needs Granary + Watchtowers", "Bulk Orders: '%s'" % panel.rows["bulk_orders"].cost.text)
+	check(panel.rows["bulk_orders"].cost.text == "Needs Granary + Veterans", "Bulk Orders: '%s'" % panel.rows["bulk_orders"].cost.text)
 	check(panel.rows["bulk_orders"].state.text == "Locked" and not panel.rows["bulk_orders"].start.visible, "locked tech: 'Locked', no Start")
 	check(panel.tab_buttons[1].text == "1: 0/6" and panel.tab_buttons[3].text == "3: 0/3", "tabs count finished techs: %s" % panel.tab_buttons[1].text)
 	# Finishing the needs turns the row into a Start button with its cost.
@@ -458,9 +476,9 @@ func _test_save() -> void:
 	var s: Dictionary = JSON.to_native(JSON.from_native(main.research.save_state()))
 	await fresh()
 	main.research.load_state(s)
-	check(main.research.is_done("bulk_orders") and main.research.is_done("veterans") and main.research.is_done("watchtowers"),
+	check(main.research.is_done("bulk_orders") and main.research.is_done("veterans") and main.research.is_done("granary"),
 		"done list restored")
 	check(main.economy.cost_mult == 0.85 and main.economy.storage_mult == 1.5 and main.army.hp_bonus.get("melee", 0) == 2,
 		"effects re-applied after load")
-	check(main.catalog.get_type("watchtower").get("needs_tech", "") == "watchtowers"
-		and main.research.building_lock(main.catalog.get_type("watchtower")) == "", "the Watchtower is unlocked after load")
+	check(main.catalog.get_type("watchtower").get("needs_tech", "") == ""
+		and main.research.building_lock(main.catalog.get_type("watchtower")) == "", "the Watchtower still needs no tech after load")
