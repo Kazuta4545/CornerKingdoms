@@ -28,6 +28,7 @@ signal shop_toggled(open: bool)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const BUTTON_SIZE := Vector2i(20, 20)
 const ARROW_WIDTH := 10
@@ -290,6 +291,7 @@ func add_menu_button(on_press: Callable) -> TextureButton:
 	menu_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	menu_button.focus_mode = Control.FOCUS_NONE
 	menu_button.pressed.connect(on_press)
+	UiAnim.wire(menu_button)   # D3: a 2 px press-down
 	_status_row.add_child(menu_button)
 	return menu_button
 
@@ -312,6 +314,7 @@ func add_grip_button(on_down: Callable) -> TextureButton:
 		PackedStringArray(["Move window", "Hold and drag this grip", "Esc > Settings: Reset"])))
 	grip_button.mouse_exited.connect(_hide_info)
 	grip_button.visible = not WindowSizer.is_web()
+	UiAnim.wire(grip_button)   # D3: a 2 px press-down
 	_status_row.add_child(grip_button)
 	return grip_button
 
@@ -326,6 +329,7 @@ func add_pin_button(on_press: Callable) -> TextureButton:
 	pin_button.focus_mode = Control.FOCUS_NONE
 	pin_button.pressed.connect(on_press)
 	pin_button.visible = not WindowSizer.is_web()
+	UiAnim.wire(pin_button)   # D3: a 2 px press-down
 	_status_row.add_child(pin_button)
 	show_pin(true)
 	return pin_button
@@ -589,6 +593,7 @@ func add_shop_toggle(on_press: Callable) -> TextureButton:
 	shop_toggle.mouse_entered.connect(_show_lines.bind(shop_toggle,
 		PackedStringArray(["[B] Shop", "Open or close the build menu"])))
 	shop_toggle.mouse_exited.connect(_hide_info)
+	UiAnim.wire(shop_toggle)   # D3: a 2 px press-down
 	_status_row.add_child(shop_toggle)
 	_status_row.move_child(shop_toggle, 1)   # right after the status text
 	return shop_toggle
@@ -699,6 +704,7 @@ func _style_button(b: Button, color: Color) -> void:
 		b.add_theme_stylebox_override("hover", _box(color.darkened(0.25), Color(0, 0, 0, 0)))
 		b.add_theme_stylebox_override("pressed", _box(color.darkened(0.1), Color.WHITE))
 		b.add_theme_stylebox_override("hover_pressed", _box(color.darkened(0.1), Color.WHITE))
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 
 
 ## icons/<id>.png if it exists, else a 16x16 box in the data colour.

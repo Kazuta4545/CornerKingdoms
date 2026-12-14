@@ -29,6 +29,7 @@ signal slider_moved(which: String)
 
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const FONT_SIZE := UiKit.FONT_SIZE
 const TEXT_COLOR := Color("f4efe2")   # palette white
 const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
@@ -1064,6 +1065,7 @@ func _style_button(b: Button) -> void:
 	b.add_theme_stylebox_override("hover_pressed", UiKit.tex_box("button_pressed.png", 3, 4, 2))
 	b.add_theme_stylebox_override("disabled", normal)
 	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 
 
 ## 9-slice box from a pixel-art texture (same look as the toolbar).

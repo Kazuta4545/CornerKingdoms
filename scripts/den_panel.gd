@@ -18,6 +18,7 @@ extends PanelContainer
 signal job_picked(job: String)
 
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const WIDTH := 208
 const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
 const ORDER_BUTTON := Vector2(96, 16)     ## Command / Back to job
@@ -245,4 +246,5 @@ func _button(text: String) -> Button:
 		sb.content_margin_top = 0
 		sb.content_margin_bottom = 0
 		b.add_theme_stylebox_override(k[0], sb)
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 	return b

@@ -9,6 +9,7 @@ extends VBoxContainer
 const MinimapScript := preload("res://scripts/minimap.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
+const UiAnim := preload("res://scripts/ui_anim.gd")
 const TEXT_COLOR := Color("f4efe2")
 
 var minimap: Control
@@ -230,6 +231,7 @@ func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 		b.add_theme_stylebox_override("hover", UiKit.tex_box("button_hover.png", 3, 3, 1))
 		b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 3, 1))
 	b.pressed.connect(on_press)
+	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 	row.add_child(b)
 	return b
 
