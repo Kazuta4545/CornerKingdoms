@@ -4,10 +4,11 @@ extends Node2D
 ## data/idle_fx.json.
 ##
 ## ONE node with ONE _draw(): chimney smoke over Houses and the Manor (a room
-## warmed), drawn in whole pixels with plain rects (no texture), so the whole
-## lot is one draw batch. Only what the camera shows is drawn, and every count
-## has a cap. A building whose ALIVE stage 5 loop already smokes it (the House,
-## data/ambience.json "loops") is not smoked a second time.
+## warmed), a small pennant waved on the Keep's roof flag and on the Barracks'
+## ridge (the army's colours), drawn in whole pixels with plain rects (no
+## texture), so the whole lot is one draw batch. Only what the camera shows is
+## drawn, and every count has a cap. A building whose ALIVE stage 5 loop already
+## smokes it (the House, data/ambience.json "loops") is not smoked a second time.
 ##
 ## Its clock runs in _process only while the picture runs: it stops while
 ## paused, follows Engine.time_scale, freezes with grid_view.animate = false
@@ -19,6 +20,10 @@ extends Node2D
 
 const DATA_PATH := "res://data/idle_fx.json"
 const TILE := 16
+const COL_POLE := Color("2a2130")
+const COL_GOLD := Color("e6bf3e")
+## The cloth's last column, frame by frame: straight, one pixel up, one down.
+const WAVE := [0, -1, 1]
 
 ## -1 = automatic (see on()), 0 = off, 1 = on.
 static var forced := -1
@@ -81,6 +86,7 @@ func _draw() -> void:
 	if not enabled or not Look.motion():
 		return
 	_draw_smoke()
+	_draw_pennants()
 
 
 # --- Chimney smoke -----------------------------------------------------------------
@@ -141,3 +147,61 @@ func _draw_smoke() -> void:
 	var px := maxi(int(cfg.get("smoke", {}).get("px", 2)), 1)
 	for p in smoke_now():
 		draw_rect(Rect2(p.at, Vector2(px, px)), p.col)
+
+
+# --- Roof pennants -----------------------------------------------------------------
+
+## The cloth's last column now: 0, -1 or +1 pixels; 0 with Reduce motion. `t` < 0
+## = the idle clock now.
+func pennant_wave(t := -1.0) -> int:
+	if not Look.motion():
+		return 0
+	var p: Dictionary = cfg.get("pennants", {})
+	var frames := maxi(int(p.get("frames", WAVE.size())), 1)
+	var step := maxf(float(p.get("frame_s", 0.55)), 0.05)
+	var f := int(floor((time if t < 0.0 else t) / step)) % frames
+	return int(WAVE[f % WAVE.size()])
+
+
+## The pennants drawn now: [{at: Vector2 (the cloth's top-left), w, h, dy, pole}],
+## at most `cap`, only on the screen; [] while off or with Reduce motion.
+func pennants_now() -> Array:
+	var out: Array = []
+	if not enabled or not Look.motion():
+		return out
+	var p: Dictionary = cfg.get("pennants", {})
+	var at: Dictionary = p.get("at", {})
+	var cap := int(p.get("cap", 20))
+	var dy := pennant_wave()
+	var view := view_rect()
+	var all: Dictionary = main.model.buildings_view()
+	for id in all:
+		var info: Dictionary = all[id]
+		var type := str(info.type)
+		if not at.has(type):
+			continue
+		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
+		if not view.intersects(rect):
+			continue   # off the screen
+		for c in at[type]:
+			out.append({"at": rect.position + Vector2(int(c.get("x", 0)), int(c.get("y", 0))),
+				"w": int(c.get("w", 4)), "h": int(c.get("h", 3)), "dy": dy, "pole": int(c.get("pole", 0))})
+			if out.size() >= cap:
+				return out
+	return out
+
+
+func _draw_pennants() -> void:
+	var col := Color(str(cfg.get("pennants", {}).get("colour", "c2493a")))
+	for p in pennants_now():
+		var at: Vector2 = p.at
+		var w: int = maxi(int(p.w), 2)
+		var h: int = maxi(int(p.h), 2)
+		var pole: int = int(p.pole)
+		if pole > 0:
+			draw_rect(Rect2(at + Vector2(-1, -pole), Vector2(1, pole + h)), COL_POLE)
+		# The cloth: its last column steps with the wave, a shade darker.
+		draw_rect(Rect2(at, Vector2(w - 1, h)), col)
+		draw_rect(Rect2(at + Vector2(w - 1, int(p.dy)), Vector2(1, h)), col.darkened(0.25))
+		# A gold glint at the hoist, like the Keep's own roof flag.
+		draw_rect(Rect2(at + Vector2(1, 1), Vector2(1, 1)), COL_GOLD)
