@@ -84,7 +84,7 @@ func _draw() -> void:
 		var at := _flag_position(f)
 		if at == Vector2.INF:
 			continue
-		_draw_flag(f, at, _count(f))
+		_draw_flag(f, at, _count(f), 1.0, flag_text(f))
 	if pull_kind != "" and pull_count > 0:
 		_draw_pull()
 
@@ -122,12 +122,25 @@ func _count(f: Dictionary) -> int:
 	return armies.units_in(source, int(f.id)).size()
 
 
+## The number above a flag: "ready/total" while any of its soldiers are still
+## training (also "0/10" right after a pull), the plain ready count when the
+## queue is empty ("" at 0). Dungeon flags keep the plain count of soldiers in
+## the dungeon.
+func flag_text(f: Dictionary) -> String:
+	var ready := _count(f)
+	if source == null:
+		var pending: int = int(armies.pending_of(int(f.get("id", 0))))
+		if pending > 0:
+			return "%d/%d" % [ready, ready + pending]
+	return str(ready) if ready > 0 else ""
+
+
 ## Where the pole of a flag at world point `at` stands (base of the pole).
 static func pole_base(at: Vector2) -> Vector2:
 	return at + Vector2(0, 6)
 
 
-func _draw_flag(f: Dictionary, at: Vector2, n: int, alpha := 1.0) -> void:
+func _draw_flag(f: Dictionary, at: Vector2, n: int, alpha := 1.0, label := "") -> void:
 	if at == Vector2.INF:
 		return
 	var cloth := Color(str(f.get("colour", "c2493a")))
@@ -154,8 +167,12 @@ func _draw_flag(f: Dictionary, at: Vector2, n: int, alpha := 1.0) -> void:
 	else:
 		draw_rect(Rect2(top + Vector2(3, 3), Vector2(2, 1)), Color(1, 1, 1, 0.8 * alpha))
 		draw_rect(Rect2(top + Vector2(3, 4), Vector2(2, 1)), Color(1, 1, 1, 0.8 * alpha))
-	if n > 0 and alpha >= 1.0 and army != null:
-		army._draw_text(str(n), base + Vector2(-floori(army.text_width(str(n)) / 2.0), -POLE_H - 8), self)
+	if alpha >= 1.0 and army != null:
+		var s := label
+		if s == "" and n > 0:
+			s = str(n)
+		if s != "":
+			army._draw_text(s, base + Vector2(-floori(army.text_width(s) / 2.0), -POLE_H - 8), self)
 
 
 ## The ring as wide as dragging to that size gives, and the number above the

@@ -35,6 +35,7 @@ const ARROW_WIDTH := 10
 const GAP := 2
 const FONT_SIZE := UiKit.FONT_SIZE
 const TEXT_COLOR := Color("f4efe2")
+const COST_RED := Color("d9714a")   ## palette red3: a cost part the stock can't pay
 
 var _buttons: Array[Button] = []
 var _types: Array[Dictionary] = []
@@ -49,6 +50,7 @@ var _next: Button
 var _info: PanelContainer
 var _info_lines: VBoxContainer
 var _details: Callable  ## func(type) -> PackedStringArray, from main (economy)
+var _cost_parts: Callable  ## func(type) -> [{id, text, ok}], from main (economy)
 var per_page := 1
 var compact := false               ## true = no gaps, so 11 buttons fit one row
 var page := 0
@@ -78,9 +80,12 @@ var status_width_override := 0.0
 
 
 ## `strip_height` = free pixels below the grid; the toolbar fills that strip.
-## `details` (optional) returns the info-box lines for a type.
-func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = Callable()) -> void:
+## `details` (optional) returns the info-box lines for a type; `cost_parts`
+## (optional) returns its cost parts as [{id, text, ok}] for the red marks.
+func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = Callable(),
+		cost_parts: Callable = Callable()) -> void:
 	_details = details
+	_cost_parts = cost_parts
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	grow_vertical = Control.GROW_DIRECTION_BEGIN
 	custom_minimum_size.y = maxi(strip_height, 0)
@@ -500,7 +505,41 @@ func _on_hover(i: int) -> void:
 	if _locked.has(str(t.id)):
 		lines.append("Locked: " + str(_locked[str(t.id)]))
 	_show_lines(_buttons[i], lines)
+	_color_cost(t)
 	hovered_index = i
+
+
+## Colour the unaffordable cost parts of the hover box just shown red (the line's
+## own text and layout stay exactly as they were).
+func _color_cost(t: Dictionary) -> void:
+	if not _cost_parts.is_valid():
+		return
+	for c in _info_lines.get_children():
+		if c is Label and str(c.text).begins_with("Cost: "):
+			_mark_cost(c, str(c.text), "Cost: ".length(), _cost_parts.call(t))
+			return
+
+
+## Red child Labels laid over the unaffordable parts of `label` (one per short
+## resource). Colour only: the base Label's text and size are untouched.
+func _mark_cost(label: Label, line_text: String, line_start: int, parts: Array) -> void:
+	var font: Font = label.get_theme_font("font")
+	var fs: int = label.get_theme_font_size("font_size")
+	var off := line_start
+	for p in parts:
+		var part_text := str(p.text)
+		if not bool(p.ok):
+			var mark := UiKit.label(part_text)
+			mark.name = "CostBad_" + str(p.id)
+			mark.set_meta("cost_bad", str(p.id))
+			mark.add_theme_color_override("font_color", COST_RED)
+			mark.add_theme_font_override("font", font)
+			mark.add_theme_font_size_override("font_size", fs)
+			label.add_child(mark)
+			mark.size = mark.get_minimum_size()
+			mark.position = Vector2(font.get_string_size(line_text.substr(0, off),
+				HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 0.0)
+		off += part_text.length() + 1   # the single space between parts
 
 
 func _show_lines(b: Control, lines: PackedStringArray) -> void:

@@ -204,7 +204,7 @@ func _on_villager_arrived() -> void:
 
 func _on_villager_left(reason: String) -> void:
 	var why := {"homeless": "no House room", "hungry": "no Food", "unhappy": "unhappy"}
-	notify("A villager left: %s" % why.get(reason, reason), main.NEWS_SECONDS)
+	notify("A villager left: %s" % why.get(reason, reason), main.NEWS_SECONDS, main.PRIO_URGENT)
 
 
 ## Map `id` (data/maps/<id>.json): lakes ("water") and obstacles ("rock")
@@ -288,9 +288,10 @@ func tick(delta: float) -> void:
 		wolf.tick(delta)
 
 
-## Status-line news from this city.
-func notify(text: String, seconds: float) -> void:
-	main.show_message(text, seconds)
+## Status-line news from this city. `prio` is main.gd's message priority
+## (1 = normal, as every caller before D4b).
+func notify(text: String, seconds: float, prio: int = 1) -> void:
+	main.show_message(text, seconds, prio)
 
 
 ## ALIVE stage 3: a builder delivered a load to site `id`: a small dust puff

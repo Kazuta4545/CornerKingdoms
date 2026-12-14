@@ -246,6 +246,23 @@ func cost_of(type: Dictionary) -> Dictionary:
 	return out
 
 
+## Cost parts as the UI shows them: [{id, text, ok}] in the same order as
+## amounts_text(cost). `ok` = the stock can pay that part now (read-only; the
+## three cost surfaces colour the parts that are not).
+func cost_parts(cost: Dictionary) -> Array:
+	var out: Array = []
+	for id in resources.ids:
+		if cost.has(id):
+			out.append({"id": id, "text": "%d%s" % [int(cost[id]), short_names[id]],
+				"ok": resources.get_amount(id) >= float(cost[id])})
+	return out
+
+
+## cost_parts for building type `type` at today's price (cost_of).
+func type_cost_parts(type: Dictionary) -> Array:
+	return cost_parts(cost_of(type))
+
+
 ## Pays and places, or changes nothing. Returns "" on success, else the reason.
 ## With construction on, the cost only has to BE in stock (check_place) and a
 ## site of the target's size goes down instead of the building: stage C2 takes
@@ -434,6 +451,18 @@ func net_rates() -> Dictionary:
 		if rates.has(r):
 			rates[r] -= upkeep[r]
 	return rates
+
+
+## Seconds of Food left at the current net rate (production minus eating):
+## INFINITY while the net rate is >= 0 (it is not running out). Read-only: the
+## stock bar's amber warning asks this.
+func food_seconds_left() -> float:
+	if not resources.ids.has("food"):
+		return INF
+	var net := float(net_rates().get("food", 0.0))
+	if net >= 0.0:
+		return INF
+	return resources.get_amount("food") / -net
 
 
 ## Resource id -> total amount per second from all working buildings. With a
