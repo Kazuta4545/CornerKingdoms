@@ -17,6 +17,7 @@ extends Node2D
 ##   ranked up      a ring of 10 light pixels around it      (army.gd, emit_level)
 ##   building fell  8 colour chunks + 8 dust pixels          (model.building_removed)
 ##   a producer     2 wood / stone / grain chips             (this layer's clock)
+##   cave cleared   a ring of 16 gold sparks at the cave     (caves.cave_cleared)
 ##   a raid arrives a red flash on the minimap's edge        (raids.raid_started)
 ##   every arrow    a 3 px fading trail behind it            (army.projectiles)
 ##
@@ -86,6 +87,8 @@ func setup(p_main: Node) -> void:
 		army.unit_died.connect(_on_unit_died)
 	if model != null:
 		model.building_removed.connect(_on_building_removed)
+	if p_main.caves != null:
+		p_main.caves.cave_cleared.connect(_on_cave_cleared)
 	if p_main.raids != null:
 		p_main.raids.raid_started.connect(_on_raid_started)
 
@@ -159,6 +162,17 @@ func emit_debris(r: Rect2, type_id := "") -> void:
 			Vector2(2, 2), C_DUST, _rng.randf_range(0.5, 0.9))
 
 
+## A cave was cleared: a ring of gold sparks bursting out of it.
+func emit_cave_burst(at: Vector2) -> void:
+	if not Look.effects:
+		return
+	for i in 16:
+		var a := TAU * float(i) / 16.0
+		var d := Vector2(cos(a), sin(a) * 0.6)
+		_spawn(at + Vector2(0, -6), d * _rng.randf_range(34, 64), 30.0, Vector2(2, 2),
+			C_GOLD if i % 3 != 0 else C_SPARK, _rng.randf_range(0.4, 0.7))
+
+
 ## A producer worked: wood chips at a woodcutter, stone chips at a quarry, grain
 ## at a farm. Returns how many particles it made (tests).
 func emit_harvest(at: Vector2, res: String) -> int:
@@ -224,6 +238,11 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 		return   # a demolish keeps impacts.gd's dust; debris is for a fall
 	emit_debris(Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE)),
 		str(info.get("type", "")))
+
+
+func _on_cave_cleared(c: Dictionary, _paid: Dictionary) -> void:
+	if not c.is_empty():
+		emit_cave_burst(Vector2(c.center) * TILE)
 
 
 ## A raid party arrived: the minimap flashes a red edge on the side it came from

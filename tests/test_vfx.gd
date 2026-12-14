@@ -103,6 +103,8 @@ func _initialize() -> void:
 	_test_harvest(main)
 	_test_level(main)
 	_test_raid_flash(main)
+	_test_cave(main)
+	_test_off(main)
 	_test_shake(main)
 	_test_save(main)
 	main.queue_free()
@@ -323,6 +325,49 @@ func _test_raid_flash(m: Node) -> void:
 	Look.effects = false
 	mm.flash_raid([1])
 	check(mm.raid_flash == 0.0, "Effects off: no minimap raid flash")
+	Look.reset()
+
+
+func _test_cave(m: Node) -> void:
+	var cave: Dictionary = m.caves.caves[0]
+	m.vfx.clear()
+	clear_cave(m, str(cave.id))
+	m.vfx.step(0.0)
+	check(bool(cave.cleared), "the cave is cleared")
+	var gold: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and (p.col == VfxScript.C_GOLD or p.col == VfxScript.C_SPARK))
+	check(gold.size() == 16, "a cleared cave bursts 16 gold sparks (got %d)" % gold.size())
+	var c: Vector2 = Vector2(cave.center) * 16.0
+	check(gold.all(func(p): return Vector2(p.pos).distance_to(c + Vector2(0, -6)) < 4.0),
+		"the burst starts at the cave")
+	m.vfx.clear()
+	Look.effects = false
+	m.vfx.emit_cave_burst(m.vfx.camera_rect().get_center())
+	check(m.vfx.live == 0, "Effects off: no cave burst")
+	Look.reset()
+
+
+# --- The switch, all at once --------------------------------------------------------
+
+func _test_off(m: Node) -> void:
+	Look.effects = false
+	m.vfx.clear()
+	var at: Vector2 = m.vfx.camera_rect().get_center()
+	m.vfx.emit_hit(at, Vector2.RIGHT)
+	m.vfx.emit_death(at, "enemy")
+	m.vfx.emit_debris(Rect2(at.x, at.y, 32, 32), "house")
+	m.vfx.emit_cave_burst(at)
+	check(m.vfx.emit_harvest(at, "wood") == 0, "Effects off: no chips at all")
+	check(m.vfx.harvest(VfxScript.HARVEST_EVERY) == 0, "Effects off: no harvest pass")
+	m.vfx.step(0.0)
+	check(m.vfx.live == 0, "Effects off: no particle is made at all")
+	check(m.vfx.visible_count() == 0, "Effects off: nothing is drawn")
+	m.army.projectiles.append({"pos": at, "dir": Vector2.RIGHT, "sprite": "arrow"})
+	check(m.vfx.trail_count() == 0, "Effects off: no arrow trail")
+	m.army.projectiles.clear()
+	m.hud.minimap.raid_flash = 0.0
+	m.hud.minimap.flash_raid([1])
+	check(m.hud.minimap.raid_flash == 0.0, "Effects off: no minimap raid flash")
+	check(m.impacts != null, "the sounds layer (impacts.gd) stays")
 	Look.reset()
 
 
