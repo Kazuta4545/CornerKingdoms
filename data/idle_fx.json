@@ -1,0 +1,36 @@
+{
+  "info": "Idle looks (polish D1, scripts/idle_fx.gd): the town moves a little while nothing happens. Looks only: no rule, timer or saved number reads any of it. ONE node with ONE _draw(), whole pixels, plain rects (no texture), culled to the camera and capped. On / off: ON in the real game, OFF in every -s script unless `forced` = 1; Reduce motion (Settings > Graphics) stops every one of them, and the world then looks exactly as on polish.",
+  "smoke_info": "Chimney smoke: `puffs` grey puffs a chimney (2-4), each rising `rise_px` over `life_s` seconds while it fades into the next grey of `colours` and drifts `drift_px` with the wind. `at` is one chimney per building type, in pixels from the building's top-left (the sprite's own chimney; above the roof the first puff shows). At most `cap` puffs at once, only on the screen. Not on sites (a site is its own building type), and a building whose ALIVE stage 5 loop already draws smoke (the House, data/ambience.json \"loops\") is not smoked a second time.",
+  "smoke": {
+    "puffs": 3,
+    "life_s": 3.0,
+    "rise_px": 8,
+    "drift_px": 2,
+    "px": 3,
+    "cap": 40,
+    "colours": ["d2d2d2", "b6b6b6", "9a9a9a"],
+    "at": {
+      "house": [[20, 0]],
+      "manor": [[23, 1]]
+    }
+  },
+  "pennants_info": "A small pennant waved by this node, in pixels from the building's top-left: the cloth's top-left corner (`x`, `y`), its size (`w`, `h`), and `pole` = the staff drawn above the cloth (0 = the sprite has its own pole: the Keep's roof flag, which the pennant covers). `frames` x `frame_s` is the wave: the cloth's last column steps one pixel up, straight, one pixel down. At most `cap` at once, only on the screen.",
+  "pennants": {
+    "frames": 3,
+    "frame_s": 0.55,
+    "cap": 20,
+    "colour": "c2493a",
+    "at": {
+      "keep": [{ "x": 25, "y": 1, "w": 4, "h": 3, "pole": 0 }],
+      "barracks": [{ "x": 17, "y": 1, "w": 4, "h": 3, "pole": 6 }]
+    }
+  },
+  "glints_info": "Water glints: a light pixel (or two) blinks on a water tile of the map that the camera shows, every `every_s` seconds for `life_s`, the tile picked from the tile's own hash so it stays put and no two blink together. At most `cap` at once (map water tiles come from the grid model, so a map that grew or a lake that dried is followed).",
+  "glints": {
+    "every_s": 2.4,
+    "life_s": 0.45,
+    "cap": 20,
+    "px": [1, 2],
+    "colours": ["e8f6ff", "b9e2f7"]
+  }
+}

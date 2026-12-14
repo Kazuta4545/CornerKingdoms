@@ -11,6 +11,11 @@ extends Node2D
 ## One villager per worker slot (Farm 1, Quarry 2, ...), up to MAX_WALKERS.
 ## Each one walks home -> work, stays inside WORK_SECONDS, walks back, stays
 ## inside HOME_SECONDS, and repeats.
+##
+## Idle looks (polish D1, looks only): while it waits at a door the villager is
+## drawn standing there, and it looks about and now and then sits (idle_pose).
+## Settings > Graphics > Reduce motion: a waiting villager is inside and not
+## drawn, exactly as on polish.
 
 signal replanned                 ## the villager list was rebuilt (carriers.gd plans after it)
 
@@ -29,6 +34,7 @@ var _cheapest := 1.0   ## the cheapest walk_cost (every tile weight is scaled by
 var model: GridModel
 var catalog: BuildingCatalog
 var animate := true          ## false = freeze (screenshots / pixel tests)
+var time := 0.0              ## the idle clock (polish D1): a villager's fidgeting
 var walkers: Array[Dictionary] = []
 var _old: Dictionary = {}   ## during _plan(): the villagers of the last plan, by Vector2i(home, work)
 var jobs: Jobs = null        ## village mode: villagers = filled job slots
@@ -317,6 +323,7 @@ func _foot(cell: Vector2i) -> Vector2:
 func _process(delta: float) -> void:
 	if not animate or walkers.is_empty():
 		return
+	time += delta
 	for w in walkers:
 		step(w, delta)
 	queue_redraw()
@@ -358,15 +365,59 @@ func is_outside(w: Dictionary) -> bool:
 	return w.wait <= 0.0
 
 
+## The idle pose of a villager standing at its door (polish D1): it looks about
+## (one pixel either way, half a second at a time) and now and then sits (one
+## pixel lower for three seconds). A phase from its own route, so no two
+## villagers move together. `t` < 0 = the idle clock now. Zero (exactly as on
+## polish) with Settings > Graphics > Reduce motion.
+func idle_pose(w: Dictionary, i: int, t := -1.0) -> Vector2:
+	if not Look.motion():
+		return Vector2.ZERO
+	var x := (time if t < 0.0 else t) + _phase(w, i)
+	var off := Vector2.ZERO
+	var glance := fposmod(x, 5.0)
+	if glance < 0.5:
+		off.x = 1.0        # a look one way
+	elif glance < 1.0:
+		off.x = -1.0       # then the other
+	if fposmod(x + 4.7, 13.0) < 3.0:
+		off.y = 1.0        # sits a while
+	return off
+
+
+## 0 .. 11 s of head start for villager `i` of route w: from its id (its two
+## buildings and its variant), so neighbours never fidget in step.
+static func _phase(w: Dictionary, i: int) -> float:
+	var key := Vector2i(int(w.get("home", 0)) * 31 + int(w.get("variant", 0)),
+		int(w.get("work", 0)) * 17 + i)
+	return float(absi(hash(key)) % 1000) / 1000.0 * 11.0
+
+
 func _draw() -> void:
-	for w in walkers:   # contact shadows first, under every villager
-		if is_outside(w):
-			Tex.draw_contact_shadow(self, w.pos.round().x, w.pos.round().y, 5)
-	for w in walkers:
-		if not is_outside(w):
+	# Who is drawn: a villager on its way, and (polish D1) one standing at its
+	# door while it waits, when idle motion is on. With Reduce motion a waiting
+	# villager is inside and not drawn, exactly as on polish.
+	var live := Look.motion()
+	var shown: Array = []   # [villager, sprite key, idle offset, standing]
+	for i in walkers.size():
+		var w: Dictionary = walkers[i]
+		var standing := not is_outside(w)
+		if not standing and not live:
 			continue
-		var tex: Texture2D = _frames[w.variant][int(w.walked / 3.0) % 2]
-		var p: Vector2 = w.pos.round()
+		var frame := 0 if standing else int(w.walked / 3.0) % 2
+		var off: Vector2 = idle_pose(w, i) if standing else Vector2.ZERO
+		shown.append([w, int(w.variant) * 2 + frame, off, standing])
+	# By sprite, so neighbours sharing a sprite go in one draw batch (polish D1
+	# draws more villagers: the ones waiting at a door).
+	shown.sort_custom(func(a, b): return a[1] < b[1])
+	for s in shown:   # contact shadows first, under every villager
+		var w: Dictionary = s[0]
+		Tex.draw_contact_shadow(self, w.pos.round().x, w.pos.round().y, 5)
+	for s in shown:
+		var w: Dictionary = s[0]
+		var key: int = s[1]
+		var tex: Texture2D = _frames[key / 2][key % 2]
+		var p: Vector2 = w.pos.round() + (s[2] as Vector2)
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
 		else:

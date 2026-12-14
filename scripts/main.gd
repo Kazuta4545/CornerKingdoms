@@ -59,6 +59,7 @@ const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
+const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
@@ -137,6 +138,9 @@ var day_night: Node
 ## ambience.gd (ALIVE stage 4): the breeze, swaying trees and a living floor;
 ## built in every game, drawing nothing while off (every -s script).
 var ambience: Node
+## idle_fx.gd (polish D1): chimney smoke, roof pennants and water glints, one
+## node with one _draw(); the same forced / on() rule as the ambience.
+var idle_fx: Node
 var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
@@ -374,6 +378,11 @@ func _ready() -> void:
 	ambience = AmbienceScript.new()
 	add_child(ambience)
 	ambience.setup(self)
+	# Idle looks (polish D1): chimney smoke, roof pennants and water glints, one
+	# node with one _draw() (scripts/idle_fx.gd).
+	idle_fx = IdleFxScript.new()
+	add_child(idle_fx)
+	idle_fx.setup(self)
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
