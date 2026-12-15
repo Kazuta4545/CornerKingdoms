@@ -9560,3 +9560,28 @@ Not verified: the web build (Firefox), a real phone, hand play. Not pushed, not 
 - Site repo: branch `preview/polish` (`d3f8696`, from the live `main` `9d4cf0f`) pushed for a Vercel
   preview. The live site and this repo's `main` are untouched until Jamie says "go live".
 - Not verified: Firefox, a real phone, a long hand play.
+
+## Night shift 2026-12-15 03:00 (Hermes): manning the wall timed as the median of three orders
+
+Gate before any change (`1d95482`, `ck-qa/logs/night-1215-0301b`; the stale
+`user://savegame.json` / `autosave.json` / `settings.cfg` parked first, per the
+2026-12-15 00:50 checkpoint): **115 suites, 9,087 passed, 0 failed**,
+`SCRIPT_ERROR=0` on all 115, rc 0. Gate after the one code-ish commit (`a01a647`,
+`ck-qa/logs/night-1215-0311c`): **115 suites, 9,091 passed, 0 failed**,
+`SCRIPT_ERROR=0` on all 115, rc 0.
+
+- `a01a647` test(army): `tests/test_army_group_route.gd` "manning the wall takes
+  N ms (under 60)" was a single wall-clock timing of one order (8 archers onto
+  their wall): 26-44 ms on this PC, 50-60 ms on the cloud box, 76 ms once inside
+  a gate. It is now given three times over and the **median** is checked; each
+  of the three orders must give all 8 archers a section of their own (2 new
+  checks per attempt, 23 -> 27 checks). Measured tonight: 35.59 / 27.52 / 23.63
+  (median 27.52) alone; 38.12 / 22.23 / 24.79 (median 24.79) inside the gate -
+  the 38 ms outlier is the hiccup the median ignores. The bar stays 60 ms.
+  The fastest of three was tried first and **rejected**: with a 4x slower wall
+  search (three extra `_hybrid_route` calls per candidate, `scripts/army.gd`
+  reverted after) the orders took 105.32 / 65.24 / 58.88 ms and the fastest
+  slipped under 60 at 58.88 (27 passed, 0 failed). With the median the same
+  mutant fails: 98.87 / 65.38 / 70.64, median 70.64, "manning the wall takes
+  70.64 ms (under 60; median of 3 orders)" (26 passed, 1 failed). No game file
+  changed; no save change; nothing pushed or deployed.

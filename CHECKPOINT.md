@@ -2,6 +2,20 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Night shift (2026-12-15 03:00-03:20, Hermes; PROGRESS "manning the wall timed as the median of three orders")
+
+- Gate before and after tonight's one change: **115 suites, 9,087 passed, 0 failed**
+  (`night-1215-0301b`) then **115 suites, 9,091 passed, 0 failed** (`night-1215-0311c`),
+  `SCRIPT_ERROR=0` on all 115, rc 0 (tree `1d95482` -> `a01a647`). The stale `user://`
+  `savegame.json` / `autosave.json` / `settings.cfg` were parked (moved to
+  `$TMPDIR/ck_userdata_parked_1215/`), not restored; `test_scene` is 38/0 with them gone.
+- Changed (test-only, `a01a647`): `test_army_group_route` "manning the wall takes N ms
+  (under 60)" is now the **median of three orders**, each order checked to give all 8
+  archers their own section (23 -> 27 checks). The fastest of three was tried and rejected:
+  a 4x slower search passed it at 58.9 ms; the median of that mutant is 70.6 ms and fails.
+  No game file changed; nothing pushed or deployed.
+- Next for a night shift: item 1 below (the carrier's load when its producer is demolished).
+
 ## 2026-12-15 00:50 — `night-1214` merged, pushed and deployed (Hermes, on Jamie's "Ship push merge deploy")
 
 - `main` = `f2b83df` (fast-forward of `night-1214`, formerly behind `e208639`), pushed.
@@ -373,15 +387,11 @@ one on meadow and ashfall, so they stay red; whether they should go to the leftm
 "later" buildings (House, Manor) never fit ("Outside influence", one cell 0.5 tiles out),
 on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run here).
 
-## Next, in order (updated 2026-12-14 by the night shift)
+## Next, in order (updated 2026-12-15 by the night shift)
 
 A night shift can take these without asking Jamie:
 
-1. `test_army_group_route`'s "manning the wall takes N ms (under 60)" is a **wall-clock check
-   near its limit**: alone it takes 50-60 ms on the cloud box (stage 6 and stage 7 trees
-   alike) and up to 76 ms inside a full gate. Make it robust (e.g. the best of three
-   orders), never looser. It passed 23/0 on both gates on 2026-12-14.
-2. Nobody asserts what happens to a carrier's load when its **producer** is demolished while
+1. Nobody asserts what happens to a carrier's load when its **producer** is demolished while
    it walks with the load (read, not run: `replan` rebuilds from `model.get_all_buildings()`,
    so a gone producer's carrier is dropped and its `_give_back` never runs - the load leaves
    the economy). The depot side is checked (`test_removal`, "removed mid-walk: gone"). Small
@@ -407,7 +417,8 @@ These need Jamie's word or his eyes:
    seen here). Question 5 (install Playwright, ~150 MB) is still his call for web frame time.
 
 Done and off the list (history in PROGRESS): the builder's pace (2026-12-13, `b3130f3`), the
-carrier's pace (2026-12-14, `2e892d5`), the `test_sfx` busy-voice flake (2026-12-12, `200eb07`,
+carrier's pace (2026-12-14, `2e892d5`), the wall-clock check in `test_army_group_route`
+(2026-12-15, `a01a647`, median of three orders), the `test_sfx` busy-voice flake (2026-12-12, `200eb07`,
 counted in the same frame as the fill), the full screen plan (stages 1-4, `e6b7b59`) and the
 map editor (stages 1-6, `87fab4d`).
 
