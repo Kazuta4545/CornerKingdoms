@@ -199,9 +199,6 @@ func _faction_interval() -> float:
 		- int(faction_state.get("stage", 0)) * float(tune.get("interval_step", 12.0)))
 
 
-const SIDE_NAMES := ["north", "east", "south", "west"]
-
-
 ## Land growth level of the home map (0 = the map as it is; 1 = the first
 ## expansion). Raids only pick a random side of the town once it has grown.
 func _growth_level() -> int:

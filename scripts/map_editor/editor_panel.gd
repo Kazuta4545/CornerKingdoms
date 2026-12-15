@@ -13,7 +13,6 @@ extends PanelContainer
 ## Ctrl+Z in a field is the field's own undo); Escape leaves a field. The panel
 ## swallows its own clicks and scroll, so nothing reaches the canvas under it.
 
-const WIDTH := 300
 const HEAD_COLOR := "f4efe2"      ## palette white
 const TEXT_COLOR := "b8b2bd"      ## palette grey1, for the small captions
 

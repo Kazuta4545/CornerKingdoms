@@ -358,14 +358,6 @@ func level_for_xp(v: float) -> int:
 	return out
 
 
-## XP still needed for the next level (0 at the top).
-func xp_to_next() -> float:
-	var arr: Array = cfg.get("levels", [])
-	if level >= arr.size():
-		return 0.0
-	return maxf(0.0, float(arr[level].get("xp", 0.0)) - xp)
-
-
 ## Put a unit's HP and bite on its level (data/wolf.json "levels"). `heal` adds
 ## the HP it gained on a level-up; a load keeps the saved HP.
 func _apply_level_stats(u: Dictionary, heal := true) -> void:

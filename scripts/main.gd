@@ -7,9 +7,10 @@ extends Node2D
 ##              click or drag on the minimap
 ##   building   1-9 or toolbar = pick a building, left click/drag = place
 ##   X          Demolish tool (left click/drag removes, half refund)
-##   soldiers   left click = select one, left drag = box select,
-##              right click = move / attack, Shift + right click = queue ground
-##              waypoint; Q = Shieldmen, E = Archers
+##   armies     left click a flag = select its army; pull a roof flag off a
+##              military building = train soldiers; right click = move / attack,
+##              Shift + right click = queue ground waypoint; Q = Shieldmen,
+##              E = Archers
 ##   Barracks   left click it (no tool) to show its train buttons
 ##   M          hide/show the minimap
 ##   pin button (toolbar, desktop only): window always on top on/off
@@ -34,18 +35,14 @@ const StockBarScript := preload("res://scripts/stock_bar.gd")
 const PauseMenuScript := preload("res://scripts/pause_menu.gd")
 const CameraScript := preload("res://scripts/camera_rig.gd")
 const ArmyScript := preload("res://scripts/army.gd")
-const CavesScript := preload("res://scripts/caves.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const HudFadeScript := preload("res://scripts/hud_fade.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
 const VfxScript := preload("res://scripts/vfx.gd")
 const SfxScript := preload("res://scripts/sfx.gd")
 const TouchScript := preload("res://scripts/touch_input.gd")
-const DungeonsScript := preload("res://scripts/dungeons.gd")
 const WindowDragScript := preload("res://scripts/window_drag.gd")
 const BuildingHpScript := preload("res://scripts/building_hp.gd")
-const RaidsScript := preload("res://scripts/raids.gd")
-const MapObjectsScript := preload("res://scripts/map_objects.gd")
 const ResearchScript := preload("res://scripts/research.gd")
 const ResearchPanelScript := preload("res://scripts/research_panel.gd")
 const DenPanelScript := preload("res://scripts/den_panel.gd")
@@ -61,7 +58,6 @@ const StartScreenScript := preload("res://scripts/start_screen.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
-const ICON_DIR := "res://assets/sprites/icons/"
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near

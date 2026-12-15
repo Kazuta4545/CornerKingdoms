@@ -12,7 +12,6 @@ extends Node2D
 ## then it is drawn exactly as on polish. A separate `time` clock; the flags are
 ## drawn again only when the cloth's frame changes.
 
-const TILE := 16
 const POLE_H := 11
 const CLOTH_W := 8
 const CLOTH_H := 6
