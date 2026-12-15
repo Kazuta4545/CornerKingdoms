@@ -112,19 +112,32 @@ func test_archers_onto_a_wall() -> void:
 		u.selected = true
 		mine.append(u)
 	check(mine.size() == 8, "8 archers selected (%d)" % mine.size())
-	var t := Time.get_ticks_usec()
-	a.order_at(a.center_of(Vector2i(23, 43)))
-	var ms := (Time.get_ticks_usec() - t) / 1000.0
-	print("G archers ordered onto the wall: %.2f ms" % ms)
-	check(ms < ORDER_MS, "manning the wall takes %.2f ms (under %d)" % [ms, int(ORDER_MS)])
-	var sections := {}
-	var climbing := 0
-	for u in mine:
-		if u.goal_elevated:
-			climbing += 1
-			sections[u.goal] = true
-	check(climbing == mine.size(), "all 8 were given a section (%d)" % climbing)
-	check(sections.size() == mine.size(), "each archer got its own section (%d of %d)" % [sections.size(), mine.size()])
+	# A wall-clock check on a shared PC: one order can catch a GC / OS hiccup
+	# (26-44 ms on a quiet box, 50-60 ms on the cloud one), and the first order
+	# of a run pays a warm-up the next ones do not. The order is given three
+	# times over and the MEDIAN counts: one outlier is ignored, while the
+	# fastest of three was seen to let a 4x slower search through at 58.9 ms
+	# (105 / 65 / 59). The bar stays 60 ms. Each order must give all 8 archers a
+	# section of their own, so a repeat cannot look fast by doing less work.
+	var times: Array[float] = []
+	for attempt in 3:
+		var t := Time.get_ticks_usec()
+		a.order_at(a.center_of(Vector2i(23, 43)))
+		var took := (Time.get_ticks_usec() - t) / 1000.0
+		times.append(took)
+		var climbing := 0
+		var sections := {}
+		for u in mine:
+			if u.goal_elevated:
+				climbing += 1
+				sections[u.goal] = true
+		print("G archers ordered onto the wall, order %d: %.2f ms" % [attempt + 1, took])
+		check(climbing == mine.size(), "order %d: all 8 were given a section (%d)" % [attempt + 1, climbing])
+		check(sections.size() == mine.size(), "order %d: each archer got its own section (%d of %d)" % [attempt + 1, sections.size(), mine.size()])
+	times.sort()
+	var ms: float = times[1]
+	print("G archers ordered onto the wall: %.2f / %.2f / %.2f ms, median %.2f ms" % [times[0], times[1], times[2], ms])
+	check(ms < ORDER_MS, "manning the wall takes %.2f ms (under %d; median of 3 orders)" % [ms, int(ORDER_MS)])
 	var up := 0
 	for _i in 900:
 		a.step(0.05)
