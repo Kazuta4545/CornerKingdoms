@@ -119,7 +119,7 @@ var cave_handler: Callable = Callable()
 var demolish := false               ## Demolish tool active
 var ui_blockers: Array[Control] = []  ## mouse over any of these hides the highlight
 ## Screen row where the map ends when something sits under it (the portrait phone deck);
-## a selection box stops there. INF = the whole window (desktop: unchanged).
+## orders stop there. INF = the whole window (desktop: unchanged).
 var map_bottom := INF
 ## Village mode: func() -> {building id: {cap, share}} of THIS city (main.yard_shares),
 ## the piles in the yard of every 4x4 Storehouse. Unset = no piles.

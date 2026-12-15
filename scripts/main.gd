@@ -799,7 +799,7 @@ func _on_zoom_changed(z: float) -> void:
 ## The portrait phone layout changed (phone_canvas.gd; `plan` is a PhoneLayout.plan
 ## result): the canvas is 256 x plan.height and the rows under the map are the deck.
 ## Off (a desktop, a tablet, a phone turned sideways): the old 256 x 256 canvas with
-## the 48 px toolbar strip. The camera, the clicks and the selection box follow.
+## the 48 px toolbar strip. The camera, the clicks and the map's bottom edge follow.
 func apply_phone_layout(plan: Dictionary) -> void:
 	phone_view = Vector2i(PhoneLayoutScript.BASE, int(plan.height))
 	map_margin = int(plan.deck) if plan.on else STRIP
@@ -824,7 +824,7 @@ func apply_phone_layout(plan: Dictionary) -> void:
 ## Full screen stage 1 (docs/FULLSCREEN_PLAN.md): the game's canvas is `canvas`
 ## game px - a landscape canvas from WindowMode.plan - and the map area follows:
 ## the window's content scale, the camera's view (the 48 px toolbar strip stays at
-## the bottom) and the selection box's limit. apply_canvas(Vector2i(256, 256)) is
+## the bottom) and the map's bottom edge (`map_bottom`). apply_canvas(Vector2i(256, 256)) is
 ## today's game, number for number. The portrait phone layout keeps its own rule
 ## (apply_phone_layout); nothing calls this yet (stage 4 adds the switch).
 func apply_canvas(canvas: Vector2i) -> void:

@@ -1,5 +1,5 @@
 extends "res://tests/test_base.gd"
-## Burrow baseline (Raid burrows, stage 0; RAID_0_BASELINE.md). Raids as they
+## Burrow baseline (Raid burrows, stage 0; docs/archive/RAID_0_BASELINE.md). Raids as they
 ## are TODAY, land size by land size. Nothing in the rules changes: this only
 ## measures, and the table is copied into PROGRESS.md.
 ##
