@@ -2,6 +2,25 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## 2026-12-15 00:50 — `night-1214` merged, pushed and deployed (Hermes, on Jamie's "Ship push merge deploy")
+
+- `main` = `f2b83df` (fast-forward of `night-1214`, formerly behind `e208639`), pushed.
+- Live web build: game `f2b83df`, pck **1,895,424 B**, sha `49236F39B6EC7456`, served bytes
+  matched after Vercel reported success. Carries: raiders pick the nearest player building
+  (walls excluded, Keep only when nearest/last) and leave neutral camps and enemy
+  settlements alone; Watchtower needs no research; first-ever start skips the start screen
+  into the meadow tutorial; wolf levels (save v21) + tree felled in one go; biome night
+  ambience.
+- Gate on the merged tree: **115 suites, 9,081 passed, 6 failed**. All six were
+  `test_scene` and **none a code bug**: stale `savegame.json` / `autosave.json` /
+  `settings.cfg` in the shared `user://` folder (`%APPDATA%\Godot\app_userdata\Corner
+  Kingdoms`) flipped the new first-start behaviour. Park those three files and `test_scene`
+  is **38/0**. **Rule: park them before a gate on this machine.**
+- Still unverified: `north_raid_sim` FAILs under the new targeting (buildings 10 -> 7;
+  open question for Jamie), `wolf_sim` default/job runs not rerun, and the after-gate
+  simulation batch wrote an empty `summary.txt`.
+- Claude (game-dev profile) hit its weekly limit at 00:41; resets **2026-12-17 15:00 UK**.
+
 ## Night shift (2026-12-14 03:00-03:35, Hermes; PROGRESS "Carriers' pace pinned")
 
 - Gate before and after tonight's one change, same tree: **102 suites, 8,261 passed, 0 failed**
