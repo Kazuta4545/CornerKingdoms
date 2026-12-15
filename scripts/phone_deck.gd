@@ -44,7 +44,6 @@ const GOLD := Color8(230, 191, 62)         # palette gold2
 const SHADOW := Color8(43, 36, 51)         # palette shadow
 const GREY := Color(0.5, 0.5, 0.55)
 const HINT_COLOR := Color("f6e49a")        ## the tutorial banner's text colour
-const COST_RED := Color("d9714a")          ## palette red3: a cost part the stock can't pay
 
 var main: Node
 var toolbar: PanelContainer
@@ -692,42 +691,7 @@ func _refresh_info(sel: int) -> void:
 	if info_label.text != text:
 		info_label.text = text
 		_dbg_text("info", text)
-	_sync_cost_marks(info_label, cost_line, cost_start, cost_parts)
-
-
-## Red child Labels over the unaffordable cost parts of the info line; colour
-## only, the info Label's text and size stay exactly as before. Skips the rebuild
-## while the line and the stock's answers are unchanged (called every frame).
-func _sync_cost_marks(label: Label, line: String, line_start: int, parts: Array) -> void:
-	var sig := "%s|%d" % [line, line_start]
-	for p in parts:
-		sig += "|%s:%s" % [str(p.id), "1" if bool(p.ok) else "0"]
-	if str(label.get_meta("cost_sig", "")) == sig:
-		return
-	label.set_meta("cost_sig", sig)
-	for c in label.get_children():
-		if c is Label and c.has_meta("cost_bad"):
-			label.remove_child(c)
-			c.queue_free()
-	if line_start < 0 or parts.is_empty():
-		return
-	var font: Font = label.get_theme_font("font")
-	var fs: int = label.get_theme_font_size("font_size")
-	var off := line_start
-	for p in parts:
-		var part_text := str(p.text)
-		if not bool(p.ok):
-			var mark := UiKit.label(part_text)
-			mark.name = "CostBad_" + str(p.id)
-			mark.set_meta("cost_bad", str(p.id))
-			mark.add_theme_color_override("font_color", COST_RED)
-			mark.add_theme_font_override("font", font)
-			mark.add_theme_font_size_override("font_size", fs)
-			label.add_child(mark)
-			mark.size = mark.get_minimum_size()
-			mark.position = Vector2(font.get_string_size(line.substr(0, off),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 0.0)
-		off += part_text.length() + 1
+	UiKit.sync_cost_marks(info_label, cost_line, cost_start, cost_parts)
 
 
 func _hint_text() -> String:

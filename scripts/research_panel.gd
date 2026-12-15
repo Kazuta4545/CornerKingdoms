@@ -16,7 +16,6 @@ signal start_pressed(id: String)
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
-const UI_DIR := "res://assets/sprites/ui/"
 ## 236 (was 212): the widest locked row, "Needs Better Farms + Lookouts", is 156 px in
 ## Pixelify Sans 10 and the text column is WIDTH - 80.
 const WIDTH := 236
@@ -28,7 +27,6 @@ const COL_BAR_FILL := Color("e6bf3e")
 const COL_DIM := Color("81838c")
 const COL_DONE := Color("7fa645")
 const COL_TITLE := Color("e6bf3e")
-const COST_RED := Color("d9714a")   ## palette red3: a cost part the stock can't pay
 
 var research: Node              ## research.gd
 var economy: Economy
@@ -227,42 +225,6 @@ func _process(delta: float) -> void:
 		refresh()
 
 
-## Red child Labels over the unaffordable cost parts of the row's cost Label;
-## colour only, the Label's text and layout stay as they were. Skips the rebuild
-## while the line and the stock's answers are unchanged (refresh runs every frame).
-func _sync_cost_marks(label: Label, line_start: int, parts: Array) -> void:
-	var line := str(label.text)
-	var sig := "%s|%d" % [line, line_start]
-	for p in parts:
-		sig += "|%s:%s" % [str(p.id), "1" if bool(p.ok) else "0"]
-	if str(label.get_meta("cost_sig", "")) == sig:
-		return
-	label.set_meta("cost_sig", sig)
-	for c in label.get_children():
-		if c is Label and c.has_meta("cost_bad"):
-			label.remove_child(c)
-			c.queue_free()
-	if line_start < 0 or parts.is_empty():
-		return
-	var font: Font = label.get_theme_font("font")
-	var fs: int = label.get_theme_font_size("font_size")
-	var off := line_start
-	for p in parts:
-		var part_text := str(p.text)
-		if not bool(p.ok):
-			var mark := UiKit.label(part_text)
-			mark.name = "CostBad_" + str(p.id)
-			mark.set_meta("cost_bad", str(p.id))
-			mark.add_theme_color_override("font_color", COST_RED)
-			mark.add_theme_font_override("font", font)
-			mark.add_theme_font_size_override("font_size", fs)
-			label.add_child(mark)
-			mark.size = mark.get_minimum_size()
-			mark.position = Vector2(font.get_string_size(line.substr(0, off),
-				HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x, 0.0)
-		off += part_text.length() + 1
-
-
 ## Row states, status line and info line from research.gd.
 func refresh() -> void:
 	if research == null:
@@ -280,7 +242,7 @@ func refresh() -> void:
 		var cost: Label = r.cost
 		var need_text := _needs_text(id) if locked else ""
 		cost.text = need_text if locked else "%s  %ds" % [economy.amounts_text(research.tech(id).cost), int(research.tech(id).get("seconds", 30))]
-		_sync_cost_marks(cost, -1 if locked else 0,
+		UiKit.sync_cost_marks(cost, str(cost.text), -1 if locked else 0,
 			[] if locked else economy.cost_parts(research.tech(id).get("cost", {})))
 		# Keep these assignments idempotent: hiding then showing Start on every
 		# frame cancels a mouse press before its release can emit `pressed`.
