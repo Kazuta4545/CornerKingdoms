@@ -9585,3 +9585,45 @@ Gate before any change (`1d95482`, `ck-qa/logs/night-1215-0301b`; the stale
   mutant fails: 98.87 / 65.38 / 70.64, median 70.64, "manning the wall takes
   70.64 ms (under 60; median of 3 orders)" (26 passed, 1 failed). No game file
   changed; no save change; nothing pushed or deployed.
+
+
+## Cleanup pass (2026-12-15, Hermes/DeepSeek, branch `deepseek/cleanup-1215`)
+
+Refactor / defragment / tidy pass on the latest tree (`main` @ `b171351`). No
+gameplay, data, save or balance change.
+
+- `18d9fea` refactor(ui): the red "unaffordable cost part" overlay (polish D4b
+  item 4) was copy-pasted in three files; it is one function now:
+  `ui_kit.sync_cost_marks(target, line, line_start, parts)` + `ui_kit.COST_RED`.
+  `toolbar._mark_cost`, `phone_deck._sync_cost_marks` and
+  `research_panel._sync_cost_marks` and their duplicate `COST_RED` consts are
+  gone; `research_panel.UI_DIR` (unused) removed. Same child names
+  (`CostBad_<id>`), meta (`cost_bad`), colour and positions.
+- `e6e4c2e` refactor: dead code swept — `dungeon_view.gd` box-select remnants
+  (`_finish_box`, `_boxing`, `_box_start`, `_box_start_screen`, `_box_slop`,
+  `CLICK_SLOP`, `CLICK_SLOP_TOUCH`, `_above_map_bottom`), `main.gd` unused
+  preloads (`CavesScript`, `DungeonsScript`, `RaidsScript`,
+  `MapObjectsScript`) and `ICON_DIR`, `wolf.xp_to_next`, `raids.SIDE_NAMES`,
+  `flags_view.TILE`, `editor_panel.WIDTH`. Stale comments fixed (main.gd
+  controls line, box-select wording in main/grid_view).
+- `fc4355c` docs: 13 old root notes moved to `docs/archive/` (+ a README
+  index): `HERMES_BRIEF`, `ORCHESTRATE_LOCAL`, `PACING_0_MEASURE`,
+  `PROGRESS_issues`, `RAID_*` (7), `TWO_BARRACKS_BRIEF`, `NIGHT_PROGRESS`.
+  `tests/burrow_sim.gd` header path updated. `NIGHT_DONE` kept (the night loop
+  script checks for it), `WOLF_CREATURE_PLAN.md` kept (cited by code).
+- **Gate** on `fc4355c` (`ck-qa/logs/cleanup-1215-gate`): **115 suites, 9,091
+  passed, 0 failed**, SCRIPT_ERROR 0 on all 115, rc 0 — the same totals as the
+  baseline (`b171351`, `night-1215-0311c`). Targeted suites before the gate:
+  qol 76, research 56, phone_deck 342, phone_deck_states 309, ui_info 50,
+  ui_anim 50, dungeon 155, tech_tree 129, scene 38, phone_text 121,
+  phone_map_area 32, people_panel 66, shop 65, menu 76, yards 74, armies 73,
+  army_flags 51, map_editor_ui 637, wolf_unit 339, raids 45, big_map 123,
+  review 46. Stale `user://` saves were parked again before the gate
+  (`$TMPDIR/ck_userdata_parked_1215c`, `test_scene` 38/0).
+- Left for Jamie: `data/wolf.json` `think_seconds` is never read (the wolf
+  thinks every tick; the info text names it); `PROGRESS.md` is 1.0 MB
+  (splitting older sections into `docs/archive/` is his call); small duplicates
+  left alone (`goal_need` in quests.gd/shop.gd, `food_id` in
+  auto_jobs.gd/jobs.gd, the two `small_button` factories).
+- Not verified: anything on the web build or a real window (no visual change
+  intended; suites only). Nothing pushed, merged or deployed; branch local.
