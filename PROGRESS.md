@@ -9627,3 +9627,36 @@ gameplay, data, save or balance change.
   auto_jobs.gd/jobs.gd, the two `small_button` factories).
 - Not verified: anything on the web build or a real window (no visual change
   intended; suites only). Nothing pushed, merged or deployed; branch local.
+
+
+## Cleanup pass pushed, web deployed, Windows build updated (2026-12-15, Hermes/DeepSeek)
+
+Jamie: "push to main and deploy to vercel", then "update the build on my pc to
+the newest ver for me to play it".
+
+- `deepseek/cleanup-1215` fast-forwarded into `main` -> `469f184`, pushed
+  (`origin/main` = `469f184`).
+- Web export from `469f184`: pck **1,892,624 B** sha256
+  `a5b59cb061e6a3c18ebe2974a3ce22867c32093f83112f65e0b45e7c134a31ad` (was
+  1,895,424 / `49236f39…`). Site clone `corner-kingdoms-site` commit
+  `48c509d` ("web: cleanup pass ... game 469f184; pck 1892624"), pushed;
+  Vercel status success; live `/game/index.pck` 200, 1,892,624 B, sha256
+  matches the local export byte for byte; `/game/index.html` `fileSizes`
+  1892624. `/play` loaded in a real browser: the game boots into the meadow
+  tutorial ("Place your Keep on open grass", toolbar, quest 1/1).
+  Rollback: site `main` back to `ff121d5` (pck 1,895,424, game `f2b83df`).
+- Windows build re-exported from `469f184` with the standard 4.7.2 template
+  (`--export-release "Windows Desktop" build/CornerKingdoms.exe`): exe
+  **111,161,120 B** sha256
+  `5deed59d0a73d4f1ab12ca9b5ea9cb9c2e4a3948d5da3f79cfec67c992f4affe`; headless
+  smoke on a fresh APPDATA (temp copy): rc 0, `catalog: loaded 18`, `map: Green
+  Meadow`, `dungeons: loaded 3`, no SCRIPT ERROR (only the known teardown
+  lines). `build/CornerKingdoms_win64.zip` rebuilt (exe + PLAY.txt, Python
+  zipfile level 9): **39,224,169 B** sha256
+  `39d26bf90290839fc250c7203514433fa30e32513e10601816a562fa19f0a6fb`; the
+  exe inside the zip hashes identical. `build/PLAY.txt`: the stale Watchtower
+  line fixed ("Stone Wall and Gate unlock in the Research tech tree ...; the
+  Watchtower needs no research.").
+- Pushed with the zip to `main`; CHECKPOINT's shipped table updated (web and
+  Windows rows). Not re-run: the full gate (no code change since the green
+  gate on `fc4355c`; only build outputs + docs + PLAY.txt changed).

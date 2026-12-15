@@ -296,11 +296,11 @@ that had to change was D1's `VERSION == 15` check, now `== 16`, because C2 owns 
 
 | thing | value |
 |---|---|
-| web game commit | site `e05efe3`, game `1fa9050` |
-| web pck | **1,458,880 B** sha256 `06a4387a9bf1e5cf9405029b97f6960f2ed44a8c376ed3b359a755c2a272ea5d` (served hash verified) |
-| Vercel | success; `/play` boots with 0 console errors, canvas + start screen |
-| Windows exe | **110,727,376 B** sha256 `d2a21ca16ebb3468ab8e7352373834807ca473b3a4d77d2e9c543cf635938da7`, headless smoke rc 0 |
-| Windows zip | **38,860,450 B** sha256 `ca60e9856d00d620c30fd5ef47c12a8a5db2207192f4d9176643d6f87e72eefb` (GitHub raw served hash verified) |
+| web game commit | site `48c509d`, game `469f184` |
+| web pck | **1,892,624 B** sha256 `a5b59cb061e6a3c18ebe2974a3ce22867c32093f83112f65e0b45e7c134a31ad` (served hash verified) |
+| Vercel | success; `/play` boots (real browser, starts into the meadow tutorial) |
+| Windows exe | **111,161,120 B** sha256 `5deed59d0a73d4f1ab12ca9b5ea9cb9c2e4a3948d5da3f79cfec67c992f4affe`, headless smoke rc 0 |
+| Windows zip | **39,224,169 B** sha256 `39d26bf90290839fc250c7203514433fa30e32513e10601816a562fa19f0a6fb` (GitHub raw served hash verified) |
 
 ## What is new in the last day (newest first)
 
