@@ -9657,6 +9657,8 @@ the newest ver for me to play it".
   exe inside the zip hashes identical. `build/PLAY.txt`: the stale Watchtower
   line fixed ("Stone Wall and Gate unlock in the Research tech tree ...; the
   Watchtower needs no research.").
-- Pushed with the zip to `main`; CHECKPOINT's shipped table updated (web and
-  Windows rows). Not re-run: the full gate (no code change since the green
-  gate on `fc4355c`; only build outputs + docs + PLAY.txt changed).
+- Pushed with the zip to `main` (`cf6480f`) and the GitHub raw link now serves
+  the new zip: 200, 39,224,169 B, sha256 `39d26bf9…a6fb` (verified).
+  CHECKPOINT's shipped table updated (web and Windows rows). Not re-run: the
+  full gate (no code change since the green gate on `fc4355c`; only build
+  outputs + docs + PLAY.txt changed).
