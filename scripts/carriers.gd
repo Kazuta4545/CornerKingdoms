@@ -19,7 +19,9 @@ extends Node2D
 ## until the buffer holds a load, takes it, walks to the depot with the item
 ## over its head, the stock gains the load on arrival (a full stock: it waits at
 ## the depot and tries again), drops it inside, walks back empty. Nothing is
-## drawn while inside.
+## drawn while inside. A producer demolished while its carrier walks with a
+## load: the carrier keeps the goods in its hands, delivers them and then goes
+## (nothing to go home to); an idle carrier goes with the building.
 ##
 ## The logic is stepped by town.tick (tick below), not by _process, so sims and
 ## tests that never run frames see the same income; _process only redraws.
@@ -148,6 +150,7 @@ func _new_carrier(src: int, route: Dictionary, item: String, n: int) -> Dictiona
 		"wait": 0.0, "idle": true,    # inside the producer, waiting for a full load
 		"halt": false,                # standing at the depot, the stock is full
 		"load": 0.0, "walked": 0.0, "variant": n % 3,
+		"orphan": false,              # true: its producer is gone, it finishes this delivery then goes
 	}
 
 
@@ -192,6 +195,9 @@ func replan() -> void:
 			continue
 		_give_back(prev)
 		carriers.append(_new_carrier(id, route, item, carriers.size()))
+	for id in old:
+		if not all.has(id):
+			_keep_orphan(old[id], depot_ids)
 	set_process(animate and not carriers.is_empty())
 	queue_redraw()
 
@@ -205,6 +211,22 @@ func _trip_ok(c: Dictionary, depot_ids: Array[int]) -> bool:
 		if not walkers.is_walkable(path[i]):
 			return false
 	return true
+
+
+## The producer is gone (demolished while its carrier walked): a carrier that
+## holds a load on its way to a depot still delivers it (the goods are in its
+## hands, not in the building's buffer) and then goes. An idle carrier, one
+## walking back empty, or one whose route broke up goes with the building (its
+## load, if any, is lost like the buffer).
+func _keep_orphan(c: Dictionary, depot_ids: Array[int]) -> void:
+	if c.is_empty() or c.get("done", false):
+		return
+	if c.get("idle", false) or c.get("back", false) or float(c.get("load", 0.0)) <= EPS:
+		return
+	if not _trip_ok(c, depot_ids):
+		return
+	c["orphan"] = true
+	carriers.append(c)
 
 
 func _give_back(c: Dictionary) -> void:
@@ -229,6 +251,16 @@ func _process(_delta: float) -> void:
 func tick(delta: float) -> void:
 	for c in carriers:
 		step(c, delta)
+	var i := carriers.size() - 1
+	var gone := false
+	while i >= 0:
+		if carriers[i].get("done", false):
+			carriers.remove_at(i)
+			gone = true
+		i -= 1
+	if gone:
+		set_process(animate and not carriers.is_empty())
+		queue_redraw()
 
 
 ## Takes a load out of the producer's buffer. Without an economy (looks only) a
@@ -258,6 +290,10 @@ func _deliver(c: Dictionary) -> bool:
 
 ## Inside the depot: drop the item, then walk back the way it came.
 func _turn_around(c: Dictionary) -> void:
+	if c.get("orphan", false):
+		c.load = 0.0
+		c["done"] = true
+		return
 	var path: Array[Vector2i] = c.path
 	c.wait = DROP_SECONDS
 	c.back = true
@@ -329,9 +365,12 @@ func has_item(c: Dictionary) -> bool:
 func save_state() -> Dictionary:
 	var list := []
 	for c in carriers:
+		if c.get("done", false):
+			continue
 		list.append({"src": c.src, "depot": c.depot, "path": c.path.duplicate(), "idx": c.idx, "pos": c.pos,
 			"back": c.back, "wait": c.wait, "idle": c.idle, "halt": c.halt, "load": c.load,
-			"walked": c.walked, "variant": c.variant})
+			"walked": c.walked, "variant": c.variant,
+			"orphan": bool(c.get("orphan", false)), "item": c.item, "res": c.res})
 	var buf := {}
 	if economy != null:
 		for id in economy.buffers:
@@ -357,10 +396,14 @@ func load_state(d: Dictionary) -> void:
 		for k in carriers:
 			if k.src == int(s.src):
 				c = k
+		var restored := false
 		if c.is_empty():
-			if economy != null:
-				economy.give_back(int(s.src), float(s.get("load", 0.0)))
-			continue
+			c = _restore_orphan(s)
+			if c.is_empty():
+				if economy != null:
+					economy.give_back(int(s.src), float(s.get("load", 0.0)))
+				continue
+			restored = true
 		var path: Array[Vector2i] = []
 		for p in s.path:
 			path.append(Vector2i(p))
@@ -368,7 +411,7 @@ func load_state(d: Dictionary) -> void:
 		for cell in path:
 			ok = ok and walkers.is_walkable(cell)
 		if not ok:
-			if economy != null:
+			if economy != null and not restored:
 				economy.give_back(c.src, float(s.get("load", 0.0)))
 			continue
 		c.depot = int(s.depot)
@@ -382,7 +425,27 @@ func load_state(d: Dictionary) -> void:
 		c.load = float(s.load)
 		c.walked = float(s.walked)
 		c.variant = int(s.variant)
+		if restored:
+			carriers.append(c)
 	queue_redraw()
+
+
+## A saved carrier whose producer no longer stands: restore it only when the
+## save says it is an orphan still holding a load (`orphan`, `item`, `res`).
+func _restore_orphan(s: Dictionary) -> Dictionary:
+	if not bool(s.get("orphan", false)):
+		return {}
+	if float(s.get("load", 0.0)) <= EPS or bool(s.get("idle", true)) or bool(s.get("back", false)):
+		return {}
+	var item := str(s.get("item", ""))
+	var res := str(s.get("res", ""))
+	if item == "" or res == "":
+		return {}
+	var empty: Array[Vector2i] = []
+	return {"src": int(s.src), "depot": int(s.depot), "item": item, "res": res,
+		"path": empty, "idx": int(s.idx), "pos": Vector2.ZERO, "back": false,
+		"wait": float(s.wait), "idle": false, "halt": bool(s.halt), "load": float(s.load),
+		"walked": float(s.walked), "variant": int(s.variant), "orphan": true}
 
 
 func _draw() -> void:

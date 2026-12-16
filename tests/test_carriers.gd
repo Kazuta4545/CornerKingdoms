@@ -97,6 +97,7 @@ func _initialize() -> void:
 	test_other_doors()
 	test_no_cap()
 	test_removal()
+	test_producer_removed_mid_walk()
 	test_replan_keeps_load()
 	test_needs_a_worker()
 	test_trip()
@@ -333,6 +334,73 @@ func test_removal() -> void:
 	check(farm >= 0 and d1 >= 0, "(fixture)")
 	r.carriers.free()
 	r.walkers.free()
+
+
+## A producer demolished while its carrier walks with a load in hand: the goods
+## are the carrier's, not the building's, so it still delivers them and then
+## goes (nothing to go home to). An idle carrier goes with the building; a save
+## taken while the orphan walks brings it back with its load; an orphan whose
+## depot goes too is dropped.
+func test_producer_removed_mid_walk() -> void:
+	print("a producer removed mid-walk: the carrier finishes the delivery, then goes")
+	var r := farm_rig(Vector2i(8, 20))
+	var farm := r.model.building_at(Vector2i(26, 20))
+	var c: Dictionary = r.carriers.carriers[0]
+	var guard := 0
+	while guard < 2000 and not (c.idx > 6 and r.carriers.has_item(c)):
+		sim(r, 0.1)
+		guard += 1
+	check(c.idx > 6 and c.load > 0.0, "fixture: carrying, %d tiles along (load %.1f)" % [c.idx, c.load])
+	var load: float = c.load
+	var before := food(r)
+	r.model.remove_at(Vector2i(26, 20))
+	check(r.model.building_at(Vector2i(26, 20)) == GridModelScript.NO_BUILDING, "(fixture) the Farm is gone")
+	check(r.carriers.carriers.size() == 1 and bool(r.carriers.carriers[0].get("orphan", false)),
+		"the carrier with a load in hand keeps walking (%d)" % r.carriers.carriers.size())
+	var st: Dictionary = roundtrip(r.carriers.save_state())
+	check(SaveGame._carry_ok(st), "a save taken while the orphan walks passes the save check")
+	guard = 0
+	while guard < 600 and not r.carriers.carriers.is_empty():
+		sim(r, 0.1)
+		guard += 1
+	check(r.carriers.carriers.is_empty(), "once delivered it is gone (no producer to go home to)")
+	check(near(food(r) - before, load, 0.001), "the stock gained the whole load (+%.2f of %.2f)" % [food(r) - before, load])
+	# an idle carrier (nothing in hand) simply goes with the building
+	var q := farm_rig(Vector2i(8, 20))
+	check(q.carriers.carriers.size() == 1 and bool(q.carriers.carriers[0].idle), "fixture: a fresh carrier waits inside")
+	q.model.remove_at(Vector2i(26, 20))
+	check(q.carriers.carriers.is_empty(), "an idle carrier goes with its producer")
+	free_rig(q)
+	# removing the depot too: the orphan has nowhere to go and is dropped
+	var p := farm_rig(Vector2i(8, 20))
+	var pc: Dictionary = p.carriers.carriers[0]
+	guard = 0
+	while guard < 2000 and not (pc.idx > 6 and p.carriers.has_item(pc)):
+		sim(p, 0.1)
+		guard += 1
+	check(p.carriers.has_item(pc) and pc.load > 0.0, "fixture: carrying")
+	p.model.remove_at(Vector2i(26, 20))
+	check(p.carriers.carriers.size() == 1, "fixture: the orphan walks on")
+	p.model.remove_at(Vector2i(8, 20))
+	check(p.carriers.carriers.is_empty(), "depot gone too: the orphan is dropped")
+	free_rig(p)
+	# saved while orphaned: a fresh rig with only the Storehouse restores it
+	var b := rig()
+	put(b, "storehouse", Vector2i(8, 20))
+	check(b.carriers.carriers.is_empty(), "(fixture) no producer, no carrier before loading")
+	b.carriers.load_state(st)
+	var bc: Dictionary = b.carriers.carriers[0] if b.carriers.carriers.size() == 1 else {}
+	check(not bc.is_empty() and bool(bc.get("orphan", false)) and near(bc.load, load, 0.001) and bc.item == "sack" and bc.res == "food",
+		"loaded: the orphan is back on its way with its load (%.1f)" % float(bc.get("load", 0.0)))
+	var b_before := food(b)
+	guard = 0
+	while guard < 600 and not b.carriers.carriers.is_empty():
+		sim(b, 0.1)
+		guard += 1
+	check(b.carriers.carriers.is_empty() and near(food(b) - b_before, load, 0.001),
+		"the loaded orphan delivers the whole load too (+%.2f of %.2f)" % [food(b) - b_before, load])
+	free_rig(r)
+	free_rig(b)
 
 
 func test_needs_a_worker() -> void:
