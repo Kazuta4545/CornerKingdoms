@@ -9662,3 +9662,44 @@ the newest ver for me to play it".
   CHECKPOINT's shipped table updated (web and Windows rows). Not re-run: the
   full gate (no code change since the green gate on `fc4355c`; only build
   outputs + docs + PLAY.txt changed).
+
+
+## Night shift 2026-12-16 08:33 (Hermes): a carrier whose producer is demolished mid-walk finishes the delivery
+
+Gate before any change (main `0f3df27`, `ck-qa/logs/night-1216-0833`): **115 suites,
+9,083 passed, 8 failed**, no `SCRIPT ERROR`, rc 1. Every failure was `test_ui_anim`
+(42/8): the real `user://settings.cfg` held `[game] speed=3` (a play session's settings,
+with 8 tutorial hints done), so `Engine.time_scale = 3` and the suite's manual
+`_process(0.05)` checks advanced a third too slow (alpha 0.17 instead of 0.5; the +1 stock
+step popped). With the settings file moved aside `test_ui_anim` is **50/0**; no code was
+changed for it. The suites all write `speed=1` when they touch that file; `test_ui_anim`
+grepped alone wrote `user://settings.cfg` with `speed=1` only. (Also: an
+`autosave.json` written 08:38:36 was removed with the stale test files during cleanup;
+`settings.cfg` was restored from the copy taken before parking.)
+
+- `a5995fb` fix(carriers): a producer demolished while its carrier walks with a load in
+  hand: the carrier keeps the goods (they are in its hands, not the building's buffer),
+  delivers them to the depot, and then goes - no producer to go home to. An idle carrier,
+  one walking back empty, or one whose route broke up goes with the building; its load (if
+  any) is lost like the buffer, as before. `carriers.gd`: `orphan` flag on a carrier dict;
+  `replan()` keeps old carriers whose producer id is gone via `_keep_orphan()` when they
+  hold a load and `_trip_ok`; `_turn_around()` marks an orphan `done` instead of walking
+  back; `tick()` drops `done` carriers; `save_state()` writes `orphan`/`item`/`res` and
+  `load_state()` restores an orphan (`_restore_orphan`) when its depot and path still
+  stand. Save version stays 21 (new optional keys; old saves load as before).
+- Tests: `tests/test_carriers.gd` new `test_producer_removed_mid_walk()` (14 checks;
+  151 -> 165): the carrier keeps walking and delivers the whole load then is gone; an
+  idle carrier goes with the building; an orphan whose depot is removed too is dropped;
+  a save taken while the orphan walks passes `SaveGame._carry_ok` and restores in a fresh
+  rig (item/res intact) and delivers. Test-first: on the old code it failed 5 checks
+  ("the carrier with a load in hand keeps walking (0)", "the stock gained the whole load
+  (+0.00 of 5.00)", "fixture: the orphan walks on", "loaded: the orphan is back on its
+  way with its load (0.0)", "the loaded orphan delivers the whole load too (+0.00 of
+  5.00)"). No existing check changed, weakened or removed.
+- Gate after (`a5995fb`, `ck-qa/logs/night-1216-0848b`): **115 suites, 9,105 passed,
+  0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0 (the +14 checks are the new test).
+  9,091 -> 9,105.
+- Not verified: a real window or the web build (logic only; no visual change intended -
+  an orphan is drawn as a normal carrier); an orphan saved/loaded through `main.collect_state`
+  in the real scene (covered at the rig + `SaveGame._carry_ok` level). Not pushed, not
+  deployed.
