@@ -2,6 +2,29 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Night shift (2026-12-17 09:35, Hermes; PROGRESS "suites never read or write the player's real user://settings.cfg")
+
+- Gate before any change (`cea4897`, `night-1217-0936`, Jamie's real `settings.cfg` parked):
+  **115 suites, 9,105 passed, 0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0. That gate's own
+  run left a fresh `user://settings.cfg` (speed=1, hints keep/farm) in the user data folder:
+  the no-path suites wrote the player's file (`test_carriers` was the writer seen).
+- Changed (`1c8f2c7`, test-only): `test_base.new_main()` moves a suite that has not set
+  `SettingsStore.default_path` to a clean `user://test_settings.cfg` (deleted once per
+  suite); `test_ui_anim` (`user://test_ui_anim.cfg`) and `test_hud_fade`
+  (`user://test_hud_fade.cfg`) use their own files. New checks (test-first: 42/10, 24/1,
+  165/1 on the old code): the main/suite settings path is not `user://settings.cfg` and,
+  in `test_ui_anim`, game speed is x1 whatever the player's file says. No existing check
+  changed; counts 9,105 -> 9,109 (ui_anim 50->52, hud_fade 24->25, carriers 165->166).
+- Gate after (`1c8f2c7`, `ck-qa/logs/night-1217-0948b`) run with Jamie's real speed=3
+  `settings.cfg` LEFT IN PLACE on purpose: **115 suites, 9,109 passed, 0 failed**,
+  `SCRIPT_ERROR=0` on all 115, rc 0; the file's sha256/mtime unchanged. Not pushed, not
+  deployed. Still reading (not writing) the real file: `test_scene` and
+  `test_live_production` instantiate `main.tscn` directly; neither changed it.
+- Next for a night shift: rerun the sims after the 2026-12-15 raider targeting change and
+  report the numbers without retuning (`north_raid_sim` FAILs buildings 10 -> 7, `wolf_sim`
+  not rerun); then only Jamie's calls (pacing/balance, settlements stage 6, camp supply,
+  wolf look, per-map camp pinning) remain.
+
 ## Night shift (2026-12-16 08:33, Hermes; PROGRESS "a carrier whose producer is demolished mid-walk finishes the delivery")
 
 - Gate before any change (`0f3df27`, `night-1216-0833`): **115 suites, 9,083 passed, 8 failed**,

@@ -9703,3 +9703,36 @@ grepped alone wrote `user://settings.cfg` with `speed=1` only. (Also: an
   an orphan is drawn as a normal carrier); an orphan saved/loaded through `main.collect_state`
   in the real scene (covered at the rig + `SaveGame._carry_ok` level). Not pushed, not
   deployed.
+
+
+## Night shift 2026-12-17 09:35 (Hermes): suites never read or write the player's real user://settings.cfg
+
+Gate before any change (main `cea4897`, `ck-qa/logs/night-1217-0936`; Jamie's real
+`settings.cfg` parked first): **115 suites, 9,105 passed, 0 failed**, `SCRIPT_ERROR=0`
+on all 115, rc 0.
+
+- The real bug behind the 2026-12-16 red gate: the suites without a
+  `SettingsStore.default_path` read (and wrote) the player's `user://settings.cfg`.
+  Wrote one down: the 09:36 gate itself left a fresh `settings.cfg` (speed=1,
+  tutorial hints keep/farm) in `%APPDATA%/Godot/app_userdata/Corner Kingdoms` -
+  `test_carriers` (and other `new_main` suites) wrote it through the scene's
+  `settings.save()`. With Jamie's real file (speed=3) in place, `test_ui_anim` was
+  **42/8** (its manual `_process(0.05)` checks ran a third too slow:
+  "half way in at 0.05 s (0.17)", "full alpha within 0.2 s (0.42)", ...).
+- `1c8f2c7` test: `test_base.new_main()` now moves a suite that has not chosen its
+  own settings path to a clean `user://test_settings.cfg` (deleted once per suite
+  run), so no suite reads the player's game speed / zoom / tutorial hints and no
+  scene save lands in their file. `tests/test_ui_anim.gd` and
+  `tests/test_hud_fade.gd` use their own files (`user://test_ui_anim.cfg`,
+  `user://test_hud_fade.cfg`, removed first). New checks (test-first): `test_ui_anim`
+  "the suite runs on its own settings file, not the player's" and "game speed is x1
+  whatever the player's settings.cfg says" (both failed on the old code: 42/10);
+  `test_hud_fade` the same path check (24/1 on the old code); `test_carriers`
+  `test_scene()` "the real scene runs on a test settings file, not the player's"
+  (165/1 on the old code). No existing check changed, weakened or removed.
+- Gate after (`1c8f2c7`, `ck-qa/logs/night-1217-0948b`) run **with Jamie's real
+  `settings.cfg` (speed=3, 8 tutorial hints) left in place on purpose**: **115
+  suites, 9,109 passed, 0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0; the file's
+  sha256 and mtime were identical before and after. `test_ui_anim` 52/0 (was 50/0
+  plus 2 new checks), `test_hud_fade` 25/0 (24+1), `test_carriers` 166/0 (165+1).
+- Not verified: real window / web build (test-only change). Not pushed, not deployed.
