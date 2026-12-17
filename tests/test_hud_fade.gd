@@ -11,8 +11,14 @@ var fade: Node
 
 
 func _initialize() -> void:
+	# Own settings file with a clean start: never read or overwrite the player's
+	# user://settings.cfg (their tutorial hints, zoom and game speed live there).
+	SettingsStore.default_path = "user://test_hud_fade.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
 	Village.forced = 1
 	main = await new_main()
+	check(main.settings.path != "user://settings.cfg",
+		"the suite runs on its own settings file, not the player's (%s)" % main.settings.path)
 	fade = main.hud_fade
 	fade.set_process(false)   # tick by hand, so the checks are exact
 	fade.test_mouse = Vector2(150, 100)   # off every panel

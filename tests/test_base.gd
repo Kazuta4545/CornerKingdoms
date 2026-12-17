@@ -90,7 +90,20 @@ func clear_cave(main: Node, id: String) -> Dictionary:
 	return c
 
 
+## True once new_main has moved an unset suite off the player's settings file.
+var _settings_isolated := false
+
+
+## The real main scene in a fresh settings world: a suite that has not pointed
+## SettingsStore at its own test file gets a clean user://test_settings.cfg.
+## Without it the suite reads (and the scene writes) the player's real
+## user://settings.cfg: their game speed x2/x3 sets Engine.time_scale, a zoom or
+## tutorial hint save lands in their file.
 func new_main() -> Node:
+	if not _settings_isolated and SettingsStore.default_path == "user://settings.cfg":
+		SettingsStore.default_path = "user://test_settings.cfg"
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
+		_settings_isolated = true
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await frames(2)

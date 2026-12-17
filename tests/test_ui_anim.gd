@@ -15,10 +15,18 @@ var main: Node
 
 
 func _initialize() -> void:
+	# Own settings file with a clean start: the player's user://settings.cfg (game
+	# speed x2/x3 is Engine.time_scale) must never change this suite's timings.
+	SettingsStore.default_path = "user://test_ui_anim.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
 	Look.reset()
 	_test_press()
 	Village.forced = 1
 	main = await new_main()
+	check(main.settings.path != "user://settings.cfg",
+		"the suite runs on its own settings file, not the player's (%s)" % main.settings.path)
+	check(is_equal_approx(Engine.time_scale, 1.0),
+		"game speed is x1 whatever the player's settings.cfg says (%.2f)" % Engine.time_scale)
 	main.set_process(false)          # tick everything by hand: exact checks
 	await frames(6)                  # let the panels lay out (rects are real)
 	_test_wiring()

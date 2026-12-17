@@ -742,6 +742,8 @@ func test_scene() -> void:
 	print("in the real scene")
 	var main: Node = await new_main()
 	main.set_process(false)
+	check(main.settings.path != "user://settings.cfg",
+		"the real scene runs on a test settings file, not the player's (%s)" % main.settings.path)
 	var v = main.view
 	check(v.carriers != null, "village mode: the view has a carriers node")
 	check(v.carriers.economy == main.economy, "wired to the economy")
