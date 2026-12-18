@@ -41,6 +41,16 @@ extends Node
 ## meadow, frost motes on tundra; Jamie, 2026-12-14), and fades the ground
 ## shadows with the sun (tex_cache.gd shadow_k: 1 by day, 0.5 at dusk and dawn,
 ## 0 at night; the cached world is redrawn once per step).
+##
+## Dusk B-lights (K15): the Lights level hands the night's pools to real 2D
+## lights (night_lights.gd, Full / Simple) or leaves them with this screen
+## pass (Off, the look above). While real lights are on the shader's own pools
+## go off, the night phase is looked up in the lighter night_lit table (a cold
+## palette map) and the world canvas is darkened by night_lights' CanvasModulate
+## instead; the lights.gd glows stay for the sources that are not real lights
+## (windows, distant sources, ice / curse forms). The Auto fallback ticks here
+## each frame with real seconds (_auto_tick): a step saves the cap and shows one
+## message line.
 
 const DATA_PATH := "res://data/day_night.json"
 const SHADER := preload("res://assets/shaders/day_night.gdshader")

@@ -91,7 +91,7 @@ func _run() -> void:
 			"real": nl.shown_real if nl != null else -1})
 	_report({"info": info, "rows": rows})
 	if not OS.has_feature("web"):
-		quit()
+		get_tree().quit()
 
 
 func _process(_delta: float) -> void:
