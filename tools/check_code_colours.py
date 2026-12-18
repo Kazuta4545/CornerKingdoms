@@ -32,11 +32,7 @@ SCRIPTS = ROOT / "scripts"
 
 # Files owned by another Dusk job running at the same time: (glob, job).
 OWNED_ELSEWHERE = [
-    ("scripts/lights.gd", "B-lights"),
-    ("scripts/look.gd", "B-lights"),
-    ("scripts/day_night.gd", "B-lights"),
-    ("scripts/dungeon_light.gd", "B-lights"),
-    ("scripts/ruins*.gd", "C-ruins"),
+    # (empty: B-lights and C-ruins merged and were mapped by the orchestrator, 2026-12-18)
 ]
 
 # Opaque pure white / black used only as a modulate or alpha mask.
@@ -48,6 +44,9 @@ ALLOW = [
     ("scripts/toolbar.gd", "Color.WHITE", "modulate: an un-dimmed toolbar button"),
     ("scripts/transition.gd", "Color.WHITE", "transition cover base: the shader paints the ink colour over it (mask)"),
     ("scripts/terrain_view.gd", "Color.WHITE", "white block in the tile atlas, tinted when drawn (alpha mask)"),
+    ("scripts/night_lights.gd", "Color.WHITE", "neutral CanvasModulate / world modulate: no darkening by day (multiplier)"),
+    ("scripts/day_night.gd", "Color.WHITE", "base of the screen-pass rect: its shader writes every pixel (mask)"),
+    ("scripts/dungeon_light.gd", "Color.WHITE", "dungeon light mask drawn white, tinted by the light (alpha mask)"),
 ]
 
 # Godot's named Color constants (only those the scripts may use).

@@ -41,8 +41,9 @@ func _test_tool() -> void:
 	check(rc == 0, "tools/check_code_colours.py exits 0 (%d)" % rc)
 	check(text.contains("code colour check: PASS"), "check_code_colours prints PASS")
 	check(text.contains("  ok   scripts/"), "it lists palette literals with file:line")
-	check(text.contains("owned elsewhere") and text.contains("B-lights") and text.contains("C-ruins"),
-		"it lists the files owned by B-lights / C-ruins separately")
+	# B-lights and C-ruins have merged and their colours are mapped (2026-12-18),
+	# so nothing may be left on the "owned elsewhere" list any more.
+	check(text.contains("owned elsewhere: 0"), "no colour is left owned by another job (owned elsewhere: 0)")
 	check(text.contains("owned elsewhere: "), "owned-elsewhere literals are counted")
 
 
