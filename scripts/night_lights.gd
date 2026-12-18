@@ -312,12 +312,21 @@ func _scan_items() -> void:
 		return
 	var world_canvas: RID = vp.find_world_2d().canvas
 	var rim_nodes := _rim_nodes()
+	# The ambience's own canvases (the tree chunks and the terrain chunks) keep
+	# their materials to themselves (ambience.gd sets / clears them; Ambience
+	# off must leave them with no material at all): not touched here. The engine's
+	# default 2D light still lights them.
+	var skip: Array = []
+	var town = main.get("town")
+	if town != null and town.get("trees") != null:
+		skip.append(town.trees)
+	var v0 = main.get("view")
+	if v0 != null and v0.get("terrain") != null:
+		skip.append(v0.terrain)
 	var stack: Array = [main]
-	if main.get_parent() != null:
-		stack = [main]
 	while not stack.is_empty():
 		var n: Node = stack.pop_back()
-		if n is Control:
+		if n is Control or skip.has(n):
 			continue
 		if n is CanvasItem:
 			var ci := n as CanvasItem
