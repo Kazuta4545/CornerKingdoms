@@ -9786,3 +9786,35 @@ Gate before any change (main `f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's re
 - Not verified: a real window or the web build (test-only change). Not pushed, not
   deployed. The two red sims (`north_raid_sim`, `wolf_sim --job=gather`) are Jamie's
   call: numbers reported, nothing retuned.
+
+---
+
+## Dusk split (2026-12-18, Hermes)
+
+Pure refactor of the sprite maker: `tools/make_sprites.py` (4,466 lines) is now a
+140-line entry point plus `tools/sprites/` - core 427, ground 785, buildings 813,
+walls 157, sites 145, units 516, trees 221, fx 601, ui 541, dungeon 463 (+
+`__init__.py`, `README.md` with the "Where each sprite is drawn" table). Same
+command line, call order and printed report; every `make_*` still reachable as
+`M.<name>` (`tools/make_storehouse_sizes.py` tested by import only).
+
+- Moved as whole AST-cut source chunks; code-object comparison against the old
+  file: all 121 functions / `Canvas` methods identical, `main` source identical.
+  Only move-forced edits: `core.py` recomputes `ROOT`/`HAND_EDITED`/`HASHES`
+  via `TOOLS = Path(__file__).resolve().parent.parent`; `N, E, S, W`, `_halve`,
+  `_blob`, `rows_to` live in core; `make_unit_flash` in units.py; dungeon units
+  in dungeon.py; walls/sites split out of buildings.py to stay under 900 lines.
+- New `tools/check_sprites_identical.py` + `tools/sprite_hashes_before.txt`
+  (1,579 files: assets/sprites, assets/palette, sprite_hashes.json). Runs the
+  maker into the real folders and prints `IDENTICAL`; seen failing first (one
+  colour changed in `make_selection_marker` -> `CHANGED assets/sprites/fx/select.png`
+  and `sprite_hashes.json`, then reverted). Every refactor commit ran it green.
+  Output diff of `make_sprites.py` matches `before.txt`, `palette check: PASS`.
+- Godot: import x2 clean; test_ambience 69/0, test_building_loops 71/0,
+  test_trees 117/0, test_look 31/0, test_day_night 131/0; full gate **115 suites,
+  9,112 passed, 0 failed**, `SCRIPT_ERROR=0` on all.
+- Perf skipped (no game code). No screenshots (no picture changes). Note: this
+  PC's Pillow 13 re-encodes the same pixels to different PNG bytes and writes
+  CRLF text, so a plain maker run dirties those files in git; all 70 PNGs were
+  pixel-identical to HEAD and the regenerated files were not committed (restored).
+  Not pushed, not merged, not deployed.
