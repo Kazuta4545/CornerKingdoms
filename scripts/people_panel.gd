@@ -81,6 +81,7 @@ var impress_label: Label
 var impress_bar: Control
 var _imp_frac := 0.0
 var _hover := ""
+var _rate_group := ""              ## the row whose rate line shows (the row's text, not its buttons)
 var _flash := ""                   ## result of the last Auto press, shown for a moment
 var _flash_left := 0.0
 var _flash_owner := ""             ## the control it came from: moving to another one ends it
@@ -259,7 +260,11 @@ func _row(group: String, with_buttons: bool) -> Control:
 	var text := VBoxContainer.new()
 	text.add_theme_constant_override("separation", -1)
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	text.mouse_filter = Control.MOUSE_FILTER_PASS
+	# The rate line shows while the pointer is on the row's name/icon (not on
+	# its - / + buttons: those never grow the row, so they never move under a finger).
+	text.mouse_entered.connect(_set_rate.bind(group))
+	text.mouse_exited.connect(_leave_rate.bind(group))
 	var nm := UiKit.label("")
 	var detail := HBoxContainer.new()   # desire icons (step 6) + what the job makes
 	detail.add_theme_constant_override("separation", 1)
@@ -412,6 +417,15 @@ func _leave(h: String) -> void:
 		_hover = ""
 
 
+func _set_rate(group: String) -> void:
+	_rate_group = group
+
+
+func _leave_rate(group: String) -> void:
+	if _rate_group == group:
+		_rate_group = ""
+
+
 ## Auto (G key or the Auto button): give every idle villager a job now
 ## (auto_jobs.gd), say what happened. The panel may be closed: then only the
 ## message line shows the result (no info line to keep it on).
@@ -453,6 +467,7 @@ func close() -> void:
 	visible = false
 	_hold = {}
 	_hover = ""
+	_rate_group = ""
 	_flash_left = 0.0
 	_hint_check()
 
@@ -523,7 +538,7 @@ func refresh() -> void:
 		nm.text = "%s  %d/%d" % [jobs.job_name(g), jobs.count(g), slots]
 		makes.text = _makes_text(e, g, slots)
 		# The rate (or why not) shows on the hovered row only; desire icons show too.
-		var shown: bool = _hover == g
+		var shown: bool = _rate_group == g
 		var detail: Control = r.detail
 		detail.visible = shown or (r.want_box as Node).get_child_count() > 0
 		makes.visible = shown

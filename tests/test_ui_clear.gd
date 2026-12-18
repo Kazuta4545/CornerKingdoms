@@ -875,6 +875,37 @@ func _catcher_rects() -> Array:
 ## clear of every rect in `rects`. Same clamp arithmetic as ui_audit.gd _reach.
 func _find_point(wx: float, wy: float, z: float, rects: Array, W: int, mapb: int,
 		lo: Vector2i, hi: Vector2i, tried: Array = []) -> Variant:
+	# Fast path: the preferred screen point (middle, just above the bottom edge),
+	# clamped to the real camera clamp. Every interior tile lands here first.
+	var cxf0: float = wx - (W * 0.5) / z
+	var cyf0: float = wy - (float(mapb) - 0.5) / z
+	var cxi: int = roundi(cxf0)
+	var cyi: int = roundi(cyf0)
+	for dx in [-1, 0, 1]:
+		for dy in [-1, 0, 1]:
+			var cxf: int = clampi(cxi + dx, lo.x, hi.x)
+			var cyf: int = clampi(cyi + dy, lo.y, hi.y)
+			var sxf: float = (wx - float(cxf)) * z
+			var syf: float = (wy - float(cyf)) * z
+			if sxf < 0.0 or sxf >= float(W) or syf < 0.0 or syf >= float(mapb):
+				continue
+			var skip0 := false
+			for q in tried:
+				var qq0: Vector2 = q
+				if absf(qq0.x - sxf) < 1.0 and absf(qq0.y - syf) < 1.0:
+					skip0 = true
+					break
+			if skip0:
+				continue
+			var hit0 := false
+			for r in rects:
+				var rr0: Rect2 = r
+				if sxf >= rr0.position.x and sxf < rr0.end.x and syf >= rr0.position.y and syf < rr0.end.y:
+					hit0 = true
+					break
+			if not hit0:
+				return Vector2(cxf, cyf)
+	# Slow path: any screen point clear of every rect, on the camera clamp.
 	var eps := 0.01
 	var x_t: Array = [W * 0.5, W - eps, eps]
 	for r in rects:
@@ -921,6 +952,32 @@ func _find_point(wx: float, wy: float, z: float, rects: Array, W: int, mapb: int
 	return null
 
 
+## The tiles whose click changes UI state that matters to the sweep: the
+## Research building and the Wolf Den (panels open / close), a Barracks or
+## Archery Range (the roof flag arms), and the tiles the desire banner sprite
+## covers (its click opens / closes the banner panel). Everything else (grass,
+## ordinary buildings, units, flags) only sets a hover, a message or an
+## inspection, which never moves a catching rect.
+func _volatile_cells() -> Dictionary:
+	var d := {}
+	var den_type := "wolf_den"
+	if main.town != null and main.town.get("wolf") != null:
+		den_type = str(main.town.wolf.cfg.get("den", "wolf_den"))
+	for id in main.model.get_all_buildings():
+		var info: Dictionary = main.model.get_building(id)
+		var tp := str(info.get("type", ""))
+		if tp == "research" or tp == den_type or main.barracks.is_barracks(id):
+			for c in main.model.footprint(info.origin, info.size):
+				d[c] = true
+	var b = main.town.get("banner")
+	if b != null and b.is_visible_in_tree():
+		var hr: Rect2 = b.hit_rect()
+		for cy in range(floori(hr.position.y / 16.0), ceili(hr.end.y / 16.0)):
+			for cx in range(floori(hr.position.x / 16.0), ceili(hr.end.x / 16.0)):
+				d[Vector2i(cx, cy)] = true
+	return d
+
+
 func _sweep(layout_key: String, zoom: float, state_key: String) -> void:
 	await _set_state(state_key)
 	main.hud_fade.test_mouse = Vector2(-1, -1)
@@ -928,6 +985,7 @@ func _sweep(layout_key: String, zoom: float, state_key: String) -> void:
 	main.camera.set_zoom_index(main.camera.index_of(zoom))
 	var z: float = main.camera.zoom_factor()
 	var rects := _catcher_rects()
+	var volatile := _volatile_cells()
 	var W: int = int(root.get_visible_rect().size.x)
 	var mapb: int = int(main.map_bottom())
 	var lo: Vector2i = main.camera.min_cam()
@@ -947,6 +1005,7 @@ func _sweep(layout_key: String, zoom: float, state_key: String) -> void:
 				Vector2(tx * 16 + 0.5, ty * 16 + 0.5), Vector2(tx * 16 + 15.5, ty * 16 + 0.5),
 				Vector2(tx * 16 + 0.5, ty * 16 + 15.5), Vector2(tx * 16 + 15.5, ty * 16 + 15.5)]
 			var ok := false
+			var is_volatile: bool = volatile.has(Vector2i(tx, ty))
 			for tp in pts:
 				if ok:
 					break
@@ -967,10 +1026,13 @@ func _sweep(layout_key: String, zoom: float, state_key: String) -> void:
 					clicked += 1
 					if main.view.hover_cell == Vector2i(tx, ty):
 						ok = true
-					_quiet_state(state_key)
+					if is_volatile:
+						_quiet_state(state_key)
 					if ok:
 						break
 			if not ok:
+				if is_volatile:
+					_quiet_state(state_key)
 				bad += 1
 				if bad <= 6:
 					print("  MISS %s %s zoom %.1f tile (%d,%d)" % [layout_key, state_key, z, tx, ty])

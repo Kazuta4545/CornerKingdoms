@@ -922,7 +922,7 @@ func test_click_auto() -> void:
 	check(j.count("farmer") == 1 and j.count("miner") == 2 and j.idle() == 0, "one click: Farmer first, then the Miners (%s)" % str(j.assigned))
 	check(main.toolbar._status.text == "Auto: 1 Farmer, 2 Miner", "message line: '%s'" % main.toolbar._status.text)
 	check(panel.info.text == "Auto: 1 Farmer, 2 Miner" or panel.info.text.begins_with("Auto: "), "panel info line shows it too: '%s'" % panel.info.text)
-	check(panel.rows["farmer"].name.text == "Farmer  1/1" and panel.rows["idle"].name.text == "Idle  0", "rows follow: %s / %s" % [panel.rows["farmer"].name.text, panel.rows["idle"].name.text])
+	check(panel.rows["farmer"].name.text == "Farmer  1/1" and panel.status.text.find("Idle 0") >= 0, "rows follow: %s / %s" % [panel.rows["farmer"].name.text, panel.status.text])
 	click_control(panel.auto_button)
 	await frames(2)
 	check(main.toolbar._status.text == "Nobody idle", "nobody idle: '%s'" % main.toolbar._status.text)

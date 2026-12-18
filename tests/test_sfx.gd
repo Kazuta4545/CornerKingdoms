@@ -412,6 +412,7 @@ func test_pause(main: Node) -> void:
 ## the streams finish and the count fell below 16 with no code change.
 func fill_voices(sfx) -> int:
 	for v in sfx.voices:
+		v.set_meta("key", "")   # a busy voice no longer counts as the sound it played before
 		v.stream = sfx.streams["wave_start"]
 		v.play()
 	return sfx.playing_count()
