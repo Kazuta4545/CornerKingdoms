@@ -23,6 +23,7 @@ const C_COLD1 := Color("283a49")
 func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
 	_test_gothic_places()
+	_test_grit()
 	var main := await new_main()
 	await _test_stain(main)
 	main.queue_free()
@@ -109,6 +110,69 @@ func _test_gothic_places() -> void:
 			var sz: Array = b.get("size", [])
 			size_ok = sz.size() == 2 and int(sz[0]) == 2 and int(sz[1]) == 2
 	check(size_ok, "camp_hall is still size [2, 2] in data/buildings.json")
+
+
+## Rule 3: grit. The ground and stone tiles carry fine dither and cracks
+## instead of a flat base fill: measured on the real sprites, the most common
+## colour covers at most 72% of a ground tile (68% of a dungeon floor slab)
+## and there are at least 4 colours in it.
+func _test_grit() -> void:
+	print("grit on the ground and stone")
+	var biome_dirs := ["autumn", "badlands", "coast", "desert", "forest", "heath", "mountain",
+		"saltflat", "swamp", "tundra", "volcanic"]
+	var tiles: Array[String] = []
+	for i in range(1, 6):
+		tiles.append("terrain/grass_%d.png" % i)
+	for b in biome_dirs:
+		for i in range(1, 6):
+			tiles.append("terrain/%s/ground_%d.png" % [b, i])
+	var flat: Array = []
+	var few: Array = []
+	for rel in tiles:
+		var im := _img(rel)
+		if im == null:
+			check(false, "%s exists" % rel)
+			continue
+		var counts := {}
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a < 0.5:
+					continue
+				var h := c.to_html(false)
+				counts[h] = int(counts.get(h, 0)) + 1
+		var total := 0
+		for h in counts:
+			total += int(counts[h])
+		var dom := 0.0
+		for h in counts:
+			dom = maxf(dom, float(counts[h]) / maxf(1.0, float(total)))
+		if dom > 0.72:
+			flat.append("%s %.2f" % [rel.get_file(), dom])
+		if counts.size() < 4:
+			few.append("%s %d" % [rel.get_file(), counts.size()])
+	check(flat.is_empty(), "no ground tile is a flat fill (dom <= 0.72): %s" % str(flat.slice(0, 4)))
+	check(few.is_empty(), "every ground tile mixes 4+ colours: %s" % str(few.slice(0, 4)))
+	for v in 4:
+		var im := _img("dungeon/floor_%d.png" % v)
+		if im == null:
+			check(false, "dungeon/floor_%d.png exists" % v)
+			continue
+		var counts := {}
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a < 0.5:
+					continue
+				var h := c.to_html(false)
+				counts[h] = int(counts.get(h, 0)) + 1
+		var total := 0
+		for h in counts:
+			total += int(counts[h])
+		var dom := 0.0
+		for h in counts:
+			dom = maxf(dom, float(counts[h]) / maxf(1.0, float(total)))
+		check(dom <= 0.68, "dungeon floor_%d is dithered stone, not a flat slab (%.2f)" % [v, dom])
 
 
 ## Rule 1: death leaves a mark.

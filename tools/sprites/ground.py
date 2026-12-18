@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle, rows_to
+from .core import C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle, grit, rows_to
 
 
 # --------------------------------------------------------------------------
@@ -32,6 +32,8 @@ def grass_base(seed: int) -> Canvas:
             weights=(0.0, 0.3, 0.7))
     _flecks(cv, rnd, 2, "green5", on="green4")
     _flecks(cv, rnd, 3, "green1", on="green2")
+    # Dusk C-gothic grit: a fine dither and a hairline in the turf
+    grit(cv, seed + 13, "green3", share=0.22, cracks=1, dark="green2")
     return cv
 
 
@@ -337,6 +339,8 @@ def _ground(biome: str, seed: int) -> Canvas:
                 if r < acc:
                     cv.px(x, y, col)
                     break
+    # Dusk C-gothic grit: fine dither and a crack instead of the flat base
+    grit(cv, seed + 5, b["base"], share=0.26, cracks=1)
     return cv
 
 
@@ -517,6 +521,7 @@ def _rich_ground(biome: str, v: int) -> Canvas:
         for _ in range(2):
             _ripple(cv, rnd.randrange(16), rnd.randrange(16), rnd.randint(4, 6))
         _flecks(cv, rnd, 1, "blue2", on="grey4")
+        grit(cv, seed + 3, "white", share=0.20, cracks=1, dark="grey4")   # C-gothic grit
         if v == 2:      # a glint of ice
             _put(cv, [(5, 9), (6, 9)], "blue2")
             _put(cv, [(5, 8)], "white")

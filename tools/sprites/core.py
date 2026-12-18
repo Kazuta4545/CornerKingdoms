@@ -375,6 +375,39 @@ def _flecks(cv: Canvas, rnd: random.Random, n: int, c, on=None):
             n -= 1
 
 
+def grit(cv: "Canvas", seed: int, base, share: float = 0.25, cracks: int = 0, dark=None):
+    """Dusk C-gothic grit: a fine 4 x 4 ordered dither of one ramp step darker
+    over `share` of the tile's `base` pixels (`base` = a palette name or a
+    tuple of names; wrapped, so a ground tile still tiles), then `cracks`
+    hairline cracks (a dark wandering line, two ramp steps down) through it."""
+    rnd = random.Random(seed)
+    bases = (base,) if isinstance(base, str) else tuple(base)
+    baseset = set(bases)
+    thr = int(round(share * 16))
+    for y in range(cv.h):
+        for x in range(cv.w):
+            n = NAME_OF.get(cv.get(x, y))
+            if n in baseset and BAYER4[y % 4][x % 4] < thr:
+                cv.px(x, y, dark if dark else DARKER.get(n, n))
+    for _ in range(cracks):
+        x, y = rnd.randrange(cv.w), rnd.randrange(cv.h)
+        dx = rnd.choice((1, -1))
+        for _i in range(rnd.randint(4, 7)):
+            n = NAME_OF.get(cv.get(x % cv.w, y % cv.h))
+            if n is None:
+                n = bases[0]
+            c = DARKER.get(DARKER.get(n, n), n)
+            cv.px(x, y, c, wrap=True)
+            r = rnd.random()
+            if r < 0.55:
+                x += dx
+            elif r < 0.8:
+                y += 1
+            else:
+                x += dx
+                y += 1
+
+
 # Neighbour mask bits: N=1, E=2, S=4, W=8 (set = the same kind of tile is on that side)
 N, E, S, W = 1, 2, 4, 8
 

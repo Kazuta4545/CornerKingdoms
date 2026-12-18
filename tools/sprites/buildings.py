@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import C, CLEAR, Canvas, _blob, finish, rows_to
+from .core import C, CLEAR, Canvas, _blob, finish, grit, rows_to
 from .fx import flash_of
 
 
@@ -184,6 +184,7 @@ def make_storehouse():
     cv.px(11, 11, "brown5")
     cv.px(13, 13, "brown2")
     cv.px(12, 12, "brown2")
+    grit(cv, 101, ("grey1", "grey2"), share=0.16, cracks=1)   # C-gothic stone grit
     finish(cv)
     return cv.save("buildings/storehouse.png")
 
@@ -207,6 +208,7 @@ def make_watchtower():
         "..hhhhhhhhhh....",
         "................",
         "................"], {"b": "brown3", "a": "brown1", "g": "grey2", "G": "grey1", "d": "outline", "B": "brown1", "h": "grey1"})
+    grit(cv, 102, ("grey1", "grey2"), share=0.16, cracks=1)   # C-gothic stone grit
     finish(cv)
     return cv.save("buildings/watchtower.png")
 
@@ -276,6 +278,7 @@ def make_quarry():
     cv.rect(4, 21, 7, 21, "grey3")       # rocks in cart
     cv.px(4, 25, "outline")
     cv.px(7, 25, "outline")
+    grit(cv, 103, ("grey1", "grey2"), share=0.16, cracks=1)   # C-gothic stone grit
     finish(cv)
     return cv.save("buildings/quarry.png")
 
@@ -427,6 +430,7 @@ def make_keep():
     cv.px(27, 2, "gold2")
     cv.px(27, 3, "gold2")
     cv.px(29, 4, CLEAR)
+    grit(cv, 104, ("grey1", "grey2"), share=0.16, cracks=1)   # C-gothic stone grit
     finish(cv)
     return cv.save("buildings/keep.png")
 
@@ -546,6 +550,7 @@ def make_research():
     cv.px(10, 22, "purple")
     cv.px(11, 18, "white")
     cv.rect(4, 30, 27, 30, "grey1")
+    grit(cv, 105, ("grey1", "grey2"), share=0.14, cracks=1)   # C-gothic stone grit
     finish(cv)
     files = [cv.save("buildings/research.png")]
     files.append(flash_of(32, 32, cv.get).save("buildings/research_w.png"))
@@ -594,6 +599,7 @@ def make_monument():
         cv.rect(bx, 26, bx + 3, 28, "red3")
         cv.rect(bx + 1, 24, bx + 2, 26, "gold2")
         cv.px(bx + 1, 23, "gold3")
+    grit(cv, 106, ("grey1", "grey2", "grey3"), share=0.12, cracks=1)   # C-gothic stone grit
     finish(cv)
     files = [cv.save("buildings/monument.png")]
     files.append(flash_of(48, 48, cv.get).save("buildings/monument_w.png"))
@@ -900,5 +906,6 @@ def _camp_hall_gothic(banner: str) -> Canvas:
     cv.hline(16, 20, 1, banner[1])
     cv.px(20, 3, CLEAR)
     cv.rect(4, 31, 27, 31, "ash0")
+    grit(cv, 107, "ash1", share=0.16, cracks=1, dark="ash0")   # C-gothic stone grit
     finish(cv)
     return cv
