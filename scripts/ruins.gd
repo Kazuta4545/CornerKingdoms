@@ -359,6 +359,7 @@ func load_state(seed_val, guards_val) -> void:
 		town.army.leash.erase(leash_id(r))
 	ruins.clear()
 	seed = int(seed_val) if (seed_val is int or seed_val is float) else hash(town.map_id)
+	_register_def()   # a saved skeleton raider def may have been loaded over it (raids.load_state)
 	var g: Array = guards_val if guards_val is Array else []
 	_place_all(g)
 
