@@ -39,7 +39,7 @@ const MIN_FROM_START := 17.0  ## strictly more than this from the start tile
 const MIN_GAP := 6.0          ## tiles from caves, camps, camps' halls, ruins, water
 const EDGE := 6               ## tiles from the map edge
 ## The additive night glow's strength (its modulate alpha at full night).
-const GLOW_ALPHA := 0.42
+const GLOW_ALPHA := 0.1
 ## B-lights hook: this is the cheap additive curse glow the ruins draw
 ## themselves (on day_night's overlay layer, above the darkness, under the lit
 ## windows). If B-lights' light cap allows a real light later, lights.gd can
