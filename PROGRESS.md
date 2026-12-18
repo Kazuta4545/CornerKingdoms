@@ -9970,3 +9970,47 @@ map" are the camp's pieces.
   test_neutral_camps); the job rule said "no refund". A tree under the Demolish hover still draws
   the red cell (grid_view `_draw`, outside this job's files).
 - Not verified: the web build, a real phone, Firefox, a long real play, multi-city switching.
+
+## Dusk B-palette (2026-12-18, Hermes, branch `dusk-palette`): palette D "Cold Hollow" on every sprite, dim day, dark night
+
+- **The palette is the game's palette.** `tools/sprites/core.py` `PALETTE` is the 64-colour
+  Dusk palette (32 old names re-valued + ember, cold, forest, fog, night, ice, curse, ash,
+  carpet ramps; the new ramps are in `RAMPS` after the old ones so old sprites light the same).
+  `assets/palette/corner_kingdoms.gpl` is Dusk; the old 32 is `corner_kingdoms_old.gpl`;
+  `write_palette` writes the gpl (LF) and an 8 x 8 swatch. `tools/palette_candidates.py`
+  `CURRENT` now reads the old gpl so `Mapper.day` / `build(CANDIDATES["D"])` still mean old ->
+  Dusk. `tests/test_finish_walls.gd` palette-size read 32 -> 64.
+- **Every sprite regenerated**: `python tools/make_sprites.py` (no `--force`), no hand-edited
+  sprites listed, no SKIPPED; 775 of 787 PNGs changed, `sprite_hashes.json` rewritten. (Run
+  it twice: `icons/monument.png` is made from `buildings/monument.png` before `make_monument()`
+  redraws the big sprite — pre-existing order in the maker.) The 3 PNGs not written by the
+  maker (`buildings/storehouse_{1x1,2x2,3x3}.png`) are mapped by the new
+  `tools/remap_to_dusk.py` (dry run, then `--write`, same `Mapper.day`).
+- **New checks**: `tools/check_palette.py` + `tests/test_palette.gd` (15 checks: 64-colour
+  gpl/old gpl/core PALETTE/swatch, every sprite pixel one of the 64 colours). Both seen
+  failing on the old tree first (5 passed, 10 failed). `tools/check_readability.py` +
+  `tests/test_readability.gd` (7 checks): same rule as `palette_candidates.readability`:
+  48 (unit, biome) pairs, day min 0.137, night min 0.062, 0 under (K16 numbers), plus the
+  S5/P5 lookup tables. Seen failing first (0 passed, 4 failed).
+- **S5/P5 in the screen pass**: `data/day_night.json` has a `palette_pass` block (dim day
+  L x 0.88 chroma x 0.78; warm dim dusk/dawn; night = Mapper.night; night_dark; 3 pool
+  bands; a grade per biome of data/biomes.json, kept in day_night.json not biomes.json).
+  `tools/make_day_night_luts.py` writes eight 256 x 128 32-step LUT PNGs to
+  `assets/palette/dusk_lut_*.png` (no two palette colours share a cell; every output is a
+  Dusk colour; day == Mapper.dim, night == Mapper.night). The shader
+  `assets/shaders/day_night.gdshader` looks pixels up in the tables, Bayer-blends two phase
+  tables, draws 3 stepped warm pools with Bayer-dithered edges, grades per biome, and
+  dithers the night corners one palette step darker. `scripts/day_night.gd` loads the tables
+  and grades, `values_at()` also returns `phase_a/phase_b/mix` (phase middles unchanged).
+  No lights added; no `scripts/*.gd` besides `day_night.gd` touched (step 6 code colours
+  left for B-codecolours). Snow stays bright by day, blue-grey shadows, dim at night.
+- **Tests**: gate **121 suites, 9,901 passed, 0 failed**, `SCRIPT_ERROR=0` on all 121, rc 0
+  (`ck-qa/logs/dusk-palette/gate`). `test_day_night` 134/0, `test_look` 31/0,
+  `test_finish_walls` 16/0, `test_palette` 15/0, `test_readability` 7/0.
+- **Perf** (real window, night): meadow 1.40 -> 1.33 ms, 56 -> 53 draw calls;
+  glacier_teeth 2.97 -> 2.89 ms, 194 -> 194 calls (budget Off: +0.2 ms, +3 calls).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/b-palette/` (24: 4 maps x desktop 256x256
+  and iPhone 13 portrait 256x497 x day off / dim day / night), by `tests/dusk_b_palette_shot.gd`.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play.
+- **Open**: P5 grades stay in `data/day_night.json` (not `data/biomes.json`) to keep this
+  job's file ownership; day/night LUTs are PNGs under `assets/palette/` (32,768 cells).

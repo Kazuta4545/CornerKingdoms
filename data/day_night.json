@@ -10,6 +10,43 @@
     {"id": "dawn", "seconds": 60,
      "tint": [0.98, 0.92, 1.02], "sat": 0.85, "glow": 0.3, "cap": 0.98, "pool": 0.3}
   ],
+  "palette_pass": {
+    "note": "Dusk S5/P5: the screen pass maps every palette colour through a 32-step 3D lookup table of the 64-colour Dusk palette (assets/palette/dusk_lut_*.png, written by tools/make_day_night_luts.py from these numbers). Day = the grey overcast afternoon (L x lum, chroma x chroma); night = much darker, cold; pools = three stepped warm bands; night_dark = one palette step darker for the Bayer-dithered night vignette; grades = per-biome colour bias before the table.",
+    "size": 32,
+    "build": {
+      "day": {"lum": 0.88, "chroma": 0.78},
+      "dusk": {"lum": 0.8, "chroma": 0.78, "tint": [1.04, 0.88, 0.76]},
+      "dawn": {"lum": 0.84, "chroma": 0.76, "tint": [0.98, 0.93, 1.02]},
+      "night": {"lum": 0.56, "lum_add": 0.01, "ab_scale": 0.42, "hue": 255, "shift": 0.028},
+      "night_dark": {"lum": 0.78, "chroma": 0.9},
+      "pool": {"bands": [[0.68, 0.025, 0.3], [0.84, 0.05, 0.45], [0.98, 0.08, 0.6]],
+               "chroma": 0.85, "hue": 60, "lum_add": 0.02}
+    },
+    "luts": {
+      "day": "res://assets/palette/dusk_lut_day.png",
+      "dusk": "res://assets/palette/dusk_lut_dusk.png",
+      "night": "res://assets/palette/dusk_lut_night.png",
+      "dawn": "res://assets/palette/dusk_lut_dawn.png"
+    },
+    "pool_luts": ["res://assets/palette/dusk_lut_pool_outer.png",
+                  "res://assets/palette/dusk_lut_pool_mid.png",
+                  "res://assets/palette/dusk_lut_pool_inner.png"],
+    "dark_lut": "res://assets/palette/dusk_lut_night_dark.png",
+    "grades": {
+      "meadow": [1.0, 1.0, 1.0],
+      "forest": [0.98, 1.02, 0.98],
+      "tundra": [0.94, 0.99, 1.06],
+      "desert": [1.05, 1.0, 0.92],
+      "swamp": [0.97, 1.03, 0.98],
+      "volcanic": [1.04, 0.98, 0.94],
+      "mountain": [0.97, 0.99, 1.03],
+      "coast": [0.98, 1.0, 1.03],
+      "badlands": [1.04, 0.99, 0.93],
+      "autumn": [1.03, 1.0, 0.94],
+      "heath": [0.98, 1.02, 0.98],
+      "saltflat": [0.99, 1.0, 1.03]
+    }
+  },
   "lights": {
     "keep": {"radius": 30, "down": 8, "fire": true},
     "house": {"radius": 14, "down": 10},

@@ -91,7 +91,11 @@ def read_gpl(path: Path):
     return out
 
 
-CURRENT = read_gpl(ROOT / "assets" / "palette" / "corner_kingdoms.gpl")
+# The old 32-colour palette is kept as corner_kingdoms_old.gpl for the
+# readability check (CURRENT = the old values; build() makes the Dusk rows).
+_OLD = ROOT / "assets" / "palette" / "corner_kingdoms_old.gpl"
+_CUR = _OLD if _OLD.exists() else (ROOT / "assets" / "palette" / "corner_kingdoms.gpl")
+CURRENT = read_gpl(_CUR)
 
 
 # --- candidates -------------------------------------------------------------
