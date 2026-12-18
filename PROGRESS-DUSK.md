@@ -19,8 +19,8 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 8a | B-fixes (Demolish, K18) | Hermes | `dusk-fixes` | MERGED `143f4df`. Trees demolish (no refund). The only walls the maps start with are neutral camps' built pieces: refused with "Win the camp first" while the camp lives, removed with the normal wall refund once won (that refund is pinned by test_neutral_camps, settlements stage 5; my brief's "no refund" was wrong). |
 | 8b | B-uiaudit (K21) | Hermes | `dusk-uiaudit` | MERGED `170a1e5`. 54 states, desktop + 4 phones: 0 tiles ever unreachable at zoom 1; top catchers quest box 10.5%, HUD column 7.2%, People / Research popups 75% / 83% with their backgrounds catching. My notes are in `jobs/B-uiclear.md`; B-uiclear is ready to launch. |
 | 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
-| 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
-| 11-16 | Wave C | Hermes + Opus | - | - |
+| 8-10 | Wave B: palette, UI clear, code colours, lights, checkpoint 3 | Opus + Hermes | `dusk` | ALL MERGED (evening 2026-12-18): palette `ec2344e`, uiclear `e61f911`, lights `26b59dd`, codecolours `fe5efec`. Checkpoint 3 preview pushed: site `preview/dusk` `38e9e8e` (pck sha256 `bbb366ff…a531`; behind Vercel login, served hash not verified) |
+| 11-16 | Wave C | Hermes + Opus | `dusk` | MERGED: C-editor `61963b0`, C-ruins `73d3e2a`, C-gothic `9df1c5e` (+ sprite rebuild `e1b6c30`). RUNNING at power-off: C-torches, C-life (see End of session 22:10). NOT STARTED: C-ground, C-units, C-weather-fx (`jobs/C-rest.md`) |
 | 17-20 | Gate, export, preview, go live | Opus | - | - |
 
 ## Running Hermes jobs
@@ -294,3 +294,37 @@ Jamie typed his approvals in the manager session, so it now orchestrates (the ea
 - Open from B-codecolours: `data/buildings.json` icon colours and `data/idle_fx.json` colours are still old data values (outside its scripts-only remit). Small follow-up for the final pass.
 
 - 22:00 CHECKPOINT 3 PREVIEW PUSHED: web export of `fe5efec` (`--export-release "Web"`, rc 0; pck 2,239,936 B, sha256 `bbb366ff15b43d756fb554699d5b93bdef54b848a98add5dac763a9a52c0a531`; only the pck and its size in `index.html` changed, engine files identical). Site `preview/dusk` reset to site `origin/main` `48c509d` (the local probe commit `7995e2a` dropped, it was never pushed), commit `38e9e8e`, pushed. Vercel: success. Preview URL https://corner-kingdoms-site-git-1da87c-jamiegozz45-gmailcoms-projects.vercel.app/play is behind Vercel's login (302 to vercel.com/sso-api), so the SERVED pck hash is NOT verified; Jamie opens it signed in to Vercel. Not run on it: phone_portrait.js, headless Chrome boot. Live site and game `main` untouched.
+
+## End of session 2026-12-18 (22:10), before the 22:36 power-off
+
+**`dusk` = `ee341bb` + this note**, clean, nothing of it pushed (only the site's `preview/dusk`). Last full gate: on `9d81674` (tree identical to `fe5efec`, the current code): **126 suites, 10,563 passed, 0 failed, SCRIPT_ERROR=0, rc 0** (`ck-qa/logs/dusk-gate-9d81674/summary.txt`). Commits after it are docs only.
+
+Running Hermes jobs at power-off (both cut from `26b59dd`; leave them, their commits survive; DO NOT merge or remove them until they report done):
+
+| Job | Worktree | Branch | APPDATA | Tab | Brief | How far at 22:04 |
+|---|---|---|---|---|---|---|
+| C-torches | `ck_dusk_torches` | `dusk-torches` | `ck_dusk_torches_appdata` | c1 | `jobs/C-torches.md` | 0 commits, 15 files changed (WIP, uncommitted) |
+| C-life | `ck_dusk_life` | `dusk-life` | `ck_dusk_life_appdata` | c3 | `jobs/C-life.md` (+ gothic rule 5) | 3 commits (`df230c3` torches/smoker/crows/pond/leaves/moths/tap ring, `a91b37d` D1 impact stack + D2 shake, `63871f9` D4 footstep dust) |
+
+Resume each after the restart (first check `git -C <worktree> status` and `git log`; a job killed mid-step may have left uncommitted WIP, which `--continue` picks up):
+
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_torches' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-torches.md from where you stopped (the PC powered off). Your worktree is ck_dusk_torches, branch dusk-torches, APPDATA ck_dusk_torches_appdata.'
+```
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_life' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-life.md from where you stopped (the PC powered off). Your worktree is ck_dusk_life, branch dusk-life, APPDATA ck_dusk_life_appdata.'
+```
+If `-z` fails with "gateway already running (PID N)" after the reboot: rename the 5 stale lock files to `*.stale-<N>` and `hermes gateway restart` (memory note `hermes-stale-gateway-locks`; first done 2026-12-18 19:55, see "Resumed" above).
+
+Cleanup after the restart: `rmdir` the empty folders `ck_dusk_ruins`, `ck_dusk_lights`, `ck_dusk_codecolours` (Windows held them open; their branches and appdata are already deleted, the worktrees pruned). `ck_dusk_probe` / `dusk-probe` is the throwaway probe: never merged, kept.
+
+Merge rule learned tonight: never merge into `ck_dusk` while a gate runs in that folder (it voided one gate). Either wait, or merge `dusk` into the job branch in the job's own folder, gate there, then land it with `--no-ff` (the tree is then identical, so that gate counts).
+
+Next, in order:
+1. Resume C-torches and C-life; review and merge each (`--no-ff`, its key suites re-run; `tools/sprite_hashes.json` and the normal maps: re-run `python tools/make_sprites.py` on the merged tree, never hand-merge). C-life has gothic rule 5 (town window glow, chimney smoke).
+2. C-ground, C-units, C-weather-fx (`jobs/C-rest.md`), cut from `dusk` after torches and life merge; at most ~4 jobs at once, RAM above 2,048 MB.
+3. Small follow-ups: `data/buildings.json` icon colours and `data/idle_fx.json` colours to the Dusk palette (B-codecolours left them: data files, not scripts); measure the ruins' perf with `Ruins.forced = 1` (C-ruins probed with ruins off).
+4. Final gate; all sims with weather on (no worse than baseline); perf at night, Lights = Full, every map; web export; `tests/phone_portrait.js` (4 phones); preview on `preview/dusk`.
+5. Go live (Jamie's yes is given: no go-live wait): merge `dusk` into `main`, push, copy the nine `index.*` into `corner-kingdoms-site/public/game/`, push its `main`, check the SERVED `https://corner-kingdoms-site.vercel.app/game/index.pck` size and sha256 match the export. Update CHECKPOINT.md and CLAUDE.md "What is open".
+6. GitHub Release v0.10.0 (public, Kazuta4545/CornerKingdoms): `python tools/make_release.py` on the final `dusk`/`main` (Windows zip: exe, pck, `Map Editor.bat`, README credit Kazuta) + its `.sha256`.
+
