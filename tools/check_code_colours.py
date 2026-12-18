@@ -274,6 +274,30 @@ def owned_job(rel: str):
     return None
 
 
+def check_biomes(palette: dict, fails: list) -> int:
+    """data/biomes.json says its minimap block is palette colours: check it."""
+    import json
+    path = ROOT / "data" / "biomes.json"
+    if not path.exists():
+        fails.append("data/biomes.json is missing")
+        return 0
+    data = json.loads(path.read_text(encoding="utf-8"))
+    n = 0
+    for b, info in data.get("biomes", {}).items():
+        for key, val in info.get("minimap", {}).items():
+            n += 1
+            s = str(val).lstrip("#")
+            try:
+                rgb = tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+            except Exception:
+                fails.append("data/biomes.json %s.minimap.%s: %r is not a hex colour" % (b, key, val))
+                continue
+            if rgb not in palette:
+                fails.append("data/biomes.json %s.minimap.%s: %r is not a Dusk palette colour" % (b, key, val))
+    print("  ok   data/biomes.json minimap colours: %d, all Dusk palette colours" % n)
+    return n
+
+
 def main() -> int:
     palette = load_palette()
     allow = {}
@@ -334,6 +358,7 @@ def main() -> int:
         n = len([1 for o in owned if o[3] == job])
         print("  %s: %d literals left for the orchestrator after that job merges" % (job, n))
     print("allowed white/black use: %d" % len(allowed))
+    check_biomes(palette, fails)
 
     msgs = []
     if total == 0:
