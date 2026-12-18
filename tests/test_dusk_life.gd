@@ -53,7 +53,8 @@ func _initialize() -> void:
 	_test_footsteps(main)
 	_test_float_numbers(main)
 	_test_brackets(main)
-	await _test_stock_count_up(main)
+	await	_test_stock_count_up(main)
+	_test_refuge(main)
 	# PART2_TESTS (enabled as each feature lands)
 	main.queue_free()
 	await frames(2)
@@ -518,39 +519,56 @@ func _test_tap_ring(m: Node) -> void:
 
 func _test_refuge(m: Node) -> void:
 	# The town is the refuge: more window glow and chimney smoke inside the
-	# player's walls at night than outside.
+	# player's walls at night than outside (glow sprites only, never real lights).
 	var dn = m.day_night
 	var idf = m.get("idle_fx")
 	if dn == null:
 		check(false, "day_night is built")
 		return
-	for r in ["wood", "stone", "food", "gold"]:
-		m.economy.resources.stock[r] = 9999.0
-	m.economy.base_storage = -1.0
-	m.economy.update_caps()
-	# A House well outside the walls (far in the lower band, outside influence).
-	var keep_id: int = m.territory.keep_id()
-	var outside_at := Vector2i(40, 56)
-	var why: String = m.economy.try_place(m.catalog.get_type("house"), outside_at)
-	if why != "":
-		# Fall back to any free spot outside the walls.
-		for y in range(54, 62):
-			for x in range(38, 46):
-				if m.economy.try_place(m.catalog.get_type("house"), Vector2i(x, y)) == "":
-					outside_at = Vector2i(x, y)
-					why = ""
+	# Back to the Keep's real reach so places far away are outside the walls.
+	m.territory.bonus = 0.0
+	m.territory._dirty = true
+	var outside_at := Vector2i(-1, -1)
+	var outside_checked := false
+	for y in range(52, 62):
+		for x in range(36, 46):
+			var cell := Vector2i(x, y)
+			var ht: Dictionary = m.catalog.get_type("house")
+			if m.model.can_place(cell, Vector2i(ht.size)) and not m.territory.is_inside(cell + Vector2i(1, 1)):
+				outside_checked = not m.territory.is_inside(cell)
+				var id: int = m.model.place("house", cell, Vector2i(ht.size))
+				if id != GridModel.NO_BUILDING:
+					outside_at = cell
 					break
-			if why == "":
-				break
-	check(why == "", "an outside House stands at %s" % str(outside_at))
-	var out_inside: bool = m.territory.is_inside(outside_at)
-	check(not out_inside, "the far House is outside the walls")
+		if outside_at != Vector2i(-1, -1):
+			break
+	check(outside_at != Vector2i(-1, -1), "an outside House stands at %s" % str(outside_at))
+	if outside_at == Vector2i(-1, -1):
+		return
+	check(outside_checked, "the far House was placed outside the walls")
+	check(m.territory.is_inside(KEEP_AT), "the Keep's ground is inside the walls")
 	_set_parts(m, NIGHT)
 	var glow_in: float = dn.refuge_glow_boost(true)
 	var glow_out: float = dn.refuge_glow_boost(false)
 	check(glow_in > glow_out and glow_out > 0.0, "inside the walls windows glow more (%.2f > %.2f)" % [glow_in, glow_out])
+	var spots: Array = dn.windows_of()
+	var inside: Array = dn.windows_inside()
+	check(spots.size() == inside.size() and spots.size() > 0, "every window pane knows whether it is inside the walls (%d/%d)" % [spots.size(), inside.size()])
+	var any_in := inside.has(true)
+	var any_out := inside.has(false)
+	check(any_in and any_out, "the town has lit windows inside and outside the walls")
 	if idf != null:
 		idf.set_time(2.0)
 		var in_n: int = idf.smoke_weight(outside_at, true)
 		var out_n: int = idf.smoke_weight(outside_at, false)
 		check(in_n > out_n, "inside the walls the chimney smokes more at night (%d > %d)" % [in_n, out_n])
+		_set_parts(m, DAY)
+		check(idf.smoke_weight(outside_at, true) == idf.smoke_weight(outside_at, false),
+			"by day the chimney smokes the same inside and outside")
+		_set_parts(m, NIGHT)
+	# The window glow stays glow sprites, never real lights.
+	for s in dn.glows.sources:
+		if bool(s.get("hand", false)) or str(s.get("kind", "")) == "window":
+			if str(s.get("kind", "")) == "window":
+				check(not bool(s.get("real_ok", true)), "window glows are never real-light candidates")
+				break
