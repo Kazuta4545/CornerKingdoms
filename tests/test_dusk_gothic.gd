@@ -24,6 +24,7 @@ func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
 	_test_gothic_places()
 	_test_grit()
+	_test_heavy()
 	var main := await new_main()
 	await _test_stain(main)
 	main.queue_free()
@@ -173,6 +174,97 @@ func _test_grit() -> void:
 		for h in counts:
 			dom = maxf(dom, float(counts[h]) / maxf(1.0, float(total)))
 		check(dom <= 0.68, "dungeon floor_%d is dithered stone, not a flat slab (%.2f)" % [v, dom])
+
+
+## Rule 4: heavy silhouettes. A dark contact shadow under buildings and units
+## (the lowest opaque row is the contact shadow where the sprite still has a
+## free row under its base), and a dark underside on the units: in its lowest
+## 3 opaque rows every pixel is outline, one of the sprite's three main colours
+## (kept for the readability check) or a dark ramp-floor tone.
+func _test_heavy() -> void:
+	print("heavy silhouettes")
+	var shadow := Color("1d1e25")
+	var outline := C_OUTLINE
+	for rel in ["buildings/house.png", "buildings/storehouse.png", "buildings/keep.png"]:
+		var im := _img(rel)
+		if im == null:
+			check(false, "%s exists" % rel)
+			continue
+		var row := _last_opaque_row(im)
+		var n := 0
+		for x in im.get_width():
+			var c := im.get_pixel(x, row)
+			if c.a > 0.5 and c.is_equal_approx(shadow):
+				n += 1
+		check(row >= im.get_height() - 3,
+			"%s: the contact shadow is right under the base (row %d)" % [rel, row])
+		check(n >= 6, "%s has a contact shadow along its lowest row (%d px)" % [rel, n])
+	var enemy := _img("units/enemy_0.png")
+	if enemy != null:
+		var row := _last_opaque_row(enemy)
+		var n := 0
+		for x in enemy.get_width():
+			var c := enemy.get_pixel(x, row)
+			if c.a > 0.5 and c.is_equal_approx(outline):
+				n += 1
+		check(n >= 3, "enemy_0.png has a contact shadow under its feet (%d px)" % n)
+	else:
+		check(false, "units/enemy_0.png exists")
+	var floor_dark := ["1a1420", "1d1e25", "23262c", "291f25", "410916", "5e4100", "19273a",
+		"5d240e", "072618", "030711", "005b50", "4e463d", "481015"]
+	var units := ["melee_0", "archer_0", "orc_0", "enemy_0", "skeleton_0", "skelmage_0",
+		"zombie_0", "wolf_0", "wolf_frost_0", "wolf_night_0", "boss_0", "orc_archer_0",
+		"camp_melee_0", "camp_ranged_0"]
+	var heavy_bad: Array = []
+	for u in units:
+		var im := _img("units/%s.png" % u)
+		if im == null:
+			check(false, "units/%s.png exists" % u)
+			continue
+		var counts := {}
+		var order := {}
+		var idx := 0
+		for y in im.get_height():
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a < 0.5 or c.is_equal_approx(outline):
+					continue
+				var h := c.to_html(false)
+				if not counts.has(h):
+					counts[h] = 0
+					order[h] = idx
+				counts[h] = int(counts[h]) + 1
+				idx += 1
+		var keys: Array = counts.keys()
+		keys.sort_custom(func(a, b):
+			if int(counts[a]) != int(counts[b]):
+				return int(counts[a]) > int(counts[b])
+			return int(order[a]) < int(order[b]))
+		var main := {}
+		for k in keys.slice(0, 3):
+			main[k] = true
+		var ymax := _last_opaque_row(im)
+		var bad := 0
+		for y in range(maxi(0, ymax - 2), ymax + 1):
+			for x in im.get_width():
+				var c := im.get_pixel(x, y)
+				if c.a < 0.5:
+					continue
+				var h := c.to_html(false)
+				if h == "1a1420" or main.has(h) or floor_dark.has(h):
+					continue
+				bad += 1
+		if bad > 0:
+			heavy_bad.append("%s %d" % [u, bad])
+	check(heavy_bad.is_empty(), "every unit has a dark underside (no light detail tones in its lowest rows): %s" % str(heavy_bad))
+
+
+func _last_opaque_row(im: Image) -> int:
+	for y in range(im.get_height() - 1, -1, -1):
+		for x in im.get_width():
+			if im.get_pixel(x, y).a > 0.5:
+				return y
+	return -1
 
 
 ## Rule 1: death leaves a mark.
