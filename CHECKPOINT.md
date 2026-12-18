@@ -2,6 +2,39 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Night shift (2026-12-18 08:41, Hermes; PROGRESS "the Ironjaw march check measures reach to the building, not its origin corner")
+
+- Gate before any change (`f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's real
+  `settings.cfg` speed=3 in place): **115 suites, 9,108 passed, 1 failed**,
+  `SCRIPT_ERROR=0` on all 115, rc 1. The one failure: `test_big_map` 122/1,
+  `FAIL: it marches on its target (47 px away, came within 41 px)`.
+- Cause: the Ironjaw party's side band is 6 tiles outside the built bounds and the
+  sides/spawn tiles are random, so an orc can climb out 2-3 tiles from a House at the
+  edge and hit it at once; the check measured distance to the building's origin
+  corner (a 2x2 House's nearest tile centre is 11 px from it), so 41 -> 11 px closed
+  only 30 of the 32 px demanded. Reproduced with a probe (1 in 80 runs; captured:
+  orc, house 2x2 at (-44,-36), 40.8 -> 11.3 px).
+- Changed (`e4349e7`, test-only, `tests/test_big_map.gd`): the march check now uses
+  `Army.building_distance` to the footprint and passes when within the raider's
+  building reach (24 px for an orc), closed 32 px, or the target fell; new
+  deterministic fixture (a fresh 2x2 House with an orc set down 33.9 px from its
+  corner: walks in, hits it, HP 40 -> 36). 123 -> 126 checks. One existing check
+  changed on purpose; none deleted or weakened. Frozen-march mutation turns all 3 red.
+- Gate after (`e4349e7`, `ck-qa/logs/night-1218-0841`): **115 suites, 9,112 passed,
+  0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0; `test_big_map` 126/0; Jamie's
+  `settings.cfg` sha256/mtime unchanged. Not pushed, not deployed.
+- Sims rerun (numbers only, nothing retuned): `north_raid_sim` **FAIL** (buildings
+  10 -> 7, 4 raids, 14 raiders killed, 4 of 6 soldiers lost); `wolf_sim` default 5/0
+  (with the wolf 72 raiders, 66 killed by it, 1 House lost at 21:37; without it the
+  town is wiped by 6:42); `--job=build` 2/0, `--job=hunt` 2/0 (Night Pelt 11.0 min),
+  `--job=free` 1/0, **`--job=gather` 1/1 FAIL "it became a Frost Warden (never)"**
+  (end=grey, spirit -23.7); `map_sim` PASS x3, `balance_sim` PASS, `--village` PASS,
+  `raid_sim` PASS, `impress_sim` PASS (6:36), `grow_sim` PASS.
+- Next for a night shift: give `test_scene` and `test_live_production` a test
+  settings path too (the last two suites reading the real `user://settings.cfg`);
+  after that only Jamie's calls remain (pacing/balance pass, settlements stage 6,
+  camp supply, the wolf look, per-map camp pinning, and the two red sims above).
+
 ## Night shift (2026-12-17 09:35, Hermes; PROGRESS "suites never read or write the player's real user://settings.cfg")
 
 - Gate before any change (`cea4897`, `night-1217-0936`, Jamie's real `settings.cfg` parked):

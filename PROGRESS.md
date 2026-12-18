@@ -9736,3 +9736,53 @@ on all 115, rc 0.
   sha256 and mtime were identical before and after. `test_ui_anim` 52/0 (was 50/0
   plus 2 new checks), `test_hud_fade` 25/0 (24+1), `test_carriers` 166/0 (165+1).
 - Not verified: real window / web build (test-only change). Not pushed, not deployed.
+
+
+## Night shift 2026-12-18 08:04 (Hermes): the Ironjaw march check measures reach to the building, not its origin corner
+
+Gate before any change (main `f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's real
+`settings.cfg` with speed=3 left in place): **115 suites, 9,108 passed, 1 failed**,
+`SCRIPT_ERROR=0` on all 115, rc 1. The one failure: `test_big_map` 122/1,
+`FAIL: it marches on its target (47 px away, came within 41 px)`.
+
+- Cause (a real flake of the check, not a code regression): the Ironjaw party's sides
+  and spawn tiles are random (`raids.gd` `_choose_sides` / `side_spawn_tiles`,
+  `rng.randomize()`), the side band is `raid_side_distance` 6 tiles outside the built
+  bounds, and each raider targets the nearest player building to its own spawn tile
+  (`pick_target_from_tile`, Jamie's 2026-12-14 rule). An orc can climb out 2-3 tiles
+  from a House at the edge of the built land, walk to its wall and hit it - but the
+  old check measured distance to `Vector2(origin) * 16` (the building's top-left
+  corner). A 2x2 House's nearest tile centre is 11.3 px from that corner, so 41 -> 11
+  px closes only 30 px, under the 32 px the check demanded. Captured with a probe
+  (old code, 1 failing run in 80; 45 standalone runs before it all passed):
+  `kind=orc order=raid raid=3 (house 2x2 at -44,-36) d0=40.8 best=11.3`; the House was
+  being hit at the time.
+- Changed (`e4349e7`, test-only, `tests/test_big_map.gd`): the march check measures
+  `Army.building_distance` to the target building's footprint and passes when the
+  party is within the raider's building reach (`building_range_of`: 24 px for an orc),
+  or closed 32 px, or the target fell. New deterministic fixture: a fresh 2x2 House
+  (`spot("house", (-46,-34))`) with an orc set down 33.9 px from its corner, target
+  the House - it walks to the wall and hits it (HP 40 -> 36; corner closed 22.6 px,
+  edge 11.3 px). 123 -> 126 checks. Teeth by mutation (`army.step(0.0)` in both loops,
+  raiders frozen): all 3 checks red. One existing check changed on purpose (its label
+  keeps "it marches on its target"); none deleted or weakened.
+- Gate after (`e4349e7`, `ck-qa/logs/night-1218-0841`, Jamie's `settings.cfg` still in
+  place): **115 suites, 9,112 passed, 0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0;
+  `test_big_map` 126/0, the file's sha256 and mtime unchanged. `test_big_map` run 180
+  times standalone on the new code: 0 check failures (one run exited with an empty
+  log, not seen again in the next 80).
+- Sims rerun (numbers only, nothing retuned; 2026-12-15 raider targeting still in):
+  `north_raid_sim` **FAIL** - 4 raids sent, 14 raiders killed, 4 of 6 soldiers lost,
+  buildings 10 -> 7, Keep 150 HP; `wolf_sim` default **5/0**, Meadow: without the wolf
+  the town loses all 7 buildings by 6:42, with it dug 2:59, 72 raiders, 66 killed by
+  the wolf, 0 wolf deaths, wood 64 / stone 250, 47 hits, 1 House lost at 21:37;
+  `--job=build` 2/0 (Frost Warden 14.3 min after it came, 46 sites, 18 lost),
+  `--job=hunt` 2/0 (Night Pelt 11.0 min, 1 camp won, 48 kills, 0 lost), `--job=free`
+  1/0, **`--job=gather` 1/1 FAIL: "it became a Frost Warden (never)"** (end=grey,
+  spirit -23.7, 16 kills, 2 Houses lost). `map_sim` PASS x3 (meadow 5:16 3 lost,
+  glacier 5:26 4 lost, ashfall 5:13 1 lost), `balance_sim` PASS (Mossy Hollow 5:14,
+  2 of 6 lost), `balance_sim --village` PASS (3:39, 2 lost), `raid_sim` PASS,
+  `impress_sim` PASS (first level 6:36), `grow_sim` PASS (five growths).
+- Not verified: a real window or the web build (test-only change). Not pushed, not
+  deployed. The two red sims (`north_raid_sim`, `wolf_sim --job=gather`) are Jamie's
+  call: numbers reported, nothing retuned.
