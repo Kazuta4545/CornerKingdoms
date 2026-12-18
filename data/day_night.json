@@ -19,7 +19,7 @@
       "dawn": {"lum": 0.84, "chroma": 0.76, "tint": [0.98, 0.93, 1.02]},
       "night": {"lum": 0.56, "lum_add": 0.01, "ab_scale": 0.42, "hue": 255, "shift": 0.028},
       "night_dark": {"lum": 0.78, "chroma": 0.9},
-      "night_lit": {"lum": 0.74, "lum_add": 0.03, "ab_scale": 0.8, "hue": 255, "shift": 0.012},
+      "night_lit": {"lum": 0.92, "chroma": 0.86, "tint": [0.88, 0.94, 1.08]},
       "pool": {"bands": [[0.68, 0.025, 0.3], [0.84, 0.05, 0.45], [0.98, 0.08, 0.6]],
                "chroma": 0.85, "hue": 60, "lum_add": 0.02}
     },
@@ -80,7 +80,7 @@
     "wolf_radius": 24,
     "auto": {"warmup": 8.0, "window": 4.0, "threshold_ms": 25.0, "min_interval": 10.0},
     "modulate": {"day": [1.0, 1.0, 1.0], "dusk": [0.88, 0.8, 0.8], "night": [0.4, 0.44, 0.56], "dawn": [0.84, 0.86, 0.94]},
-    "rim": {"color": "ice1", "strength": 0.9},
+    "rim": {"color": "fog2", "strength": 1.0, "boost": 2.0},
     "occluders": {"max": 96, "margin": 24},
     "normal_maps": {"dir": "res://assets/sprites_n/", "suffix": "_n.png"}
   }

@@ -174,10 +174,12 @@ def main(argv: list[str]) -> int:
     want("dawn", phase_table(mapper, cols_rgb, b["dawn"]))
     night_t = night_table(mapper, cols_rgb, b["night"])
     want("night", night_t)
-    # Dusk B-lights: the night table while real lights are on (the world canvas
-    # is darkened by the light pass's CanvasModulate instead, the screen pass
-    # keeps only the cold night palette mapping, not the dark lean).
-    want("night_lit", night_table(mapper, cols_rgb, b["night_lit"]))
+    # Dusk B-lights: the night table while real lights are on: the world canvas
+    # is darkened to the night by the light pass's CanvasModulate instead, so
+    # the screen pass should only map colours into the Dusk palette with a cold
+    # tint (a phase_table: L x lum, chroma x chroma, a tint), not take the dark
+    # night lean out again (that would crush the light pools and the unit rim).
+    want("night_lit", phase_table(mapper, cols_rgb, b["night_lit"]))
     # the readability night rule is this exact table
     ref = mapper.night(cols_rgb.reshape(-1, 1, 3)).reshape(-1, 3)
     if not np.allclose(ref, night_t, atol=0.5):

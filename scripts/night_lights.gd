@@ -111,7 +111,12 @@ func setup(p_day_night: Node) -> void:
 	rim_strength = float(rc.get("strength", rim_strength))
 	var pal := _read_palette(PALETTE)
 	if pal.has(str(rc.get("color", ""))):
-		rim_color = pal[str(rc.get("color", ""))]
+		# The rim is drawn before the light pass's CanvasModulate darkens the
+		# world, so the palette colour is brightened ("boost") to still read as
+		# a pale cold rim after it and the night_lit table.
+		var c0: Color = pal[str(rc.get("color", ""))]
+		var boost := float(rc.get("boost", 1.0))
+		rim_color = Color(minf(c0.r * boost, 1.0), minf(c0.g * boost, 1.0), minf(c0.b * boost, 1.0))
 	rim_mat.set_shader_parameter("rim_color", rim_color)
 	rim_mat.set_shader_parameter("rim", 0.0)
 	# Keep this node visible: an invisible CanvasItem hides its PointLight2D

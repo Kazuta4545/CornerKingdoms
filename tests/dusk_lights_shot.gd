@@ -79,6 +79,10 @@ func _run() -> void:
 	if not MapCatalog.ids().is_empty():
 		var main2: Node = await town(str(MapCatalog.DEFAULT_ID))
 		await frames(2)
+		await _units(main2)
+		for lv in LEVELS:
+			_set_level(main2, lv[0])
+			await _shot(main2, "LW_meadow_night_units_%s.png" % lv[0], 480.0)
 		await _phone(main2)
 		main2.get_tree().paused = false
 		main2.queue_free()
@@ -215,6 +219,21 @@ func _counters(main: Node) -> void:
 	await _capture(main, 480.0)
 	ok(nl.shown_real > 0 and nl.shown_real <= 16 and nl.shown_shadows <= 4 and nl.shown_occluders > 0 and nl.normals_on,
 		"Full: at most 16 lights, at most 4 shadows, occluders and normal maps (%d/%d/%d)" % [nl.shown_real, nl.shown_shadows, nl.shown_occluders])
+
+
+## A soldier and a raider in the dark away from the fires: the 1 px cold unit
+## rim (unit_rim.gdshader) shows on their top-left edges at Full and Simple.
+func _units(main: Node) -> void:
+	var st: Array = main.map_data.start_camera_tile
+	var near := Vector2i(int(st[0]) + 3, int(st[1]) + 4)
+	var tiles: Array = main.army.free_tiles_near(near, 3, [], null, 600, true)
+	if tiles.size() < 2:
+		check(false, "no room for a soldier and a raider near %s" % near)
+		return
+	main.army.spawn("melee", tiles[0])
+	main.army.spawn("orc", tiles[1])
+	main.army.queue_redraw()
+	check(tiles.size() >= 2, "a soldier and a raider placed at %s / %s" % [tiles[0], tiles[1]])
 
 
 ## iPhone 13 portrait: day and night at each level.
