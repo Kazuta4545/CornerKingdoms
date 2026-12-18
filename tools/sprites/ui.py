@@ -19,7 +19,7 @@ from PIL import Image
 from .core import C, CLEAR, Canvas, E, N, S, SPR, W, _halve, finish_unit, rows_to, write_png
 from .ground import make_caves
 from .fx import flash_frames, flash_of, make_arrows, make_impacts
-from .buildings import _camp_hall, make_archery_range, make_barracks, make_keep
+from .buildings import _camp_hall, _camp_hall_gothic, make_archery_range, make_barracks, make_keep
 from .walls import WALL_STYLES
 from .units import UNIT_ROWS, make_camp_units, make_unit_flash, make_units
 
@@ -528,7 +528,7 @@ def make_shop_frame():
 
 def make_village():
     files = []
-    camp = _camp_hall(("brown4", "brown5"))
+    camp = _camp_hall_gothic(("brown4", "brown5"))
     files.append(camp.save("buildings/camp_hall_camp.png"))
     mine = _camp_hall(("blue1", "blue2"))
     files.append(mine.save("buildings/camp_hall.png"))

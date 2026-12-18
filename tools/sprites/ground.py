@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import C, CLEAR, Canvas, E, N, S, W, _blob, _flecks, _mottle, rows_to
+from .core import C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle, rows_to
 
 
 # --------------------------------------------------------------------------
@@ -189,12 +189,20 @@ def make_roads():
 
 
 def make_caves():
-    """buildings/cave.png and cave_cleared.png, 32 x 32 (2x2 tiles): a mossy
-    rock mound with a dark mouth. Cleared: rubble in the mouth, gold flag."""
+    """buildings/cave.png and cave_cleared.png, 32 x 32 (2x2 tiles): Dusk
+    C-gothic: the mossy rock mound keeps its silhouette, but the mouth is a
+    pointed stone arch (ash blocks, a pointed cap stone, a little grit) with
+    iron gate bars, flanked by two leaning grave markers. Cleared: the bars
+    are broken stubs, rubble in the mouth and the gold flag."""
     files = []
+    # Opening half-width by row from the point (y 15) to the spring (y 22);
+    # the walls run straight down from there.
+    point = [1, 2, 2, 3, 3, 4, 5, 6]
     for cleared in (False, True):
         rnd = random.Random(31)
         cv = Canvas(32, 32)
+        inside = set()
+        # rock mound (ellipse as before), with a fine checker dither in the stone
         for y in range(32):
             for x in range(32):
                 if ((x - 15.5) / 15.0) ** 2 + ((y - 19.0) / 12.5) ** 2 <= 1.0 and y <= 30:
@@ -202,20 +210,58 @@ def make_caves():
                     c = "grey3" if shade < -0.7 else "grey2" if shade < 0.5 else "grey1"
                     if rnd.random() < 0.05:
                         c = "grey0"
+                    if (x + y) % 2 == 0 and rnd.random() < 0.28:
+                        c = DARKER.get(c, c)
                     cv.px(x, y, c)
+        # moss along the top of the mound
         for (x, y) in ((9, 8), (10, 8), (11, 7), (12, 7), (13, 7), (19, 8), (20, 8), (8, 9), (21, 9)):
             cv.px(x, y, "green3")
             cv.px(x, y + 1, "green2")
-        for y in range(16, 31):
-            for x in range(9, 23):
-                if ((x - 15.5) / 6.0) ** 2 + ((y - 24.0) / 8.0) ** 2 <= 1.0:
-                    cv.px(x, y, "outline" if ((x - 15.5) / 5.0) ** 2 + ((y - 25.0) / 7.0) ** 2 <= 1.0 else "shadow")
+        # --- pointed stone arch -------------------------------------------------
+        # the pointed cap stone above the mouth
+        for (x, y, c) in ((15, 12, "ash2"), (16, 12, "ash1"), (14, 13, "ash2"), (15, 13, "ash2"),
+                          (16, 13, "ash1"), (17, 13, "ash1"), (13, 14, "ash2"), (14, 14, "ash2"),
+                          (15, 14, "ash1"), (16, 14, "ash1"), (17, 14, "ash0"), (18, 14, "ash0")):
+            cv.px(x, y, c)
+        for y in range(15, 31):
+            hw = point[y - 15] if y <= 22 else 6
+            ohw = min(hw + 2, 7 if y < 28 else 8)
+            for x in range(16 - ohw, 16 + ohw):
+                if abs(x - 15.5) <= hw:
+                    inside.add((x, y))
+                    cv.px(x, y, "outline")
+                    continue
+                # gothic stone blocks: ash body, lit top-left edge, dark mortar
+                c = "ash1"
+                if y % 3 == 0:
+                    c = "grey0"
+                elif (x + (y // 3) * 2) % 4 == 0:
+                    c = "grey0"
+                elif (x + y) % 2 == 0 and cv.get(x, y - 1) != CLEAR and y > 15:
+                    c = "ash2" if (x < 16) else "ash0"
+                cv.px(x, y, c)
+        # the dark mouth: a shade deeper at the rim, red eyes inside
+        for (x, y) in inside:
+            if y >= 27 and abs(x - 15.5) > 4.5:
+                cv.px(x, y, "shadow")
         if not cleared:
-            cv.px(13, 23, "red3")
-            cv.px(17, 23, "red3")
-            for (x, y) in ((6, 29), (7, 28), (24, 29), (25, 29)):
-                cv.px(x, y, "white")
+            cv.px(12, 22, "red3")
+            cv.px(19, 22, "red3")
+            # iron gate bars inside the arch
+            for bx in (12, 15, 18):
+                for y in range(15, 30):
+                    if (bx, y) in inside:
+                        cv.px(bx, y, "grey2" if y == 20 else "grey1")
+            for x in range(11, 21):
+                if (x, 24) in inside:
+                    cv.px(x, 24, "cold1" if x % 2 == 0 else "grey1")
+            for x in (12, 15, 18):
+                cv.px(x, 20, "grey2")
         else:
+            # broken bar stubs, rubble in the mouth, the gold flag
+            for (x, y) in ((12, 28), (12, 29), (18, 28), (18, 29), (15, 29)):
+                if (x, y) in inside:
+                    cv.px(x, y, "grey1")
             for (x, y, c) in ((10, 28, "grey3"), (11, 27, "grey2"), (12, 28, "grey3"), (14, 27, "grey3"),
                               (15, 28, "grey2"), (17, 27, "grey3"), (18, 28, "grey2"), (20, 28, "grey3"),
                               (13, 29, "grey2"), (16, 29, "grey3"), (19, 29, "grey2"), (12, 26, "grey2"),
@@ -225,6 +271,18 @@ def make_caves():
             cv.rect(23, 1, 27, 4, "gold2")
             cv.hline(23, 27, 1, "gold3")
             cv.px(27, 4, CLEAR)
+        # --- two leaning grave markers flanking the mouth -----------------------
+        for (x0, lean, y0) in ((1, 1, 22), (25, -1, 23)):
+            for i in range(8):
+                y = y0 + i
+                cx = x0 + (i // 3) * lean
+                for k in range(3):
+                    if i == 0 and k != 1:
+                        continue
+                    c = "ash2" if k == 0 else "ash1"
+                    if i == 3 and k == 1:
+                        c = "grey0"       # a crack across the slab
+                    cv.px(cx + k, y, c)
         cv.outline()
         files.append(cv.save("buildings/cave_cleared.png" if cleared else "buildings/cave.png"))
     return files

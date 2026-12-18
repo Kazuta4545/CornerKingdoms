@@ -13,10 +13,16 @@ const ImpactsScript := preload("res://scripts/impacts.gd")
 const Tex := preload("res://scripts/tex_cache.gd")
 const FX_DIR := "res://assets/sprites/fx/"
 const SPR_DIR := "res://assets/sprites/"
+## Dusk palette colours the gothic checks look for (assets/palette/corner_kingdoms.gpl).
+const C_OUTLINE := Color("1a1420")
+const C_GREY1 := Color("4b4e54")
+const C_ASH1 := Color("736a5e")
+const C_COLD1 := Color("283a49")
 
 
 func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
+	_test_gothic_places()
 	var main := await new_main()
 	await _test_stain(main)
 	main.queue_free()
@@ -24,6 +30,85 @@ func _initialize() -> void:
 	ImpactsScript.forced = -1
 	Look.reset()
 	finish("dusk gothic tests")
+
+
+func _img(rel: String) -> Image:
+	var path := ProjectSettings.globalize_path(SPR_DIR + rel)
+	if not FileAccess.file_exists(path):
+		return null
+	return Image.load_from_file(path)
+
+
+func _is_iron(c: Color) -> bool:
+	# blackened iron / gothic stone tones: the grey, cold and ash ramps
+	var h := c.to_html(false)
+	var pal := {"23262c": 1, "4b4e54": 1, "67696d": 1, "959596": 1, "c0c0bb": 1,
+		"15232f": 1, "283a49": 1, "405664": 1, "607580": 1,
+		"4e463d": 1, "736a5e": 1, "9d9484": 1, "c9c0ab": 1}
+	return pal.has(h)
+
+
+## Rule 2: gothic shapes for the enemy places (camp hall, cave mouths).
+func _test_gothic_places() -> void:
+	print("gothic shapes for enemy places")
+	var camp := _img("buildings/camp_hall_camp.png")
+	check(camp != null and camp.get_width() == 32 and camp.get_height() == 32,
+		"camp_hall_camp.png is still 32 x 32 (2 x 2 tiles)")
+	if camp != null:
+		var iron := 0
+		var ash := 0
+		for y in camp.get_height():
+			for x in camp.get_width():
+				var c := camp.get_pixel(x, y)
+				if c.a < 0.5:
+					continue
+				if _is_iron(c):
+					iron += 1
+				if c.to_html(false) == C_ASH1.to_html(false) or c.to_html(false) == "9d9484":
+					ash += 1
+		check(iron >= 24, "the enemy camp hall has iron fence / ironwork pixels (%d)" % iron)
+		check(ash >= 20, "the enemy camp hall has gothic stone (ash) pixels (%d)" % ash)
+		check(camp.get_pixel(15, 9).a > 0.5 or camp.get_pixel(16, 9).a > 0.5,
+			"the enemy camp hall keeps its banner pole over the hall")
+	var cave := _img("buildings/cave.png")
+	check(cave != null and cave.get_width() == 32 and cave.get_height() == 32,
+		"cave.png is still 32 x 32 (2 x 2 tiles)")
+	for rel in ["buildings/cave.png", "buildings/cave_cleared.png"]:
+		var im := _img(rel)
+		if im == null:
+			check(false, "%s exists" % rel)
+			continue
+		check(im.get_width() == 32 and im.get_height() == 32, "%s is 32 x 32" % rel)
+		# Mouth interior = dark pixels (outline or shadow) in the middle band.
+		var widths: Array[int] = []
+		var mouth := 0
+		for y in range(14, 31):
+			var run := 0
+			for x in range(8, 24):
+				var c := im.get_pixel(x, y)
+				if c.to_html(false) == C_OUTLINE.to_html(false) or c.to_html(false) == "1d1e25":
+					run += 1
+				mouth += 1 if _is_iron(c) else 0
+			widths.append(run)
+		var top := -1
+		for i in widths.size():
+			if widths[i] > 0:
+				top = i
+				break
+		check(top >= 0 and widths[top] <= 3,
+			"%s: the mouth starts as a narrow point (%s)" % [rel, str(widths.slice(maxi(top, 0), maxi(top, 0) + 4))])
+		var widen := top >= 0 and widths[mini(top + 3, widths.size() - 1)] > widths[top]
+		check(widen, "%s: the mouth widens under the point (pointed arch)" % rel)
+		if rel == "buildings/cave.png":
+			check(mouth >= 12, "the open cave's mouth carries iron gate bars (%d iron pixels)" % mouth)
+	# Gameplay footprints unchanged.
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/buildings.json"))
+	var size_ok := false
+	for b in data.get("camps", []):
+		if str(b.get("id", "")) == "camp_hall":
+			var sz: Array = b.get("size", [])
+			size_ok = sz.size() == 2 and int(sz[0]) == 2 and int(sz[1]) == 2
+	check(size_ok, "camp_hall is still size [2, 2] in data/buildings.json")
 
 
 ## Rule 1: death leaves a mark.

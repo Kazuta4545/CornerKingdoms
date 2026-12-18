@@ -811,3 +811,94 @@ def _camp_hall(banner: str) -> Canvas:
     cv.rect(4, 31, 27, 31, "brown1")
     finish(cv)
     return cv
+
+
+def _camp_hall_gothic(banner: str) -> Canvas:
+    """32 x 32 (2x2 tiles), Dusk C-gothic: the enemy camp's hall, a squat
+    stone crypt-hall behind a blackened iron spear fence: steep dark slate
+    roof, ash block walls, a pointed-arch crypt door banded in iron, narrow
+    lancet windows with a sickly curse glow, two leaning grave markers in
+    front, the pennant on the ridge in `banner` colours."""
+    cv = Canvas(32, 32)
+    # back: blackened iron spear fence
+    for x in range(1, 31, 3):
+        cv.vline(x, 11, 19, "grey1")
+        cv.px(x, 10, "grey2")
+        cv.px(x, 11, "grey2")
+        cv.px(x + 1, 12, "grey0")
+    cv.hline(1, 30, 15, "cold1")
+    cv.hline(1, 30, 16, "grey0")
+    # steep slate roof, pointed gable: rows 4..17
+    for y in range(4, 18):
+        half = y - 4
+        for x in range(15 - half, 17 + half):
+            if 2 <= x <= 29:
+                c = "cold1" if x < 16 else "cold0"
+                if y % 2 == 0 and x % 2 == 0:
+                    c = "cold2" if x < 16 else "cold1"
+                cv.px(x, y, c)
+    cv.px(15, 4, "cold3")              # lit ridge tip
+    cv.px(16, 4, "cold2")
+    cv.hline(2, 29, 17, "outline")     # eaves
+    # ash block walls: rows 18..30, coursed with dark mortar
+    for y in range(18, 31):
+        for x in range(4, 28):
+            c = "ash1"
+            if y in (18, 21, 24, 27, 30):
+                c = "ash0"
+            elif (x + (y // 3) * 5) % 6 == 0:
+                c = "ash0"
+            elif y in (19, 22, 25, 28) and x % 2 == 0:
+                c = "ash2"
+            if x in (4, 27):
+                c = "grey1"             # corner quoins
+            cv.px(x, y, c)
+    # narrow lancet windows with a sickly curse glow (pointed tops)
+    for wx in (7, 22):
+        cv.px(wx + 1, 19, "curse2")
+        cv.px(wx, 20, "outline")
+        cv.px(wx + 1, 20, "curse1")
+        cv.px(wx + 2, 20, "outline")
+        for y in range(21, 26):
+            cv.px(wx, y, "outline")
+            cv.px(wx + 1, y, "curse1" if y < 24 else "curse0")
+            cv.px(wx + 2, y, "outline")
+    # pointed-arch crypt door: interior half-width by row from the point
+    dhw = [0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3]     # rows 20..30
+    for y in range(20, 31):
+        hw = dhw[y - 20]
+        for x in range(16 - (hw + 1), 16 + (hw + 1)):
+            d = abs(x - 15.5)
+            if d <= hw:
+                c = "brown0"
+                if x == 15 or x == 16:
+                    c = "brown1"        # two heavy door leaves
+                if y in (25, 28):
+                    c = "grey1"         # iron bands
+                if y in (25, 28) and (x == 13 or x == 18):
+                    c = "grey2"         # rivets
+                cv.px(x, y, c)
+            else:
+                cv.px(x, y, "ash2" if y % 2 == 0 else "grey2")   # arch stones
+    cv.px(15, 19, "ash2")              # the arch's point
+    cv.px(16, 19, "ash2")
+    # two leaning grave markers in front of the walls
+    for (x0, lean, y0) in ((1, 1, 23), (27, -1, 24)):
+        for i in range(7):
+            y = y0 + i
+            cx = x0 + (i // 3) * lean
+            for k in range(3):
+                if i == 0 and k != 1:
+                    continue
+                c = "ash2" if k == 0 else "ash1"
+                if i == 3 and k == 1:
+                    c = "grey0"
+                cv.px(cx + k, y, c)
+    # pennant on the ridge
+    cv.vline(15, 0, 4, "brown1")
+    cv.rect(16, 1, 20, 3, banner[0])
+    cv.hline(16, 20, 1, banner[1])
+    cv.px(20, 3, CLEAR)
+    cv.rect(4, 31, 27, 31, "ash0")
+    finish(cv)
+    return cv
