@@ -104,7 +104,12 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## Version 20 (wolf orders, Jamie 2026-12-14): the "wolf" key adds "order" (a click
 ## steered the wolf: gather / attack / wreck / build / move, wolf.gd). A version 19
 ## save loads with no order.
-const VERSION := 21
+## Version 22 (Dusk A-weather, scripts/weather.gd): the optional top-level
+## "game_time" (seconds of game time since the game began, the weather clock:
+## it follows the game speed and stops while paused, unlike play_time). The
+## weather schedule is a pure function of the map id and that clock, so nothing
+## else is saved. A version 21 save loads with game_time = play_time.
+const VERSION := 22
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -239,6 +244,11 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	# Version 11: the tree stages. A version 9 or 10 "stump" is read as a sapling at
 	# growth 0 and "standing" as grown (trees.gd load_state), so nothing needs
 	# re-shaping here; "tree_plant" is simply missing and starts at zero.
+	if from_version < 22:
+		# Dusk A-weather: a version 21 (and older) save has no game-time clock;
+		# it gets game_time = play_time.
+		var pt = state.get("play_time", 0.0)
+		state["game_time"] = float(pt) if _num(pt) else 0.0
 	return state
 
 
@@ -277,6 +287,10 @@ static func check_state(state: Dictionary) -> String:
 	# the version. A number of seconds into the cycle; a save without it starts
 	# at the beginning of the day.
 	if state.has("day_time") and not _num(state.day_time):
+		return "Save file is broken"
+	# Dusk A-weather (version 22): the game-time clock, optional (a save without
+	# it starts at 0); the schedule is not saved.
+	if state.has("game_time") and not _num(state.game_time):
 		return "Save file is broken"
 	return ""
 

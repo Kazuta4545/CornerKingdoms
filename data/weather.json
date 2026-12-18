@@ -1,0 +1,53 @@
+{
+  "info": "Weather spells (Dusk A-weather, scripts/weather.gd). RULES ONLY here; the real rain, fog, lightning and snow come in a later job on this API. A spell starts every gap_cycles[0]..gap_cycles[1] day/night cycles and lasts duration_cycles of a cycle; one cycle is data/day_night.json \"cycle\" (600 s of game time), never hard-coded. The whole schedule is a pure function of the map id: spell k's gap and kind come from RandomNumberGenerator seeded with hash(\"<map_id>:weather:<k>\"), so nothing about it is saved except the game-time clock (scripts/main.gd game_time, save version 22). Kinds: rain, fog, storm (thunderstorm), snow; snow replaces rain on a map whose biome is in snow_biomes (a biome from data/maps/<id>.json, not a map id). warn_cycles: the heads-up toast half a cycle before a spell (normal priority line, one of lines[kind] picked by hash(\"<map_id>:weather:<k>:warn\")); end_lines[kind] is the line when it ends (pick hash(\"<map_id>:weather:<k>:end\")). ramp_fraction: the share of the spell the visual intensity fades in and out over; the gameplay effects are full for the whole spell. effects: speed = army unit speed multiplier (surface map only: soldiers, raiders, the wolf, both sides alike; never villagers or carriers, never a dungeon); range_drop_px = tiles->px taken off watchtowers' reach and ranged attackers' attack range, never below the melee reach + range_floor_tiles tiles (fog only). tint: the placeholder full-screen overlay colour and its top alpha (obey Look.effects: off = no tint, the rules still apply).",
+  "gap_cycles": [2, 6],
+  "duration_cycles": 0.5,
+  "warn_cycles": 0.5,
+  "ramp_fraction": 0.1,
+  "kinds": ["rain", "fog", "storm", "snow"],
+  "snow_biomes": ["tundra"],
+  "effects": {
+    "rain": {"speed": 0.90},
+    "fog": {"range_drop_px": 32, "range_floor_tiles": 1.0},
+    "storm": {"speed": 0.90},
+    "snow": {"speed": 0.85}
+  },
+  "tint": {
+    "rain": {"color": [0.55, 0.66, 0.80], "alpha": 0.12},
+    "fog": {"color": [0.82, 0.84, 0.85], "alpha": 0.14},
+    "storm": {"color": [0.36, 0.42, 0.58], "alpha": 0.16},
+    "snow": {"color": [0.78, 0.86, 0.97], "alpha": 0.12}
+  },
+  "lines": {
+    "rain": [
+      "Clouds gather in the north.",
+      "The sky turns grey over the trees.",
+      "Rain clouds roll in from the hills.",
+      "The air smells of rain."
+    ],
+    "fog": [
+      "A cold mist rises from the hollows.",
+      "Mist creeps along the paths.",
+      "Cold air rises from the ground.",
+      "The valley grows quiet and grey."
+    ],
+    "storm": [
+      "Thunder rumbles in the distance.",
+      "The sky darkens to the north.",
+      "Storm clouds pile over the hills.",
+      "Lightning flickers far away."
+    ],
+    "snow": [
+      "The air turns bitter cold.",
+      "First flakes drift on the wind.",
+      "Snow clouds gather over the peaks.",
+      "Frost creeps across the stones."
+    ]
+  },
+  "end_lines": {
+    "rain": ["The rain eases off.", "The sky opens above the trees."],
+    "fog": ["The mist pulls back to the woods."],
+    "storm": ["The storm moves on."],
+    "snow": ["The snow stops falling."]
+  }
+}
