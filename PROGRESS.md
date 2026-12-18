@@ -10170,3 +10170,54 @@ played map, placed at random per new game from the saved seed, 3 skeleton guards
   `tests/dusk_ruins_shot.gd`), all looked at.
 - **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; no real-light
   hand-off with B-lights yet.
+
+## Dusk B-lights (2026-12-18, Hermes)
+
+K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal maps.
+
+- **Settings**: Settings > Graphics > Lights cycles Auto -> Full -> Simple -> Off (`pause_menu.gd`
+  `press_lights`, `Look.LEVELS`); settings.cfg `[look] lights` = auto/full/simple/off and
+  `[look] lights_cap` (what Auto stepped down to). Old `[display] lights = true/false` reads as
+  Auto / Off. `Look.apply` resolves `lights_now` (Auto: Full on a desktop / non-touch web, Simple
+  on touch, or the saved cap; `Look.touch_override` for tests); `Look.step_down()` Full -> Simple ->
+  Off, never back up. `Look.lights` stays the master switch of the S5 light look (pools, glows,
+  windows, motes: on in every level, Off included).
+- **Lights** (`scripts/lights.gd`, new `scripts/night_lights.gd`): every source tagged with a kind
+  and a Dusk ramp colour (`data/day_night.json` `lights_pass`: ember fire/window/lava, ice, curse);
+  new sources: the wolf forms (Frost Warden ice glow, Night Pelt curse glow, radius 24);
+  `choose_real` picks the nearest to the camera centre (Full 16, Simple 6, Off 0), shadows on the
+  nearest 4 fires at Full only (never windows). night_lights.gd: a pool of 16 PointLight2D (smooth
+  radial disc), up to 96 pooled LightOccluder2D (buildings, grown trees, rocks near the view),
+  CanvasModulate on main (data `modulate` per phase; it must be a child of main, nested under a
+  Node2D it is ignored), RIM: `assets/shaders/unit_rim.gdshader` (1 px cold fog2 rim on the units'
+  top-left edges, boosted x2 so it reads after the night, plus the stepped `light()`) on army /
+  walkers / carriers, STEP: `assets/shaders/stepped_light.gdshader` (the probe's 4-band light()) on
+  world CanvasItems with no material of their own (the ambience's tree/terrain chunks keep theirs).
+  Lit fire flicker [1.0, 0.86, 0.72] at 7 Hz, stopped by Reduce motion.
+- **Night hand-off** (`scripts/day_night.gd`): real modes turn the screen shader's own pools off,
+  swap the night phase to the new `night_lit` table (phase_table lum 0.92, chroma 0.86, cold tint -
+  a palette map, not the dark night lean), darken the world with the CanvasModulate and redraw when
+  the normal maps switch. Off = the unchanged S5 look (pixel-identical to ec2344e, checked).
+  `_auto_tick`: 8 s warm-up, 4 s mean frame time > 25 ms -> step down (at most once per 10 s),
+  saves the cap, one message line "Lights: Simple, to keep the game smooth".
+- **Normal maps** (`scripts/tex_cache.gd`, `tools/sprites/normals.py`): 240 `*_n.png` under
+  `assets/sprites_n/` (bevel from alpha + gable roof hint on buildings), not under
+  `assets/sprites/` (palette check stays palette-only); `Tex.tex` wraps them in CanvasTexture at
+  Full only. `python tools/make_sprites.py normals` (also last in "all").
+- **Tests**: `test_lights` 166/0 (data, every light-giving kind, caps with 100 sources, shadows on
+  the nearest 4 fires only, Full/Simple/Off counters, normal maps + rim, Auto on a fake clock, never
+  up, Reduce motion), `test_look` 61/0 (four-way row, upgrade, caps, step_down), `test_day_night`
+  134/0, `test_night_ambience` 37/0, `test_ambience` 69/0, `test_trees` 117/0. Gate
+  (`ck-qa/logs/dusk-lights/gate`): 121 suites, 10,043 passed, 1 failed (test_ambience: step_mat on
+  the ambience's chunks; fixed in 9173507, rerun 69/0). `tests/dusk_lights_shot.gd`: day Full ==
+  Simple == Off, Off == pre-B-lights reference (day, dusk, night; 0 px), Full/Simple differ at
+  night, counters.
+- **Perf** (real window, night): meadow 1.44 -> Full 1.54 (+0.10 ms) / Simple 1.40 / Off 1.42;
+  draw calls 56 -> 53 in all three (baseline run had 54 more primitives: HUD text). glacier_teeth
+  2.98 -> Full 3.00 / Simple 2.74 / Off 3.01; calls 194 -> 195. Budgets met.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/lights/` (3 maps x Full/Simple/Off at night,
+  meadow day + dusk, a soldier and a raider at night + crops, iPhone 13 portrait day/night, and
+  `ref/det_*.png`).
+- **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
+- **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
+  `lights` ({"radius","down","fire","kind"}).

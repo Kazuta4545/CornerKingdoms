@@ -311,7 +311,7 @@ func build(p_settings: SettingsStore) -> void:
 	graphics_page = _page("Graphics")
 	graphics_page.visible = false
 	pages.add_child(graphics_page)
-	lights_button = _toggle_row("Lights", press_look.bind("lights"), graphics_page)
+	lights_button = _toggle_row("Lights", press_lights, graphics_page)
 	shadows_button = _toggle_row("Shadows", press_look.bind("shadows"), graphics_page)
 	effects_button = _toggle_row("Effects", press_look.bind("effects"), graphics_page)
 	reduce_motion_button = _toggle_row("Reduce motion", press_look.bind("reduce_motion"), graphics_page)
@@ -872,8 +872,21 @@ func press_look(key: String) -> void:
 		on_look_changed.call(key)
 
 
+## Lights row (Dusk B-lights K15): Auto -> Full -> Simple -> Off -> Auto. A
+## level picked by hand turns Auto off (the setting is no longer "auto").
+func press_lights() -> void:
+	var order := Look.LEVELS
+	var i := order.find(settings.lights_level)
+	settings.lights_level = order[(i + 1) % order.size()] if i >= 0 else "auto"
+	settings.save()
+	Look.apply(settings)
+	_show_look()
+	if on_look_changed.is_valid():
+		on_look_changed.call("lights")
+
+
 func _show_look() -> void:
-	lights_button.text = "On" if settings.lights else "Off"
+	lights_button.text = Look.level_name(settings.lights_level)
 	shadows_button.text = "On" if settings.shadows else "Off"
 	effects_button.text = "On" if settings.effects else "Off"
 	reduce_motion_button.text = "On" if settings.reduce_motion else "Off"

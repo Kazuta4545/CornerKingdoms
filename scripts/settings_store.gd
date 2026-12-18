@@ -21,9 +21,14 @@ extends RefCounted
 ##                                          true, so the game starts with it on)
 ##             ambience = true/false        (the breeze, swaying trees, the living
 ##                                          floor: ALIVE stage 4; missing = true)
-##             lights / shadows / effects = true/false, reduce_motion = true/false
+##             shadows / effects / reduce_motion = true/false
 ##                                          (Settings > Graphics, the polish pass;
 ##                                          copied into the static Look, look.gd)
+##   [look]    lights = "auto"/"full"/"simple"/"off"  (the Lights row, Dusk
+##                                          B-lights K15; an old [display] lights =
+##                                          true reads as auto, false as off)
+##             lights_cap = "simple"/"off"  (what Auto stepped down to; the next
+##                                          launch starts there; missing = none)
 ##   [game]    difficulty = 50..200         (percent, steps of 25: enemy HP and damage)
 ##             bot = none / beginner / intermediate / expert
 ##                                         (the enemy bot's skill, chosen on the start
@@ -74,7 +79,9 @@ const PHONE_LAYOUTS := ["auto", "off"]
 const DEFAULT_DAY_NIGHT := true
 const DEFAULT_AMBIENCE := true
 ## Settings > Graphics (the polish pass; copied into the static Look, look.gd).
-const DEFAULT_LIGHTS := true
+## Dusk B-lights (K15): the Lights row is a level, not a bool. Old files wrote
+## [display] lights = true/false: true reads as Auto, false as Off.
+const DEFAULT_LIGHTS := "auto"
 const DEFAULT_SHADOWS := true
 const DEFAULT_EFFECTS := true
 const DEFAULT_REDUCE_MOTION := false
@@ -100,7 +107,8 @@ var zoom := DEFAULT_ZOOM                 ## the camera zoom step (data/camera.js
 var phone_layout := DEFAULT_PHONE_LAYOUT  ## "auto" / "off": the portrait phone layout
 var day_night := DEFAULT_DAY_NIGHT        ## the day / night look (stage D1)
 var ambience := DEFAULT_AMBIENCE          ## wind and a living floor (ALIVE stage 4)
-var lights := DEFAULT_LIGHTS              ## night light pools and lit windows
+var lights_level := DEFAULT_LIGHTS        ## Settings > Graphics > Lights: auto / full / simple / off
+var lights_cap := ""                      ## what Auto stepped down to: "" / "simple" / "off"
 var shadows := DEFAULT_SHADOWS            ## ground shadows
 var effects := DEFAULT_EFFECTS            ## action effects (sparks, puffs, debris)
 var reduce_motion := DEFAULT_REDUCE_MOTION  ## no idle animation, flicker, easing or shake
@@ -142,7 +150,18 @@ func load_file() -> bool:
 	day_night = dn if dn is bool else DEFAULT_DAY_NIGHT
 	var am = cfg.get_value("display", "ambience", DEFAULT_AMBIENCE)
 	ambience = am if am is bool else DEFAULT_AMBIENCE
-	lights = _bool(cfg, "lights", DEFAULT_LIGHTS)
+	# Dusk B-lights: [look] lights (a level string; a bool is the old switch),
+	# else the old [display] lights = true/false (true -> Auto, false -> Off).
+	lights_level = DEFAULT_LIGHTS
+	lights_cap = ""
+	if cfg.has_section_key("look", "lights"):
+		lights_level = Look.clean_level(cfg.get_value("look", "lights"))
+	elif cfg.has_section_key("display", "lights"):
+		var old_lights = cfg.get_value("display", "lights")
+		if old_lights is bool:
+			lights_level = "auto" if old_lights else "off"
+	if cfg.has_section_key("look", "lights_cap"):
+		lights_cap = Look.clean_cap(cfg.get_value("look", "lights_cap"))
 	shadows = _bool(cfg, "shadows", DEFAULT_SHADOWS)
 	effects = _bool(cfg, "effects", DEFAULT_EFFECTS)
 	reduce_motion = _bool(cfg, "reduce_motion", DEFAULT_REDUCE_MOTION)
@@ -181,7 +200,9 @@ func save() -> Error:
 	cfg.set_value("game", "zoom", zoom)
 	cfg.set_value("display", "phone_layout", phone_layout)
 	cfg.set_value("display", "day_night", day_night)
-	cfg.set_value("display", "lights", lights)
+	cfg.set_value("look", "lights", lights_level)
+	if lights_cap != "":
+		cfg.set_value("look", "lights_cap", lights_cap)
 	cfg.set_value("display", "shadows", shadows)
 	cfg.set_value("display", "effects", effects)
 	cfg.set_value("display", "reduce_motion", reduce_motion)
