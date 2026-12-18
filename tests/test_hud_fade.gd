@@ -74,12 +74,12 @@ func _initialize() -> void:
 	_tick(1.5)        # past 3 s after the lift
 	check(quest.modulate.a < FADED + 0.06, "faded again after the 3 s hold (%.2f)" % quest.modulate.a)
 
-	# 7. a faded panel still takes its click (the collapse toggles)
+	# 7. a faded panel's catching part still takes its click (the quest header folds the box)
 	var before: bool = quest.collapsed
-	click_control(quest)
+	click_control(quest.header)
 	await frames(3)
 	check(quest.collapsed != before, "a faded quest panel still takes the click")
-	click_control(quest)
+	click_control(quest.header)
 	await frames(3)
 	check(quest.collapsed == before, "the second click toggles it back")
 

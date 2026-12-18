@@ -59,7 +59,7 @@ func build(economy: Economy) -> void:
 			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(icon)
 		var amount := UiKit.label()
-		amount.custom_minimum_size.x = 22
+		amount.custom_minimum_size.x = 18
 		row.add_child(amount)
 		_amounts[id] = amount
 

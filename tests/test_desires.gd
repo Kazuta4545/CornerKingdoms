@@ -453,8 +453,8 @@ func _test_town_and_panel() -> void:
 	await frames(2)
 	check(panel.rows["farmer"].want_box.get_child_count() == 2 or panel.rows["farmer"].want_box.get_child_count() >= 1,
 		"farmer row shows icons for what is missing (%d)" % panel.rows["farmer"].want_box.get_child_count())
-	check(panel.rows["woodcutter"].want_box.get_child_count() == panel.rows["idle"].want_box.get_child_count() - 1,
-		"woodcutters show one icon less: they do not care about wood")
+	check(panel.rows["woodcutter"].want_box.get_child_count() == panel.rows["farmer"].want_box.get_child_count() - 1,
+		"woodcutters show one icon less than farmers: they do not care about wood")
 	var win := Rect2(Vector2.ZERO, Vector2(256, 256))
 	var pr: Rect2 = panel.get_global_rect()
 	check(win.encloses(pr) and pr.end.y <= main.toolbar.get_global_rect().position.y and pr.size.y <= 190.0,

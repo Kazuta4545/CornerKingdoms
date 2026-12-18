@@ -3,13 +3,13 @@ extends PanelContainer
 ## clicked (no tool in hand). Fits the 256 px window between the stock bar
 ## and the toolbar. Three tabs, Tier 1 / 2 / 3 (tech tree chat; a tier 2 or 3
 ## tech needs two techs of the tiers before it). One row per tech
-## (data/techs.json):
-##   icon | name / cost + time (or what it needs while locked) | Start button,
-##   progress bar, "Done" or "Locked"
-## plus a status line (what is being studied, or why it is paused) and an info
-## line showing what the hovered tech does. Close: the x button, Esc, or
-## clicking the Research building again. The game keeps running while it is
-## open (research time pauses only with the pause menu).
+## (data/techs.json), one line each (Dusk B-uiclear):
+##   icon | name  cost + time | Start button, progress bar, "Done" or "Locked"
+## (a locked tech's prerequisites show on its hover line), plus ONE line that
+## says what is being studied (or why it is paused) and shows what the hovered
+## tech does. Close: the x button, Esc, or clicking the Research building again.
+## A click on the panel's empty background closes it and is eaten. The game
+## keeps running while it is open (research time pauses only with the pause menu).
 
 signal start_pressed(id: String)
 
@@ -19,7 +19,7 @@ const ICON_DIR := "res://assets/sprites/icons/"
 ## 236 (was 212): the widest locked row, "Needs Better Farms + Lookouts", is 156 px in
 ## Pixelify Sans 10 and the text column is WIDTH - 80.
 const WIDTH := 236
-const ROW_H := 18
+const ROW_H := 16
 const RIGHT_W := 50
 const COL_BAR_BG := Color("1a1420")
 const COL_BAR_EMPTY := Color("393a48")
@@ -37,6 +37,8 @@ var status: Label
 var info: Label
 var close_button: Button
 var _hover := ""
+## Called on open / close (main wires the tutorial: the hint banner hides at once).
+var on_visibility: Callable = Callable()
 ## The row under the stock bar (build's `top`): place() keeps it on every canvas.
 var _top := 0.0
 
@@ -47,6 +49,7 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 	name = "ResearchPanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_bg_input)   # empty background: closes the panel, eaten
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
@@ -69,22 +72,26 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 	close_button.custom_minimum_size = Vector2(11, 10)
 	close_button.pressed.connect(close)
 	head.add_child(close_button)
+	# One line for the status (what is studied / why paused) AND the hover text of
+	# the tech under the pointer (Dusk B-uiclear: they share the row, one shows).
+	var line_box := Control.new()
+	line_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line_box.custom_minimum_size = Vector2(0, 12)
+	v.add_child(line_box)
 	status = UiKit.label("")
 	status.clip_text = true
-	v.add_child(status)
-	var list := VBoxContainer.new()
-	list.add_theme_constant_override("separation", 1)
-	var most := 0
-	for tier in tiers():
-		most = maxi(most, _techs_of(tier).size())
-	list.custom_minimum_size = Vector2(0, most * (ROW_H + 1) - 1)
-	v.add_child(list)
-	for t in research.techs:
-		list.add_child(_row(t))
+	status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line_box.add_child(status)
 	info = UiKit.label("")
 	info.add_theme_color_override("font_color", COL_DIM)
 	info.clip_text = true
-	v.add_child(info)
+	info.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	line_box.add_child(info)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 1)
+	v.add_child(list)
+	for t in research.techs:
+		list.add_child(_row(t))
 	_top = top
 	place(Vector2i(get_viewport_rect().size))
 	refresh()
@@ -94,6 +101,20 @@ func build(p_research: Node, p_economy: Economy, top: float) -> void:
 ## unchanged, under the stock bar. 256 x 256 gives x 10, today's place.
 func place(canvas: Vector2i) -> void:
 	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
+
+
+## A click that no button or row took (the panel's padding / gaps): close the
+## popup and eat the click (it must not act on the hidden map).
+func _on_bg_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		close()
+		accept_event()
+
+
+## A click on a tech row itself: eaten, the panel stays open.
+func _eat_row_click(e: InputEvent, row: Control) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		row.accept_event()
 
 
 ## Tiers that have techs, ascending ([1, 2, 3]).
@@ -124,6 +145,8 @@ func _row(t: Dictionary) -> Control:
 	h.add_theme_constant_override("separation", 3)
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.mouse_entered.connect(func(): _hover = id)
+	h.mouse_exited.connect(func(): if _hover == id: _hover = "")
+	h.gui_input.connect(_eat_row_click.bind(h))   # a click on a row keeps the panel open
 	var icon := TextureRect.new()
 	var p := ICON_DIR + str(t.get("icon", id)) + ".png"
 	icon.texture = load(p) if ResourceLoader.exists(p) else null
@@ -131,18 +154,19 @@ func _row(t: Dictionary) -> Control:
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	h.add_child(icon)
-	var text := VBoxContainer.new()
-	text.add_theme_constant_override("separation", -1)
-	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# One line per tech (Dusk B-uiclear): name then its cost + time, side by side.
 	var nm := UiKit.label(str(t.name))
 	var cost := UiKit.label("%s  %ds" % [economy.amounts_text(t.cost), int(t.get("seconds", 30))])
 	cost.add_theme_color_override("font_color", COL_DIM)
-	text.add_child(nm)
-	text.add_child(cost)
-	h.add_child(text)
+	h.add_child(nm)
+	h.add_child(cost)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.custom_minimum_size = Vector2(0, 0)
+	h.add_child(spacer)
 	# Right column: exactly one of Start / progress bar / "Done" / "Locked",
-	# centred in a fixed 50 x 18 box so every row lines up.
+	# centred in a fixed 50 x 16 box so every row lines up.
 	var right := CenterContainer.new()
 	right.custom_minimum_size = Vector2(RIGHT_W, ROW_H)
 	# PASS lets the Start button inside this container receive mouse clicks.
@@ -208,11 +232,15 @@ func open() -> void:
 	if research.current != "":
 		tab = int(research.tech(research.current).get("tier", 1))
 	refresh()
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func close() -> void:
 	visible = false
 	_hover = ""
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func is_open() -> bool:
@@ -240,8 +268,7 @@ func refresh() -> void:
 		var locked: bool = not research.missing_needs(id).is_empty()
 		r.row.visible = r.tier == tab
 		var cost: Label = r.cost
-		var need_text := _needs_text(id) if locked else ""
-		cost.text = need_text if locked else "%s  %ds" % [economy.amounts_text(research.tech(id).cost), int(research.tech(id).get("seconds", 30))]
+		cost.text = "%s  %ds" % [economy.amounts_text(research.tech(id).cost), int(research.tech(id).get("seconds", 30))]
 		UiKit.sync_cost_marks(cost, str(cost.text), -1 if locked else 0,
 			[] if locked else economy.cost_parts(research.tech(id).get("cost", {})))
 		# Keep these assignments idempotent: hiding then showing Start on every
@@ -272,12 +299,19 @@ func refresh() -> void:
 		status.text = "%s paused: no Research building" % cur.name
 	else:
 		status.text = "Studying %s  %ds" % [cur.name, ceili(research.left)]
-	var h: Dictionary = research.tech(_hover)
-	if h.is_empty():
+	# The hovered tech's line replaces the status line (one shared row).
+	var hovering: bool = _hover != "" and rows.has(_hover)
+	status.visible = not hovering
+	info.visible = hovering
+	if not hovering:
 		info.text = "One at a time. Hover a tech."
 	else:
-		var why: String = research.can_start(_hover)
-		var extra := ""
-		if why != "" and why != "Done" and why != "Researching" and why != "Busy":
-			extra = " (" + why + ")"
-		info.text = str(h.get("info", "")) + extra
+		var h: Dictionary = research.tech(_hover)
+		var line := str(h.get("info", ""))
+		if not research.missing_needs(_hover).is_empty():
+			line = _needs_text(_hover) + "  " + line   # what it needs first (the row is one line)
+		else:
+			var why: String = research.can_start(_hover)
+			if why != "" and why != "Done" and why != "Researching" and why != "Busy":
+				line += " (" + why + ")"
+		info.text = line

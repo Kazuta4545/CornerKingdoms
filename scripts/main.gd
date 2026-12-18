@@ -306,7 +306,7 @@ func _ready() -> void:
 	toolbar.add_grip_button(window_drag.begin)
 	toolbar.add_pin_button(func(): set_on_top(not settings.on_top))
 	toolbar.show_pin(settings.on_top)
-	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_open instead
+	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_throw instead
 
 	# Minimap + army buttons, top-right under the stock bar.
 	hud = HudScript.new()
@@ -331,10 +331,14 @@ func _ready() -> void:
 	add_child(vfx)
 	vfx.setup(self)
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
+	# Dusk B-uiclear: they also step aside (35%, clicks through) for a selected /
+	# inspected unit, the armed tool's hover cell or an active drag; the HUD
+	# column catches clicks only while it is full (hovered / touched).
 	hud_fade = HudFadeScript.new()
 	add_child(hud_fade)
-	hud_fade.add(stock_label)   # top bar across the map's first rows
-	hud_fade.add(hud)           # minimap + army / People / view buttons
+	hud_fade.add(stock_label, func(on): if village != null and village.meter != null: village.meter.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE)   # top bar across the map's first rows
+	hud_fade.add(hud, func(on): hud.set_catching(on), true)           # minimap + army / People / view buttons
+	hud_fade.avoid_provider = _hud_avoid_rects
 	research = ResearchScript.new()
 	add_child(research)
 	research.setup(self)
@@ -357,9 +361,12 @@ func _ready() -> void:
 		add_child(village)
 		village.setup(self)
 		canvas_changed.connect(func(s: Vector2i): village.people_panel.place(s))   # full screen stage 2: centred
-		hud_fade.add(village.quest_panel)          # top-left overlay
+		hud_fade.add(village.quest_panel, func(on): village.quest_panel.set_catching(on))   # top-left overlay (its header row catches)
 		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
-	_on_soldiers_changed(0)
+		# The hint banner hides at once while Research or the Den panel opens.
+		research_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		den_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
 	# rest of the game is paused.
@@ -423,8 +430,7 @@ func _ready() -> void:
 		village.setup_late()   # pages in the pause menu
 		hud_fade.add(village.achievements.toast)   # achievement toast (built here)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
-	menu.opened.connect(func(): sfx.play("menu_open"))
-	menu.closed.connect(func(): sfx.play("menu_close"))
+	menu.closed.connect(func(): sfx.play("menu_close"))   # (opened: the menu's own menu_throw, Dusk A-ui; old menu_open dropped by B-uiclear)
 	menu.slider_moved.connect(func(_which): sfx.play("slider_tick"))
 	sfx.watch_tree(self)
 
@@ -873,6 +879,64 @@ func _over_ui_for_zoom(p: Vector2) -> bool:
 		var w = dungeons.worlds.get(dungeons.viewing)
 		return w != null and w.view.over_ui(p)
 	return view != null and view.over_ui(p)
+
+
+## Dusk B-uiclear: the screen rects the map wants to keep clear of the HUD panels:
+## every selected / inspected unit, the armed building tool's hover cell, and the
+## pointer of an active drag (flag drag, tool drag, pan). HudFade steps a panel
+## aside (35%, clicks through) while one of these is under or within 12 px of it.
+func _hud_avoid_rects() -> Array:
+	var out: Array = []
+	if view == null or camera == null or army == null:
+		return out
+	var z: float = camera.zoom_factor()
+	var cam_px := Vector2(camera.cam)
+	var unit_rect := func(world_center: Vector2) -> Rect2:
+		var s: Vector2 = (world_center - cam_px) * z
+		return Rect2(s - Vector2(8, 8) * z, Vector2(16, 16) * z)
+	for u in army.selected_units():
+		if u.has("pos"):
+			out.append(unit_rect.call(u.pos))
+	if town != null and town.get("wolf") != null and town.wolf.selected:
+		var wu: Dictionary = town.wolf.unit()
+		if not wu.is_empty() and wu.has("pos"):
+			out.append(unit_rect.call(wu.pos))
+	var ins = view.inspect
+	if ins != null and ins.is_active():
+		match str(ins.kind):
+			"unit", "wolf":
+				var iu: Dictionary = army.get_unit(int(ins.uid))
+				if not iu.is_empty() and iu.has("pos"):
+					out.append(unit_rect.call(iu.pos))
+			"villager":
+				var wk = ins.get("_walker")
+				if wk is Dictionary and wk.has("pos"):
+					out.append(unit_rect.call(wk.pos))
+				var car = ins.get("_carrier")
+				if car is Dictionary and car.has("pos"):
+					out.append(unit_rect.call(car.pos))
+	# the armed building tool's hover cell (a demolish box, a building ghost)
+	if view.has_tool() and view.hover_cell != GridModel.NO_TILE:
+		var sz := Vector2i(1, 1)
+		if not view.selected_type.is_empty():
+			var s = view.selected_type.get("size", Vector2i(1, 1))
+			if s is Vector2i:
+				sz = s
+		var a: Vector2 = (Vector2(view.hover_cell * 16) - cam_px) * z
+		out.append(Rect2(a, Vector2(sz * 16) * z))
+	# an active drag: its pointer (flag drag, tool drag, pan; mouse or two fingers)
+	var dragging: bool = view.active_drag() or camera.is_dragging() or (touch != null and touch.is_panning())
+	if dragging:
+		var mp: Vector2 = Vector2.INF
+		if touch != null and touch.is_panning():
+			mp = touch._centroid() if touch.has_method("_centroid") else Vector2.INF
+		if mp == Vector2.INF and hud_fade != null:
+			mp = hud_fade.event_mouse()
+			if mp == Vector2.INF:
+				mp = hud_fade.mouse_pos()
+		if mp != Vector2.INF:
+			out.append(Rect2(mp, Vector2.ONE))
+	return out
 
 
 ## The camera zoomed (wheel / pinch): it is a view setting, so it goes in

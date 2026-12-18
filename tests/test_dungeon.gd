@@ -275,7 +275,7 @@ func test_view_toggle(main: Node) -> void:
 	check(main.camera.map_size == w.map_size_px(), "camera limits = dungeon size %s" % main.camera.map_size)
 	check(main.camera.max_cam() == Vector2i(24 * TILE - 256, 20 * TILE - 208), "dungeon scroll range %s" % main.camera.max_cam())
 	check(main.hud.minimap.model == w.model and main.hud.minimap.px_per_tile == 2, "minimap shows the dungeon at 2 px per tile")
-	check(main.hud.minimap.custom_minimum_size == Vector2(52, 44), "minimap keeps its size")
+	check(main.hud.minimap.custom_minimum_size == Vector2(46, 38), "minimap keeps its size (44 x 36 + 1 px border, Dusk B-uiclear)")
 	check(main.hud.view_button.is_visible_in_tree() and main.hud.view_button.text == "Town", "HUD button says Town")
 	check(main.toolbar.train_open(), "toolbar shows the dungeon buttons")
 	check(not main.view.is_processing_unhandled_input() and w.view.is_processing_unhandled_input(), "clicks go to the dungeon view")

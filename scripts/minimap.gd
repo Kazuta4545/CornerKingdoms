@@ -13,8 +13,8 @@ extends Control
 ## a change is redrawn (a building placed or removed, an object broken); the
 ## whole picture only after a growth, a load or a switch of world.
 
-const BORDER := 2
-const BOX := Vector2i(48, 40)        ## the picture area in pixels (fixed: the HUD width)
+const BORDER := 1
+const BOX := Vector2i(44, 36)        ## the picture area in pixels (fixed: the HUD width; was 48 x 40, 2 px border)
 ## Tiles around a placed / removed building whose colour may change (its
 ## influence ring: the biggest radius plus tech and impressiveness bonuses).
 const RING_PAD := 12
@@ -431,10 +431,10 @@ func _draw() -> void:
 	draw_rect(Rect2(v.position.x, v.position.y, 1, v.size.y), C_VIEW)
 	draw_rect(Rect2(v.end.x - 1, v.position.y, 1, v.size.y), C_VIEW)
 	if raid_frame_on():
-		# QoL: raiders in the town blink the box's 2 px frame red (steady under
+		# QoL: raiders in the town blink the box's 1 px frame red (steady under
 		# Reduce motion), in the town view and while a dungeon is shown.
 		var col := raid_frame_color()
-		var th := 2.0
+		var th := float(BORDER)
 		draw_rect(Rect2(0, 0, size.x, th), col)
 		draw_rect(Rect2(0, size.y - th, size.x, th), col)
 		draw_rect(Rect2(0, th, th, size.y - th * 2.0), col)

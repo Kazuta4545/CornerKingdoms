@@ -263,9 +263,10 @@ func test_minimap_rect() -> void:
 	var mm: Control = main.hud.minimap
 	cam.set_zoom_index(index_of(1.0))
 	cam.set_cam(Vector2i(160, 96))
-	check(mm.view_rect().size == Vector2i(10, 8), "minimap view rectangle at 1x is 10 x 8 tiles (%s)" % mm.view_rect())
+	# 44 x 36 box (Dusk B-uiclear): 1.7778 tiles per pixel, 16 x 13 tiles at 1x.
+	check(mm.view_rect().size == Vector2i(9, 7), "minimap view rectangle at 1x is 9 x 7 px (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(0.5), Vector2(128, 128))
-	check(mm.view_rect().size == Vector2i(20, 16), "at 0.5x it shows 20 x 16 tiles (%s)" % mm.view_rect())
+	check(mm.view_rect().size == Vector2i(18, 15), "at 0.5x it shows 18 x 15 px (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(2.0), Vector2(128, 128))
 	check(mm.view_rect().size == Vector2i(5, 4), "at 2x it shows 5 x 4 tiles (%s)" % mm.view_rect())
 	cam.set_zoom_index(index_of(1.0))

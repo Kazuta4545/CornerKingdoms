@@ -441,9 +441,18 @@ func _test_panel() -> void:
 		check(win.encloses(pr) and pr.end.y <= tb.get_global_rect().position.y and pr.size.y <= 190.5,
 			"tab %d fits above the toolbar %s" % [tier, str(pr)])
 	check(visible_per == {1: 6, 2: 4, 3: 3}, "rows per tab: %s" % str(visible_per))
-	check(panel.rows["stone_walls"].cost.text == "Needs Masonry + Repair Crews", "Stone Walls says what it needs: '%s'" % panel.rows["stone_walls"].cost.text)
-	check(panel.rows["bulk_orders"].cost.text == "Needs Granary + Veterans", "Bulk Orders: '%s'" % panel.rows["bulk_orders"].cost.text)
+	# Dusk B-uiclear: a locked row is one line (name + cost) and says what it
+	# needs on the hover line (tab 3 is showing now: bulk_orders).
+	motion(panel.rows["bulk_orders"].row.get_global_rect().get_center())
+	await frames(3)
 	check(panel.rows["bulk_orders"].state.text == "Locked" and not panel.rows["bulk_orders"].start.visible, "locked tech: 'Locked', no Start")
+	check(panel.rows["bulk_orders"].cost.text == "60W 40S 40G  90s", "a locked row still shows its cost + time: '%s'" % panel.rows["bulk_orders"].cost.text)
+	check(panel.info.text.begins_with("Needs Granary + Veterans"), "Bulk Orders says what it needs on its hover line: '%s'" % panel.info.text)
+	click_control(panel.tab_buttons[2])
+	await frames(3)
+	motion(panel.rows["stone_walls"].row.get_global_rect().get_center())
+	await frames(3)
+	check(panel.info.text.begins_with("Needs Masonry + Repair Crews"), "Stone Walls says what it needs on its hover line: '%s'" % panel.info.text)
 	check(panel.tab_buttons[1].text == "1: 0/6" and panel.tab_buttons[3].text == "3: 0/3", "tabs count finished techs: %s" % panel.tab_buttons[1].text)
 	# Finishing the needs turns the row into a Start button with its cost.
 	main.research.complete("masonry")

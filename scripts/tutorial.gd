@@ -141,12 +141,22 @@ func text() -> String:
 	return hint_text(current, _in_deck())
 
 
-## The People panel reaches lower than the hint's place just above the toolbar,
-## so the hint waits out of the way while the panel is open (it comes back on
-## the next check, within 0.25 s).
+## The People, Research, Den and desire-banner panels reach lower than the hint's
+## place just above the toolbar (and the hint banner must not draw across a
+## popup's last line), so the hint waits out of the way while a popup is open (it
+## comes back on the next check, within 0.25 s).
 func _covered() -> bool:
 	var pp = village.people_panel if village else null
-	return pp != null and pp.is_open()
+	if pp != null and pp.is_open():
+		return true
+	if main.get("research_panel") != null and main.research_panel.is_open():
+		return true
+	if main.get("den_panel") != null and main.den_panel.is_open():
+		return true
+	var t = main.get("town")
+	if t != null and t.get("banner") != null and t.banner.is_open():
+		return true
+	return false
 
 
 # --- Conditions (names used in data/hints.json) ------------------------------------

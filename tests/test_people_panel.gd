@@ -131,11 +131,11 @@ func _test_panel_fit() -> void:
 	check(win.encloses(pr) and pr.end.y <= main.toolbar.get_global_rect().position.y, "panel fits 256 px above the toolbar %s" % str(pr))
 	check(pr.size.y <= 190.0, "panel at most 190 px tall (%d)" % int(pr.size.y))
 	check(pr.size.x <= 212.0 and pr.position.x >= 0.0, "panel 212 px wide, centred")
-	# A row per job plus Idle. The builder (stage C2) has none on purpose: a 6th
-	# 23 px row would take the panel past the 190 px it may be, the town fills
-	# the job itself (no player to press + or -) and the status line counts it.
+	# A row per job (Dusk B-uiclear: the Idle count lives on the status line, no
+	# Idle row of its own). The builder (stage C2) has none on purpose: the town
+	# fills the job itself (no player to press + or -) and the status line counts it.
 	var job_rows: int = main.economy.jobs.ids().size() - (1 if main.economy.jobs.ids().has(Jobs.BUILDER) else 0)
-	check(panel.rows.size() == job_rows + 1, "a row per job plus Idle (the builder has none)")
+	check(panel.rows.size() == job_rows and not panel.rows.has("idle"), "a row per job, no Idle row (the status line says Idle)")
 	check(not panel.rows.has(Jobs.BUILDER), "no builder row")
 	var all_in := true
 	for g in panel.rows:
@@ -163,7 +163,7 @@ func _test_plus_minus() -> void:
 	check(j.count("farmer") == 1 and j.idle() == j.pool - 1, "click + : one farmer, one fewer idle")
 	check(main.economy.production_rates().food > 0.0, "the Farm now makes Food")
 	check(farmer.plus.disabled and not farmer.minus.disabled, "Farmer: + disabled (slot full), - enabled")
-	check(panel.rows["idle"].name.text == "Idle  %d" % j.idle(), "Idle row follows (%s)" % panel.rows["idle"].name.text)
+	check(panel.status.text.find("Idle %d" % j.idle()) >= 0, "the status line's Idle count follows (%s)" % panel.status.text)
 	check(farmer.makes.text.find("F/s") > 0, "Farmer row shows what it makes: %s" % farmer.makes.text)
 	motion(farmer.plus.get_global_rect().get_center())
 	await frames(2)
