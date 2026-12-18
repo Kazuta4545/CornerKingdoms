@@ -13,7 +13,7 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 2 | Light probe (+ checkpoint 2, phone) | Opus | `dusk-probe` / `ck_dusk_probe` (throwaway) | DONE: native, headless Chrome (2 maps), headless Firefox. Phone skipped (Jamie: "Skip, play safe"); light design K15 below. Site `preview/dusk` `7995e2a` (probe build) is local only and no longer needed |
 | 3 | Split the sprite maker | Hermes A-split, Opus review | `dusk-split` / `ck_dusk_split` | MERGED `8152965` (I re-ran: old and new maker byte-identical, pixels identical to HEAD) |
 | 4 | Palette (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `assets/palette/corner_kingdoms_dusk.gpl` | DONE: D "Cold Hollow" picked (K16), committed `e1ebb17`; not applied to sprites yet (Wave B) |
-| 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | reviewed SAFE twice; waits for Jamie's own yes in this session (K1) |
+| 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | DONE 2026-12-18 20:05 on Jamie's own yes: size and sha256 match the published ones; extracted to `C:\Users\jamie\Tools\pixelorama\Pixelorama.exe` (zip kept in `_download\`) |
 | 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | all three finished |
 | 7 | Wave A review + merges | Opus | `dusk` | ALL MERGED: ui `8875327`, weather `121e2a4`, select `f2eb677`/`f29ebd4`. Re-run on dusk: test_transitions 192, test_save 62, test_menu 76, test_start_screen 151, test_sfx 160, test_look 31, test_weather 238, test_save_v16 21, test_day_night 133, test_army 77, all 0 failed. Full gate on `f2eb677` (`ck-qa/logs/dusk-waveA/gate`): **118 suites, 9,663 passed, 0 failed**, SCRIPT_ERROR=0, rc 0 (13:13) |
 | 8a | B-fixes (Demolish, K18) | Hermes | `dusk-fixes` | MERGED `143f4df`. Trees demolish (no refund). The only walls the maps start with are neutral camps' built pieces: refused with "Win the camp first" while the camp lives, removed with the normal wall refund once won (that refund is pinned by test_neutral_camps, settlements stage 5; my brief's "no refund" was wrong). |
@@ -187,7 +187,7 @@ are NOT: each needs Jamie's own yes typed in this session (or the box button).
 
 | Tool | Version | URL | Size | sha256 | My verdict | DeepSeek verdict | Jamie | Done |
 |---|---|---|---|---|---|---|---|---|
-| Pixelorama | v1.2.4 (2026-11-03) | https://github.com/Orama-Interactive/Pixelorama/releases/download/v1.2.4/Pixelorama-Windows-64bit.zip | 41,983,957 B | published: 8ce63c264338b88fd36527f8edb3b7f6bba614d92451efc406ef7ce45b41da85 | SAFE: official GitHub org releases, MIT licence, free, no account; Windows portable zip | SAFE, same source (`prompts/ck-dusk/downloads/Pixelorama-verdict.md`); notes: unsigned exe, SmartScreen may warn | asked 2026-12-18 | no |
+| Pixelorama | v1.2.4 (2026-11-03) | https://github.com/Orama-Interactive/Pixelorama/releases/download/v1.2.4/Pixelorama-Windows-64bit.zip | 41,983,957 B | published: 8ce63c264338b88fd36527f8edb3b7f6bba614d92451efc406ef7ce45b41da85 | SAFE: official GitHub org releases, MIT licence, free, no account; Windows portable zip | SAFE, same source (`prompts/ck-dusk/downloads/Pixelorama-verdict.md`); notes: unsigned exe, SmartScreen may warn | yes (typed, 19:50) | yes, 20:05 |
 
 ## Jamie's checkpoint answers
 
@@ -246,3 +246,19 @@ All relayed by the manager session `local_831919aa`:
 3. Wave C from the briefs: C-torches, C-ruins, C-life, C-gothic, C-rest (ground, units, weather-fx).
 4. Final gate, export, preview, go-live and the v0.10.0 release: each push and the release need Jamie's
    own yes in the orchestrator session.
+
+## Resumed 2026-12-18 19:50 (after the power-off), orchestrator = manager session `local_831919aa`
+
+Jamie typed his approvals in the manager session, so it now orchestrates (the earlier orchestrator session stays idle). His words: "Yes from me, Jamie: download Pixelorama 1.2.4 and anything else that passes both safety reviews; push whenever needed; no "go live" wait; publish GitHub Release v0.10.0 at go-live; delete merged job folders and branches. Keep "Win the camp first" for living camp walls."
+
+- Cleanup done: worktrees, branches and appdata of fixes, select, split, ui, uiaudit, weather removed (reports were already copied to `ck-qa/logs/dusk-<job>/`). `ck_dusk_probe` / `dusk-probe` kept (throwaway, never merged, not covered by "merged").
+- Pixelorama 1.2.4 downloaded and verified (see Downloads).
+- Hermes after the reboot: every `-z` run failed with "A gateway is already running (PID 2148)": stale lock files from before the power-off. Fixed with Jamie's OK to restart the gateway: renamed (not deleted) `gateway.pid`, `gateway.lock`, `profiles/game-dev/gateway.lock`, `profiles/league-of-legends-coach-bot/gateway.lock` and `~/.local/state/hermes/gateway-locks/discord-bot-token-*.lock` to `*.stale-2148`, then `hermes gateway restart`: running, Discord connected, a test `-z` replied OK.
+- Living camp walls: keep "Win the camp first" (Jamie).
+- Briefs got ownership notes before launch: B-palette skips step 6 (code colours, later job B-codecolours after B-uiclear and C-editor merge); B-uiclear and C-editor change no colour values and split `main.gd` by function.
+
+| Job | Worktree | Branch | APPDATA | Terminal tab | Launched |
+|---|---|---|---|---|---|
+| B-palette | `ck_dusk_palette` | `dusk-palette` (from `78664aa`) | `ck_dusk_palette_appdata` | "dusk B-palette" (c1) | 20:16 |
+| B-uiclear | `ck_dusk_uiclear` | `dusk-uiclear` (from `78664aa`) | `ck_dusk_uiclear_appdata` | c2 | 20:18 |
+| C-editor | `ck_dusk_editor` | `dusk-editor` (from `78664aa`) | `ck_dusk_editor_appdata` | "dusk C-editor" (c3) | 20:20 |
