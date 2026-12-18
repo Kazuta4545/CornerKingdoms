@@ -233,17 +233,17 @@ static func preview_image(id: String) -> Image:
 	var b := biome(str(m.get("biome", DEFAULT_ID)))
 	var mm: Dictionary = b.get("minimap", {})
 	var img := Image.create(48, 64, false, Image.FORMAT_RGBA8)
-	img.fill(Color(str(mm.get("ground", "3e6f38"))))
+	img.fill(Color(str(mm.get("ground", "31503c"))))
 	for key in [["water", "liquid"], ["obstacles", "rock"]]:
-		var col := Color(str(mm.get(key[1], "595b68")))
+		var col := Color(str(mm.get(key[1], "4b4e54")))
 		for r in m.get(key[0], []):
 			img.fill_rect(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), col)
 	for c in m.get("caves", []):
-		img.fill_rect(Rect2i(int(c.tile[0]), int(c.tile[1]), 2, 2), Color("1a1420"))
+		img.fill_rect(Rect2i(int(c.tile[0]), int(c.tile[1]), 2, 2), DuskColours.OUTLINE)
 	for o in m.get("objects", []):
-		img.set_pixel(int(o.tile[0]), int(o.tile[1]), Color("a5703c"))
+		img.set_pixel(int(o.tile[0]), int(o.tile[1]), DuskColours.BROWN3)
 	var st: Array = m.get("start_camera_tile", [24, 32])
-	img.fill_rect(Rect2i(int(st[0]) - 1, int(st[1]) - 1, 3, 3), Color("f4efe2"))
+	img.fill_rect(Rect2i(int(st[0]) - 1, int(st[1]) - 1, 3, 3), DuskColours.WHITE)
 	return img
 
 

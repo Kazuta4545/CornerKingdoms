@@ -835,6 +835,6 @@ func draw_chunk(ch: CanvasItem) -> void:
 		if tex != null:
 			ch.draw_texture(tex, at)
 		else:
-			var c := Color("7bbf6a") if t.state != "grown" else Color("2c5534")
+			var c := DuskColours.GREEN4 if t.state != "grown" else DuskColours.GREEN1
 			var sz := Vector2(6, 6) if t.state == "sapling" else (Vector2(9, 9) if t.state == "young" else Vector2(10, 10))
 			ch.draw_rect(Rect2(at + (Vector2(16, 16) - sz) / 2.0, sz), c)

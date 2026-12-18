@@ -48,25 +48,25 @@ const CarriersScript := preload("res://scripts/carriers.gd")
 const BuildersScript := preload("res://scripts/builders.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 const WallAnchor := preload("res://scripts/wall_anchor.gd")
-const COLOR_ANCHOR := Color(0.902, 0.749, 0.243, 0.7)   ## palette gold2, faint: anchor marks
+const COLOR_ANCHOR := Color(DuskColours.GOLD2, 0.7)   ## palette gold2, faint: anchor marks
 
-const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
-const COLOR_INVALID := Color(1.0, 0.15, 0.15, 0.45)
+const COLOR_VALID := Color(DuskColours.GREEN5, 0.45)
+const COLOR_INVALID := Color(DuskColours.RED3, 0.45)
 const COLOR_HOVER_EMPTY := Color(1, 1, 1, 0.18)
-const COLOR_REMOVE := Color(1.0, 0.15, 0.15, 0.9)
-const COLOR_RING := Color("f4efe2")       ## palette white: ring while building
-const COLOR_RING_IDLE := Color("b98c26")  ## palette gold1: ring otherwise
-const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the ring
-const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
-const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
-const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
+const COLOR_REMOVE := Color(DuskColours.RED3, 0.9)
+const COLOR_RING := DuskColours.WHITE       ## palette white: ring while building
+const COLOR_RING_IDLE := DuskColours.GOLD1  ## palette gold1: ring otherwise
+const COLOR_RING_SHADE := DuskColours.OUTLINE ## palette outline: 1 px outside the ring
+const COLOR_BAR_BG := DuskColours.OUTLINE     ## building HP bar: frame
+const COLOR_BAR_EMPTY := DuskColours.RED0  ## lost HP
+const COLOR_BAR_FILL := DuskColours.GREEN4   ## HP left (same green as soldiers)
 ## A building site (stage C1), palette colours only until C4's sprites: the
 ## ground pad, its frame, the corner posts and the build-progress bar.
-const COLOR_SITE_DIRT := Color("7e522d")     ## palette brown2
-const COLOR_SITE_FRAME := Color("5b3822")    ## palette brown1
-const COLOR_SITE_POST := Color("a5703c")     ## palette brown3
-const COLOR_SITE_BAR := Color("e6bf3e")      ## palette gold2
-const COLOR_SITE_BAR_BG := Color("1a1420")   ## palette outline
+const COLOR_SITE_DIRT := DuskColours.BROWN2     ## palette brown2
+const COLOR_SITE_FRAME := DuskColours.BROWN1    ## palette brown1
+const COLOR_SITE_POST := DuskColours.BROWN3     ## palette brown3
+const COLOR_SITE_BAR := DuskColours.GOLD2      ## palette gold2
+const COLOR_SITE_BAR_BG := DuskColours.OUTLINE   ## palette outline
 
 enum Drag { NONE, PLACE, REMOVE, FLAG_PULL, FLAG_MOVE }
 
@@ -878,7 +878,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		_draw_wall_section(info)
 		_add_loop(id, info, rect)
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-			draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+			draw_rect(rect.grow(-1), DuskColours.WHITE, false, 1.0)
 		return
 	var working: bool = economy == null or economy.is_working(id)
 	if type.has("underlay"):
@@ -898,7 +898,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		draw_texture_rect(tex, rect, false)
 		_add_loop(id, info, rect)
 	else:
-		var color: Color = type.get("color", Color.MAGENTA)
+		var color: Color = type.get("color", DuskColours.PURPLE)
 		draw_rect(rect.grow(-1), color)
 		draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
 		_draw_label(rect, str(type.get("name", info.type)), color)
@@ -910,7 +910,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 				avail = mini(barracks.accept_cap(id, roof), Armies.MAX_ARMY)
 			_draw_roof_flag(rect, roof, id == armed_building, avail)
 	if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
-		var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
+		var dot := DuskColours.RED3 if not economy.is_active(id) else DuskColours.GOLD2
 		draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 
 
@@ -933,9 +933,9 @@ func _draw_roof_flag(rect: Rect2, kind: String, armed := false, avail := 0) -> v
 	var base := rect.position + Vector2(rect.size.x - 14, 10)
 	if armed:
 		base += Vector2(0, -3)
-	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), Color("f4efe2"))
-	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), Color("1a1420"))
-	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), DuskColours.WHITE)
+	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), DuskColours.OUTLINE)
+	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), DuskColours.OUTLINE)
 	draw_rect(Rect2(base + Vector2(3, -8), Vector2(5, 4)), Color(Armies.kind_colour(kind)))
 	if armed:
 		draw_rect(Rect2(base + Vector2(-2, 0), Vector2(5, 1)), Color(1, 1, 1, 0.9))
@@ -1077,7 +1077,7 @@ func _draw_wall_section(info: Dictionary) -> void:
 	if tex:
 		draw_texture(tex, at)
 	else:
-		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
+		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), DuskColours.BROWN3)
 
 
 ## A building site built in chunks (Jamie, 2026-12-14; ALIVE stage 3 revealed
@@ -1127,7 +1127,7 @@ func _draw_site(id: int, rect: Rect2) -> void:
 	if fill > 0:
 		draw_rect(Rect2(bar.position, Vector2(fill, 2)), COLOR_SITE_BAR)
 	if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-		draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+		draw_rect(rect.grow(-1), DuskColours.WHITE, false, 1.0)
 
 
 ## The scaffold over a site's unbuilt blocks: the target's own, else its size's.
@@ -1316,7 +1316,7 @@ func _draw_label(rect: Rect2, text: String, bg: Color) -> void:
 	var font_size := UiKit.FONT_SIZE
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > rect.size.x - 4:
 		text = text.substr(0, 1)
-	var fg := Color.BLACK if bg.get_luminance() > 0.5 else Color.WHITE
+	var fg := DuskColours.OUTLINE if bg.get_luminance() > 0.5 else DuskColours.WHITE
 	var baseline := rect.position.y + rect.size.y * 0.5 + font_size * 0.35
 	draw_string(font, Vector2(rect.position.x, baseline), text,
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, fg)

@@ -8,7 +8,7 @@ extends Node2D
 const RISE := 12.0
 const LIFE := 1.0
 const FONT_SIZE := preload("res://scripts/ui_kit.gd").FONT_SIZE
-const COLOR := Color("e6bf3e")   ## palette gold2 (impress.gd's points)
+const COLOR := DuskColours.GOLD2   ## palette gold2 (impress.gd's points)
 
 var text := ""
 var age := 0.0

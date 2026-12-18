@@ -42,7 +42,12 @@ OWNED_ELSEWHERE = [
 # Opaque pure white / black used only as a modulate or alpha mask.
 # (file, literal text as written, one-line reason)
 ALLOW = [
-    ("scripts/grid_view.gd", "Color.WHITE", "grid_view.gd: white -> palette white when visible; none left opaque"),
+    ("scripts/hud.gd", "Color(1, 1, 1)", "modulate: the selected flag's button icon, un-dimmed"),
+    ("scripts/hud.gd", "Color.WHITE", "modulate: people button's normal (no alert) tint"),
+    ("scripts/phone_deck.gd", "Color.WHITE", "modulate: an un-dimmed button or icon in its normal state"),
+    ("scripts/toolbar.gd", "Color.WHITE", "modulate: an un-dimmed toolbar button"),
+    ("scripts/transition.gd", "Color.WHITE", "transition cover base: the shader paints the ink colour over it (mask)"),
+    ("scripts/terrain_view.gd", "Color.WHITE", "white block in the tile atlas, tinted when drawn (alpha mask)"),
 ]
 
 # Godot's named Color constants (only those the scripts may use).
@@ -325,7 +330,7 @@ def main() -> int:
     print("")
     print("colour literals: %d in %d files" % (total, len([f for f in files])))
     print("owned elsewhere: %d" % len(owned))
-    for job in sorted({j for *_x, j in owned}):
+    for job in sorted({j for _p, j in OWNED_ELSEWHERE}):
         n = len([1 for o in owned if o[3] == job])
         print("  %s: %d literals left for the orchestrator after that job merges" % (job, n))
     print("allowed white/black use: %d" % len(allowed))

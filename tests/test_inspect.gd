@@ -142,11 +142,11 @@ func free_tile(near: Vector2i) -> Vector2i:
 
 
 func red() -> Color:
-	return Color("d9714a")   # palette red3
+	return Color("b85934")   # palette red3
 
 
 func gold() -> Color:
-	return Color("e6bf3e")   # palette gold2
+	return Color("cca82b")   # palette gold2
 
 
 # --- the precedence per kind ------------------------------------------------------

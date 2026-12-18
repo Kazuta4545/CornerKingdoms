@@ -284,11 +284,11 @@ func _draw() -> void:
 		if tex:
 			draw_texture(tex, at)
 		else:
-			draw_rect(Rect2(at, Vector2(32, 32)), Color("595b68") if not c.cleared else Color("aeaeb0"))
+			draw_rect(Rect2(at, Vector2(32, 32)), DuskColours.GREY1 if not c.cleared else DuskColours.GREY3)
 	if not raid_source.is_empty():
 		var at := Vector2(raid_source.tile * TILE)
 		var tex: Texture2D = _tex.get("cave")
 		if tex:
-			draw_texture(tex, at, Color("d98a68"))
+			draw_texture(tex, at, DuskColours.RED3)
 		else:
-			draw_rect(Rect2(at, Vector2(32, 32)), Color("9f4b3f"))
+			draw_rect(Rect2(at, Vector2(32, 32)), DuskColours.RED2)

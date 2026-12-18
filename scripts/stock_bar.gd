@@ -7,14 +7,14 @@ extends PanelContainer
 const ICON_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
-const FONT_COLOR := Color("f4efe2")   # palette "white"
-const FULL_COLOR := Color("e6bf3e")   # palette "gold2": resource at its cap
-const HUNGRY_COLOR := Color("d9714a") # palette "red3": out of Food
+const FONT_COLOR := DuskColours.WHITE   # palette "white"
+const FULL_COLOR := DuskColours.GOLD2   # palette "gold2": resource at its cap
+const HUNGRY_COLOR := DuskColours.RED3 # palette "red3": out of Food
 ## QoL: amber while under a minute of Food is left at the current net rate
 ## (palette gold3, the alert colour the HUD People button uses). Red at 0 stays.
-const LOW_FOOD_COLOR := Color("f6e49a")
+const LOW_FOOD_COLOR := DuskColours.GOLD3
 const LOW_FOOD_SECONDS := 60.0
-const SPEED_COLOR := Color("e6bf3e")  # palette "gold2": game speed above x1
+const SPEED_COLOR := DuskColours.GOLD2  # palette "gold2": game speed above x1
 ## D3: a stock number pops (scales 1.2 -> 1, flashes green / red) when it jumps
 ## by a lot in ONE refresh: POP_MIN or more, or POP_FRACTION of what was there,
 ## and never for a 1-2 unit wobble. A delivery of a load (+5 wood) on a small

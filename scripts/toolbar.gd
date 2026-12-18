@@ -34,7 +34,7 @@ const BUTTON_SIZE := Vector2i(20, 20)
 const ARROW_WIDTH := 10
 const GAP := 2
 const FONT_SIZE := UiKit.FONT_SIZE
-const TEXT_COLOR := Color("f4efe2")
+const TEXT_COLOR := DuskColours.WHITE
 
 var _buttons: Array[Button] = []
 var _types: Array[Dictionary] = []
@@ -93,7 +93,7 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 		bg = UiKit.tex_box("frame.png", 4, 4, 2)
 	else:
 		bg = StyleBoxFlat.new()
-		bg.bg_color = Color(0.08, 0.08, 0.1, 0.85)
+		bg.bg_color = Color(DuskColours.OUTLINE, 0.85)
 		bg.set_content_margin_all(2)
 	add_theme_stylebox_override("panel", bg)
 	_bg = bg
@@ -127,9 +127,9 @@ func build(catalog: BuildingCatalog, strip_height: int = 0, details: Callable = 
 	demolish_button.button_group = _group
 	demolish_button.focus_mode = Control.FOCUS_NONE
 	demolish_button.custom_minimum_size = BUTTON_SIZE
-	demolish_button.icon = _icon_for({"id": "demolish", "color": Color("b54838")})
+	demolish_button.icon = _icon_for({"id": "demolish", "color": DuskColours.RED2})
 	demolish_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_button(demolish_button, Color("b54838"))
+	_style_button(demolish_button, DuskColours.RED2)
 	demolish_button.mouse_entered.connect(_show_lines.bind(demolish_button,
 		PackedStringArray(["[X] Demolish", "Click or drag on buildings", "to remove them", "Refund: half the cost"])))
 	demolish_button.mouse_exited.connect(_hide_info)
@@ -430,7 +430,7 @@ func show_train(entries: Array) -> void:
 		b.custom_minimum_size = BUTTON_SIZE
 		b.icon = e.icon
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_style_button(b, Color(0.5, 0.3, 0.2))
+		_style_button(b, DuskColours.BROWN2)
 		b.pressed.connect(e.on_press)
 		b.mouse_entered.connect(_show_lines.bind(b, e.lines))
 		b.mouse_exited.connect(_hide_info)
@@ -583,10 +583,10 @@ func set_shop_mode(on: bool) -> void:
 		shop_button = Button.new()
 		shop_button.focus_mode = Control.FOCUS_NONE
 		shop_button.custom_minimum_size = Vector2(64, BUTTON_SIZE.y)
-		shop_button.icon = _icon_for({"id": "shop", "color": Color("e0b020")})
+		shop_button.icon = _icon_for({"id": "shop", "color": DuskColours.GOLD2})
 		shop_button.text = "Shop [B]"
 		shop_button.add_theme_font_size_override("font_size", FONT_SIZE)
-		_style_button(shop_button, Color("e0b020"))
+		_style_button(shop_button, DuskColours.GOLD2)
 		shop_button.pressed.connect(open_shop)
 		shop_button.mouse_entered.connect(_show_lines.bind(shop_button,
 			PackedStringArray(["[B] Shop", "Buildings to place", "Locked ones show their goal"])))
@@ -610,7 +610,7 @@ func add_shop_toggle(on_press: Callable) -> TextureButton:
 		shop_toggle.texture_hover = load(hov) if ResourceLoader.exists(hov) else shop_toggle.texture_normal
 	else:
 		var img := Image.create(8, 8, false, Image.FORMAT_RGBA8)
-		img.fill(Color("e0b020"))
+		img.fill(DuskColours.GOLD2)
 		shop_toggle.texture_normal = ImageTexture.create_from_image(img)
 	shop_toggle.pressed.connect(on_press)
 	shop_toggle.mouse_entered.connect(_show_lines.bind(shop_toggle,
@@ -670,7 +670,7 @@ func set_locked(locks: Dictionary) -> void:
 	for i in _buttons.size():
 		var lk := _locked.has(str(_types[i].id))
 		_buttons[i].disabled = lk
-		_buttons[i].modulate = Color(0.5, 0.5, 0.55) if lk else Color.WHITE
+		_buttons[i].modulate = DuskColours.GREY2 if lk else Color.WHITE
 		_set_lock_mark(_buttons[i], lk)
 	var b := _group.get_pressed_button()
 	if b and b != demolish_button and _locked.has(str(_types[_buttons.find(b)].id)):
@@ -707,7 +707,7 @@ func _arrow(text: String, step: int) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(ARROW_WIDTH, BUTTON_SIZE.y)
 	b.add_theme_font_size_override("font_size", FONT_SIZE)
-	_style_button(b, Color(0.4, 0.4, 0.45))
+	_style_button(b, DuskColours.GREY1)
 	b.pressed.connect(func(): show_page(page + step))
 	return b
 
@@ -725,8 +725,8 @@ func _style_button(b: Button, color: Color) -> void:
 	else:
 		b.add_theme_stylebox_override("normal", _box(color.darkened(0.45), Color(0, 0, 0, 0)))
 		b.add_theme_stylebox_override("hover", _box(color.darkened(0.25), Color(0, 0, 0, 0)))
-		b.add_theme_stylebox_override("pressed", _box(color.darkened(0.1), Color.WHITE))
-		b.add_theme_stylebox_override("hover_pressed", _box(color.darkened(0.1), Color.WHITE))
+		b.add_theme_stylebox_override("pressed", _box(color.darkened(0.1), DuskColours.WHITE))
+		b.add_theme_stylebox_override("hover_pressed", _box(color.darkened(0.1), DuskColours.WHITE))
 	UiAnim.wire(b)   # D3: a 2 px press-down on every button
 
 

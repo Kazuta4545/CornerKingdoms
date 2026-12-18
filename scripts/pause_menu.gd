@@ -32,10 +32,10 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
 const TransitionScript := preload("res://scripts/transition.gd")
 const FONT_SIZE := UiKit.FONT_SIZE
-const TEXT_COLOR := Color("f4efe2")   # palette white
-const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
-const TITLE_COLOR := Color("e6bf3e")  # palette gold2
-const DIM := Color(0.06, 0.04, 0.08, 0.55)
+const TEXT_COLOR := DuskColours.WHITE   # palette white
+const DIM_TEXT := DuskColours.GREY2     # palette grey2 (disabled)
+const TITLE_COLOR := DuskColours.GOLD2  # palette gold2
+const DIM := Color(DuskColours.OUTLINE, 0.55)
 ## 84 holds the widest button text in Pixelify Sans 10 ("Click to confirm" 78 px plus
 ## the 2 px margins); it was 72 for the old 8 px font. The start screen matches it.
 const BUTTON_W := 84

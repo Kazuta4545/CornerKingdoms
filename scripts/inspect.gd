@@ -19,11 +19,11 @@ extends Node2D
 ## There is no ring pulse.
 
 const TILE := 16
-const COL_ENEMY := Color("d9714a")   ## palette red3: enemies, camps, caves
-const COL_OWN := Color("e6bf3e")     ## palette gold2: own things
+const COL_ENEMY := DuskColours.RED3   ## palette red3: enemies, camps, caves
+const COL_OWN := DuskColours.GOLD2     ## palette gold2: own things
 const GHOST_SECONDS := 0.4
 const GHOST_LIGHT := 0.35            ## how much lighter the ghost chip is
-const GHOST_BAR_FILL := Color("7fa645")   ## palette green5 (grid_view's HP fill)
+const GHOST_BAR_FILL := DuskColours.GREEN4   ## palette green5 (grid_view's HP fill)
 
 var main: Node
 var panel = null                     ## inspect_panel.gd (set by main)

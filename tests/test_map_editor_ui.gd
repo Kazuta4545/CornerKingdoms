@@ -1868,7 +1868,7 @@ func test_minimap() -> void:
 		"a land tile is the biome's minimap ground (%s vs %s)" % [str(mini.tile_colour(land)), str(ground)])
 	check(mini.tile_colour(lake) == liquid,
 		"a lake tile is its liquid colour (%s vs %s)" % [str(mini.tile_colour(lake)), str(liquid)])
-	check(mini.tile_colour(app.doc.start_tile()) == Color("f4efe2"), "the Keep is white on it")
+	check(mini.tile_colour(app.doc.start_tile()) == Color("dedcd6"), "the Keep is white on it")
 	var ct: Array = app.doc.caves()[0].get("tile", [0, 0])
 	check(mini.tile_colour(Vector2i(int(ct[0]), int(ct[1]))) == Color("1a1420"),
 		"a cave is dark on it (%s)" % str(mini.tile_colour(Vector2i(int(ct[0]), int(ct[1])))))

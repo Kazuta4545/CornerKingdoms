@@ -22,9 +22,9 @@ extends Node2D
 
 const DATA_PATH := "res://data/idle_fx.json"
 const TILE := 16
-const COL_POLE := Color("2a2130")
-const COL_GOLD := Color("e6bf3e")
-const COL_OUTLINE := Color("1a1420")
+const COL_POLE := DuskColours.OUTLINE
+const COL_GOLD := DuskColours.GOLD2
+const COL_OUTLINE := DuskColours.OUTLINE
 ## The cloth's last column, frame by frame: straight, one pixel up, one down.
 const WAVE := [0, -1, 1]
 
@@ -132,7 +132,7 @@ func smoke_now() -> Array:
 	var life := maxf(float(s.get("life_s", 3.0)), 0.2)
 	var rise := float(s.get("rise_px", 8))
 	var drift := float(s.get("drift_px", 2))
-	var cols: Array = s.get("colours", ["cfcfcf"])
+	var cols: Array = s.get("colours", ["adb6bb"])
 	var view := view_rect()
 	var all: Dictionary = main.model.buildings_view()
 	for id in all:
@@ -207,7 +207,7 @@ func pennants_now() -> Array:
 
 
 func _draw_pennants() -> void:
-	var col := Color(str(cfg.get("pennants", {}).get("colour", "c2493a")))
+	var col := Color(str(cfg.get("pennants", {}).get("colour", "932f21")))
 	for p in pennants_now():
 		var at: Vector2 = p.at
 		var w: int = maxi(int(p.w), 2)
@@ -260,7 +260,7 @@ func glints_now() -> Array:
 	var every := maxf(float(g.get("every_s", 2.8)), 0.2)
 	var life := clampf(float(g.get("life_s", 0.4)), 0.05, every * 0.5)
 	var cap := int(g.get("cap", 20))
-	var cols: Array = g.get("colours", ["e8f6ff"])
+	var cols: Array = g.get("colours", ["d3d8dc"])
 	var pxs: Array = g.get("px", [1, 2])
 	var view := view_rect()
 	for c in _water:

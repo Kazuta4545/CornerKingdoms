@@ -9,8 +9,8 @@ const UI_DIR := "res://assets/sprites/ui/"
 ## 10 and 11 land every glyph on whole pixels (7 px capitals) with smoothing off;
 ## 8 and 9 lose strokes (e reads as o). 10 is the narrower of the two.
 const FONT_SIZE := 10
-const TEXT_COLOR := Color("f4efe2")   # palette white
-const COST_RED := Color("d9714a")     ## palette red3: a cost part the stock can't pay
+const TEXT_COLOR := DuskColours.WHITE   # palette white
+const COST_RED := DuskColours.RED3     ## palette red3: a cost part the stock can't pay
 
 
 ## 9-slice box from ui/<file>: `edge` px borders, `pad_x`/`pad_y` padding inside.
