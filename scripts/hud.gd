@@ -26,6 +26,10 @@ var view_button: Button
 ## Portrait phone layout: the army and People buttons are in the deck's action row, so
 ## their rows are hidden here (the minimap and the Dungeon / Town button stay).
 var phone := false
+## Dusk B-uiclear: the minimap and the buttons catch clicks only while the
+## HudFade column is full (hovered / touched); faded, the column lets clicks
+## through to the map.
+var catching := true
 
 
 func build(top: float, p_on_flag: Callable) -> void:
@@ -216,6 +220,23 @@ func blockers() -> Array[Control]:
 	return out
 
 
+## Catch clicks (HUD column full) or let them through to the map (faded /
+## stepped aside). HudFade calls it through main.
+func set_catching(on: bool) -> void:
+	catching = on
+	var f: int = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	if minimap != null:
+		minimap.mouse_filter = f
+	for entry in flag_buttons:
+		var b: Button = entry.button
+		if b != null:
+			b.mouse_filter = f
+	if people_button != null:
+		people_button.mouse_filter = f
+	if view_button != null:
+		view_button.mouse_filter = f
+
+
 func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
@@ -232,6 +253,7 @@ func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 		b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 3, 1))
 	b.pressed.connect(on_press)
 	UiAnim.wire(b)   # D3: a 2 px press-down on every button
+	b.mouse_filter = Control.MOUSE_FILTER_STOP if catching else Control.MOUSE_FILTER_IGNORE
 	row.add_child(b)
 	return b
 

@@ -7,6 +7,7 @@ extends "res://tests/test_base.gd"
 
 const SfxScript := preload("res://scripts/sfx.gd")
 const ImpactsScript := preload("res://scripts/impacts.gd")
+const TransitionScript := preload("res://scripts/transition.gd")
 
 
 ## Requests made since index `from`.
@@ -217,7 +218,11 @@ func test_ui_events(main: Node) -> void:
 
 	n = sfx.requests.size()
 	key(KEY_ESCAPE)
-	check(main.menu.is_open() and since(main, n) == ["menu_open"], "Esc opens the menu -> 'menu_open' once (%s)" % [since(main, n)])
+	# Dusk B-uiclear: the old menu_open connection is gone; the menu throws up with
+	# its own menu_throw (played by the transition layer, off in a -s script).
+	var heard_open: Array = since(main, n)
+	var want_open: Array = ["menu_throw"] if TransitionScript.on() else []
+	check(main.menu.is_open() and heard_open == want_open, "Esc opens the menu -> only menu_throw (%s, want %s)" % [str(heard_open), str(want_open)])
 	await frames(2)   # let the panel lay out before clicking it
 	n = sfx.requests.size()
 	click_control(main.menu.settings_button)

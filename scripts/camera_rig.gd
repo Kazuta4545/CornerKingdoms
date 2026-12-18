@@ -238,6 +238,11 @@ func easing() -> bool:
 	return _easing
 
 
+## True while a middle-mouse pan drag is in hand.
+func is_dragging() -> bool:
+	return _dragging
+
+
 ## One step of the ease (also called by tests, exactly).
 func ease_tick(delta: float) -> void:
 	if not _easing:

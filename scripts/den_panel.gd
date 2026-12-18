@@ -20,7 +20,7 @@ signal job_picked(job: String)
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
 const WIDTH := 208
-const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
+const BUTTON := Vector2(40, 16)           ## a finger-size job button on the iPhone 13 too (was 47; 40 fits the words)
 const ORDER_BUTTON := Vector2(96, 16)     ## Command / Back to job
 const BAR_H := 5
 const COL_TITLE := Color("e6bf3e")        ## palette gold2
@@ -55,6 +55,7 @@ func build(top: float, p_sfx: Node = null) -> void:
 	name = "DenPanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_bg_input)   # empty background: closes the panel, eaten
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
@@ -119,6 +120,14 @@ func build(top: float, p_sfx: Node = null) -> void:
 ## unchanged, under the stock bar. 256 x 256 gives x 24, today's place.
 func place(canvas: Vector2i) -> void:
 	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
+
+
+## A click that no button took (the panel's padding / text lines): close the
+## popup and eat the click (it must not act on the hidden map).
+func _on_bg_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		close()
+		accept_event()
 
 
 ## The button of job `j` (null for no such job).

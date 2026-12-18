@@ -299,6 +299,11 @@ func has_tool() -> bool:
 	return demolish or not selected_type.is_empty()
 
 
+## True while a left-button drag is in hand (a tool drag, a flag drag / pull).
+func active_drag() -> bool:
+	return _drag != Drag.NONE
+
+
 ## "" when the selected building may go at the hovered spot, else the reason.
 func hover_reason() -> String:
 	if hover_cell == NO_CELL or selected_type.is_empty():

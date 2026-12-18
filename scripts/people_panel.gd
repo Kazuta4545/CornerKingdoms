@@ -5,9 +5,12 @@ extends PanelContainer
 ## research panel: 212 px wide, centred under the stock bar, well under 190 px
 ## tall, so it always ends above the 48 px toolbar of the 256 px window.
 ##   title row   People ........ [Auto] [Always OFF] x
-##   status      Pop 8/10  Idle 2
-##   one row per job:  icon | Farmer 1/2 / makes... | - | +
-##   Idle row, impressiveness bar, hover info line
+##   status      Pop 8/10  Idle 2        (the Idle count lives here, no row of its own)
+##   one row per job:  icon | Farmer 1/2 | - | +   (its rate shows on the hovered row)
+##   impressiveness bar, hover info line
+## Dusk B-uiclear: one line per job row (~1/4 less height), the status line holds
+## the Idle count, and a click on the panel's empty background closes it (and is
+## eaten: the panel stays modal-ish; the rows and buttons work as before).
 ## `-` / `+` send a villager back to idle / to work (Jobs.add / remove). Hold a
 ## button to repeat (touch). Every button reacts in a bigger square than it is
 ## drawn (at least 16 x 16 px, `SkinBox`), so a finger on a phone finds it. `Auto` gives every idle villager a job at once and
@@ -20,7 +23,7 @@ const UiAnim := preload("res://scripts/ui_anim.gd")
 const ICON_DIR := "res://assets/sprites/icons/"
 const UI_DIR := "res://assets/sprites/ui/"
 const WIDTH := 212
-const ROW_H := 18
+const ROW_H := 16
 ## Touch: each button is drawn at its old size (SKIN) inside a bigger invisible
 ## hit area (HIT, at least 16 x 16 px = 21-24 css px on a phone).
 ## Skins hold their text in Pixelify Sans 10 with the 2 px side margins: "Auto" is
@@ -32,7 +35,7 @@ const LATCH_HIT := Vector2(62, 16)
 const CLOSE_SKIN := Vector2(12, 12)
 const CLOSE_HIT := Vector2(16, 16)
 const PM_SKIN := Vector2(14, 12)      ## - and +
-const PM_HIT := Vector2(16, 22)       ## as tall as a job row allows
+const PM_HIT := Vector2(16, 16)       ## as tall as a job row allows (one 16 px line)
 ## ALIVE stage 2: the builder count's - / + on the status row: as wide as the
 ## job rows' and as tall as the row allows (it must not grow the panel).
 const BUILDERS_HIT := Vector2(16, 12)
@@ -90,6 +93,7 @@ func build(p_main: Node, top: float) -> void:
 	name = "PeoplePanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_bg_input)   # empty background: closes the panel, eaten
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
@@ -160,7 +164,7 @@ func build(p_main: Node, top: float) -> void:
 	ids = ids.filter(func(g): return str(g) != Jobs.BUILDER)
 	for j in ids:
 		list.add_child(_row(str(j), true))
-	list.add_child(_row("idle", false))
+	# (Dusk B-uiclear: no Idle row of its own; the status line says "Idle N")
 	impress_row = HBoxContainer.new()
 	impress_row.add_theme_constant_override("separation", 3)
 	impress_row.custom_minimum_size = Vector2(0, 10)
@@ -198,6 +202,20 @@ func place(canvas: Vector2i) -> void:
 	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
+## A click that no button or row took (the panel's padding / fillers): close the
+## popup and eat the click (it must not act on the hidden map).
+func _on_bg_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		close()
+		accept_event()
+
+
+## A click on a job row itself: eaten, the panel stays open (rows are hover only).
+func _eat_row_click(e: InputEvent, row: Control) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		row.accept_event()
+
+
 func _jobs() -> Jobs:
 	return main.economy.jobs if main and main.economy else null
 
@@ -230,6 +248,8 @@ func _row(group: String, with_buttons: bool) -> Control:
 	h.add_theme_constant_override("separation", 3)
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.mouse_entered.connect(_set_hover.bind(group))
+	h.mouse_exited.connect(_leave.bind(group))
+	h.gui_input.connect(_eat_row_click.bind(h))   # a click on a row keeps the panel open
 	var icon := TextureRect.new()
 	icon.custom_minimum_size = Vector2(16, 16)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -257,7 +277,7 @@ func _row(group: String, with_buttons: bool) -> Control:
 	text.add_child(detail)
 	h.add_child(text)
 	var r := {"row": h, "icon": icon, "name": nm, "makes": makes, "want_box": want_box,
-		"minus": null, "plus": null}
+		"detail": detail, "minus": null, "plus": null}
 	if with_buttons:
 		var minus := small_button("-", PM_SKIN, PM_HIT)
 		minus.button_down.connect(_press.bind(group, -1))
@@ -499,13 +519,14 @@ func refresh() -> void:
 		if icon.texture == null and ResourceLoader.exists(path):
 			icon.texture = load(path)
 		_show_wants(g, r)
-		if g == "idle":
-			nm.text = "Idle  %d" % jobs.idle()
-			makes.text = "waiting for work" if jobs.idle() > 0 else ""
-			continue
 		var slots := jobs.slots(g)
 		nm.text = "%s  %d/%d" % [jobs.job_name(g), jobs.count(g), slots]
 		makes.text = _makes_text(e, g, slots)
+		# The rate (or why not) shows on the hovered row only; desire icons show too.
+		var shown: bool = _hover == g
+		var detail: Control = r.detail
+		detail.visible = shown or (r.want_box as Node).get_child_count() > 0
+		makes.visible = shown
 		var minus: Button = r.minus
 		var plus: Button = r.plus
 		minus.disabled = jobs.can_remove(g) != ""
