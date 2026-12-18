@@ -35,6 +35,7 @@ extends Node2D
 ## under Reduce motion.
 
 const TILE := 16
+const LifeFxScript := preload("res://scripts/life_fx.gd")
 ## Alpha of the disc's rings, centre outwards (a stepped, pixel-art glow).
 const RINGS := [[0.30, 1.0], [0.55, 0.62], [0.80, 0.34], [1.0, 0.14]]
 ## The camera may move this far (world px) before the glows are gathered again;
@@ -70,6 +71,7 @@ var _lava_bounds := Rect2i()
 ## (data "lights_pass" "colors"), and the wolf form radius.
 var light_colors: Dictionary = {}   ## kind -> Color
 var wolf_radius := 0
+var hand_r := 0                     ## Dusk C-life: the villager hand-torch glow radius (data/life.json)
 var _last_plan: Array = []           ## choose_real's pick for this frame
 
 
@@ -105,6 +107,10 @@ func setup(p_day_night: Node) -> void:
 			radii[lava_r] = true
 	if wolf_radius > 0:
 		radii[wolf_radius] = true
+	# Dusk C-life (K19): the villager hand-torch glow (its own row in data/life.json).
+	hand_r = int((LifeFxScript.load_cfg().get("torch", {}) as Dictionary).get("radius", 0))
+	if hand_r > 0:
+		radii[hand_r] = true
 	radii.erase(0)
 	_build_atlas(radii.keys())
 	visible = false
@@ -272,7 +278,8 @@ static func choose_real(sources: Array, centre: Vector2, cap: int, shadow_cap_n:
 	for k in mini(cap, idx.size()):
 		var i: int = idx[k]
 		var sh := false
-		if shadows < shadow_cap_n and bool(sources[i].get("fire", false)):
+		if shadows < shadow_cap_n and bool(sources[i].get("fire", false)) \
+				and not bool(sources[i].get("hand", false)):
 			sh = true
 			shadows += 1
 		out.append({"i": i, "shadow": sh})
@@ -315,21 +322,60 @@ func refresh(glow: float, view: Rect2) -> Dictionary:
 	var rev: int = main.model.buildings_revision if main != null and "model" in main else 0
 	var moved := absf(view.position.x - _view.position.x) > MARGIN * 0.5 \
 		or absf(view.position.y - _view.position.y) > MARGIN * 0.5 or view.size != _view.size
+	var gathered := false
 	if tick != _tick or moved or rev != _count or Look.revision != _look_rev:
 		_tick = tick
 		_count = rev
 		_look_rev = Look.revision
 		_view = view
 		sources = collect(view)
-		_pick_real(view.get_center(), lv)
+		gathered = true
+	# Dusk C-life (K19): the villager hand torches (Full: the 2 nearest the
+	# camera may become real lights inside this pool's cap; Simple and Off
+	# never). Synced every frame: the villagers walk.
+	_sync_hand(view, lv)
+	if gathered:
 		for s in sources:
 			s.k = _flicker_at(int(s.seed), tick) if s.fire and motion else 1.0
 		queue_redraw()
-	else:
-		# The wolf's form or place can change without a building count; keep the
-		# real-light pick fresh for the level in force every frame (it is cheap).
-		_pick_real(view.get_center(), lv)
+	# The wolf's form or place can change without a building count; keep the
+	# real-light pick fresh for the level in force every frame (it is cheap).
+	_pick_real(view.get_center(), lv)
 	return {"real": _real_plan(), "sources": sources, "glow": glow, "tick": _tick, "level": lv}
+
+
+## Dusk C-life (K19): replace the `hand` light sources (the villager torches).
+## Full: up to 2 torch holders nearest the camera centre, as real-light
+## candidates (shadow false: hand torches never take a shadow slot). Simple /
+## Off / Effects off / Lights Off / day: none.
+func _sync_hand(view: Rect2, lv: String) -> void:
+	var removed := false
+	var i := sources.size() - 1
+	while i >= 0:
+		if bool((sources[i] as Dictionary).get("hand", false)):
+			sources.remove_at(i)
+			removed = true
+		i -= 1
+	if lv != "full" or hand_r <= 0 or not Look.effects or not Look.lights or Look.lights_now == "off":
+		if removed:
+			queue_redraw()
+		return
+	var main = day_night.main if day_night != null else null
+	var lf = main.get("life_fx") if main != null else null
+	if lf == null or not bool(lf.get("enabled")):
+		if removed:
+			queue_redraw()
+		return
+	var picks: Array = lf.torch_lights(view.get_center(), 2)
+	if picks.is_empty():
+		if removed:
+			queue_redraw()
+		return
+	for p in picks:
+		sources.append({"pos": p.pos, "r": hand_r, "fire": true, "k": 1.0, "seed": int(p.get("seed", 0)),
+			"kind": "fire", "light_color": color_of_kind("fire"), "glow_color": null,
+			"real_ok": true, "real": false, "shadow": false, "hand": true})
+	queue_redraw()
 
 
 ## Mark the sources that become real lights for level `lv` at `centre`.
