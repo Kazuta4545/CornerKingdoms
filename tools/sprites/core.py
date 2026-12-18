@@ -11,8 +11,10 @@ Where things live (the whole sprite maker):
                                biomes (ground / liquid / shore / rocks / decor)
     tools/sprites/buildings.py farm, house, storehouse, watchtower, woodcutter,
                                quarry, market, manor, keep, barracks, archery
-                               range, walls, research, monument, storehouse yard
-                               and piles, camp hall, building sites
+                               range, research, monument, storehouse yard and
+                               piles, camp hall
+    tools/sprites/walls.py     wall styles, wall arms, wall post, make_walls
+    tools/sprites/sites.py     building sites (scaffolds, foundations)
     tools/sprites/units.py     villagers, town units, camp guards, people icons,
                                unit hit flashes, the wolf and its Den
     tools/sprites/trees.py     trees, objects (rock, crate, barrel, door)
