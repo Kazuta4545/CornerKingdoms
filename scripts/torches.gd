@@ -124,8 +124,8 @@ var _pal: Dictionary = {}
 var _ramp_names: Array = []
 var _ramp: Array = []
 var _emb_cols: Array = []
-var _col_smoke: Color = Color.WHITE
-var _col_haze: Color = Color.WHITE
+var _col_smoke: Color = DuskColours.GREY2
+var _col_haze: Color = DuskColours.EMBER3
 var _flame_used: Array = []
 var _key_used := ""
 var _active_sig := ""
@@ -158,11 +158,11 @@ func setup(p_main: Node, p_town: RefCounted) -> void:
 		if _pal.has(str(n)):
 			_ramp.append(_pal[str(n)])
 	if _ramp.is_empty():
-		_ramp = [Color.WHITE]
-	_emb_cols = [_pal.get("gold3", Color.WHITE), _pal.get("gold2", Color.WHITE),
-		_pal.get("red3", Color.WHITE), _pal.get("red1", Color.WHITE)]
-	_col_smoke = _pal.get("grey2", Color.WHITE)
-	_col_haze = _pal.get("ember3", Color.WHITE)
+		_ramp = [DuskColours.EMBER3]
+	_emb_cols = [_pal.get("gold3", DuskColours.GOLD3), _pal.get("gold2", DuskColours.GOLD2),
+		_pal.get("red3", DuskColours.RED3), _pal.get("red1", DuskColours.RED1)]
+	_col_smoke = _pal.get("grey2", DuskColours.GREY2)
+	_col_haze = _pal.get("ember3", DuskColours.EMBER3)
 	_build_atlas()
 	_rng.seed = hash("torches:crackle")
 	_crackle_t = 0.8
@@ -185,7 +185,7 @@ func _process(delta: float) -> void:
 
 
 func _col(n: String) -> Color:
-	return _pal.get(n, Color.WHITE)
+	return _pal.get(n, DuskColours.GREY2)
 
 
 # --- The flame atlas (code-drawn, Dusk palette only) ---------------------------
