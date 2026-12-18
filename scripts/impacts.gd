@@ -6,6 +6,8 @@ extends Node2D
 ##   melee hit        melee_hit   + hit flash, spark, 1 px knockback
 ##   arrow hit        arrow_hit   + hit flash, dust, 1 px knockback
 ##   unit died        soldier_death / enemy_death + death puff, 1 px shake (on screen)
+##                    Dusk C-gothic: a fallen enemy also leaves a dark stain and
+##                    its body for a moment, gone within 3 s (see "Death mark")
 ##   wave appears     wave_start
 ##   cave cleared     cave_cleared (+ coins if a reward was paid) + longer 1 px shake
 ##   building placed  build       + dust along its base
@@ -36,6 +38,42 @@ const SHAKE_DEATH := 0.1     ## seconds
 const SHAKE_CLEAR := 0.3
 const SHAKE_STEP := 1.0 / 30.0
 const SHAKE_PATTERN: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+## Dusk C-gothic: death leaves a mark. A fallen enemy keeps its own sprite as a
+## body for BODY_TIME s and leaves a dark stain that fades through STAIN_FRAMES
+## frames (fx/stain_0..2.png) over STAIN_TIME s. Reduce motion: no fade pass,
+## the stain shows frame 0 and goes. Never on the player's own soldiers, off
+## with Effects off and with the stain switch (forced: -1 real rule, 0 off,
+## 1 on; off in every -s script unless a suite turns it on).
+const STAIN_TIME := 2.6
+const STAIN_FRAMES := 3
+const BODY_TIME := 0.6
+const UNIT_DIR := "res://assets/sprites/units/"
+
+## -1 = automatic (on in the real game), 0 = off, 1 = on (tests, sims).
+static var forced := -1
+
+var stains: Array[Dictionary] = []   ## {at (Vector2i), age, body (res path), face}
+
+
+## The death mark's own switch (the on() pattern of day_night.gd).
+static func stain_on() -> bool:
+	if forced >= 0:
+		return forced == 1
+	var loop := Engine.get_main_loop()
+	return loop == null or loop.get_script() == null
+
+
+## Fade frame of stain `s`: 0..STAIN_FRAMES-1; always 0 with Reduce motion.
+static func stain_frame(s: Dictionary) -> int:
+	if not Look.motion():
+		return 0
+	var f := floori(float(s.age) / STAIN_TIME * STAIN_FRAMES)
+	return clampi(f, 0, STAIN_FRAMES - 1)
+
+
+## True while the fallen body still shows (for a moment after the death).
+static func stain_shows_body(s: Dictionary) -> bool:
+	return float(s.age) < BODY_TIME
 
 var sfx: Node              ## sfx.gd
 var army: Node2D           ## army.gd
@@ -109,6 +147,13 @@ func _on_unit_died(u: Dictionary) -> void:
 	if not muted:
 		_play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
 	spawn("puff", u.pos + Vector2(0, -2))
+	if str(u.get("side", "")) != "player" and Look.effects and stain_on():
+		var spr := ""
+		if army != null and army.has_method("sprite_of"):
+			spr = str(army.sprite_of(u))
+		stains.append({"at": Vector2i((u.pos + Vector2(0, 4)).round()), "age": 0.0,
+			"body": (UNIT_DIR + spr + "_0.png") if spr != "" else "", "face": int(u.get("face", 1))})
+		queue_redraw()
 	if not muted and sfx.offscreen_distance(u.pos) <= 0.0:
 		shake(SHAKE_DEATH)
 
@@ -217,6 +262,12 @@ func step(delta: float) -> void:
 			if frame_of(e) >= int(EFFECTS[e.name].frames):
 				effects.erase(e)
 		queue_redraw()
+	if not stains.is_empty():
+		for s in stains.duplicate():
+			s.age += delta
+			if float(s.age) >= STAIN_TIME:
+				stains.erase(s)
+		queue_redraw()
 	if shake_left > 0.0:
 		shake_left -= delta
 		_shake_age += delta
@@ -233,6 +284,24 @@ func _draw() -> void:
 		var tex := Tex.tex(FX_DIR + "%s_%d.png" % [e.name, mini(frame_of(e), int(EFFECTS[e.name].frames) - 1)])
 		if tex:
 			draw_texture(tex, Vector2(e.at) - Vector2(floori(tex.get_width() / 2.0), floori(tex.get_height() / 2.0)))
+	# Dusk C-gothic: the stain lies on the ground, the fallen body over it for a
+	# moment. Both are drawn in this one _draw() from the shared sprite cache,
+	# so every stain of the same frame batches into one draw call.
+	for s in stains:
+		var st := Tex.tex(FX_DIR + "stain_%d.png" % stain_frame(s))
+		var base := Vector2(s.at)
+		if st:
+			draw_texture(st, base - Vector2(floori(st.get_width() / 2.0), floori(st.get_height() / 2.0)))
+		if stain_shows_body(s) and str(s.body) != "":
+			var bt := Tex.tex(str(s.body))
+			if bt:
+				var w := bt.get_width()
+				var h := bt.get_height()
+				var tl := base + Vector2(-floori(w / 2.0), 5 - h)
+				if int(s.face) < 0:
+					draw_texture_rect(bt, Rect2(tl.x, tl.y, -w, h), false)
+				else:
+					draw_texture(bt, tl)
 
 
 # --- Helpers ----------------------------------------------------------------------
