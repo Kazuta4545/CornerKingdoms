@@ -15,7 +15,7 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 4 | Palette (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `assets/palette/corner_kingdoms_dusk.gpl` | DONE: D "Cold Hollow" picked (K16), committed `e1ebb17`; not applied to sprites yet (Wave B) |
 | 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | reviewed SAFE twice; waits for Jamie's own yes in this session (K1) |
 | 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | all three finished |
-| 7 | Wave A review + merges | Opus | `dusk` | ALL MERGED: ui `8875327`, weather `121e2a4`, select `f2eb677`/`f29ebd4`. Re-run on dusk: test_transitions 192, test_save 62, test_menu 76, test_start_screen 151, test_sfx 160, test_look 31, test_weather 238, test_save_v16 21, test_day_night 133, test_army 77, all 0 failed. Full gate on `f2eb677` running (`ck-qa/logs/dusk-waveA/gate`) |
+| 7 | Wave A review + merges | Opus | `dusk` | ALL MERGED: ui `8875327`, weather `121e2a4`, select `f2eb677`/`f29ebd4`. Re-run on dusk: test_transitions 192, test_save 62, test_menu 76, test_start_screen 151, test_sfx 160, test_look 31, test_weather 238, test_save_v16 21, test_day_night 133, test_army 77, all 0 failed. Full gate on `f2eb677` (`ck-qa/logs/dusk-waveA/gate`): **118 suites, 9,663 passed, 0 failed**, SCRIPT_ERROR=0, rc 0 (13:13) |
 | 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
 | 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
 | 11-16 | Wave C | Hermes + Opus | - | - |
