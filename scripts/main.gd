@@ -55,6 +55,8 @@ const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
+const TransitionScript := preload("res://scripts/transition.gd")
+const SaveIconScript := preload("res://scripts/save_icon.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
@@ -111,6 +113,14 @@ var _stock_alert_left := 0.0   ## seconds until the low-Food colour is checked a
 var peek_site := 0
 var settings: SettingsStore
 var menu: Control                ## pause_menu.gd
+## Dusk A-ui: the screen transitions (transition.gd) and the save badge
+## (save_icon.gd); built in _ready right after the pause menu.
+var transition: CanvasLayer
+var save_icon: CanvasLayer
+## exit_game closes the window through this; a suite replaces it (a suite must
+## never quit itself).
+var quit_now: Callable = func(): get_tree().quit()
+var _exiting := false
 ## Full screen stage 4: the one place a window mode changes (window_switch.gd).
 var window_switch: Node
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
@@ -347,6 +357,23 @@ func _ready() -> void:
 	menu.current_map = map_id
 	menu.build(settings)
 
+	# Dusk A-ui: the screen transitions (layer 20, above every UI layer), the
+	# save badge (layer 11) and the menu's throw-up hooks. A New game / Load
+	# that asked for an opening iris gets it from the first frame.
+	transition = TransitionScript.new()
+	transition.name = "Transition"
+	transition.sfx = sfx
+	add_child(transition)
+	save_icon = SaveIconScript.new()
+	save_icon.name = "SaveIcon"
+	save_icon.sfx = sfx
+	save_icon.main = self
+	add_child(save_icon)
+	menu.transition = transition
+	menu.sfx = sfx
+	if TransitionScript.pending_in.get("kind", "") != "":
+		transition.resume_pending(self)
+
 	# Full screen stage 4: the window mode switch. It owns every mode change
 	# (Corner / Window / Full screen, F11, the Settings Window row) and asks
 	# apply_canvas for the canvas WindowMode.plan gives.
@@ -445,6 +472,7 @@ func show_start_screen() -> void:
 	start_screen = StartScreenScript.new()
 	start_screen.name = "StartScreen"
 	start_screen.menu = menu
+	start_screen.transition = transition
 	start_screen.on_new_game = new_game
 	start_screen.on_load = func(slot): return load_game(slot)
 	start_screen.has_save = SaveGame.exists
@@ -589,8 +617,10 @@ func _process(delta: float) -> void:
 		if _autosave_left <= 0.0:
 			_autosave_left = SaveGame.AUTOSAVE_SECONDS
 			var why := save_game(SaveGame.AUTO)
-			if why != "" or _message_left <= 0.0:
-				show_message(why if why != "" else "Autosaved", 1.0 if why == "" else MESSAGE_SECONDS)
+			# Dusk A-ui: a good autosave shows the save badge (and its chime),
+			# no "Autosaved" text; a failed one still says why.
+			if why != "":
+				show_message(why, MESSAGE_SECONDS)
 	for t in towns:
 		t.tick(delta)
 	if research_panel.is_open() and dungeons.viewing != "":
@@ -718,15 +748,26 @@ func _on_keep_fell(_i = -1) -> void:
 
 
 ## New game on map `id` ("" = the map being played): the scene reloads and
-## the new Main starts on that map with a fresh town.
+## the new Main starts on that map with a fresh town. Dusk A-ui: a closing
+## dissolve first (unless the start screen already closed the screen), then the
+## reloaded game opens with an iris on its Keep / camera centre.
 func new_game(id := "") -> void:
-	MapCatalog.pending_new = id if id != "" else map_id
-	StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
-	settings.bot = Bots.current()              # the level picked on the start screen sticks
-	settings.save()
-	sfx.stop_all()
-	get_tree().paused = false
-	get_tree().reload_current_scene.call_deferred()
+	var finish := func():
+		MapCatalog.pending_new = id if id != "" else map_id
+		StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
+		settings.bot = Bots.current()              # the level picked on the start screen sticks
+		settings.save()
+		if transition != null and TransitionScript.on():
+			TransitionScript.pending_in = {"kind": "iris", "seconds": TransitionScript.IRIS_SECONDS}
+		if start_screen != null:
+			start_screen.visible = false
+		sfx.stop_all()
+		get_tree().paused = false
+		get_tree().reload_current_scene.call_deferred()
+	if transition != null and TransitionScript.on() and not transition.is_covering():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.DISSOLVE_SECONDS, finish)
+		return
+	finish.call()
 
 
 ## Before the keep: only the Keep button. After: every button but the keeps.
@@ -1196,16 +1237,27 @@ func open_menu() -> void:
 	menu.open()
 
 
-## Menu Exit: save, stop every sound, give the audio thread a moment to let go
-## of them (keeps the log clean), then quit.
+## Menu Exit: a closing dissolve (and its exit_close tone), then save the
+## settings and the save-on-quit badge, stop every sound, give the audio thread
+## a moment to let go of them (keeps the log clean), then quit.
 func exit_game() -> void:
-	if window_switch != null:
-		window_switch.before_quit()   # Window mode keeps where the player left it
-	settings.save()
-	sfx.stop_all()
-	# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
-	await get_tree().create_timer(0.15 * Engine.time_scale).timeout
-	get_tree().quit()
+	if _exiting:
+		return
+	_exiting = true
+	var finish := func():
+		if window_switch != null:
+			window_switch.before_quit()   # Window mode keeps where the player left it
+		settings.save()
+		sfx.stop_all()
+		if save_icon != null:
+			save_icon.show_saved()   # the save on quit: badge + save_chime as the window closes
+		# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
+		await get_tree().create_timer(0.15 * Engine.time_scale).timeout
+		quit_now.call()
+	if transition != null and TransitionScript.on():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.EXIT_SECONDS, finish, "exit_close")
+		return
+	finish.call()
 
 
 # --- Difficulty -----------------------------------------------------------------
@@ -1435,25 +1487,40 @@ func apply_save(s: Dictionary) -> void:
 
 
 ## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.
+## Dusk A-ui: every successful save shows the save badge and plays save_chime.
 func save_game(slot: String) -> String:
-	return SaveGame.write(SaveGame.path_for(slot), collect_state(), play_time)
+	var why := SaveGame.write(SaveGame.path_for(slot), collect_state(), play_time)
+	if why == "" and save_icon != null:
+		save_icon.show_saved()
+	return why
 
 
 ## Load slot MANUAL or AUTO: the file is checked first (a bad file leaves this
 ## game untouched and returns the reason); then the scene reloads and the new
 ## Main applies it. Returns "" when the load is under way.
+## Dusk A-ui: a good save plays a closing dissolve first, then the reloaded
+## game opens with an iris on its Keep (or the camera centre).
 func load_game(slot: String) -> String:
 	var r: Dictionary = SaveGame.read(SaveGame.path_for(slot))
 	if not r.ok:
 		return r.error
 	if get_tree().current_scene != self:
 		return "Can't load here"
-	StartScreenScript.started_session = true   # a Load never shows the launch page
-	SaveGame.pending = {"state": r.state, "scale": window_scale,
-		"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
-	sfx.stop_all()
-	get_tree().paused = false
-	get_tree().reload_current_scene.call_deferred()
+	var finish := func():
+		StartScreenScript.started_session = true   # a Load never shows the launch page
+		SaveGame.pending = {"state": r.state, "scale": window_scale,
+			"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
+		if transition != null and TransitionScript.on():
+			TransitionScript.pending_in = {"kind": "iris", "seconds": TransitionScript.IRIS_SECONDS}
+		if start_screen != null:
+			start_screen.visible = false
+		sfx.stop_all()
+		get_tree().paused = false
+		get_tree().reload_current_scene.call_deferred()
+	if transition != null and TransitionScript.on() and not transition.is_covering():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.DISSOLVE_SECONDS, finish)
+		return ""
+	finish.call()
 	return ""
 
 
