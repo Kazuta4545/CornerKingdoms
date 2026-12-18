@@ -754,6 +754,29 @@ def save_chime():
 DUSK_SOUNDS = [transition_whoosh, menu_throw, exit_close, save_chime]
 
 
+# --------------------------------------------------------------------------
+# Dusk C-torches: the quiet flame crackle near the camera at night. Its own
+# list (TORCH_SOUNDS), quieter than menu_open: peak -19 dBFS against -10.
+# --------------------------------------------------------------------------
+def crackle():
+    """A torch crackle: a few tiny dry pops over a soft low bed (0.4 s)."""
+    r = rng_for("crackle")
+    dur = 0.40
+    out = buf(dur)
+    # a soft low bed under the pops
+    mix(out, env_exp(filt(noise(r, dur), "bp", 1500, 0.8), 0.15, attack=0.03), 0.0, 0.22)
+    # dry 3-5 ms pops at seeded times (band-passed noise bursts)
+    for _k in range(7):
+        at = 0.015 + r.random() * 0.32
+        ln = 0.004 + r.random() * 0.007
+        burst = env_exp(filt(noise(r, ln), "bp", 2300 + r.random() * 2200, 1.5), 0.004, attack=0.0005)
+        mix(out, burst, at, 0.45 + r.random() * 0.55)
+    return fade(filt(out, "hp", 260), 0.004, 0.05), -19.0
+
+
+TORCH_SOUNDS = [crackle]
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -773,7 +796,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -783,7 +806,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS
+    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS
     print(f"wrote {len(all_sounds)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 

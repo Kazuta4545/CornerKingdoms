@@ -61,6 +61,7 @@ const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const RuinsScript := preload("res://scripts/ruins.gd")
+const TorchesScript := preload("res://scripts/torches.gd")
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
@@ -155,6 +156,9 @@ var village: Node
 ## each, placed from a saved seed; null when Ruins.on() is false (every -s
 ## script unless forced = 1) so old suites and sims run as before.
 var ruins: Node2D
+## torches.gd (Dusk C-torches): random torches, camp braziers and the editor's
+## torches; null when Torches.on() is false (every -s script unless forced = 1).
+var torches: Node2D
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
 ## day_night.gd (stage D1): the 10-minute look; `layer` is null while it is off.
@@ -380,6 +384,13 @@ func _ready() -> void:
 		ruins = RuinsScript.new()
 		ruins.setup(self, home)
 		view.add_child(ruins)
+	# Dusk C-torches (K4): random torches, camp braziers and the map's editor
+	# torches, built after the ruins (their seed mixes in). Off in every -s
+	# script unless Torches.forced = 1; a load syncs them after apply_save().
+	if TorchesScript.on():
+		torches = TorchesScript.new()
+		view.add_child(torches)
+		torches.setup(self, home)
 
 	# Pause menu on its own layer above everything. It keeps running while the
 	# rest of the game is paused.
@@ -1613,6 +1624,8 @@ func apply_save(s: Dictionary) -> void:
 		village.after_load(s)
 	if ruins != null:   # Dusk C-ruins, save version 23: after the camps' base map and the trees are back
 		ruins.load_state(s.get("ruin_seed", null), s.get("ruin_guards", []))
+	if torches != null:   # Dusk C-torches: after the ruin seed and the buildings are back
+		torches.sync(true)
 	# Settlements are gone (save version 8): an older save's are not loaded.
 	var gone: int = s.get("settlements", []).size() if s.get("settlements", []) is Array else 0
 	growth.after_load("Settlements are gone." if gone > 0 else "")   # grows now if every cave is cleared
