@@ -9970,3 +9970,54 @@ map" are the camp's pieces.
   test_neutral_camps); the job rule said "no refund". A tree under the Demolish hover still draws
   the red cell (grid_view `_draw`, outside this job's files).
 - Not verified: the web build, a real phone, Firefox, a long real play, multi-city switching.
+
+## Dusk B-uiclear (2026-12-18, Hermes/DeepSeek, branch `dusk-uiclear`): the UI never blocks the map, and gets slimmer (K21)
+
+- Job `prompts/ck-dusk/jobs/B-uiclear.md`; report `JOB_REPORT.md` (worktree root, not committed).
+  Commits `120379d`, `d669f60`, `b59620f` and this one.
+- Rule 1 (every map tile reachable): no camera change. New `tests/test_ui_clear.gd` (253 checks)
+  extends `tests/ui_audit.gd` (its town, state, layout, rect walk and camera-clamp arithmetic) and
+  really clicks every tile of meadow, glacier_teeth and ashfall_caldera (desktop zoom 1 / 0.5 / 2
+  and the 4 phone layouts, 7 popup states, ~451k clicks) at a camera inside `min_cam()..max_cam()`
+  where the tile is clear of every catching rect; each click must set `grid_view.hover_cell`.
+  A tile under the desire banner sprite is reached at a corner pixel.
+- Rule 2 (empty parts let clicks through): quest box root IGNORE (only the 12 px header row catches,
+  folds the box); HUD column (minimap + flag + People + Dungeon/Town buttons) catches only while
+  HudFade has it full (faded = clicks through; `HudFade._input` re-evaluates on mouse motion so it
+  catches the moment the cursor is over it); stock bar stays IGNORE with the meter its only catch;
+  desire panel and its children IGNORE, and a tap outside the banner no longer eats the map click;
+  the 3 big popups (People / Research / Den) stay modal-ish: an empty-background click closes and is
+  eaten, a row click keeps them open, buttons as before (`hud_fade.add(c, catch_fn, full_only)`,
+  `quest_panel.set_catching`, `hud.set_catching`).
+- Rule 3 (step aside, refined): `HudFade` ASIDE 0.35, NEAR 12 px, back in 0.15 s, reduce motion snaps
+  to the same states; `main._hud_avoid_rects()` feeds every selected / inspected unit, the armed
+  building tool's hover cell and the pointer of an active drag (`grid_view.active_drag()`,
+  `camera.is_dragging()`, `touch.is_panning()`). Cursor over a panel = full and catching.
+- Rule 4 (slimmer): quest box 140x40 -> 95x28 (sized to its widest row, reward "+10W" on the header
+  row, third row gone; longest quest 132 px; collapsed 36x16); People 212x189 -> 212x137 (no Idle
+  row - the status line says "Idle N"; one 16 px line per job; the rate line shows only while the
+  pointer is on the row's text, never on its -/+ buttons, so hit areas stay 16x16 and still);
+  Research 236x188 -> 133 / 99 / 82 px (one line per tech: name + cost side by side; status and the
+  tech's hover line share one 12 px row; a locked row shows cost + Locked and its prerequisites on
+  the hover line); Den job buttons 47 -> 40 px; desire panel sized to its text (224 -> 113 px;
+  z_index -1, never drawn over People / Research / Den); hint banner hides while any of those four
+  panels is open (at once via `on_visibility` / `_hint_check`); stock number min width 22 -> 18;
+  minimap 48x40 + 2 px border -> 44x36 + 1 px (52x44 -> 46x38, HUD column 52x74 -> 46x68); Esc menu
+  plays only `menu_throw` (old `menu_open` connection dropped in main.gd).
+- Tests: test_ui_clear written first, red on the old code (126 FAIL lines in
+  `ck-qa/logs/dusk-uiclear/ui_clear_old.log`). Existing suites moved to the new spec where it changed
+  them (no check removed): test_hud_fade (quest header click), test_people_panel, test_desires,
+  test_auto_jobs, test_tutorial_quests, test_tech_tree (hover line), test_sfx (menu_throw),
+  test_camera / test_camera_zoom / test_map_grow / test_dungeon / test_big_map (minimap geometry).
+  Full gate (`ck-qa/logs/dusk-uiclear/gate2/`): **120 suites, 10,133 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all 120, rc 0. test_ui_clear runs in 91 s.
+- Perf (`perf_probe.gd`, real window, night, levels=1): meadow 1.32 ms / 56 calls -> 1.41 ms / 54;
+  glacier_teeth zoom 0 2.83 ms / 194 -> 2.88 ms / 193 (+0.09 and +0.05 ms frame mean, -2 and -1
+  draw calls; PC busy).
+- Shots: `C:/Users/jamie/prompts/ck-dusk/shots/uiclear/` (24 before + 24 after, desktop 256x256 and
+  iPhone 13 portrait 256x497, day and night, states normal / people / research / den / desire /
+  busy, from `tests/dusk_uiclear_shot.gd -- --tag=before|after`).
+- Not verified: web build, real phone / touch, Firefox, a long play, 2x-4x window scales, the
+  dungeon view, the Esc menu pages. Open questions in JOB_REPORT.md section 7 (row click vs padding
+  click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
+  map).
