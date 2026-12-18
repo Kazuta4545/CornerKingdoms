@@ -262,3 +262,9 @@ Jamie typed his approvals in the manager session, so it now orchestrates (the ea
 | B-palette | `ck_dusk_palette` | `dusk-palette` (from `78664aa`) | `ck_dusk_palette_appdata` | "dusk B-palette" (c1) | 20:16 |
 | B-uiclear | `ck_dusk_uiclear` | `dusk-uiclear` (from `78664aa`) | `ck_dusk_uiclear_appdata` | c2 | 20:18 |
 | C-editor | `ck_dusk_editor` | `dusk-editor` (from `78664aa`) | `ck_dusk_editor_appdata` | "dusk C-editor" (c3) | 20:20 |
+| B-lights | `ck_dusk_lights` | `dusk-lights` (from `ec2344e`) | `ck_dusk_lights_appdata` | "dusk B-palette" tab (c1), reused | 20:47 |
+
+- 20:45 B-palette MERGED `ec2344e` (job commits `35ca4a4`..`016e5df`): 64-colour Dusk palette on every sprite (775/787 PNGs; the 3 storehouse PNGs not written by the maker remapped by `tools/remap_to_dusk.py`), `tools/check_palette.py` + `test_palette` (15), `tools/check_readability.py` + `test_readability` (7: day min 0.137, night min 0.062), `data/day_night.json` palette pass (dim day L x0.88 chroma x0.78, night = Mapper.night, 12 biome grades), 8 LUT PNGs from `tools/make_day_night_luts.py`, S5 + P5 in `day_night.gdshader` (one screen read). Job gate 121 / 9,901 / 0. I re-ran check_palette PASS, test_palette 15/0, test_readability 7/0, test_day_night 134/0, test_look 31/0 and looked at meadow dim day / night and glacier dim day. Perf (night, real window): meadow 1.40 -> 1.33 ms, 56 -> 53 calls; glacier 2.97 -> 2.89 ms, 194 calls. Only edit to an existing check: test_finish_walls palette size 32 -> 64 (the new truth). Job worktree, branch and appdata removed after the merge (report in `ck-qa/logs/dusk-palette/`).
+- Open from B-palette: biome grades live in `data/day_night.json` (not `biomes.json`), LUTs are PNGs: both fine, kept.
+- 20:47 B-lights launched from `ec2344e`.
+
