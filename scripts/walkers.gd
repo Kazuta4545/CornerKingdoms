@@ -365,6 +365,15 @@ func is_outside(w: Dictionary) -> bool:
 	return w.wait <= 0.0
 
 
+## The villager whose body covers world point `p` ({} = none). Read-only lookup
+## for the click inspector (Dusk A-select, scripts/inspect.gd).
+func walker_at(p: Vector2) -> Dictionary:
+	for w in walkers:
+		if Rect2(w.pos - Vector2(4, 9), Vector2(8, 11)).has_point(p):
+			return w
+	return {}
+
+
 ## The idle pose of a villager standing at its door (polish D1): it looks about
 ## (one pixel either way, half a second at a time) and now and then sits (one
 ## pixel lower for three seconds). A phase from its own route, so no two

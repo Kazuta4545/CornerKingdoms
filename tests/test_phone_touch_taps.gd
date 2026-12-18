@@ -76,6 +76,7 @@ func _initialize() -> void:
 	await frames(3)
 	await test_barracks()
 	await test_demolish()
+	await test_inspect()
 	Village.forced = -1
 	finish("phone touch tap tests")
 
@@ -135,3 +136,59 @@ func test_demolish() -> void:
 	check(main.model.building_at(Vector2i(19, 41)) == GridModel.NO_BUILDING,
 		"then a finger tap on the House removes it (status '%s')" % main.toolbar._status.text)
 	check(main.toolbar.is_demolish(), "the Demolish tool stays picked for the next building")
+
+
+## Dusk A-select: a finger tap on an enemy inspects it (the info panel shows
+## what it is); a long press and a two-finger pan keep their meaning with an
+## inspection up.
+func long_press(p: Vector2) -> void:
+	await touch(0, p, true)
+	await create_timer(0.6).timeout
+	await frames(1)
+	await touch(0, p, false)
+	await frames(2)
+
+
+func test_inspect() -> void:
+	main.toolbar.deselect()
+	main.army.clear_selection()
+	var tile_at := Vector2i(30, 44)
+	var e: Dictionary = main.army.spawn("orc", tile_at)
+	main.camera.jump_to(Vector2(tile_at) * 16.0 + Vector2(8, 8))
+	await frames(3)
+	var ins = main.view.get("inspect")
+	check(ins != null, "the view has the click inspector (scripts/inspect.gd)")
+	if ins == null:
+		main.army.kill(e)
+		return
+	await finger_tap(tile(tile_at.x, tile_at.y), Vector2(1, 1))
+	check(ins.kind == "unit" and int(ins.uid) == int(e.uid), "a finger tap on an enemy inspects it (%s)" % str(ins.kind))
+	check(ins.panel != null and ins.panel.visible and ins.panel.title_label.text == "Orc Warrior",
+		"the info panel shows its name (%s)" % str(ins.panel.title_label.text if ins.panel != null else ""))
+	check(main.army.selected_units().is_empty() and main.armies.selected_id == 0, "the tap selects nothing")
+	# A long press on the inspected enemy with nothing selected does what a right
+	# click with nothing selected does today: no order, no change to the enemy.
+	var goal0: Vector2i = e.goal
+	await long_press(tile(tile_at.x, tile_at.y))
+	check(e.order == "idle" and e.goal == goal0 and main.army.selected_units().is_empty(),
+		"a long press on the inspected enemy gives no order (%s, %d)" % [str(e.order), main.touch.long_presses])
+	check(ins.kind == "unit" and int(ins.uid) == int(e.uid), "and the inspection stays up")
+	# Two-finger pan still scrolls the map and leaves the inspection alone.
+	var cam0: Vector2i = main.camera.cam
+	var a := Vector2(110, 90)
+	var b := Vector2(170, 110)
+	await touch(0, a, true)
+	await touch(1, b, true)
+	check(main.touch.is_panning(), "a second finger starts a pan with an inspection up")
+	for k in 6:
+		a += Vector2(-4.0, -2.0)
+		b += Vector2(-4.0, -2.0)
+		await drag(0, a, Vector2(-4.0, -2.0))
+		await drag(1, b, Vector2(-4.0, -2.0))
+	await touch(1, b, false)
+	await touch(0, a, false)
+	await frames(1)
+	check(main.camera.cam != cam0 and ins.kind == "unit", "a two-finger pan pans the map and keeps the inspection (%s -> %s)" % [str(cam0), str(main.camera.cam)])
+	main.army.kill(e)
+	await frames(2)
+	check(not ins.is_active() and not ins.panel.visible, "the info panel closes when the enemy dies")

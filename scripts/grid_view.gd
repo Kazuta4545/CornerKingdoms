@@ -126,6 +126,14 @@ var map_bottom := INF
 var yard_shares: Callable = Callable()
 
 var hover_cell: Vector2i = NO_CELL
+## Dusk A-select: scripts/inspect.gd — what a plain click inspects (ring, panel,
+## HP digits). null = no inspection (bare test rigs).
+var inspect = null
+## Optional: func(building id) -> bool, true for a building that opens a panel
+## or arms its roof flag on a click today (main sets it: Den, Research,
+## Barracks / Archery Range). Such a building keeps its own click; a unit under
+## the point only wins over a building that does nothing on a click today.
+var opens_on_click: Callable = Callable()
 var terrain: Node2D                 ## terrain_view.gd
 var walkers: Node2D                 ## walkers.gd, drawn above the buildings
 var carriers: Node2D                ## carriers.gd (village mode only: items to the Storehouse)
@@ -453,6 +461,8 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 		# on the release (see _finish_left).
 		_flag_jump = int(f.id) == armies.selected_id and flag_pressed.is_valid()
 		armies.select(int(f.id))
+		if inspect != null:
+			inspect.clear()   # a flag selection replaces any inspection
 		return
 	var cell := _cell_at(world)
 	if cell != NO_CELL and armies:
@@ -613,18 +623,42 @@ func _finish_flag_drag(world: Vector2, dragged: bool) -> void:
 		action_done.emit("Drop the flag on %s to disband it" % armies.trained_at(str(f.kind)))
 
 
-## A click on a building opens it (main decides what), anywhere else is ground.
+## A click with no tool in hand, after flags and the wolf: a building that
+## opens a panel / arms its roof flag keeps doing that; else a unit under the
+## point is inspected (red ring for enemies, gold for own: soldiers, villagers,
+## the wolf — units win over a building that does nothing on a click today);
+## else a building that does nothing today, a camp or a cave is inspected; else
+## open ground clears the inspection and does the ground click of today.
 func _open_building_at(world: Vector2) -> void:
 	if wolf != null:
 		wolf.select(false)
 	var cell := _cell_at(world)
 	var id := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
-	if id != GridModel.NO_BUILDING:
+	if id != GridModel.NO_BUILDING and opens_on_click.is_valid() and bool(opens_on_click.call(id)):
+		if inspect != null:
+			inspect.pick_building(id, true)   # opened one: ring + HP digits while up
 		building_clicked.emit(id)
-	else:
+		return
+	if inspect != null and inspect.pick_unit(world):
 		if armies:
 			armies.clear_selection()
 		ground_clicked.emit()
+		return
+	if id != GridModel.NO_BUILDING:
+		if inspect != null:
+			inspect.pick_building(id, false)
+		building_clicked.emit(id)
+		return
+	if inspect != null and inspect.pick_place(world, cell):
+		if armies:
+			armies.clear_selection()
+		ground_clicked.emit()
+		return
+	if inspect != null:
+		inspect.clear()
+	if armies:
+		armies.clear_selection()
+	ground_clicked.emit()
 
 
 func _try_place() -> void:

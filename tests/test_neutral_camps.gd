@@ -24,6 +24,7 @@ func _initialize() -> void:
 	main.army.animate = false
 	_test_guards()
 	_test_patrol()
+	await _test_inspect()
 	_test_build_rules()
 	_test_entry_and_calm()
 	_test_hit()
@@ -117,6 +118,28 @@ func _test_guards() -> void:
 	check(g.all(func(u): return u.side == "neutral" and u.cave == "camp:" + c.id and not u.patrol.is_empty()),
 		"guards are neutral, leashed to the camp and have a patrol")
 	check(main.territory.foreign.size() == camps().camps.size(), "camp land is known to the territory")
+
+
+## Dusk A-select: a click on the camp hall inspects the camp (name, guards left).
+func _test_inspect() -> void:
+	var c := first()
+	var ins = main.view.get("inspect")
+	check(ins != null, "the view has the click inspector (scripts/inspect.gd)")
+	if ins == null:
+		return
+	main.toolbar.deselect()
+	main.armies.clear_selection()
+	main.camera.jump_to(Vector2(c.origin * TILE) + Vector2(16, 16))
+	await frames(2)
+	var p: Vector2 = Vector2(c.origin * TILE) + Vector2(16, 16)
+	click(MOUSE_BUTTON_LEFT, scr(p))
+	await frames(2)
+	check(ins.kind == "camp" and str(ins.camp_id) == str(c.id), "a click on the camp hall inspects the camp (%s)" % str(ins.kind))
+	var info: Dictionary = ins.info()
+	check(str(info.get("title", "")) == str(c.name) and str(info.get("line", "")) == "%d guards left" % camps().guards(c).size(),
+		"the camp's name and guards left (%s / %s)" % [str(info.get("title", "")), str(info.get("line", ""))])
+	check(main.army.selected_units().is_empty() and not c.hostile, "inspecting a camp selects nothing and does not make it hostile")
+	ins.clear()
 
 
 func _test_patrol() -> void:

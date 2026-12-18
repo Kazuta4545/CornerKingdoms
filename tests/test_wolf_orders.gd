@@ -239,6 +239,10 @@ func _test_select() -> void:
 	check(not wolf.selected, "not selected at first")
 	await click_wolf()
 	check(wolf.selected, "a left click on the wolf selects it")
+	check(m.view.inspect != null and m.view.inspect.kind == "wolf" and int(m.view.inspect.uid) == int(w().uid),
+		"the clicked wolf is the inspected one (%s)" % str(m.view.inspect.kind if m.view.inspect != null else "-"))
+	check(m.view.inspect != null and str(m.view.inspect.info().get("line", "")).contains(wolf.form_name()),
+		"its info panel line names its job and form (%s)" % str(m.view.inspect.info().get("line", "") if m.view.inspect != null else ""))
 	check(m.army.selected_units().is_empty(), "it is not a soldier: army.selected_units() stays empty")
 	check(not m.den_panel.is_open(), "no panel opens")
 	m._show_selection_status()

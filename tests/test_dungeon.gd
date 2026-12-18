@@ -470,7 +470,8 @@ func test_door(main: Node) -> void:
 	var hp0: int = door.hp
 	await_sim(main, 3.0)
 	check(door.hp < hp0, "soldiers damage the door (%d -> %d)" % [hp0, door.hp])
-	check(w.army.shows_hp_text(door), "the hurt door shows 'cur/max'")
+	check(not w.army.shows_hp_text(door) and w.army.hp_text(door) == "%d/%d" % [door.hp, door.max_hp],
+		"the hurt door has its HP text but shows only its bar (U5: digits only on the selected / inspected unit)")
 	await_sim(main, 30.0, func(): return w.door_open)
 	check(w.door_open and not w.army.is_alive(door.uid), "the door breaks at 0 HP")
 	var p2: Array = g.get_id_path(w.stair, w.boss_tile)

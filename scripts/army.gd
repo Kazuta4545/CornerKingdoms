@@ -125,6 +125,8 @@ const COL_HP_ENEMY := Color("d9714a")
 const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
 const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
 const COL_BOX := Color("f4efe2")
+const GHOST_SECONDS := 0.4         ## U5: how long the lost part of a bar lingers
+const GHOST_LIGHT := 0.35          ## ... and how much lighter it is than the fill
 ## The wolf's tail flick (polish D1): palette grey4 fur, palette outline above.
 const COL_WOLF_TAIL := Color("d8d6cc")
 const COL_WOLF_OUTLINE := Color("1a1420")
@@ -148,6 +150,15 @@ var show_hp_text := true
 ## (the dungeon draws them above its darkness).
 var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
+## Dusk A-select (U5): the inspected unit (scripts/inspect.gd sets it). The
+## 3 x 5 "cur/max" digits show only on it and on selected units; the HP bar
+## stays on everyone as before.
+var inspect_uid := 0
+## uid -> {"frac": old fill fraction, "age": real seconds}. Draw-only ghost
+## chip of the HP a unit with digits just lost (never saved); dropped when the
+## unit stops showing digits or dies.
+var ghosts := {}
+var _ghost_prev := {}              ## uid -> fill fraction at the last cosmetic tick
 var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
 ## The action-effects layer (vfx.gd): set by its setup(), one line is emitted
 ## when a soldier ranks up. null in a test that never bound it.
@@ -1389,8 +1400,15 @@ func hp_text(u: Dictionary) -> String:
 
 
 ## True when the "cur/max" text is drawn above `u` (the bar always is).
+## U5 (Dusk A-select): only the inspected unit or a selected one; selected
+## soldiers (a flag selection) count as selected.
 func shows_hp_text(u: Dictionary) -> bool:
-	return show_hp_text and (u.selected or u.uid == hover_uid or u.hp < u.max_hp)
+	return show_hp_text and (u.selected or int(u.uid) == inspect_uid)
+
+
+## The ghost chip of unit `uid` ({} = none): {"frac": old fill, "age": seconds}.
+func ghost_of(uid: int) -> Dictionary:
+	return ghosts.get(uid, {})
 
 
 ## Reason ("" = fine) for building on `cells`: no building on top of a unit.
@@ -1755,6 +1773,29 @@ func _fx_tick(delta: float) -> void:
 			u.flash -= 1
 		if u.get("kick_t", 0.0) > 0.0:
 			u.kick_t = maxf(0.0, u.kick_t - delta)
+	# U5 ghost chip (cosmetic, never read by the rules): a unit showing HP
+	# digits that loses HP keeps the lost part of its bar, lighter, for
+	# GHOST_SECONDS. Reduce motion: no chip, the bar just drops.
+	var prev := {}
+	for u in units:
+		if not shows_hp_text(u):
+			continue
+		var frac := float(u.hp) / maxf(float(u.max_hp), 1.0)
+		var was = _ghost_prev.get(int(u.uid), -1.0)
+		if was >= 0.0 and frac < float(was) - 0.0001 and u.hp > 0:
+			if Look.motion():
+				ghosts[int(u.uid)] = {"frac": float(was), "age": 0.0}
+			else:
+				ghosts.erase(int(u.uid))
+		prev[int(u.uid)] = frac
+	_ghost_prev = prev
+	for id in ghosts.keys():
+		if not prev.has(id):
+			ghosts.erase(id)
+			continue
+		ghosts[id]["age"] = float(ghosts[id].get("age", 0.0)) + delta
+		if float(ghosts[id]["age"]) >= GHOST_SECONDS:
+			ghosts.erase(id)
 
 
 ## Draw offset of the 1 px knockback (zero when none).
@@ -2878,9 +2919,17 @@ func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) 
 		ci.draw_rect(bar.grow(1), COL_BAR_BG)
 		ci.draw_rect(bar, COL_BAR_EMPTY)
 		var fill := roundi(float(bw) * u.hp / maxf(u.max_hp, 1))
+		var fill_col: Color = COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY
 		if fill > 0:
-			ci.draw_rect(Rect2(bar.position, Vector2(fill, 2)),
-				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
+			ci.draw_rect(Rect2(bar.position, Vector2(fill, 2)), fill_col)
+		# U5: the lost part of the bar of a unit with digits lingers, lighter.
+		if Look.motion() and ghosts.has(int(u.uid)) and shows_hp_text(u):
+			var g: Dictionary = ghosts[int(u.uid)]
+			var f0 := roundi(float(bw) * float(g.get("frac", 0.0)))
+			if f0 > fill:
+				var gc: Color = fill_col.lightened(GHOST_LIGHT)
+				gc.a = clampf(1.0 - float(g.get("age", GHOST_SECONDS)) / GHOST_SECONDS, 0.0, 1.0)
+				ci.draw_rect(Rect2(bar.position + Vector2(fill, 0), Vector2(f0 - fill, 2)), gc)
 		if shows_hp_text(u):
 			var s := hp_text(u)
 			var lift := 4.0 if (u.side == "player" and rank_chevrons(u) > 0) else 0.0
