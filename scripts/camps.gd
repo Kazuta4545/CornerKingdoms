@@ -323,6 +323,17 @@ func camp_of_cell(cell: Vector2i) -> Dictionary:
 	return {}
 
 
+## The living camp whose hall (its 2 x 2 origin block) covers `cell` ({} = none).
+## Read-only lookup for the click inspector (Dusk A-select, scripts/inspect.gd).
+func camp_hall_at(cell: Vector2i) -> Dictionary:
+	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
+		if Rect2i(Vector2i(c.origin), Vector2i(2, 2)).has_point(cell):
+			return c
+	return {}
+
+
 ## True when `cell` holds a piece a living camp built (the player's own
 ## buildings are not in any camp's `built` list). Economy.remove_guard asks this
 ## before a demolition: a living settlement's wall is not the player's to sell.

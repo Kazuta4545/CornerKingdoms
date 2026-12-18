@@ -199,6 +199,29 @@ func _ready() -> void:
 	home.build(self, self, 0, map_id, catalog, difficulty_scale())
 	towns = [home]
 	_bind_town(home)
+	# Dusk A-select: the click inspector and its info panel (scripts/inspect.gd,
+	# scripts/inspect_panel.gd), wired right after the army is created.
+	var ck_inspect: Node2D = preload("res://scripts/inspect.gd").new()
+	ck_inspect.setup(self)
+	view.add_child(ck_inspect)
+	view.inspect = ck_inspect
+	view.opens_on_click = func(id: int) -> bool:
+		var t := str(model.get_building(id).type)
+		if town.wolf != null and t == str(town.wolf.cfg.get("den", "wolf_den")):
+			return true
+		if research != null and t == str(research.building_type):
+			return true
+		return catalog.get_type(t).has("trains")
+	var ck_layer := CanvasLayer.new()
+	ck_layer.name = "InspectLayer"
+	ck_layer.layer = UI_LAYER
+	add_child(ck_layer)
+	var ck_panel: PanelContainer = preload("res://scripts/inspect_panel.gd").new()
+	ck_layer.add_child(ck_panel)
+	ck_panel.build(ck_inspect)
+	ck_inspect.panel = ck_panel
+	ck_panel.place(Vector2i(256, 256))
+	canvas_changed.connect(func(s: Vector2i): ck_panel.place(s))
 	map_id = home.map_id
 	map_data = home.map_data
 	biome = home.biome
@@ -552,7 +575,10 @@ func _on_trained(_id: int, units: Array, i: int) -> void:
 
 
 func _on_town_selection(i: int) -> void:
-	if _town_at(i) == town:
+	var t: RefCounted = _town_at(i)
+	if t == town:
+		if view.inspect != null and t.armies != null and int(t.armies.selected_id) != 0:
+			view.inspect.clear()   # a flag selection replaces any inspection
 		_show_selection_status()
 
 
@@ -563,6 +589,11 @@ func _on_wolf_selection(i: int) -> void:
 	if t.wolf.selected:
 		t.armies.clear_selection()
 		den_panel.close()
+	if t == town and view.inspect != null:
+		if t.wolf.selected:
+			view.inspect.set_wolf(t.wolf)   # the picked wolf is the inspected one
+		elif str(view.inspect.kind) == "wolf":
+			view.inspect.clear()
 	if t == town:
 		_message_left = 0.0
 		_message_urgent = false
