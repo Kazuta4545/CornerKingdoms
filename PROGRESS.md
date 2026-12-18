@@ -10264,6 +10264,76 @@ K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal
 - **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
   `lights` ({"radius","down","fire","kind"}).
 
+## Dusk C-torches (2026-12-18, Hermes): random torches with rich flames, camp braziers, editor torches
+
+- **Torches** (`scripts/torches.gd`, `data/torches.json`): one node built next to the ruins when
+  `TorchesScript.on()` (-1 real rule: on in the real game only; 0 off; 1 on; every -s suite/sim runs
+  without them). Seeded from `hash("<map_id>:torches:<ruin_seed>")` (C-ruins' saved seed, no new save
+  key) from the BASE MAP only (map data, base caves, base camps on the base map, ruins, the start
+  Keep's 3x3, and the seeded base forest `TreeGen.base_tiles` reproduced on a scratch grid so a load
+  or a grown map rebuilds the very same list): 1 torch at every cave mouth (1.5..5 tiles), 2 near
+  every base camp (when the camp has ground above the build band; meadow's camp at y=50 sits inside
+  the build band where torches never stand), and up to 24 along forest edges (8-adjacent to a tree,
+  2-tile spacing). Never in the build band (y < 36), never on water/rock/objects/caves/camp land/
+  trees/ruins/Keep/building. 2 braziers per enemy camp on its ring land (`brazier_offsets` around the
+  2x2 hall; gone once the camp is won or overrun). A building placed over a torch hides it (the live
+  list is the seeded list minus tiles any building covers), so save/load keeps it gone with no new
+  key.
+- **Map editor**: `MapDoc` has `torches()`, `torch_at(t)`, `add_torch`, `remove_torch`,
+  `toggle_torch`; the optional `"torches": [[x, y], ...]` key is in `_out()` / `_normalise` (old
+  maps without it round-trip key-free), erased by `erase_rect` too; the app has a Torch tool (T, a
+  palette button, font 10 so 7 tools + the type row still fit the 256 px window) and the view draws
+  a small torch marker; editor torches load with the game (`MapCatalog` user maps) and are added to
+  the seeded ones.
+- **Flames** (`scripts/torches.gd` code-drawn at setup into one atlas, no PNGs, no sprite maker
+  run): 8 frames (6-8) of torch and brazier, palette cycling the Dusk ember ramp (S6: band + frame
+  mod 5), rising 1 px embers gold3 -> gold2 -> red3 -> red1 capped at 64 (D8), a thin grey2 smoke
+  wisp (D5), heat haze close up (P6: 3 warm 1 px rows shifting one whole pixel when the fire is
+  within 44 px of the view centre), lights' fire flicker [1.0, 0.86, 0.72] (3-level). One
+  CanvasItem on its own follow-viewport CanvasLayer layer 2 (above the day/night screen pass so the
+  flames stay warm at night, under the HUD; hidden in a dungeon view), every flame/ember/wisp a
+  region of the one atlas texture, culled to the view. Reduce motion holds frame 0 and drops
+  embers, smoke and haze.
+- **Light**: rows `"torch"` (radius 12, fire) and `"brazier"` (radius 16, fire) in
+  `data/day_night.json`; `lights.gd` adds every active torch and brazier near the view as fire
+  sources (kind fire, ember colour), so B-lights' pool picks the nearest as real PointLight2D (Full
+  16 / Simple 6 / Off 0, shadows on the nearest 4 fires at Full) and draws the rest as glow
+  sprites; the glow/jump atlas has the 12 and 16 radii. By day the flame shows and the light is off
+  (glow 0); Lights = Off: flames still show, no Light2D.
+- **Crackle**: new quiet sound `crackle` in `tools/make_sfx.py` (peak -19 dBFS, under menu_open's
+  -10) and `Sfx.TORCH_SOUNDS` (`assets/sfx/crackle.wav`); `torches.gd` asks for it every 2.5-5.5 s
+  only at night (day_night glow >= 0.7) when a torch stands within 64 px of the camera view, through
+  `sfx.play("crackle", pos)`.
+- **Tests**: `tests/test_torches.gd` 91/0 (seen red first on the old code: `scripts/torches.gd`
+  missing, 0 passed 1 failed): data (frames 6-8, ember ramp palette names, day_night torch/brazier
+  rows, crackle WAV quieter than menu_open, TORCH_SOUNDS), off/-1/0/1, every placement rule on every
+  played map (counts 27/28/30 on meadow/glacier/ashfall), cave mouth, camp torches and 2 braziers,
+  forest edges, same map+seed same torches / other seed other, editor MapDoc add/remove/undo,
+  editor tool place/remove/refuse, editor torches in a user map JSON load into the game plus the
+  random ones, old maps without the key, building over a torch removes it and stays gone after
+  save/load with no torch save key, torch/brazier light sources and caps (16/6/0, 4 shadows) with
+  every source on screen, day light off + flame, Lights Off flames and 0 Light2D, 6-8 frames in the
+  ember ramp, Reduce motion holds frame 0 and no embers, crackle day/night near/far. Related suites
+  green: test_lights 166/0, test_map_doc 298/0, test_map_editor_ui 637/0, test_map_editor_play
+  100/0, test_ruins 88/0, test_day_night 134/0, test_sfx 160/0, test_look 61/0, test_palette 15/0.
+  Full gate (`ck-qa/logs/dusk-torches/gate`): **125 suites, 10,578 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all, rc 0.
+- **Perf** (real window, night; `perf_probe.gd` now forces Torches on; before = commit 26b59dd):
+  meadow --levels=1 --night frame mean 1.39 -> 1.49 ms (+0.10), draw calls 55 -> 57 (+2); glacier
+  --map=glacier_teeth --zoom=0 --night 3.20 -> 3.03 ms (-0.17), calls 194 -> 198 (+4). After at the
+  other levels (meadow): Simple 1.43 ms / 54 calls, Off 1.41 ms / 53 calls. Within the Full
+  +1.0 ms / +12 calls budget.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/torches/` DT_desktop_{day,dusk,night}.png (+_2x),
+  DT_camp_{day,night}.png (two braziers at the meadow camp), DT_phone_{day,night}.png (iPhone 13
+  portrait). Script `tests/dusk_torches_shot.gd`.
+- **Not verified**: web build / headless Chrome Simple row (no web check in the job file), a real
+  phone, an iPhone browser, a long play.
+- **Open (for the orchestrator)**: (1) meadow's camp sits at y=50 inside the build band, so its two
+  torches are skipped (never in the build area) while its two braziers stand on camp land; (2) no
+  base map has roads, so "along roads" is only the building-over-torch rule (a Road placed on a
+  torch removes it), no road-side torches are spawned; (3) hand-placed editor torches may be placed
+  in the build band (only the seeded ones obey the band).
+
 ## Dusk C-gothic (2026-12-18, Hermes)
 
 Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,

@@ -47,6 +47,7 @@ ALLOW = [
     ("scripts/night_lights.gd", "Color.WHITE", "neutral CanvasModulate / world modulate: no darkening by day (multiplier)"),
     ("scripts/day_night.gd", "Color.WHITE", "base of the screen-pass rect: its shader writes every pixel (mask)"),
     ("scripts/dungeon_light.gd", "Color.WHITE", "dungeon light mask drawn white, tinted by the light (alpha mask)"),
+    ("scripts/torches.gd", "Color(1, 1, 1, 1)", "the 1 px white atlas cell embers, smoke and haze are drawn with, modulated to a palette colour (mask)"),
 ]
 
 # Godot's named Color constants (only those the scripts may use).

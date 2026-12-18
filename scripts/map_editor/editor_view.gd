@@ -315,7 +315,7 @@ func _on_left(e: InputEventMouseButton) -> void:
 		_last_mouse = e.position
 		if t.x < 0:
 			return
-		if tool == "cave" or tool == "object" or tool == "start":
+		if tool == "cave" or tool == "object" or tool == "start" or tool == "torch":
 			place_requested.emit(tool, t)
 			return
 		_painting = true
@@ -505,6 +505,12 @@ func draw_markers(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(at + Vector2(4, 4), Vector2(8, 8)), COLOR_OUTLINE, false, 1.0)
 		if selected_object_tile.x >= 0 and Vector2i(int(tl[0]), int(tl[1])) == selected_object_tile:
 			ci.draw_rect(Rect2(at, Vector2(TILE, TILE)).grow(-1.0), COLOR_SELECT, false, 2.0)
+	# Dusk C-torches: the hand-placed torches of the map ("torches").
+	for p in doc.torches():
+		var at := Vector2(p) * TILE
+		ci.draw_rect(Rect2(at + Vector2(7, 5), Vector2(2, 9)), Color("37252c"))     # brown1 post
+		ci.draw_rect(Rect2(at + Vector2(6, 3), Vector2(4, 3)), Color("e49e2d"))     # ember3 flame
+		ci.draw_rect(Rect2(at + Vector2(7, 1), Vector2(2, 2)), Color("c66c00"))     # ember2 tip
 	var s := doc.start_tile()
 	ci.draw_rect(Rect2(Vector2(s - Vector2i.ONE) * TILE, Vector2(TILE * MapDoc.KEEP_SIDE,
 		TILE * MapDoc.KEEP_SIDE)), COLOR_KEEP, false, 1.0)
