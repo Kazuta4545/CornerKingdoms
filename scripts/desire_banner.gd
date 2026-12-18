@@ -373,11 +373,23 @@ func open() -> void:
 	_fill_panel()
 	panel.visible = true
 	_place_panel()
+	_hint_check()
 
 
 func close() -> void:
 	if panel and panel.visible:
 		panel.visible = false
+		_hint_check()
+
+
+## The tutorial banner sits above the toolbar: let it hide / return at once
+## while this panel is open (the tutorial polls too, this is immediate).
+func _hint_check() -> void:
+	if main == null:
+		return
+	var v = main.get("village")
+	if v != null and v.get("tutorial") != null:
+		v.tutorial.check()
 
 
 func toggle() -> void:

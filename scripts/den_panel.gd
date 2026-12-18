@@ -46,6 +46,8 @@ var buttons: Dictionary = {}              ## job -> Button
 var command_button: Button                ## selects the wolf (then the map orders it)
 var back_button: Button                   ## ends its order: back to its job
 var sfx: Node = null
+## Called on open / close (main wires the tutorial: the hint banner hides at once).
+var on_visibility: Callable = Callable()
 ## The row under the stock bar (build's `top`): place() keeps it on every canvas.
 var _top := 0.0
 
@@ -141,10 +143,14 @@ func open(p_wolf: RefCounted, p_den: int) -> void:
 	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	move_to_front()   # above the quest overlay in the top-left corner
 	refresh()
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func close() -> void:
 	visible = false
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func is_open() -> bool:

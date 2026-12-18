@@ -358,7 +358,10 @@ func _ready() -> void:
 		canvas_changed.connect(func(s: Vector2i): village.people_panel.place(s))   # full screen stage 2: centred
 		hud_fade.add(village.quest_panel, func(on): village.quest_panel.set_catching(on))   # top-left overlay (its header row catches)
 		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
-	_on_soldiers_changed(0)
+		# The hint banner hides at once while Research or the Den panel opens.
+		research_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		den_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		_on_soldiers_changed(0)
 
 	# Pause menu on its own layer above everything. It keeps running while the
 	# rest of the game is paused.

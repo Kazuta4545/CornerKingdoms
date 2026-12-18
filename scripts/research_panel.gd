@@ -37,6 +37,8 @@ var status: Label
 var info: Label
 var close_button: Button
 var _hover := ""
+## Called on open / close (main wires the tutorial: the hint banner hides at once).
+var on_visibility: Callable = Callable()
 ## The row under the stock bar (build's `top`): place() keeps it on every canvas.
 var _top := 0.0
 
@@ -230,11 +232,15 @@ func open() -> void:
 	if research.current != "":
 		tab = int(research.tech(research.current).get("tier", 1))
 	refresh()
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func close() -> void:
 	visible = false
 	_hover = ""
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func is_open() -> bool:
