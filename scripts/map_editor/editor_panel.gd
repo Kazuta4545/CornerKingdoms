@@ -13,8 +13,8 @@ extends PanelContainer
 ## Ctrl+Z in a field is the field's own undo); Escape leaves a field. The panel
 ## swallows its own clicks and scroll, so nothing reaches the canvas under it.
 
-const HEAD_COLOR := "f4efe2"      ## palette white
-const TEXT_COLOR := "b8b2bd"      ## palette grey1, for the small captions
+const HEAD_COLOR := "dedcd6"      ## palette white
+const TEXT_COLOR := "929ca2"      ## palette grey1, for the small captions
 
 const ProblemListScript := preload("res://scripts/map_editor/problem_list.gd")
 const MinimapScript := preload("res://scripts/map_editor/minimap.gd")
@@ -64,7 +64,7 @@ func setup(a: Node) -> void:
 	app = a
 	name = "Inspector"
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("1a1420")
+	style.bg_color = DuskColours.OUTLINE
 	style.set_content_margin_all(6)
 	style.border_width_left = 2
 	style.border_color = Color(0, 0, 0, 0.6)

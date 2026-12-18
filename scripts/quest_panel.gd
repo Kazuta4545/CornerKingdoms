@@ -10,7 +10,7 @@ extends PanelContainer
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const WIDTH := 140           ## widest the box may be (it sizes to its content)
-const GOLD := Color("f6e49a")
+const GOLD := DuskColours.GOLD3
 
 var quests: Node                 ## quests.gd
 var collapsed := false

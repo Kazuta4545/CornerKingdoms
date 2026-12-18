@@ -36,16 +36,16 @@ const HARVEST_PER_TICK := 6
 ## The arrow's trail: TRAIL_DOTS 2 px dots, one per TRAIL_STEP pixels behind it.
 const TRAIL_DOTS := 3
 const TRAIL_STEP := 3.0
-const TRAIL_COL := Color("f4efe2")     ## palette white
+const TRAIL_COL := DuskColours.WHITE     ## palette white
 const TRAIL_ALPHA := [0.55, 0.32, 0.16]
-const C_SPARK := Color("f6e49a")       ## gold3
-const C_SPARK_HOT := Color("f4efe2")   ## white
-const C_GOLD := Color("e6bf3e")        ## gold2
-const C_DUST := Color("cc9b5a")        ## brown4
-const C_BLOOD := Color("8a2e30")       ## red1 (a few dark pixels, never gore)
-const C_WOOD := Color("a5703c")        ## brown3
-const C_STONE := Color("aeaeb0")       ## grey3
-const C_FOOD := Color("e6bf3e")        ## gold2: grain
+const C_SPARK := DuskColours.GOLD3       ## gold3
+const C_SPARK_HOT := DuskColours.WHITE   ## white
+const C_GOLD := DuskColours.GOLD2        ## gold2
+const C_DUST := DuskColours.BROWN4        ## brown4
+const C_BLOOD := DuskColours.RED1       ## red1 (a few dark pixels, never gore)
+const C_WOOD := DuskColours.BROWN3        ## brown3
+const C_STONE := DuskColours.GREY3       ## grey3
+const C_FOOD := DuskColours.GOLD2        ## gold2: grain
 
 var main: Node
 var model: GridModel
@@ -95,7 +95,7 @@ func setup(p_main: Node) -> void:
 
 func _blank() -> Dictionary:
 	return {"age": 0.0, "life": 0.0, "pos": Vector2.ZERO, "vel": Vector2.ZERO,
-		"grav": 0.0, "box": Vector2.ONE, "col": Color.WHITE, "chunk": false}
+		"grav": 0.0, "box": Vector2.ONE, "col": DuskColours.WHITE, "chunk": false}
 
 
 # --- Emitters -------------------------------------------------------------------

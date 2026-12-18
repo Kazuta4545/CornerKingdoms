@@ -57,11 +57,11 @@ const ARRIVAL_SHORT := {
 	"The town is full: grow the map": "The town is full",
 	"Make the village more impressive for newcomers": "Not impressive enough",
 }
-const COL_TITLE := Color("e6bf3e")
-const COL_DIM := Color("81838c")
-const COL_BAD := Color("d9714a")
-const COL_WARN := Color("e6bf3e")
-const WANT_TINT := Color("ff8a6a")   ## unmet desire icons glow red-orange
+const COL_TITLE := DuskColours.GOLD2
+const COL_DIM := DuskColours.GREY2
+const COL_BAD := DuskColours.RED3
+const COL_WARN := DuskColours.GOLD2
+const WANT_TINT := DuskColours.RED3   ## unmet desire icons glow red-orange
 
 var main: Node
 var rows: Dictionary = {}          ## group id ("farmer", ..., "idle") -> row dict
@@ -315,7 +315,7 @@ func small_button(text: String, skin := Vector2.ZERO, hit := Vector2.ZERO) -> Bu
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(k, Color("f4efe2"))
+		b.add_theme_color_override(k, DuskColours.WHITE)
 	b.add_theme_color_override("font_disabled_color", COL_DIM)
 	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
 			["hover_pressed", "button_pressed.png"], ["disabled", "button.png"]]:
@@ -352,11 +352,11 @@ class SkinBox extends StyleBox:
 
 func _draw_impress_bar() -> void:
 	var r := Rect2(Vector2(0, 2), Vector2(impress_bar.size.x, 4))
-	impress_bar.draw_rect(r.grow(1), Color("1a1420"))
-	impress_bar.draw_rect(r, Color("393a48"))
+	impress_bar.draw_rect(r.grow(1), DuskColours.OUTLINE)
+	impress_bar.draw_rect(r, DuskColours.GREY0)
 	var w := roundi(r.size.x * clampf(_imp_frac, 0.0, 1.0))
 	if w > 0:
-		impress_bar.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), Color("e6bf3e"))
+		impress_bar.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), DuskColours.GOLD2)
 
 
 # --- Buttons -----------------------------------------------------------------

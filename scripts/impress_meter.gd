@@ -9,10 +9,10 @@ signal hovered
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const BAR_W := 24
-const COL_BG := Color("1a1420")
-const COL_EMPTY := Color("393a48")
-const COL_FILL := Color("e6bf3e")
-const COL_TOP := Color("f6e49a")
+const COL_BG := DuskColours.OUTLINE
+const COL_EMPTY := DuskColours.GREY0
+const COL_FILL := DuskColours.GOLD2
+const COL_TOP := DuskColours.GOLD3
 
 var icon: TextureRect
 var bar: Control

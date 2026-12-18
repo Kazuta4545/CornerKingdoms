@@ -35,13 +35,13 @@ const CHIME := "save_chime"
 
 ## palette names -> colours (assets/palette/corner_kingdoms.gpl)
 const PALETTE := {
-	"o": Color("1a1420"),   # outline
-	"d": Color("5b3822"),   # brown1
-	"b": Color("a5703c"),   # brown3
-	"l": Color("e8c48a"),   # brown5
-	"g": Color("e6bf3e"),   # gold2
-	"w": Color("f4efe2"),   # white
-	"k": Color("b0c85a"),   # green5 (the tick)
+	"o": DuskColours.OUTLINE,   # outline
+	"d": DuskColours.BROWN1,   # brown1
+	"b": DuskColours.BROWN3,   # brown3
+	"l": DuskColours.BROWN5,   # brown5
+	"g": DuskColours.GOLD2,   # gold2
+	"w": DuskColours.WHITE,   # white
+	"k": DuskColours.GREEN5,   # green5 (the tick)
 }
 ## The ledger: 9 x 9, a dark spine, a brown cover, a gold clasp, white pages.
 const ICON := [

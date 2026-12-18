@@ -216,7 +216,7 @@ func _build_bar() -> void:
 	strip.name = "Strip"
 	bar.add_child(strip)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("1a1420")
+	style.bg_color = DuskColours.OUTLINE
 	style.set_content_margin_all(BAR_PAD)
 	style.border_width_bottom = 2
 	style.border_color = Color(0, 0, 0, 0.6)

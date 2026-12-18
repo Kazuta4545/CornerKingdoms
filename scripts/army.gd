@@ -117,19 +117,19 @@ const BAR_W := 10
 const GLYPH_W := 3
 const GLYPH_STEP := 4
 const GLYPH_H := 5
-const COL_TEXT_BG := Color("1a1420")
-const COL_BAR_BG := Color("1a1420")
-const COL_BAR_EMPTY := Color("5c1f2a")
-const COL_HP_PLAYER := Color("7fa645")
-const COL_HP_ENEMY := Color("d9714a")
-const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
-const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
-const COL_BOX := Color("f4efe2")
+const COL_TEXT_BG := DuskColours.OUTLINE
+const COL_BAR_BG := DuskColours.OUTLINE
+const COL_BAR_EMPTY := DuskColours.RED0
+const COL_HP_PLAYER := DuskColours.GREEN4
+const COL_HP_ENEMY := DuskColours.RED3
+const COL_CHEVRON := DuskColours.GREY4       ## rank pips, palette grey4
+const COL_CHEVRON_GOLD := DuskColours.GOLD2  ## Champion's pips, palette gold2
+const COL_BOX := DuskColours.WHITE
 const GHOST_SECONDS := 0.4         ## U5: how long the lost part of a bar lingers
 const GHOST_LIGHT := 0.35          ## ... and how much lighter it is than the fill
 ## The wolf's tail flick (polish D1): palette grey4 fur, palette outline above.
-const COL_WOLF_TAIL := Color("d8d6cc")
-const COL_WOLF_OUTLINE := Color("1a1420")
+const COL_WOLF_TAIL := DuskColours.GREY4
+const COL_WOLF_OUTLINE := DuskColours.OUTLINE
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -2899,7 +2899,7 @@ func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
 			ci.draw_texture_rect_region(font, Rect2(at, Vector2(GLYPH_W, GLYPH_H)),
 				Rect2(idx * GLYPH_STEP, 0, GLYPH_W, GLYPH_H))
 		else:
-			ci.draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), Color.WHITE)
+			ci.draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), DuskColours.WHITE)
 
 
 ## HP bars + "cur/max" text, drawn on canvas item `ci` (call it from that
@@ -3081,14 +3081,14 @@ func _draw() -> void:
 					draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
 		else:
 			draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
-				Color("78a8d0") if u.side == "player" else Color("b54838"))
+				DuskColours.BLUE2 if u.side == "player" else DuskColours.RED2)
 	for p in projectiles:
 		var at: Vector2 = p.pos.round()
 		var a := Tex.tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])
 		if a:
 			draw_texture(a, at - Vector2(3, 3))
 		else:
-			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
+			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), DuskColours.WHITE)
 	# HP bars + "cur/max" on top of everything.
 	if bars_in_draw:
 		draw_bars(self, _bar_shown, sorted)

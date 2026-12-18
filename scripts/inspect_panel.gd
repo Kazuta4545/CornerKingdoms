@@ -8,8 +8,8 @@ extends PanelContainer
 ## inspection was cleared, the Esc menu opened or a dungeon is on screen.
 
 const UiKit := preload("res://scripts/ui_kit.gd")
-const COL_TITLE := Color("e6bf3e")   ## palette gold2
-const COL_DIM := Color("81838c")     ## palette grey2
+const COL_TITLE := DuskColours.GOLD2   ## palette gold2
+const COL_DIM := DuskColours.GREY2     ## palette grey2
 const MARGIN := 3.0
 ## The strip just above the map's bottom edge, where the tutorial hint banner
 ## sits on a desktop: the panel stays above it so its last line is never drawn

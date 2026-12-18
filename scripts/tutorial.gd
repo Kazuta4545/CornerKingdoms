@@ -40,7 +40,7 @@ func setup(p_main: Node, p_village: Node, path := DEFAULT_PATH) -> void:
 	if ResourceLoader.exists(UI_DIR + "bar.png"):
 		banner.add_theme_stylebox_override("panel", UiKit.tex_box("bar.png", 2, 3, 1))
 	label = UiKit.label("")
-	label.add_theme_color_override("font_color", Color("f6e49a"))
+	label.add_theme_color_override("font_color", DuskColours.GOLD3)
 	banner.add_child(label)
 	banner.visible = false
 	main.stock_label.get_parent().add_child(banner)

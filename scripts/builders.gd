@@ -677,7 +677,7 @@ func _draw() -> void:
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
 		else:
-			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), Color.WHITE)
+			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), DuskColours.WHITE)
 		if b.carrying():
 			var item: Texture2D = _items.get(str(construction.cfg.get("builder_items", {}).get(b.res, "")))
 			if item:

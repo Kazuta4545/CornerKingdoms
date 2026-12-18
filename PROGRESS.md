@@ -10110,6 +10110,48 @@ exported game opens the map editor, saves maps to `user://maps/`, and New game l
   click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
   map).
 
+
+## Dusk B-codecolours (2026-12-18, Hermes, branch `dusk-codecolours`): every colour written in code is a Dusk palette colour
+
+- **One place for code colours**: `scripts/dusk_colours.gd` (`class_name DuskColours`) holds the 64
+  Dusk palette colours by palette name (constant = upper-case name, e.g. `DuskColours.GOLD2`). 51
+  scripts under `scripts/` now write `DuskColours.NAME` instead of `Color("hex")` / `Color8` /
+  `Color(r,g,b)` / `Color.WHITE` / hex strings (flag colours, minimap/editor defaults,
+  `save_icon`'s table, `ui_kit`, bars, rings, panels, the transition ink). Old palette values went
+  old hex -> old name -> Dusk value of that name; off-palette ones through
+  `palette_candidates.Mapper.day` with meaning-keeping overrides (shop gold -> gold2, alert red ->
+  red3, frost -> fog1/fog2, sapling -> green4, valid build -> green5, firefly -> gold3/green5, raid
+  cave tint -> red3 / red2, terrain tiles -> green2/green1, the 8 army flag colours -> red2, blue1,
+  forest3, gold2, ice0, carpet2, blue2, green5; dark scrims -> outline, disabled greys -> grey2/1/4).
+  Visible pure whites/blacks -> palette white/outline; modulate/mask whites stay pure white.
+  `data/biomes.json` minimap colours (48) mapped the same way (off-palette 1e3b2c -> green0,
+  3a2318 -> brown0, 263a66 -> blue0). Colour values only; no layout, text, sprite or palette change.
+- **New check**: `tools/check_code_colours.py` + `tests/test_code_colours.gd` (9 checks: the tool
+  passes, lists every literal with file:line, lists files owned elsewhere, and every DuskColours
+  constant matches the Dusk .gpl). It scans `scripts/**/*.gd` literals and the 48 biome minimap
+  colours; alpha is free. Allowed outside the palette: translucent pure white/black
+  (`Color(1,1,1,a)`, `Color(0,0,0,a)`), opaque pure white only as modulate/mask (6 allow-list
+  entries with reasons), and files owned by other jobs: `scripts/lights.gd`, `scripts/look.gd`,
+  `scripts/day_night.gd`, `scripts/dungeon_light.gd` -> B-lights (8 literals, left for the
+  orchestrator), `scripts/ruins*.gd` -> C-ruins (none yet). Seen failing first on the old tree
+  (300 literals, 237 off-palette; test 2 passed, 4 failed).
+- **Tests**: test_code_colours 9/0, test_palette 15/0, test_readability 7/0, test_look 31/0,
+  test_ui_clear 253/0. Tests pinning an old hex updated to the new palette value: test_auto_jobs,
+  test_inspect, test_map_editor_ui, test_phone_deck_states, test_qol, test_trees. Full gate
+  (`ck-qa/logs/dusk-codecolours/gate2`): **124 suites, 10,264 passed, 0 failed**, SCRIPT_ERROR=0,
+  rc 0. (The first gate had test_camera 42/2 "minimap shows lakes / influence area lighter" from
+  data/biomes.json still old; mapped it, test_camera 44/0.)
+- **Perf** (real window, night, levels=1; fresh pair): meadow 1.92 -> 2.02 ms, 51 -> 49 calls;
+  glacier_teeth zoom 0 3.35 -> 3.28 ms, 194 -> 193 calls (+0.10 / -0.07 ms, -3 calls over both;
+  budget Off +0.2 ms, +3 calls). Platform busy: first before/after was 1.38/1.39 and 2.83/3.10.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/codecolours/` (20 after shots, desktop 256x256
+  and iPhone 13 portrait 256x497, day and night, normal/people/research/den/busy with the quest
+  box open, `tests/dusk_codecolours_shot.gd`; plus 4 compare_*.png side-by-side strips with
+  `shots/uiclear/after_*`; looked at all four: layout/text unchanged, Dusk colours, readable).
+- **Not verified**: web build, real phone, Firefox, a long play. Open: `data/buildings.json` icon
+  colours and `data/idle_fx.json` colours are still old data values (outside the scripts scope;
+  JOB_REPORT.md questions).
+
 ## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
 
 Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per

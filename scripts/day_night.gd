@@ -94,9 +94,9 @@ class Overlay extends Node2D:
 		if strength > 0.0:
 			for s in spots:
 				var r: Rect2 = s
-				draw_rect(r.grow(2), Color(1.0, 0.70, 0.30, 0.12 * strength))
-				draw_rect(r.grow(1), Color(1.0, 0.74, 0.34, 0.22 * strength))
-				draw_rect(r, Color(1.0, 0.82, 0.45, 0.85 * strength))
+				draw_rect(r.grow(2), Color(DuskColours.EMBER3, 0.12 * strength))
+				draw_rect(r.grow(1), Color(DuskColours.EMBER3, 0.22 * strength))
+				draw_rect(r, Color(DuskColours.EMBER4, 0.85 * strength))
 		if bars and army != null and is_instance_valid(army):
 			army.draw_bars(self, which_bars)
 

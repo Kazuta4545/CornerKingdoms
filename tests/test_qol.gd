@@ -223,7 +223,7 @@ func _test_unaffordable_red() -> void:
 	print("4. unaffordable cost parts are red in the three places")
 	await _fresh_main()
 	var eco: Economy = main.economy
-	var red := Color("d9714a")
+	var red := Color("b85934")
 	for r in eco.resources.ids:
 		eco.resources.caps.erase(r)
 		eco.resources.stock[r] = 100.0

@@ -12,10 +12,10 @@ extends Control
 const TILE := 16
 ## Pixels per map tile in the picture: 5 x 48 = 240 px wide, 5 x 64 = 320 px tall.
 const SCALE := 5
-const COLOR_CAVE := Color("1a1420")      ## outline, as preview_image draws caves
-const COLOR_OBJECT := Color("a5703c")    ## brown3, as preview_image draws objects
-const COLOR_KEEP := Color("f4efe2")      ## white, as preview_image draws the Keep
-const COLOR_OUTLINE := Color("f4efe2")   ## the visible canvas area
+const COLOR_CAVE := DuskColours.OUTLINE      ## outline, as preview_image draws caves
+const COLOR_OBJECT := DuskColours.BROWN3    ## brown3, as preview_image draws objects
+const COLOR_KEEP := DuskColours.WHITE      ## white, as preview_image draws the Keep
+const COLOR_OUTLINE := DuskColours.WHITE   ## the visible canvas area
 const COLOR_BORDER := Color(0, 0, 0, 0.6)
 
 ## The editor app (editor_app.gd): it owns the document and the canvas.
@@ -119,9 +119,9 @@ func _build() -> void:
 	var d: MapDoc = app.doc
 	var mm: Dictionary = MapCatalog.biome(d.biome()).get("minimap", {})
 	image = Image.create(MapDoc.W, MapDoc.H, false, Image.FORMAT_RGBA8)
-	image.fill(Color(str(mm.get("ground", "3e6f38"))))
+	image.fill(Color(str(mm.get("ground", "31503c"))))
 	for key in [["water", "liquid"], ["obstacles", "rock"]]:
-		var col := Color(str(mm.get(key[1], "595b68")))
+		var col := Color(str(mm.get(key[1], "4b4e54")))
 		for r in d.data.get(key[0], []):
 			image.fill_rect(Rect2i(int(r[0]), int(r[1]), int(r[2]), int(r[3])), col)
 	for c in d.caves():

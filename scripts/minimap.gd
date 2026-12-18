@@ -18,22 +18,22 @@ const BOX := Vector2i(44, 36)        ## the picture area in pixels (fixed: the H
 ## Tiles around a placed / removed building whose colour may change (its
 ## influence ring: the biggest radius plus tech and impressiveness bonuses).
 const RING_PAD := 12
-const C_NEUTRAL := Color("cc9b5a")   ## palette brown4: camp guards
+const C_NEUTRAL := DuskColours.BROWN4   ## palette brown4: camp guards
 const UI_DIR := "res://assets/sprites/ui/"
-const C_GRASS := Color("3e6f38")
-const C_INSIDE := Color("5a8a3c")
-const C_WATER := Color("3f66a3")
-const C_CAVE := Color("393a48")
-const C_CAVE_CLEAR := Color("aeaeb0")
-const C_BUILDING := Color("cc9b5a")
-const C_ROAD := Color("7e522d")
-const C_KEEP := Color("f4efe2")
-const C_BARRACKS := Color("b54838")
-const C_SOLDIER := Color("f4efe2")
-const C_SELECTED := Color("f6e49a")
-const C_ENEMY := Color("d9714a")
-const C_VIEW := Color("f4efe2")
-const C_FILL := Color("1a1420")
+const C_GRASS := DuskColours.GREEN2
+const C_INSIDE := DuskColours.GREEN3
+const C_WATER := DuskColours.BLUE1
+const C_CAVE := DuskColours.GREY0
+const C_CAVE_CLEAR := DuskColours.GREY3
+const C_BUILDING := DuskColours.BROWN4
+const C_ROAD := DuskColours.BROWN2
+const C_KEEP := DuskColours.WHITE
+const C_BARRACKS := DuskColours.RED2
+const C_SOLDIER := DuskColours.WHITE
+const C_SELECTED := DuskColours.GOLD3
+const C_ENEMY := DuskColours.RED3
+const C_VIEW := DuskColours.WHITE
+const C_FILL := DuskColours.OUTLINE
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -57,20 +57,20 @@ var _town_model: GridModel           ## the town's model (its signals only matte
 var c_grass := C_GRASS
 var c_inside := C_INSIDE
 var c_water := C_WATER
-var c_rock := Color("595b68")
-const C_OBJECT := Color("a5703c")
-const C_TREE := Color("2c5534")   ## palette green1: a tree (darker than grass)
+var c_rock := DuskColours.GREY1
+const C_OBJECT := DuskColours.BROWN3
+const C_TREE := DuskColours.GREEN1   ## palette green1: a tree (darker than grass)
 var color_fn: Callable = Callable()
 ## raids.gd (town only): raiders blink gold/red; with the Lookouts tech a cave
 ## whose raid is counting down blinks too.
 var raids: Node
 ## trees.gd (village mode): a tree tile draws as C_TREE instead of C_OBJECT.
 var trees: Node2D = null
-const C_RAID := Color("f6e49a")
+const C_RAID := DuskColours.GOLD3
 ## Raid warning (polish D2): a raid party arrived from `sides` (0 N, 1 E, 2 S,
 ## 3 W, as raids.gd writes on each raider): a red band blinks on that edge of
 ## the box for RAID_FLASH seconds. Off with Settings > Graphics "Effects".
-const C_WARN := Color("d9714a")      ## palette red3 (bright: the HUD sits at half opacity unless hovered)
+const C_WARN := DuskColours.RED3      ## palette red3 (bright: the HUD sits at half opacity unless hovered)
 const RAID_FLASH := 1.6
 var raid_flash := 0.0                ## seconds of warning left
 var raid_sides: Array = []
