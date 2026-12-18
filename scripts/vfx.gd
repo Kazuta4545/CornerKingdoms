@@ -57,6 +57,12 @@ const DEBRIS_RING_LIFE := 0.55
 const RING_PX := 16.0
 const RING_RATE := 4.5
 const TAIL_SPEED := 60.0
+## Dusk C-life (D4): footstep dust and prints. Walkers kick a 2 px puff of the
+## ground's colour and leave a 2 x 1 px print that fades in PRINT_LIFE s (at
+## most PRINT_CAP at once, drawn under the particles). Memory only, never saved.
+const PRINT_CAP := 48
+const PRINT_LIFE := 4.0
+const STEP_EVERY_PX := 5.0
 
 var main: Node
 var model: GridModel
@@ -72,6 +78,8 @@ var head := 0                    ## the slot the next particle takes
 var live := 0                    ## slots with age < life
 ## Particles the last _draw() put on screen (tests: the cull).
 var drawn := 0
+## Dusk C-life (D4): the fading footprints under the particles ([{pos, col, age}]).
+var prints: Array[Dictionary] = []
 var _harvest_t := 0.0
 var _harvest_i := 0
 var _rng := RandomNumberGenerator.new()
@@ -243,6 +251,47 @@ func emit_harvest(at: Vector2, res: String) -> int:
 	return 2
 
 
+# --- D4: footstep dust and prints ------------------------------------------------------
+
+## The ground colour for a step or print (palette): green1 on grass, brown4 on
+## sand and dry land, white on snow, grey3 on stone.
+static func ground_col_for(biome: String) -> Color:
+	match biome:
+		"tundra", "mountain":
+			return Color("dedcd6")   # white
+		"desert", "badlands", "heath", "saltflat":
+			return Color("938d69")   # brown4
+		"volcanic":
+			return Color("959596")   # grey3
+	return Color("22392c")           # green1 (meadow, forest, autumn, coast, swamp)
+
+func ground_col() -> Color:
+	var md = main.get("map_data") if main != null else null
+	var biome := str(md.get("biome", "meadow")) if md is Dictionary else "meadow"
+	return ground_col_for(biome)
+
+
+## D4: a walker kicked a 2 px puff of the ground's colour. Returns how many
+## particles it made (2; 0 with Effects off or Reduce motion).
+func emit_step(pos: Vector2, col: Color) -> int:
+	if not Look.effects or not Look.motion():
+		return 0
+	for i in 2:
+		_spawn(pos + Vector2(-1 + i * 2, -1), Vector2(_rng.randf_range(-5.0, 5.0), _rng.randf_range(-9.0, -4.0)),
+			24.0, Vector2(2, 1) if i == 0 else Vector2.ONE, col, _rng.randf_range(0.2, 0.3))
+	return 2
+
+
+## D4: a 2 x 1 px footprint at `pos`, fading over PRINT_LIFE s (none with
+## Effects off or Reduce motion). At most PRINT_CAP are kept.
+func emit_print(pos: Vector2, col: Color) -> void:
+	if not Look.effects or not Look.motion():
+		return
+	if prints.size() >= PRINT_CAP:
+		prints.pop_front()
+	prints.append({"pos": pos.round(), "col": col, "age": 0.0})
+
+
 # --- The producer clock ------------------------------------------------------------
 
 ## One pass of the harvest clock: every HARVEST_EVERY seconds, up to
@@ -343,6 +392,7 @@ func clear() -> void:
 		p.age = 0.0
 	live = 0
 	drawn = 0
+	prints.clear()
 
 
 ## Particle count of a resource's chips (palette colours, never test-only).
@@ -448,6 +498,10 @@ func step(delta: float) -> void:
 		if float(p.grav) != 0.0:
 			p.vel = v + Vector2(0.0, float(p.grav) * delta)
 		live += 1
+	if not prints.is_empty():
+		for pr in prints:
+			pr.age = float(pr.age) + delta
+		prints = prints.filter(func(pr): return float(pr.age) < PRINT_LIFE)
 	queue_redraw()
 
 
@@ -458,6 +512,14 @@ func _draw() -> void:
 	if not Look.effects:
 		return
 	var view := camera_rect()
+	# D4: the footprints, under everything else, fading in PRINT_LIFE s.
+	for pr in prints:
+		var pat: Vector2 = pr.pos
+		if not view.has_point(pat):
+			continue
+		var pc: Color = pr.col
+		var pa: float = clampf(1.0 - float(pr.age) / PRINT_LIFE, 0.0, 1.0)
+		draw_rect(Rect2(pat, Vector2(2, 1)), Color(pc.r, pc.g, pc.b, pa * 0.55))
 	# Arrow trails, under the sparks: a short fading line behind each arrow.
 	if army != null:
 		for pr in army.projectiles:

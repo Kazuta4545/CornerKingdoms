@@ -342,6 +342,7 @@ func _ready() -> void:
 	vfx = VfxScript.new()
 	add_child(vfx)
 	vfx.setup(self)
+	_bind_vfx_view()   # Dusk C-life D4: the walkers' and carriers' footstep dust and prints
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
 	# Dusk B-uiclear: they also step aside (35%, clicks through) for a selected /
 	# inspected unit, the armed tool's hover cell or an active drag; the HUD
@@ -608,9 +609,21 @@ func _bind_town(t: RefCounted) -> void:
 	barracks = t.barracks
 	view = t.view
 	_bind_world_fx()
+	_bind_vfx_view()
 	impacts = t.impacts
 	dungeons = t.dungeons
 	raids = t.raids
+
+
+## Dusk C-life (D4): the action-effects layer on the town on screen, so its
+## walkers and carriers kick footstep dust and leave prints (vfx.gd).
+func _bind_vfx_view() -> void:
+	if vfx == null or view == null:
+		return
+	if view.get("walkers") != null:
+		view.walkers.vfx = vfx
+	if view.get("carriers") != null:
+		view.carriers.vfx = vfx
 
 
 ## Signals of city `t` that main reacts to.

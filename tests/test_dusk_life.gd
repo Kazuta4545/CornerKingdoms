@@ -50,6 +50,7 @@ func _initialize() -> void:
 	_test_tap_ring(main)
 	_test_impacts(main)
 	_test_shake(main)
+	_test_footsteps(main)
 	# PART2_TESTS (enabled as each feature lands)
 	main.queue_free()
 	await frames(2)
@@ -367,6 +368,47 @@ func _test_shake(m: Node) -> void:
 	Look.reset()
 	m.camera.offset = Vector2.ZERO
 	m.army.animate = false
+
+
+func _test_footsteps(m: Node) -> void:
+	# D4: walkers kick dust and leave prints that fade in 4 s; nothing in sims.
+	var wk = m.view.walkers
+	check(wk.vfx == m.vfx, "the town's walkers share the vfx layer")
+	if wk.walkers.is_empty():
+		check(false, "a walker for the footstep test")
+		return
+	var w: Dictionary = wk.walkers[0]
+	w.wait = 0.0
+	m.vfx.set_process(false)
+	m.vfx.clear()
+	for i in 120:
+		wk.step(w, 1.0 / 60.0)
+		if m.vfx.prints.size() > 0:
+			break
+	m.vfx.step(0.0)
+	check(m.vfx.live > 0, "a walking villager kicks dust (%d)" % m.vfx.live)
+	check(m.vfx.prints.size() > 0, "and leaves a print (%d)" % m.vfx.prints.size())
+	check(m.vfx.prints.size() <= m.vfx.PRINT_CAP, "at most %d prints at once" % m.vfx.PRINT_CAP)
+	m.vfx.step(5.0)
+	check(m.vfx.prints.is_empty(), "prints fade out in 4 s")
+	# The ground colour comes from the map's biome (meadow: green1).
+	var col: Color = m.vfx.ground_col()
+	check(col == Color("22392c"), "meadow steps are green1 (%s)" % str(col))
+	check(m.vfx.ground_col_for("tundra") == Color("dedcd6"), "tundra steps are white")
+	check(m.vfx.ground_col_for("desert") == Color("938d69"), "desert steps are brown4")
+	# Reduce motion and Effects off: nothing.
+	m.vfx.clear()
+	Look.reduce_motion = true
+	for i in 60:
+		wk.step(w, 1.0 / 60.0)
+	check(m.vfx.live == 0 and m.vfx.prints.is_empty(), "Reduce motion: no footstep dust or prints")
+	Look.reduce_motion = false
+	Look.effects = false
+	for i in 60:
+		wk.step(w, 1.0 / 60.0)
+	check(m.vfx.live == 0 and m.vfx.prints.is_empty(), "Effects off: no footstep dust or prints")
+	Look.reset()
+	m.vfx.clear()
 
 
 func _test_float_numbers(m: Node) -> void:
