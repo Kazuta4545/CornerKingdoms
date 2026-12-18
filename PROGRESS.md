@@ -9885,3 +9885,50 @@ one kind (the sims).
 - Gate: **116 suites, 9,351 passed, 0 failed**, `SCRIPT_ERROR=0` on all 116, rc 0.
 - Not verified: the web build, a real phone, Firefox, a long real play across several cycles,
   the tint in motion. Not pushed, not merged, not deployed.
+
+## Dusk A-select (2026-12-18, Hermes/DeepSeek, branch `dusk-select`)
+
+- Dusk Wave A job A-select (U5, `docs/LOOK_RESEARCH.md`): click / tap anything on
+  the town map to inspect it; HP digits only on the inspected / selected thing.
+- Precedence (`grid_view.gd` `_open_building_at`): everything that does something
+  on a click today keeps doing exactly that (flags, the wolf's select, the Wolf
+  Den / Research panels, the Barracks / Archery Range roof flag, tools, demolish,
+  right click / long press, caves on right click, the dungeon view); else a unit
+  under the point (an army unit of any side, a villager or carrier, the wolf);
+  else a building that does nothing today, a camp hall or a cave; else open
+  ground clears the inspection like a ground click today. Inspected things are
+  never selected and never obey a right click; only the player's own soldiers
+  (a flag selection) take orders. `click_select` / `box_select` (long dead in the
+  game) are left as they were.
+- New `scripts/inspect.gd` (state, 1 px dotted ring drawn with `_draw()` in
+  palette colours: gold2 own, red3 enemies / camps / caves, no sprite, no pulse;
+  panel text, closing rules) and `scripts/inspect_panel.gd` (UI kit frame + game
+  font: name from the data JSON, `HP n/m`, one line: units idle / walking /
+  fighting / carrying X / raiding; buildings `Workers n/m` + `+N Res/min`;
+  camps "N guards left"; caves "Wave k of n" / "Cleared"; the wolf "<job> - <form>").
+  The panel sits bottom-left of the map area (above the desktop toolbar and its
+  18 px hint strip, above the phone deck), never covers the stock bar, minimap or
+  deck, ignores the mouse, updates every frame and closes on death / demolition /
+  open ground / Esc menu / dungeon view. `walkers.walker_at` and
+  `camps.camp_hall_at` are read-only lookup helpers.
+- U5 digits: `army.shows_hp_text(u)` = `show_hp_text and (u.selected or u.uid ==
+  army.inspect_uid)` (flag-selected soldiers count as selected); a building's
+  digits sit above its HP bar row via `army._draw_text` for `digit_building()`.
+  Ghost chip: the lost part of a unit's bar lingers lighter for 0.4 s (tracked in
+  the cosmetic `_fx_tick`, drawn in `draw_bars`) and the same for a building from
+  `building_hp.damaged`; `Look.reduce_motion` drops the chip (no fade).
+- Tests: new `tests/test_inspect.gd` (98 checks; written first, seen 2 passed /
+  13 failed on the old code), new checks in `test_army`, `test_phone_touch_taps`,
+  `test_neutral_camps`, `test_wolf_orders`; two pre-U5 assertions updated to the
+  new rule (test_army hurt/hovered digits, test_dungeon hurt door: HP text kept,
+  bar only). Full gate: **116 suites, 9,228 passed, 0 failed**, SCRIPT_ERROR=0 on
+  all 116, rc 0 (a first gate run had `test_army_route`'s wall-clock "no single
+  step over 20 ms" fail once at worst 29.81 ms under load; re-run 35/0 twice
+  standalone and green in the second gate). Perf at night, both probes: meadow
+  LEVEL 1 2.16 -> 1.30 ms / 56 -> 53 draw calls, glacier zoom 0 3.22 -> 3.16 ms /
+  195 -> 195 draw calls. Screenshots in `C:/Users/jamie/prompts/ck-dusk/shots/select/`
+  (desktop day enemy + ghost chip + Farm, desktop night, iPhone 13 portrait day
+  and night). Decisions: a ground click with the Den / Research panel open clears
+  the ring while the panel stays (today's behaviour).
+- Not verified: the web build, a real phone, Firefox / Safari, a long play (no
+  save field changed). Not pushed, not merged.
