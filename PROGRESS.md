@@ -10221,3 +10221,52 @@ K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal
 - **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
 - **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
   `lights` ({"radius","down","fire","kind"}).
+
+## Dusk C-gothic (2026-12-18, Hermes)
+
+Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,
+`f41aa9a`, `7aae4e6`, then this section. **Rule 5 (warm town window glow / chimney smoke) skipped by
+the orchestrator** (needs B-lights' glow sprites; moved to a later job).
+
+- **Death leaves a mark** (`scripts/impacts.gd`, `tools/sprites/fx.py`): a fallen enemy keeps its
+  own `_0` sprite as a body for 0.6 s and leaves a dark stain (`fx/stain_0..2.png`, 13 x 7, three
+  fade frames) gone within 2.6 s (< 3 s), added to the existing death puff, drawn in the one
+  impacts `_draw()` from `Tex.tex` (batches). Reduce motion: frame 0 all its life, no fade pass.
+  Never on the player's own soldiers; off with `Look.effects` off. Switch `ImpactsScript.forced`
+  (-1 real rule, 0 off, 1 on; off in -s scripts unless turned on). Picture only, no save field.
+- **Gothic enemy places** (`ground.py` `make_caves`, `buildings.py` `_camp_hall_gothic`, `ui.py`
+  `make_village`): `camp_hall_camp.png` (the living enemy camp; the player's `camp_hall.png`
+  untouched) is now a stone crypt-hall behind a blackened iron spear fence, slate pointed roof,
+  pointed-arch crypt door with iron bands, curse-lit lancet windows, leaning grave markers;
+  `cave.png` / `cave_cleared.png` keep 32 x 32 and get a pointed ash stone arch, iron gate bars
+  (broken stubs when cleared) and leaning grave markers. Footprints unchanged (camp_hall [2, 2]).
+- **Grit** (`core.py` `grit`): fine 4 x 4 ordered dither one ramp step darker + hairline cracks on
+  every grass and biome ground tile (`ground.py`), dungeon floors (`dungeon.py`), stone walls
+  (`walls.py`), storehouse / watchtower / quarry / keep / research / monument / gothic camp hall
+  (`buildings.py`). No flat fills; readability still PASS (day min 0.125, night 0.062).
+- **Heavy silhouettes** (`core.py` `_weigh`, `_weigh_unit`, `_contact`): buildings drop one ramp step
+  on the bottom 2 opaque pixels of each column and get a 1 px baked contact shadow row under the base
+  where the canvas has a free row; units drop to outline every non-main-colour pixel in the bottom 3
+  opaque pixels of each column (the three main colours `check_readability.py` measures stay exact) and
+  a contact shadow under the feet where a free row exists. Sprite maker only, no view draw code.
+- **UI stone and iron, same sizes** (`ui.py`): `frame.png` (16 x 16, same 4 px 9-slice border and dark
+  fill) worn stone / blackened iron with ash2 tiny rivets and no gold; `bar.png` 6 x 6 and
+  `minimap_frame.png` 6 x 6 dark iron; `button*.png` 8 x 8 iron plates with corner rivets;
+  `knob.png` iron; `shop_frame.png` stays gold (swap map updated). Health / danger reds stay in code
+  (army.gd, B-codecolours owns the values).
+- Tests: `tests/test_dusk_gothic.gd` (68 checks), every group RUN red on the old code first (rule 1
+  parse errors on missing impacts members; rule 2 old camp 5 iron / 0 ash px and cave mouth width 6;
+  rule 3 old grass_1 0.79 dominant, 3-colour flat tiles, floors 0.75-0.77; rule 4 old contact rows 0
+  px and 5 units with light detail tones; rule 6 old frame 0 iron px, 4 gold rivets). Existing suites
+  used: test_sfx 160/0, test_readability 7/0, test_palette PASS, UI size suites all 0 failed. Full gate
+  (`ck-qa/logs/dusk-gothic/gate/`): **124 suites, 10,323 passed, 0 failed**, SCRIPT_ERROR=0 on all,
+  rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night`, real window): meadow 1.49 ms / 54 calls -> 1.51 ms /
+  51 calls (+0.02 ms, -3 calls); glacier_teeth `--zoom=0` 2.90 ms / 192 -> 2.99 ms / 193 (+0.09 ms,
+  +1 call). Budget +0.3 ms / +4 calls.
+- Shots (`tests/dusk_gothic_shot.gd`, `prompts/ck-dusk/shots/gothic/`, 14): desktop 256 x 256 and
+  iPhone 13 portrait 256 x 497, day and night: camp hall, cave mouth, fallen enemy stain in the town,
+  People panel.
+- Not verified: web build, real phone, Firefox, a long play, a live dungeon shot (dungeon floor and
+  unit sprites changed through the shared maker functions; gate's test_dungeon and test_palette cover
+  them). No questions.

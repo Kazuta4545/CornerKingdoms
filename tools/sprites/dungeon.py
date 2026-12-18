@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import Canvas, finish_unit, rows_to
+from .core import Canvas, finish_unit, grit, rows_to
 from .fx import flash_frames, flash_of, make_bolts
 
 
@@ -43,6 +43,7 @@ def _floor_tile(variant: int) -> Canvas:
             cv.vline(at, a0, a1, "grey0")
     for _ in range(5):                         # grit
         cv.px(rnd.randint(2, 14), rnd.randint(2, 14), rnd.choice(["grey0", "shadow"]))
+    grit(cv, 700 + variant, "grey1", share=0.24, cracks=1, dark="grey0")   # C-gothic: dither + crack
     for _ in range(2):
         cv.px(rnd.randint(2, 14), rnd.randint(2, 14), "grey2")
     if variant == 2:                           # a crack
