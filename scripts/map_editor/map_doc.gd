@@ -15,12 +15,27 @@ extends RefCounted
 const W := 48
 const H := 64
 const DIR := "res://data/maps/"
+## Dusk C-editor: where an exported build saves maps (and where New game reads
+## the player's own maps from). res:// is read-only in an export, so the editor
+## writes here instead of data/maps/.
+const USER_DIR := "user://maps/"
 const BIOMES := "res://data/biomes.json"
 const DUNGEONS := "res://data/dungeons.json"
 const OBJECTS := "res://data/objects.json"
 const REWARDS := ["food", "wood", "stone", "gold"]
 const KEEP_SIDE := 3
 const HISTORY := 60
+
+## Dusk C-editor: the ONE switch that decides where the editor saves. True in
+## an exported build (a template: no editor binary around, res:// is packed and
+## read-only) -> user://maps/<id>.json; false when the editor is run from the
+## repo (tools/edit_maps.*, the Godot editor binary) -> data/maps/<id>.json as
+## before. A suite flips it to test both sides.
+static var user_saves: bool = OS.has_feature("template")
+
+## The folder the editor saves into under the current switch.
+static func default_dir() -> String:
+	return USER_DIR if user_saves else DIR
 
 ## The whole map file as a Dictionary (the document itself).
 var data: Dictionary = {}
@@ -634,6 +649,9 @@ func _snap() -> void:
 
 
 ## The document as the file's key order.
+## C-torches hook: when torches become a map key ("torches": [[x, y], ...]),
+## write it here (and keep it in _normalise) and add the palette tool; user
+## maps are the same JSON as the built-in ones, so they get torches then too.
 func _out() -> Dictionary:
 	var o := {
 		"id": str(data.get("id", "")),
