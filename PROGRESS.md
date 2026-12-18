@@ -10221,3 +10221,54 @@ K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal
 - **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
 - **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
   `lights` ({"radius","down","fire","kind"}).
+
+## Dusk C-life (2026-12-18, Hermes)
+
+K19 villager hand torches and the 1-in-20 smoker, the passover step 15 (W1 crows, W3 pond life,
+W9 falling leaves, moths near torches, D1 impact stack, D2 trauma shake, D4 footstep dust and
+prints, U3 readable floats, U4 tap ripple and corner brackets, U6 count-up stock numbers) and
+"The town is the refuge". All picture only; every colour is Dusk palette; no sprite added.
+
+- **`data/life.json`** (new) holds every number (torch radius/frames, smoker timing, crows, pond,
+  leaves, moths, refuge extras). **`scripts/life_fx.gd`** (new, `LifeFx.forced` -1/0/1, off in
+  `-s` scripts unless forced = 1) is the one world Node2D (smoker ember + puffs, crows, pond life,
+  leaves) plus an `Overlay` CanvasItem on day_night's overlay layer (torch flames, moths). Hand
+  torches: walking villagers and carriers only, flame = 3-frame ember rects, strength = the phase
+  glow (0 day, dusk 0.55, night 1, dawn 0.3), off with Lights = Off / Effects off / Lights master
+  off; the cheap additive glow rides lights.gd's atlas (`hand_r` 9); at Lights = Full
+  `lights._sync_hand` adds the 2 holders nearest the camera centre as real-light candidates inside
+  B-lights' pool (never shadow, never at Simple/Off). Smoker: `is_smoker(id) =
+  absi(hash(hash(id))) % 20 == 0` (49-51 per 1000 ids; walker id = hash(home, work, variant),
+  carrier id = hash("carrier:<src>")), 1 px ember + 2 px rising puff, Reduce motion keeps the ember
+  only. Nothing saved (`collect_state()` unchanged).
+- **Step 15**: W1 crows every 25-45 s by day only (never night/rain/snow); W3 pond life one water
+  tile per 3.2 s (ripple ring or fish back, never on an ice map); W9 one 2 x 2 leaf per grown tree
+  every 8-20 s (snow on tundra, cap 6); moths up to 12 near torches/fires at night. D1 `vfx.gd`:
+  `delay` + `ring` fields, melee 4 sparks + 3 dust (0.05 s) + 3 falling debris (0.1 s, none with
+  Reduce motion), 1 px tail past 60 px/s, destroyed building 16 px stalling ring. D2 `impacts.gd`:
+  `trauma` (death 0.25, cave 0.4, fall 0.6, drains 2/s), offset = pattern x max(1, round(t^2 * 3))
+  whole px per 1/30 s, `shake(seconds)` kept as a wrapper. D4 walkers/carriers emit a 2 x 1 print
+  every 5 px (4 s fade, cap 48) and a dust puff every other step in the biome colour (only when the
+  vfx layer is bound in main; sims never emit). U3 outline + arc + 5 px stack; U4 `tap_ring.gd` on
+  the overlay layer (5 -> 9 px ring, no input), corner brackets on the hover tile, desktop palette
+  cursor; U6 `stock_bar.gd` rolls the shown number 10 steps / 0.18 s real time (`text` and the real
+  value at once).
+- **The town is the refuge**: `Territory.inside_of_others(id)` (cached per building change) says
+  whether a building is covered by the influence of the OTHER buildings; at night its window panes
+  get a warmer/wider glow (glow sprites only, still never a real light) and its chimney smokes 5
+  puffs instead of 3 (`day_night.gd` Overlay, `idle_fx.gd` `smoke_weight`). Day and outside: as
+  before; Look.effects / Look.motion gate the extras.
+- **Tests**: new `tests/test_dusk_life.gd` 95/0 (each check seen red before its code: 0/1, 30/6,
+  62/4, refuge red first), `tests/test_vfx.gd` 84/0 updated for D1/D2. Gate
+  (`ck-qa/logs/dusk-life/gate`): 125 suites, 10,593 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+  `balance_sim` PASS, `raid_sim` PASS.
+- **Perf** (real window, `--night`, `--levels=1`; before 26b59dd): meadow LEVEL 1 1.59 -> 1.34 ms,
+  55 -> 55 draw calls; glacier_teeth `--zoom=0` 4.28 -> 2.94 ms, 194 -> 193 calls (within +4 calls /
+  +0.3 ms; the after runs came out faster on the shared PC). `--people=60` after: 1.33 ms, 52 calls.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/life/` (`life_256_day/dusk/night/night_off.png`
+  + 3x, `life_phone_day/night.png` + 3x; `tests/dusk_life_shot.gd`), all looked at.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; the custom
+  cursor on the web.
+- **Note**: `is_smoker` double-hashes because `hash(id)` alone gives 58/1000 over 0..999 (outside
+  the 45-55 check); "inside the walls" = inside the influence of the other buildings (every player
+  building is otherwise always inside its own ring).
