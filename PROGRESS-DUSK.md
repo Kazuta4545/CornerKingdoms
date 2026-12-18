@@ -224,6 +224,19 @@ All relayed by the manager session `local_831919aa`:
 - Going live, and the public GitHub Release v0.10.0.
 - Deleting job worktrees, appdata folders and branches after their merges.
 
+## End of session 2026-12-18 (13:41)
+
+- `dusk` HEAD `d2a2f25`, clean. Final gate (`ck-qa/logs/dusk-end1218/gate`): **119 suites, 9,879 passed,
+  0 failed**, SCRIPT_ERROR=0, rc 0.
+- No Hermes job is running or unfinished: A-split, A-ui, A-select, A-weather, B-fixes and B-uiaudit all
+  ended and are merged. Their reports are copied to `ck-qa/logs/dusk-<job>/JOB_REPORT.md`; the probe's
+  web results and scripts to `ck-qa/logs/dusk-probe/`.
+- Kept on disk (deleting waits for Jamie's yes): worktrees `ck_dusk_ui`, `ck_dusk_select`,
+  `ck_dusk_weather`, `ck_dusk_split`, `ck_dusk_fixes`, `ck_dusk_uiaudit`, `ck_dusk_probe` (throwaway, never
+  merge), their `_appdata` folders, and the site worktree `site_preview` on local branch `preview/dusk`
+  `7995e2a` (the probe build, not needed any more; never pushed).
+- Hand-over note: `C:\Users\jamie\AppData\Local\Claude-Data\claude_pzs8sxrjxfjjc\side-session-notes\local_831919aa-bb9b-4c59-ab11-363ecd69a5b1\dusk-handover.md`.
+
 ## Next
 
 1. Launch B-uiclear (`jobs/B-uiclear.md`, notes added) from `dusk` (`143f4df` or later), and in parallel
