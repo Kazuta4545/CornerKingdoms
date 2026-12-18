@@ -138,6 +138,17 @@ func _test_editor_repo_saves_to_data_maps() -> void:
 	await frames(2)
 	check(app.save_dir == MapDoc.DIR, "the repo editor's save folder is data/maps/ (%s)" % str(app.save_dir))
 	check(app.add_list_button.visible, "and it keeps the Add to New game list button")
+	# The repo editor can still open a user map listed in user://maps/.
+	MapCatalog.forget()
+	var popup: PopupMenu = app.open_menu.get_popup()
+	var listed: Array = []
+	for i in popup.item_count:
+		listed.append(popup.get_item_text(i))
+	check(listed.has("test_user_ice") and listed.has("meadow"),
+		"Open lists the built-in maps and the user maps (%s)" % str(listed))
+	check(app.open_map("test_user_ice"), "a user map opens from the repo editor")
+	check(app.doc.id() == "test_user_ice" and app.doc.name() == "Dusk Test Ice 2",
+		"with the user map's contents (%s)" % app.doc.id())
 	app.queue_free()
 	await frames(2)
 

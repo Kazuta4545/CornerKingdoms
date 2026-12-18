@@ -735,13 +735,21 @@ func _bind_doc() -> void:
 func open_map(id: String, from_dir := "") -> bool:
 	var src := from_dir
 	if src == "":
-		var in_user := FileAccess.file_exists(save_dir + id + ".json")
-		var in_builtin := FileAccess.file_exists(MapDoc.DIR + id + ".json")
-		src = save_dir if in_user and (MapDoc.user_saves or not in_builtin) else MapDoc.DIR
+		# The user's own copy when the editor saves to user://maps/ (or the map
+		# only exists there); a built-in map opens from data/maps/ in the repo.
+		var order: Array = [MapDoc.DIR, save_dir, MapCatalog.user_dir]
+		if MapDoc.user_saves:
+			order = [save_dir, MapCatalog.user_dir, MapDoc.DIR]
+		for d in order:
+			if FileAccess.file_exists(str(d) + id + ".json"):
+				src = str(d)
+				break
+		if src == "":
+			src = MapDoc.DIR
 	var d := MapDoc.open(id, src)
 	if d == null:
 		return false
-	d.dir = save_dir
+	d.dir = src
 	doc = d
 	_bind_doc()
 	return true

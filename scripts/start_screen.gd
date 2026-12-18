@@ -123,7 +123,7 @@ func build() -> void:
 	bot_button = _button("Bot", press_bot)
 	skipped_note = UiKit.label("")
 	skipped_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	skipped_note.clip_text = true           # one line: long reasons are clipped, not wrapped tall
+	skipped_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	skipped_note.visible = false
 	page.add_child(skipped_note)
 	start_button = _button("Start game", press_start)
@@ -211,8 +211,9 @@ func sync_picks() -> void:
 	refresh_skipped()
 
 
-## Dusk C-editor: the one-line note under the Map button for broken user maps:
-## the first skipped file and why, and how many more ("" hides the note).
+## Dusk C-editor: the compact note under the Map button for broken user maps:
+## the first skipped file and why (cut short), and how many more ("" hides it).
+## The full reasons stay in MapCatalog.user_skipped().
 func refresh_skipped() -> void:
 	if skipped_note == null:
 		return
@@ -220,7 +221,10 @@ func refresh_skipped() -> void:
 	var text := ""
 	if not skipped.is_empty():
 		var first: Dictionary = skipped[0]
-		text = "Skipped %s: %s" % [str(first.get("file", "")), str(first.get("why", ""))]
+		var why := str(first.get("why", ""))
+		if why.length() > 28:
+			why = why.substr(0, 27) + "..."
+		text = "Skipped %s: %s" % [str(first.get("file", "")), why]
 		if skipped.size() > 1:
 			text += " (+%d more)" % (skipped.size() - 1)
 	skipped_note.text = text
