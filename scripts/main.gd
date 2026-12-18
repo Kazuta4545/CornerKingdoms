@@ -60,6 +60,7 @@ const SaveIconScript := preload("res://scripts/save_icon.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
+const RuinsScript := preload("res://scripts/ruins.gd")
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
@@ -150,6 +151,10 @@ var town: RefCounted                  ## town.gd
 ## village.gd (shop, quests, hints, achievements, camps); null when village
 ## mode is off (every old test suite and sim), so they run as before.
 var village: Node
+## ruins.gd (Dusk C-ruins): 2 gothic ruins per map with 3 skeleton guards
+## each, placed from a saved seed; null when Ruins.on() is false (every -s
+## script unless forced = 1) so old suites and sims run as before.
+var ruins: Node2D
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
 ## day_night.gd (stage D1): the 10-minute look; `layer` is null while it is off.
@@ -359,7 +364,15 @@ func _ready() -> void:
 		canvas_changed.connect(func(s: Vector2i): village.people_panel.place(s))   # full screen stage 2: centred
 		hud_fade.add(village.quest_panel)          # top-left overlay
 		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
-	_on_soldiers_changed(0)
+		_on_soldiers_changed(0)
+
+	# Dusk C-ruins: the map's 2 random ruins (scripts/ruins.gd), built next to
+	# the camps (village.setup placed those above). Off in every -s script
+	# unless Ruins.forced = 1; a load fills them in from apply_save().
+	if RuinsScript.on():
+		ruins = RuinsScript.new()
+		ruins.setup(self, home)
+		view.add_child(ruins)
 
 	# Pause menu on its own layer above everything. It keeps running while the
 	# rest of the game is paused.
@@ -799,6 +812,7 @@ func _on_keep_fell(_i = -1) -> void:
 func new_game(id := "") -> void:
 	var finish := func():
 		MapCatalog.pending_new = id if id != "" else map_id
+		RuinsScript.set_next_seed(randi())      # Dusk C-ruins: a new game draws ruin_seed
 		StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
 		settings.bot = Bots.current()              # the level picked on the start screen sticks
 		settings.save()
@@ -1385,6 +1399,10 @@ func collect_state() -> Dictionary:
 	var weather := get_node_or_null("Weather")
 	if weather != null and weather.enabled:
 		s["game_time"] = weather.time   # Dusk A-weather, save version 22: game seconds since the game began (optional key)
+	if ruins != null:   # Dusk C-ruins, save version 23: the seed and each ruin's guards left
+		var rs: Dictionary = ruins.save_state()
+		s["ruin_seed"] = int(rs.seed)
+		s["ruin_guards"] = rs.guards
 	return s
 
 
@@ -1529,6 +1547,8 @@ func apply_save(s: Dictionary) -> void:
 	_show_selection_status()
 	if village:
 		village.after_load(s)
+	if ruins != null:   # Dusk C-ruins, save version 23: after the camps' base map and the trees are back
+		ruins.load_state(s.get("ruin_seed", null), s.get("ruin_guards", []))
 	# Settlements are gone (save version 8): an older save's are not loaded.
 	var gone: int = s.get("settlements", []).size() if s.get("settlements", []) is Array else 0
 	growth.after_load("Settlements are gone." if gone > 0 else "")   # grows now if every cave is cleared

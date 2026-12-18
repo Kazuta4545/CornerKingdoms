@@ -15,7 +15,8 @@ and `make_walls`), `sites.py` (building sites and scaffolds), `units.py`
 `trees.py` (trees, objects), `fx.py` (smoke, impacts, arrows, bolts, flashes,
 carry items, banner, ambience, loops), `ui.py` (icons, UI, toolbar / tech /
 village / army / train icons, shop frame, selection marker, `make_rts`,
-`make_village`), `dungeon.py` (cave dungeon art).
+`make_village`), `dungeon.py` (cave dungeon art), `ruins.py` (the Dusk
+C-ruins' 3 x 3 ruin sprites and their night glow, `make_ruins`).
 
 ## Where each sprite is drawn
 
@@ -79,6 +80,7 @@ village / army / train icons, shop frame, selection marker, `make_rts`,
 | `units/boss_*.png` | dungeon | `make_boss` |
 | `icons/leave.png`, `icons/town_view.png`, `ui/view_toggle.png` | dungeon | `make_dungeon_icons` |
 | the dungeon bundle (`make_dungeon`) | dungeon | `make_dungeon` |
+| `ruins/ruin_a.png`, `ruins/ruin_b.png`, `ruins/ruin_glow.png` | ruins | `make_ruins` |
 | `buildings/camp_hall*.png` | buildings + ui | `_camp_hall`, written by `make_village` |
 
 ## Shared state (do not duplicate)
