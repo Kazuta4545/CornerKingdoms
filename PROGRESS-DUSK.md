@@ -9,13 +9,13 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 | Step | What | Owner | Branch / folder | Status |
 |---|---|---|---|---|
-| 1 | Set up `dusk`, merge research docs, gate, perf baseline | Opus | `dusk` / `ck_dusk` | in progress (branch made `b1a64ba`, imported x2, gate running) |
-| 2 | Light probe (+ checkpoint 2, phone) | Opus | `dusk-probe` / `ck_dusk_probe` (throwaway) | native + Chrome done; Firefox next; site `preview/dusk` `7995e2a` committed locally, waiting for Jamie's yes to push |
+| 1 | Set up `dusk`, merge research docs, gate, perf baseline | Opus | `dusk` / `ck_dusk` | DONE (`b1a64ba`, gate 115/9,112/0) |
+| 2 | Light probe (+ checkpoint 2, phone) | Opus | `dusk-probe` / `ck_dusk_probe` (throwaway) | DONE: native, headless Chrome (2 maps), headless Firefox. Phone skipped (Jamie: "Skip, play safe"); light design K15 below. Site `preview/dusk` `7995e2a` (probe build) is local only and no longer needed |
 | 3 | Split the sprite maker | Hermes A-split, Opus review | `dusk-split` / `ck_dusk_split` | MERGED `8152965` (I re-ran: old and new maker byte-identical, pixels identical to HEAD) |
-| 4 | Palette candidates (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `tests/dusk_palette_shot.gd` | candidates A/B/C built, all pass readability; sent to Jamie, waiting for his pick |
-| 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | waits for Jamie's yes (see K1) |
-| 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | briefs written |
-| 7 | Wave A review + merges | Opus | `dusk` | - |
+| 4 | Palette (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `assets/palette/corner_kingdoms_dusk.gpl` | DONE: D "Cold Hollow" picked (K16), committed `e1ebb17`; not applied to sprites yet (Wave B) |
+| 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | reviewed SAFE twice; waits for Jamie's own yes in this session (K1) |
+| 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | ui + weather finished; select finishing its gate |
+| 7 | Wave A review + merges | Opus | `dusk` | ui MERGED `8875327` (6 suites re-run green on dusk); weather MERGED `121e2a4` (suites re-running); select next |
 | 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
 | 11-16 | Wave C | Hermes + Opus | - | - |
 | 17-20 | Gate, export, preview, go live | Opus | - | - |
@@ -24,10 +24,13 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 | Job | Worktree | Branch | APPDATA | Terminal tab | Launched | Last seen |
 |---|---|---|---|---|---|---|
-| A-weather | `ck_dusk_weather` | `dusk-weather` | `ck_dusk_weather_appdata` | "dusk A-weather" (c1) | 12:19 | 12:19 |
-| A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | 12:21 |
-| A-ui | `ck_dusk_ui` | `dusk-ui` | `ck_dusk_ui_appdata` | "dusk A-ui" (c3) | 12:22 | 12:22 |
-| A-split | `ck_dusk_split` | `dusk-split` | `ck_dusk_split_appdata` | "dusk A-split" (c4) | 12:25 | 12:25 |
+| A-weather | `ck_dusk_weather` | `dusk-weather` | `ck_dusk_weather_appdata` | "dusk A-weather" (c1) | 12:19 | ended 13:01, merged `121e2a4` |
+| A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | 13:01 running its gate (`bc12ddf`, `3f3a5cb`) |
+| A-ui | `ck_dusk_ui` | `dusk-ui` | `ck_dusk_ui_appdata` | "dusk A-ui" (c3) | 12:22 | ended 12:58, merged `8875327` |
+| A-split | `ck_dusk_split` | `dusk-split` | `ck_dusk_split_appdata` | "dusk A-split" (c4) | 12:25 | ended, merged `8152965` |
+
+Resume an unfinished job (only after reading its JOB_REPORT.md and `git log`), in its own terminal tab:
+`& 'C:\Users\jamie\.local\bin\game-dev.bat' --in '<worktree>' --continue -z 'Carry on with <job file> from where you stopped.'`
 
 ## Key decisions (made before starting, 2026-12-18)
 
@@ -77,6 +80,83 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 - **K13 Weather slows army units only** (soldiers, raiders, the wolf), not villagers or carriers,
   so the economy sims stay put. Fog shortens tower and archer range.
 
+## Decisions made after the probe and Jamie's answers (2026-12-18, 13:00)
+
+Jamie's answers reached me through the manager session (`local_831919aa`). Design answers are
+acted on. Approvals relayed that way (pushes, go-live, downloads, deleting worktrees/branches)
+are NOT: each needs Jamie's own yes typed in this session (or the box button).
+
+- **K15 Light design ("Skip, play safe": no phone number, so a safety margin and a fallback).**
+  The probe: on a real GPU lights cost nothing measurable (native GTX 1050 Ti full16 1.32 vs base
+  1.24 ms; headless Firefox on the real GPU, every row 10.0-11.4 ms = the timer, same as no lights).
+  Only a software renderer (headless Chrome, SwiftShader: the stand-in for the weakest device) slows:
+  any light roughly x1.4-1.7, then nearly flat up to 64; shadows, normal maps and the stepped shader
+  add little on top. The game itself costs ~7-8 ms of CPU per web frame on this PC, so a slow phone
+  is CPU-bound before lights. Design:
+  - Settings > Lights = **Auto (default) / Full / Simple / Off**, in settings.cfg `[look] lights`.
+  - **Full** (desktop and web on a non-touch device): at most 16 real PointLight2D at once (the
+    nearest to the camera centre; the rest drawn as cheap additive glow sprites), at most 4 casting
+    shadows (torches nearest the camera, never windows), normal maps on buildings, units and trees,
+    the stepped 4-band `light()` shader.
+  - **Simple** (Auto's start on a touch device, i.e. phones and tablets): at most 6 real lights, no
+    shadows, no normal maps, stepped bands kept; every other light is a glow sprite.
+  - **Off**: no Light2D; the night CanvasModulate plus glow sprites only (today's S5 look).
+  - **Auto fallback**: after an 8 s warm-up, if the mean frame time over 4 s is above 25 ms (under
+    40 fps) the level steps down one (Full -> Simple -> Off), once per 10 s at most, never back up in
+    that session; one message line ("Lights: Simple, to keep the game smooth"); the reached cap is
+    kept in settings.cfg `[look] lights_cap` so the next launch starts there. A level picked by hand
+    turns Auto off. Reduce motion stops the flicker, not the lights.
+  - Night look (mood: light is a small circle in a big darkness): outside light pools the night goes
+    much darker than today, but units keep a 1 px rim light / outline so they never go full black.
+  - Wave B/C budgets are in `01-job-rules.md` "Performance" (Full +1.0 ms / +12 calls, Simple
+    +0.4 / +6, Off +0.2 / +3; non-light Wave C jobs +4 calls / +0.3 ms; SwiftShader Simple <= 1.6x base).
+- **K16 Palette: D "Cold Hollow", 64 colours** (`assets/palette/corner_kingdoms_dusk.gpl`, built by
+  `tools/palette_candidates.py`; sheets in `prompts/ck-dusk/shots/palette/`, `D_vs_current.png` is the
+  quick look). The 32 kept names go darker and muddier (gamma 1.22, chroma x0.5) with blue-grey
+  shadows and forest-green greens; reds and golds keep x0.95 chroma (they carry meaning). New ramps:
+  ember 5 (torch, the only warm light), cold 4, forest 4, fog 3, night 3, ice 3 (cyan glow), curse 3
+  (sickly green-blue for enemy light, hue 176-182, kept apart from forest 145-160), ash 4 (bone
+  grey-beige), carpet 3 (deep red for the ruins). Readability: day min 0.137 (today 0.119), night min
+  0.062, 0 pairs under the bar. Mood references (`prompts/ck-dusk/mood-references.md`) are mood only:
+  no colours were sampled, and no game is named in anything shipped.
+- **K17 Ruins (Wave C, job C-ruins).** Our own gothic designs (broken grey stone walls, pointed arch,
+  a deep red carpet inside, ash/bone rubble), code-drawn or new sprites in the split sprite maker.
+  - 2 ruins per map. Placed per new game from a seed saved in the game (`ruin_seed` and each ruin's
+    guards left), so a load gives the same ruins: save version 23 with an upgrade (a v22 save gets a
+    seed from its map id, so it still has ruins).
+  - Placement: a 3 x 3 footprint on open passable ground, never in the build area (the lower band,
+    y >= 36 on the 48 x 64 maps) or within 17 tiles of the player start, and at least 6 tiles from
+    every cave, camp, other ruin and the map edge; the same "too close" helpers the camps use.
+  - 3 enemies each: skeletons (they fit ruins). They guard and never leave: aggro inside 4 tiles,
+    leash 7 like camp guards, walk back and heal when pulled away. No reward, no Camp Hall, no
+    Impress. `Ruins.forced` -1 / 0 / 1. Sims run with ruins off unless they turn them on.
+- **K18 Demolish on trees and map walls (bug, Wave B job B-fixes).** Failing test first, from the real
+  map JSON: Demolish removes a map tree (no refund) and a wall that came with the map (no refund or
+  half the build cost, whichever the current wall code does for player walls: the test pins it).
+- **K19 Villager torches and the smoker (Wave C, job C-life).** At night walking villagers carry a
+  hand torch: a 2-3 frame code-drawn flame and a cheap additive glow, fading in at dusk; no real
+  PointLight2D (Full may give the 2 nearest the camera one); off with Lights = Off. 1 in 20 villagers
+  smokes: picked by `hash(villager id) % 20 == 0`, a 1 px ember and a thin puff every few seconds,
+  puffs stop with Reduce motion. No new save field. Checks: the 1-in-20 rule over a population of
+  1,000 ids (45-55 smokers), no new key in a saved game.
+- **K20 Map editor in the Windows release (Wave C, job C-editor).** Windows export templates are
+  already installed (no download). The exported game opens the editor from a "Map editor" button on
+  the desktop start screen (never on the web) and from `--editor` on the command line; the zip has a
+  second launcher `Map Editor.bat` that runs the game with `--editor`. The editor saves to
+  `user://maps/`; New game lists those maps under the built-in ones and they play. Tests first. The
+  final GitHub Release v0.10.0 on Kazuta4545/CornerKingdoms (game, editor launcher, README) is a
+  public step: it needs Jamie's own yes.
+- **K21 UI never in the way (Wave B job B-uiclear + a DeepSeek audit).** A test scrolls the camera so
+  every map tile is clear of every HUD panel and clicks it, on desktop and the 4 phone layouts of the
+  4-phone run; empty parts of panels let clicks through (MOUSE_FILTER_IGNORE / PASS on fillers);
+  panels fade to 35% and stop catching clicks while the cursor or a selected unit is within 12 px of
+  them; the busiest panels (stock bar, quest box, people panel) get slimmer. The phone build-bar page
+  rule still holds. A read-only DeepSeek audit job lists every screen's blocked clicks first; I review
+  its report before B-uiclear starts.
+- **K22 Wave timing today (Jamie's PC powers off ~14:18).** No DeepSeek launch after 13:35 unless it
+  can finish and be reviewed by 14:00. From 13:50 no new work; WIP commits on every branch I own; by
+  14:05 this file and the hand-over note in the shared notes folder are current.
+
 ## Stage 0 numbers (baseline)
 
 - Gate on `dusk` `b1a64ba` (`ck-qa/logs/dusk-setup/gate`): **115 suites, 9,112 passed, 0 failed**,
@@ -91,7 +171,12 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
     p8 80, p16 103, p32 96, p64 97, s4 64, s8 79, s16 96, n16 93, n32 93, b16 90, b32 91, full16 87,
     full32 95; ~505 draw calls. Any light roughly doubles a software-rendered frame, then it is nearly
     flat from 16 to 64 lights; shadows, normal maps and the stepped shader add little on top.
-  - Firefox and Jamie's phone: pending.
+  - Headless Chrome, glacier_teeth zoom 0: base 50 / 38, p8 71, p16 82, p32 91, p64 102, s4 55, s8 67,
+    s16 90, n16 78, n32 84, b16 68, b32 73, full16 68, full32 76.
+  - Headless Firefox (installed Firefox, throwaway profile, real GPU through ANGLE), meadow zoom 1:
+    every row 10.0-11.4 ms (base 10.5 / 10.0, p64 10.2, s4 11.4, full32 10.1): bound by the timer,
+    lights cost nothing measurable. CPU work per frame 6.5-9.6 ms.
+  - Jamie's phone: skipped (Jamie: "Skip, play safe"); K15 decides.
 
 ## Downloads
 
@@ -101,10 +186,27 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 ## Jamie's checkpoint answers
 
-- Checkpoint 1 (palette): -
-- Checkpoint 2 (phone fps): -
-- Checkpoint 3 (mid-pass preview): -
+All relayed by the manager session `local_831919aa`:
+- Checkpoint 1 (palette): "pick it yourself": cold blue-grey, contrasting reds, forest greens (and the
+  mood references). Picked D (K16).
+- Checkpoint 2 (phone fps): "Skip, play safe". Light design K15.
+- Checkpoint 3 (mid-pass preview): post the link, don't wait. Posting needs a push to the site's
+  `preview/dusk` branch, which needs Jamie's own yes here.
+- Extra scope: ruins (K17), Demolish on trees and map walls (K18), villager torches and the smoker
+  (K19), map editor in the Windows release and v0.10.0 (K20), UI never in the way + slimmer UI (K21).
+
+## Waiting on Jamie's own yes (typed in this session)
+
+- Download Pixelorama v1.2.4 (41,983,957 B, sha256 8ce63c26..., github.com/Orama-Interactive).
+- Every push (the site's `preview/dusk` for checkpoint 3, the game repo).
+- Going live, and the public GitHub Release v0.10.0.
+- Deleting job worktrees, appdata folders and branches after their merges.
 
 ## Next
 
-- Baseline gate result, perf baseline, launch Wave A jobs, light probe.
+- Review and merge A-select (its gate was running at 13:01), then the full gate on `dusk`.
+- Wave B briefs: B-palette (apply D to every sprite through the split maker), B-lights (K15),
+  B-fixes (K18 Demolish), B-uiaudit (read-only report) then B-uiclear (K21).
+- Wave C briefs: C-torches (random torches, map-editor torches), C-ruins (K17), C-life (K19),
+  C-editor (K20), C-gothic (death stain, rim light, UI frames), plus hit-stop and the rest of the
+  passover's Wave C list.
