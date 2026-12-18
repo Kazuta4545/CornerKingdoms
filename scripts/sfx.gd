@@ -78,6 +78,15 @@ const WOLF_SOUNDS := {
 const SITE_SOUNDS := {
 	"tok":               {"db": -8.0, "limit": 2, "pitch": 0.10, "gap": 330},
 }
+## Dusk UI sounds (A-ui): screen transitions, the Esc menu's throw, exit and
+## the save badge. Their own list too, so SOUNDS stays the original 17.
+## All quiet (their WAVs peak at -13 / -14 dBFS, under menu_open's -10).
+const DUSK_SOUNDS := {
+	"transition_whoosh": {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"menu_throw":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"exit_close":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"save_chime":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
@@ -94,7 +103,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys() + SITE_SOUNDS.keys():
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys() + SITE_SOUNDS.keys() + DUSK_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -128,7 +137,7 @@ func stop_all() -> void:
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, SITE_SOUNDS.get(key, {})))))
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, SITE_SOUNDS.get(key, DUSK_SOUNDS.get(key, {}))))))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))

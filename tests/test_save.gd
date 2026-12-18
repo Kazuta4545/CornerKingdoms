@@ -301,14 +301,22 @@ func test_menu_flow(main: Node, state1: Dictionary) -> void:
 		"wood is the saved amount (%.1f), not the 1 set after saving (%.1f)" % [saved_wood, nm.economy.resources.get_amount("wood")])
 	check(nm.dungeons.viewing == "hollow" and nm.dungeons.all_soldiers().size() == 3, "dungeon run back on screen")
 	check(nm.toolbar._status.text.begins_with("Loaded save"), "status line: %s" % nm.toolbar._status.text)
-	# Autosave: runs once the Keep exists, every 120 s of play.
+	# Autosave: runs once the Keep exists, every 120 s of play. Dusk A-ui: a good
+	# autosave shows the save badge and plays save_chime, and no "Autosaved" text.
+	var SaveIcon = preload("res://scripts/save_icon.gd")
+	SaveIcon.forced = 1
+	nm.sfx.clear_log()
 	freeze(nm)
 	nm._autosave_left = 0.05
 	nm._message_left = 0.0
 	nm._process(0.1)
 	check(SaveGame.exists(SaveGame.AUTO), "autosave written once the timer runs out")
 	check(nm._autosave_left > 119.0, "...and the timer restarts at 120 s")
-	check(nm.toolbar._status.text == "Autosaved", "status line says Autosaved (%s)" % nm.toolbar._status.text)
+	check(nm.toolbar._status.text != "Autosaved", "no 'Autosaved' text on success (%s)" % nm.toolbar._status.text)
+	check(nm.save_icon.showing(), "the save badge shows on the autosave")
+	check(nm.sfx.requests.count("save_chime") == 1, "and save_chime plays (%s)" % str(nm.sfx.requests))
+	SaveIcon.forced = -1
+	nm.save_icon.stop()
 	var ra: Dictionary = SaveGame.read(SaveGame.path_for(SaveGame.AUTO))
 	check(ra.ok and ra.state.buildings.size() == state1.buildings.size(), "the autosave loads back")
 	nm.open_menu()

@@ -1,7 +1,7 @@
 extends Node2D
 ## Ground layer under the buildings: grass (same tile in the same cell every
 ## run), lakes from the map (data/maps/<id>.json; animated water + the pond
-## shore overlays) and the faint grid lines. Caves are drawn by caves.gd. Drawn behind its parent (grid_view.gd).
+## shore overlays). Caves are drawn by caves.gd. Drawn behind its parent (grid_view.gd).
 ## Growing map chat (step 6): the land is drawn in chunks of 16 x 16 tiles,
 ## each its own CanvasItem drawn once (off-screen chunks are skipped by the
 ## renderer). A chunk's water tiles sit on a layer of their own over it, and
@@ -48,9 +48,16 @@ var _water_layers: Array = []    ## WaterLayer of every chunk with water (redraw
 ## which a phone or Firefox's WebGL pays for every frame).
 var _atlas: ImageTexture = null
 var _white := Rect2()            ## region of the white block (inset)
+var grid_lines: Node2D = null    ## the grid lines layer (GridLayer), in the parent, above the ground
 
 
-## One chunk: asks the terrain view to draw its tiles (all but water).
+## The faint grid lines (Dusk A-ui, S3 first step): NOT baked into the ground
+## chunks any more. One separate CanvasItem (GridLayer) sits right above the
+## ground and behind the buildings (a sibling of this view in its parent), and
+## is visible only while a building tool is armed in the game: the parent's
+## has_tool() (grid_view.gd). The map editor's view has no has_tool(), so its
+## grid layer stays visible as the baked lines always were, beside the editor's
+## own draw_grid overlay. Turning the grid on or off never rebuilds a chunk.
 class Chunk:
 	extends Node2D
 	var view: Node2D
@@ -59,6 +66,14 @@ class Chunk:
 
 	func _draw() -> void:
 		view.draw_chunk(self)
+
+
+class GridLayer:
+	extends Node2D
+	var view: Node2D
+
+	func _draw() -> void:
+		view.draw_grid_lines(self)
 
 
 ## A chunk's water tiles, drawn over the chunk.
@@ -102,6 +117,64 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 				_decor.append(load(dir + "decor_%d.png" % v))
 	_build_atlas()
 	_make_chunks()
+	_make_grid_layer()
+
+
+func _exit_tree() -> void:
+	# the grid layer lives in the parent (editor_view rebuilds this view): it
+	# goes with the view that drew it
+	if grid_lines != null and is_instance_valid(grid_lines):
+		grid_lines.queue_free()
+	grid_lines = null
+
+
+## The grid lines node: a sibling right after this view in the parent, drawn
+## behind the parent's own paint (the buildings) and above the ground chunks.
+func _make_grid_layer() -> void:
+	if grid_lines != null and is_instance_valid(grid_lines):
+		return
+	var p := get_parent()
+	if p == null:
+		return
+	grid_lines = GridLayer.new()
+	grid_lines.name = "GridLines"
+	grid_lines.view = self
+	grid_lines.show_behind_parent = true
+	p.add_child(grid_lines)
+	p.move_child(grid_lines, mini(get_index() + 1, p.get_child_count() - 1))
+	grid_lines.visible = _grid_wanted()
+
+
+## Shown while a building tool is armed in the game (the parent's has_tool());
+## always in the map editor (no has_tool: as today).
+func _grid_wanted() -> bool:
+	var p := get_parent()
+	if p != null and p.has_method("has_tool"):
+		return bool(p.has_tool())
+	return true
+
+
+func _update_grid() -> void:
+	if grid_lines == null or not is_instance_valid(grid_lines):
+		return
+	var want := _grid_wanted()
+	if grid_lines.visible != want:
+		grid_lines.visible = want
+		if want:
+			grid_lines.queue_redraw()
+
+
+## Every line of the grid (called from GridLayer's _draw): one 1 px line on
+## every tile edge inside the land, not on its outer edge - the rects the
+## chunks used to bake.
+func draw_grid_lines(ci: CanvasItem) -> void:
+	if model == null:
+		return
+	var land := model.bounds
+	for i in range(land.position.x + 1, land.end.x):
+		_rect(ci, Rect2(i * TILE, land.position.y * TILE, 1, land.size.y * TILE), COLOR_GRID_LINE)
+	for i in range(land.position.y + 1, land.end.y):
+		_rect(ci, Rect2(land.position.x * TILE, i * TILE, land.size.x * TILE, 1), COLOR_GRID_LINE)
 
 
 ## Packs every tile texture into `_atlas` and swaps each for an AtlasTexture
@@ -169,6 +242,8 @@ func _rect(ci: CanvasItem, r: Rect2, color: Color) -> void:
 
 func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
 	_make_chunks()
+	if grid_lines != null and is_instance_valid(grid_lines):
+		grid_lines.queue_redraw()
 
 
 ## A tile changed (a camp hall or a map object came or went, a dungeon door):
@@ -289,6 +364,7 @@ func redraw_water() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_grid()   # the grid layer follows has_tool(), even while animate is off
 	if not animate:
 		return
 	anim_time += GameSpeed.real_delta(delta)   # shimmering water keeps real seconds
@@ -354,20 +430,14 @@ func draw_chunk(ch: CanvasItem) -> void:
 					var h := absi(hash(Vector2i(x * 7 + 3, y * 13 + 5)))
 					if h % DECOR_EVERY == 0:
 						ch.draw_texture(_decor[(h / DECOR_EVERY) % _decor.size()], at)
-	# Grid lines on every tile edge inside the land (not on its outer edge).
-	var land := model.bounds
-	for i in range(maxi(r.position.x, land.position.x + 1), r.end.x):
-		_rect(ch, Rect2(i * TILE, r.position.y * TILE, 1, r.size.y * TILE), COLOR_GRID_LINE)
-	for i in range(maxi(r.position.y, land.position.y + 1), r.end.y):
-		_rect(ch, Rect2(r.position.x * TILE, i * TILE, r.size.x * TILE, 1), COLOR_GRID_LINE)
+	# (no grid lines here: the GridLayer draws them while a tool is armed)
 
 
-## Draws water layer `w`: each water tile, its shore overlay and the grid
-## lines on its left and top edges (inside the land), as draw_chunk would.
+## Draws water layer `w`: each water tile and its shore overlay (the grid
+## lines are the GridLayer's now).
 func draw_water(w: CanvasItem) -> void:
 	if model == null or _water.is_empty():
 		return
-	var land := model.bounds
 	var tex: Texture2D = _water[_frame]
 	for c in w.cells:
 		var at := Vector2(c.x * TILE, c.y * TILE)
@@ -375,7 +445,3 @@ func draw_water(w: CanvasItem) -> void:
 		var s: Texture2D = _shore[water_mask(c)]
 		if s:
 			w.draw_texture(s, at)
-		if c.x > land.position.x:
-			_rect(w, Rect2(at, Vector2(1, TILE)), COLOR_GRID_LINE)
-		if c.y > land.position.y:
-			_rect(w, Rect2(at, Vector2(TILE, 1)), COLOR_GRID_LINE)

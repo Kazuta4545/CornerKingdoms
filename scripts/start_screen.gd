@@ -28,6 +28,7 @@ extends Control
 
 const UiKit := preload("res://scripts/ui_kit.gd")
 const Layout := preload("res://scripts/phone_layout.gd")
+const TransitionScript := preload("res://scripts/transition.gd")
 const FONT_SIZE := UiKit.FONT_SIZE
 const TITLE_COLOR := Color("e6bf3e")   # palette gold2
 const DIM := Color(0.06, 0.04, 0.08, 0.85)
@@ -52,6 +53,11 @@ var has_save: Callable
 var on_exit: Callable
 ## func(): open the pause menu's Settings page (main.open_menu_settings).
 var on_settings: Callable
+## Dusk A-ui: main's screen transition (set in main.show_start_screen). Start,
+## Load and Exit play a closing dissolve on it before they hand over; the
+## opening iris runs in the new scene.
+var transition: CanvasLayer
+var _leaving := false
 var phone_plan: Dictionary = {}       ## the last PhoneLayout.plan ({} = desktop)
 
 var panel: PanelContainer
@@ -206,12 +212,15 @@ func press_bot() -> void:
 
 ## Start game: a new game on the chosen map, with the chosen bot level in force
 ## (main.new_game: MapCatalog.pending_new + a scene reload; it saves the level).
+## Dusk A-ui: the screen stays up through the closing dissolve, then the swap.
 func press_start() -> void:
 	started_session = true
-	visible = false
 	Bots.set_level(bot_id)
-	if on_new_game.is_valid():
-		on_new_game.call(map_id)
+	var go := func():
+		visible = false
+		if on_new_game.is_valid():
+			on_new_game.call(map_id)
+	_leave(go)
 
 
 ## Load game / Load autosave. There is no game in progress to lose, so one click
@@ -220,13 +229,19 @@ func press_load(slot: String) -> void:
 	if has_save.is_valid() and not has_save.call(slot):
 		return
 	started_session = true
-	visible = false
 	if not on_load.is_valid():
+		visible = false
 		return
-	var why: String = on_load.call(slot)
-	if why != "":   # a broken file: stay here and say why
-		visible = true
-		set_message(why)
+	var go := func():
+		var why: String = on_load.call(slot)
+		if why != "":   # a broken file: stay here and say why
+			visible = true
+			set_message(why)
+			if transition != null:
+				transition.cut_short()   # uncover at once: the page is back
+		else:
+			visible = false
+	_leave(go)
 
 
 func press_settings() -> void:
@@ -235,11 +250,29 @@ func press_settings() -> void:
 
 
 func press_exit() -> void:
-	if on_exit.is_valid():
-		on_exit.call()
+	var go := func():
+		if on_exit.is_valid():
+			on_exit.call()
+			return
+		# No exit hook (a test or a odd build): same as main.exit_game.
+		get_tree().quit()
+	_leave(go, TransitionScript.EXIT_SECONDS, "exit_close")
+
+
+## Hand over through the closing dissolve (Dusk A-ui). Off / no transition:
+## `done` runs at once, on this frame, exactly as before. Reduce motion: a
+## cut, still with the sound.
+func _leave(done: Callable, seconds := TransitionScript.DISSOLVE_SECONDS, sound := TransitionScript.WHOOSH) -> void:
+	if _leaving:
 		return
-	# No exit hook (a test or a odd build): same as main.exit_game.
-	get_tree().quit()
+	if transition == null or not TransitionScript.on():
+		done.call()
+		return
+	_leaving = true
+	var after := func():
+		_leaving = false
+		done.call()
+	transition.close_then("dissolve", TransitionScript.NO_AT, seconds, after, sound)
 
 
 ## The portrait phone layout changed (PhoneLayout.plan): the buttons grow to at

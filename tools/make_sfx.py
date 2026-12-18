@@ -705,6 +705,55 @@ def tok():
 SITE_SOUNDS = [tok]
 
 
+# --------------------------------------------------------------------------
+# Dusk UI sounds (A-ui: transitions, the Esc menu's throw, exit, the save
+# badge). Its own list: DUSK_SOUNDS, so the older WAVs stay byte-identical.
+# All quiet: no louder than menu_open (-10 dBFS peak).
+# --------------------------------------------------------------------------
+def transition_whoosh():
+    """Screen transition: a soft, low breath of air (0.3 s)."""
+    r = rng_for("transition_whoosh")
+    dur = 0.30
+    out = buf(dur)
+    air = sweep_filt(noise(r, dur), "bp", 620, 240, 1.4)
+    mix(out, env_exp(air, 0.09, attack=0.06), 0.0, 1.0)
+    mix(out, tone_sweep(dur, 190, 110, 0.12, 0.11, attack=0.05), 0.0, 0.45)
+    return fade(filt(out, "lp", 1600), 0.01, 0.06), -14.0
+
+
+def menu_throw():
+    """The Esc menu throwing up: a short rising fwip."""
+    r = rng_for("menu_throw")
+    dur = 0.18
+    out = buf(dur)
+    mix(out, env_exp(sweep_filt(noise(r, dur), "bp", 650, 2600, 1.6), 0.05, attack=0.012), 0.0, 0.9)
+    mix(out, tone_sweep(dur, 420, 760, 0.09, 0.06, attack=0.01), 0.0, 0.35)
+    return fade(filt(out, "lp", 4200), 0.003, 0.03), -13.0
+
+
+def exit_close():
+    """Leaving the game: a soft falling tone."""
+    r = rng_for("exit_close")
+    dur = 0.34
+    out = buf(dur)
+    mix(out, tone_sweep(dur, 440, 165, 0.10, 0.13, attack=0.012), 0.0, 0.8)
+    mix(out, env_exp(filt(noise(r, dur), "lp", 520, passes=2), 0.10, attack=0.02), 0.0, 0.35)
+    return fade(filt(out, "lp", 2200), 0.004, 0.07), -13.0
+
+
+def save_chime():
+    """A save: two quiet notes, a fifth up, soft bell modes."""
+    r = rng_for("save_chime")
+    dur = 0.48
+    out = buf(dur)
+    mix(out, modal(0.22, 660, [1, 2.0, 3.0], [1, 0.22, 0.08], [0.11, 0.06, 0.04], r), 0.0, 0.8)
+    mix(out, modal(0.30, 990, [1, 2.0, 3.0], [1, 0.22, 0.08], [0.14, 0.07, 0.04], r), 0.11, 0.75)
+    return fade(filt(out, "lp", 3000), 0.004, 0.08), -13.0
+
+
+DUSK_SOUNDS = [transition_whoosh, menu_throw, exit_close, save_chime]
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -724,7 +773,7 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS:
+    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS:
         samples, peak_db = fn()
         samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
@@ -734,7 +783,8 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS) + len(WOLF_SOUNDS) + len(SITE_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS
+    print(f"wrote {len(all_sounds)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 
