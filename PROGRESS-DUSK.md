@@ -333,3 +333,6 @@ Job commits `652b5cb` (torches.gd + data/torches.json, 8-frame ember-cycled flam
 
 **So at power-off only C-life is running** (`ck_dusk_life`, tab c3; its `--continue` command is above). C-torches needs no resume.
 
+
+### Update 22:30: C-life FINISHED (not merged); no Hermes job is running
+7 commits, last `e946660`; its gate 125 / 10,593 / 0; report in `ck-qa/logs/dusk-life/JOB_REPORT.md`. A trial merge of `dusk` into `dusk-life` (in `ck_dusk_life`) hit real conflicts in PROGRESS.md and 6 scripts (`day_night.gd`, `float_text.gd`, `grid_view.gd`, `impacts.gd`, `vfx.gd`, `world_fx.gd`: DuskColours values vs C-life's new code). Aborted at 22:29 for the power-off; the branch is clean. After the restart: resolve by hand (C-life's code, DuskColours names), run check_code_colours + make_sprites + its suites + the gate there, then land it with --no-ff. Its --continue command is no longer needed.
