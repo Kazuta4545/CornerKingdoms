@@ -26,7 +26,7 @@ const MAX_ARMIES := 8
 ## the HP bars' orange and the terrain greens/browns. They are drawn in code
 ## (world flag, corner icon, phone deck button), so they need not be palette
 ## colours.
-const COLOURS := ["c2493a", "3f6fd8", "4f9c46", "c9a227", "28b7c4", "d9558f", "b07fe0", "9ccc3c"]
+const COLOURS := ["932f21", "394e6a", "456f46", "cca82b", "3396a0", "9b3330", "758c9f", "8fad82"]
 ## One flag (one army) holds at most this many soldiers, whatever the drag says.
 const MAX_ARMY := 10
 const PLURAL := {"melee": "Shieldmen", "ranged": "Archers"}

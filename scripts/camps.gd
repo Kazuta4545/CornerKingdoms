@@ -25,9 +25,9 @@ const TILE := 16
 const CHECK_EVERY := 0.25
 const BUILDING_DIR := "res://assets/sprites/buildings/"
 const Tex := preload("res://scripts/tex_cache.gd")
-const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
-const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
-const COL_SHADE := Color("1a1420")
+const COL_RING := DuskColours.BROWN4      ## palette brown4: camp land edge
+const COL_RING_HOT := DuskColours.RED3  ## palette orange: hostile camp
+const COL_SHADE := DuskColours.OUTLINE
 const NO_CELL := Vector2i(-9999, -9999)   ## "no cell fits" return of _free_land_cell
 const PLAN_PATH := "res://data/settlements_build.json"
 const DEFAULT_PLAN := {"walls": 6, "order": ["farm", "woodcutter", "quarry"], "cycle": true}
@@ -703,7 +703,7 @@ func _draw() -> void:
 			Tex.draw_shadow(self, _tex, hall)
 			draw_texture(_tex, hall.position)
 		else:
-			draw_rect(Rect2(at, Vector2(32, 32)), Color("7e522d"))
+			draw_rect(Rect2(at, Vector2(32, 32)), DuskColours.BROWN2)
 		_draw_ring(c)
 
 

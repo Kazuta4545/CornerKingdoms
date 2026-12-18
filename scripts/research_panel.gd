@@ -21,12 +21,12 @@ const ICON_DIR := "res://assets/sprites/icons/"
 const WIDTH := 236
 const ROW_H := 16
 const RIGHT_W := 50
-const COL_BAR_BG := Color("1a1420")
-const COL_BAR_EMPTY := Color("393a48")
-const COL_BAR_FILL := Color("e6bf3e")
-const COL_DIM := Color("81838c")
-const COL_DONE := Color("7fa645")
-const COL_TITLE := Color("e6bf3e")
+const COL_BAR_BG := DuskColours.OUTLINE
+const COL_BAR_EMPTY := DuskColours.GREY0
+const COL_BAR_FILL := DuskColours.GOLD2
+const COL_DIM := DuskColours.GREY2
+const COL_DONE := DuskColours.GREEN4
+const COL_TITLE := DuskColours.GOLD2
 
 var research: Node              ## research.gd
 var economy: Economy
@@ -207,7 +207,7 @@ func _small_button(text: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", UiKit.FONT_SIZE)
 	for k in ["font_color", "font_pressed_color", "font_hover_color", "font_hover_pressed_color"]:
-		b.add_theme_color_override(k, Color("f4efe2"))
+		b.add_theme_color_override(k, DuskColours.WHITE)
 	b.add_theme_color_override("font_disabled_color", COL_DIM)
 	for k in [["normal", "button.png"], ["hover", "button_hover.png"], ["pressed", "button_pressed.png"],
 			["disabled", "button.png"]]:
@@ -291,7 +291,7 @@ func refresh() -> void:
 		var tb: Button = tab_buttons[tier]
 		var n_done := _techs_of(tier).filter(func(t): return research.is_done(str(t.id))).size()
 		tb.text = "%d: %d/%d" % [tier, n_done, _techs_of(tier).size()]
-		tb.add_theme_color_override("font_color", COL_TITLE if tier == tab else Color("f4efe2"))
+		tb.add_theme_color_override("font_color", COL_TITLE if tier == tab else DuskColours.WHITE)
 	var cur: Dictionary = research.tech(research.current)
 	if cur.is_empty():
 		status.text = "Pick a tech to study" if research.has_building() else "Build a Research first"

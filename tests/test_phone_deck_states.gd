@@ -215,14 +215,14 @@ func test_hint_in_the_deck() -> void:
 	check(tut.text() == "Place your Keep on open grass", "the first hint is up (%s)" % tut.text())
 	check(not tut.banner.visible, "portrait: the hint banner does not float over the map")
 	check(deck.info_label.text == tut.text(), "portrait: the info lines say the hint (%s)" % words(deck.info_label.text))
-	check(deck.info_label.get_theme_color("font_color").is_equal_approx(Color("f6e49a")), "the hint has the banner's colour")
+	check(deck.info_label.get_theme_color("font_color").is_equal_approx(Color("e0d08a")), "the hint has the banner's colour")
 	# 2 px inside the side margin (step 7): the hint's last word never touches the deck's edge
 	check(deck.info_label.get_global_rect().size == Vector2(240, 24), "the hint sits in the 240 x 24 info box (244 less 2 px a side)")
 	# a picked building's details take the place of the hint, and give it back
 	main.toolbar.select_id("keep")
 	await frames(3)
 	check(deck.info_label.text.contains("Keep") and deck.info_label.text != tut.text(), "a picked building: its details, not the hint (%s)" % words(deck.info_label.text))
-	check(not deck.info_label.get_theme_color("font_color").is_equal_approx(Color("f6e49a")), "the details are plain text again")
+	check(not deck.info_label.get_theme_color("font_color").is_equal_approx(Color("e0d08a")), "the details are plain text again")
 	main.toolbar.deselect()
 	await frames(3)
 	check(deck.info_label.text == tut.text(), "nothing picked: the hint is back")

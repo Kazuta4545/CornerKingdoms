@@ -177,4 +177,4 @@ func _draw() -> void:
 		if tex:
 			draw_texture(tex, at)
 		else:
-			draw_rect(Rect2(at + Vector2(2, 2), Vector2(12, 12)), Color("a5703c"))
+			draw_rect(Rect2(at + Vector2(2, 2), Vector2(12, 12)), DuskColours.BROWN3)

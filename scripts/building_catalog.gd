@@ -112,7 +112,7 @@ static func _parse_entry(entry, index: int) -> Dictionary:
 	parsed.name = str(entry.get("name", id))
 	parsed.size = Vector2i(int(size[0]), int(size[1]))
 	parsed.cost = int_cost
-	parsed.color = Color.from_string(str(entry.get("color", "#ff00ff")), Color.MAGENTA)
+	parsed.color = Color.from_string(str(entry.get("color", "#3d3551")), DuskColours.PURPLE)
 	return parsed
 
 

@@ -48,7 +48,7 @@ var regions := {}             ## radius (int) -> Rect2 in the atlas
 ##   kind: String, light_color: Color, glow_color: Color or null, real_ok: bool,
 ##   real: bool, shadow: bool}] being drawn
 var sources: Array = []
-var color := Color(1.0, 0.64, 0.30)
+var color := DuskColours.EMBER3   # fire glow (Dusk ember3)
 var alpha := 0.34
 var flicker: Array = [1.0]
 var flicker_hz := 7.0
@@ -62,7 +62,7 @@ var _look_rev := -1
 var lava_r := 0
 var lava_max := 0
 var lava_alpha := 0.5
-var lava_color := Color(1.0, 0.42, 0.16)
+var lava_color := DuskColours.EMBER2   # lava, deeper (Dusk ember2)
 var lava_biome := "volcanic"
 var _lava_tiles: Array[Vector2i] = []
 var _lava_bounds := Rect2i()

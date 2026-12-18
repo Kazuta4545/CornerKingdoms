@@ -40,10 +40,10 @@ const ACTIONS := ["people", "quests", "cancel", "menu"]
 const MAX_FLAGS := 8                       ## Armies.MAX_ARMIES: one deck button each
 const FLAG_ICON := "flag_icon.png"
 const UI_DIR := "res://assets/sprites/ui/"
-const GOLD := Color8(230, 191, 62)         # palette gold2
-const SHADOW := Color8(43, 36, 51)         # palette shadow
-const GREY := Color(0.5, 0.5, 0.55)
-const HINT_COLOR := Color("f6e49a")        ## the tutorial banner's text colour
+const GOLD := DuskColours.GOLD2         # palette gold2
+const SHADOW := DuskColours.SHADOW         # palette shadow
+const GREY := DuskColours.GREY2
+const HINT_COLOR := DuskColours.GOLD3        ## the tutorial banner's text colour
 
 var main: Node
 var toolbar: PanelContainer
@@ -769,7 +769,7 @@ func _refresh_actions() -> void:
 		if icon != null:
 			icon.modulate = Color(str(f.colour))
 		var sel: bool = int(main.armies.selected_id) == int(f.id)
-		fb.modulate = Color.WHITE if sel else Color(0.82, 0.82, 0.82)
+		fb.modulate = Color.WHITE if sel else DuskColours.GREY4
 		_set_selected(fb, sel)
 	var village: Node = main.village
 	var people: Button = _actions.people

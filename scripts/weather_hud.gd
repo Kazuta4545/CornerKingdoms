@@ -9,15 +9,15 @@ extends Control
 
 const SIZE := 14
 const PAD := 1.0
-const C_PLATE := Color("1a1420")     ## outline
-const C_CLOUD := Color("d8d6cc")     ## grey4
-const C_CLOUD_SHADE := Color("aeaeb0")  ## grey3
-const C_CLOUD_DARK := Color("595b68")   ## grey2
-const C_RAIN := Color("78a8d0")      ## water blue
-const C_BOLT := Color("e6bf3e")      ## gold2
-const C_FLAKE := Color("f4efe2")     ## white
-const C_FOG := Color("d8d6cc")       ## grey4
-const C_FOG_SHADE := Color("aeaeb0") ## grey3
+const C_PLATE := DuskColours.OUTLINE     ## outline
+const C_CLOUD := DuskColours.GREY4     ## grey4
+const C_CLOUD_SHADE := DuskColours.GREY3  ## grey3
+const C_CLOUD_DARK := DuskColours.GREY1   ## grey2
+const C_RAIN := DuskColours.BLUE2      ## water blue
+const C_BOLT := DuskColours.GOLD2      ## gold2
+const C_FLAKE := DuskColours.WHITE     ## white
+const C_FOG := DuskColours.GREY4       ## grey4
+const C_FOG_SHADE := DuskColours.GREY3 ## grey3
 
 var weather: Node = null
 var kind := ""

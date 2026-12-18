@@ -10110,6 +10110,48 @@ exported game opens the map editor, saves maps to `user://maps/`, and New game l
   click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
   map).
 
+
+## Dusk B-codecolours (2026-12-18, Hermes, branch `dusk-codecolours`): every colour written in code is a Dusk palette colour
+
+- **One place for code colours**: `scripts/dusk_colours.gd` (`class_name DuskColours`) holds the 64
+  Dusk palette colours by palette name (constant = upper-case name, e.g. `DuskColours.GOLD2`). 51
+  scripts under `scripts/` now write `DuskColours.NAME` instead of `Color("hex")` / `Color8` /
+  `Color(r,g,b)` / `Color.WHITE` / hex strings (flag colours, minimap/editor defaults,
+  `save_icon`'s table, `ui_kit`, bars, rings, panels, the transition ink). Old palette values went
+  old hex -> old name -> Dusk value of that name; off-palette ones through
+  `palette_candidates.Mapper.day` with meaning-keeping overrides (shop gold -> gold2, alert red ->
+  red3, frost -> fog1/fog2, sapling -> green4, valid build -> green5, firefly -> gold3/green5, raid
+  cave tint -> red3 / red2, terrain tiles -> green2/green1, the 8 army flag colours -> red2, blue1,
+  forest3, gold2, ice0, carpet2, blue2, green5; dark scrims -> outline, disabled greys -> grey2/1/4).
+  Visible pure whites/blacks -> palette white/outline; modulate/mask whites stay pure white.
+  `data/biomes.json` minimap colours (48) mapped the same way (off-palette 1e3b2c -> green0,
+  3a2318 -> brown0, 263a66 -> blue0). Colour values only; no layout, text, sprite or palette change.
+- **New check**: `tools/check_code_colours.py` + `tests/test_code_colours.gd` (9 checks: the tool
+  passes, lists every literal with file:line, lists files owned elsewhere, and every DuskColours
+  constant matches the Dusk .gpl). It scans `scripts/**/*.gd` literals and the 48 biome minimap
+  colours; alpha is free. Allowed outside the palette: translucent pure white/black
+  (`Color(1,1,1,a)`, `Color(0,0,0,a)`), opaque pure white only as modulate/mask (6 allow-list
+  entries with reasons), and files owned by other jobs: `scripts/lights.gd`, `scripts/look.gd`,
+  `scripts/day_night.gd`, `scripts/dungeon_light.gd` -> B-lights (8 literals, left for the
+  orchestrator), `scripts/ruins*.gd` -> C-ruins (none yet). Seen failing first on the old tree
+  (300 literals, 237 off-palette; test 2 passed, 4 failed).
+- **Tests**: test_code_colours 9/0, test_palette 15/0, test_readability 7/0, test_look 31/0,
+  test_ui_clear 253/0. Tests pinning an old hex updated to the new palette value: test_auto_jobs,
+  test_inspect, test_map_editor_ui, test_phone_deck_states, test_qol, test_trees. Full gate
+  (`ck-qa/logs/dusk-codecolours/gate2`): **124 suites, 10,264 passed, 0 failed**, SCRIPT_ERROR=0,
+  rc 0. (The first gate had test_camera 42/2 "minimap shows lakes / influence area lighter" from
+  data/biomes.json still old; mapped it, test_camera 44/0.)
+- **Perf** (real window, night, levels=1; fresh pair): meadow 1.92 -> 2.02 ms, 51 -> 49 calls;
+  glacier_teeth zoom 0 3.35 -> 3.28 ms, 194 -> 193 calls (+0.10 / -0.07 ms, -3 calls over both;
+  budget Off +0.2 ms, +3 calls). Platform busy: first before/after was 1.38/1.39 and 2.83/3.10.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/codecolours/` (20 after shots, desktop 256x256
+  and iPhone 13 portrait 256x497, day and night, normal/people/research/den/busy with the quest
+  box open, `tests/dusk_codecolours_shot.gd`; plus 4 compare_*.png side-by-side strips with
+  `shots/uiclear/after_*`; looked at all four: layout/text unchanged, Dusk colours, readable).
+- **Not verified**: web build, real phone, Firefox, a long play. Open: `data/buildings.json` icon
+  colours and `data/idle_fx.json` colours are still old data values (outside the scripts scope;
+  JOB_REPORT.md questions).
+
 ## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
 
 Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per
@@ -10291,3 +10333,52 @@ K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal
   base map has roads, so "along roads" is only the building-over-torch rule (a Road placed on a
   torch removes it), no road-side torches are spawned; (3) hand-placed editor torches may be placed
   in the build band (only the seeded ones obey the band).
+
+## Dusk C-gothic (2026-12-18, Hermes)
+
+Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,
+`f41aa9a`, `7aae4e6`, then this section. **Rule 5 (warm town window glow / chimney smoke) skipped by
+the orchestrator** (needs B-lights' glow sprites; moved to a later job).
+
+- **Death leaves a mark** (`scripts/impacts.gd`, `tools/sprites/fx.py`): a fallen enemy keeps its
+  own `_0` sprite as a body for 0.6 s and leaves a dark stain (`fx/stain_0..2.png`, 13 x 7, three
+  fade frames) gone within 2.6 s (< 3 s), added to the existing death puff, drawn in the one
+  impacts `_draw()` from `Tex.tex` (batches). Reduce motion: frame 0 all its life, no fade pass.
+  Never on the player's own soldiers; off with `Look.effects` off. Switch `ImpactsScript.forced`
+  (-1 real rule, 0 off, 1 on; off in -s scripts unless turned on). Picture only, no save field.
+- **Gothic enemy places** (`ground.py` `make_caves`, `buildings.py` `_camp_hall_gothic`, `ui.py`
+  `make_village`): `camp_hall_camp.png` (the living enemy camp; the player's `camp_hall.png`
+  untouched) is now a stone crypt-hall behind a blackened iron spear fence, slate pointed roof,
+  pointed-arch crypt door with iron bands, curse-lit lancet windows, leaning grave markers;
+  `cave.png` / `cave_cleared.png` keep 32 x 32 and get a pointed ash stone arch, iron gate bars
+  (broken stubs when cleared) and leaning grave markers. Footprints unchanged (camp_hall [2, 2]).
+- **Grit** (`core.py` `grit`): fine 4 x 4 ordered dither one ramp step darker + hairline cracks on
+  every grass and biome ground tile (`ground.py`), dungeon floors (`dungeon.py`), stone walls
+  (`walls.py`), storehouse / watchtower / quarry / keep / research / monument / gothic camp hall
+  (`buildings.py`). No flat fills; readability still PASS (day min 0.125, night 0.062).
+- **Heavy silhouettes** (`core.py` `_weigh`, `_weigh_unit`, `_contact`): buildings drop one ramp step
+  on the bottom 2 opaque pixels of each column and get a 1 px baked contact shadow row under the base
+  where the canvas has a free row; units drop to outline every non-main-colour pixel in the bottom 3
+  opaque pixels of each column (the three main colours `check_readability.py` measures stay exact) and
+  a contact shadow under the feet where a free row exists. Sprite maker only, no view draw code.
+- **UI stone and iron, same sizes** (`ui.py`): `frame.png` (16 x 16, same 4 px 9-slice border and dark
+  fill) worn stone / blackened iron with ash2 tiny rivets and no gold; `bar.png` 6 x 6 and
+  `minimap_frame.png` 6 x 6 dark iron; `button*.png` 8 x 8 iron plates with corner rivets;
+  `knob.png` iron; `shop_frame.png` stays gold (swap map updated). Health / danger reds stay in code
+  (army.gd, B-codecolours owns the values).
+- Tests: `tests/test_dusk_gothic.gd` (68 checks), every group RUN red on the old code first (rule 1
+  parse errors on missing impacts members; rule 2 old camp 5 iron / 0 ash px and cave mouth width 6;
+  rule 3 old grass_1 0.79 dominant, 3-colour flat tiles, floors 0.75-0.77; rule 4 old contact rows 0
+  px and 5 units with light detail tones; rule 6 old frame 0 iron px, 4 gold rivets). Existing suites
+  used: test_sfx 160/0, test_readability 7/0, test_palette PASS, UI size suites all 0 failed. Full gate
+  (`ck-qa/logs/dusk-gothic/gate/`): **124 suites, 10,323 passed, 0 failed**, SCRIPT_ERROR=0 on all,
+  rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night`, real window): meadow 1.49 ms / 54 calls -> 1.51 ms /
+  51 calls (+0.02 ms, -3 calls); glacier_teeth `--zoom=0` 2.90 ms / 192 -> 2.99 ms / 193 (+0.09 ms,
+  +1 call). Budget +0.3 ms / +4 calls.
+- Shots (`tests/dusk_gothic_shot.gd`, `prompts/ck-dusk/shots/gothic/`, 14): desktop 256 x 256 and
+  iPhone 13 portrait 256 x 497, day and night: camp hall, cave mouth, fallen enemy stain in the town,
+  People panel.
+- Not verified: web build, real phone, Firefox, a long play, a live dungeon shot (dungeon floor and
+  unit sprites changed through the shared maker functions; gate's test_dungeon and test_palette cover
+  them). No questions.

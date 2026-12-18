@@ -10,7 +10,7 @@ const MinimapScript := preload("res://scripts/minimap.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
-const TEXT_COLOR := Color("f4efe2")
+const TEXT_COLOR := DuskColours.WHITE
 
 var minimap: Control
 ## One button per army flag: [{button, id}], made as armies appear.
@@ -132,7 +132,7 @@ func refresh_flags() -> void:
 		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(k, c)
 		b.tooltip_text = "%s (%d)" % [armies.label(str(f.kind)), flag_count(f)]
-		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else Color(0.82, 0.82, 0.82)
+		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else DuskColours.GREY4
 	flag_row.visible = shown.size() > 0
 	_place()
 
@@ -205,7 +205,7 @@ func set_people_button(text: String, alert: bool, bad := false) -> void:
 		text = "! " + text
 	if people_button.text != text:
 		people_button.text = text
-	var c := Color("ff8a6a") if bad else (Color("f6e49a") if alert else Color.WHITE)
+	var c := DuskColours.RED3 if bad else (DuskColours.GOLD3 if alert else Color.WHITE)
 	if people_button.modulate != c:
 		people_button.modulate = c
 

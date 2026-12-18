@@ -105,17 +105,17 @@ func _deck_exists() -> bool:
 func _draw_band() -> void:
 	var w := int(_band.size.x)
 	var h := int(_band.size.y)
-	_band.draw_rect(Rect2(0, 0, w, h), Color8(43, 36, 51))          # palette: shadow
-	var gold := Color8(230, 191, 62)                                   # gold2
+	_band.draw_rect(Rect2(0, 0, w, h), DuskColours.SHADOW)          # palette: shadow
+	var gold := DuskColours.GOLD2                                   # gold2
 	_band.draw_rect(Rect2(0, 0, w, 1), gold)                           # 1 game px frame
 	_band.draw_rect(Rect2(0, h - 1, w, 1), gold)
 	_band.draw_rect(Rect2(0, 0, 1, h), gold)
 	_band.draw_rect(Rect2(w - 1, 0, 1, h), gold)
 	# 1 px stripes (white / blue0): every run must be exactly one scale step wide
 	for x in range(8, w - 8):
-		var c := Color8(244, 239, 226) if (x % 2) == 0 else Color8(38, 58, 102)
+		var c := DuskColours.WHITE if (x % 2) == 0 else DuskColours.BLUE0
 		_band.draw_rect(Rect2(x, 14, 1, 6), c)
 	# 1 px horizontal stripes on the left edge, for the vertical direction
 	for y in range(30, h - 30):
-		var c2 := Color8(244, 239, 226) if (y % 2) == 0 else Color8(38, 58, 102)
+		var c2 := DuskColours.WHITE if (y % 2) == 0 else DuskColours.BLUE0
 		_band.draw_rect(Rect2(8, y, 12, 1), c2)

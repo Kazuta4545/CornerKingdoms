@@ -15,10 +15,10 @@ extends Node2D
 const POLE_H := 11
 const CLOTH_W := 8
 const CLOTH_H := 6
-const COL_POLE := Color("f4efe2")
-const COL_OUTLINE := Color("1a1420")
-const COL_RING := Color("f4efe2")
-const COL_RING_SHADE := Color("1a1420")
+const COL_POLE := DuskColours.WHITE
+const COL_OUTLINE := DuskColours.OUTLINE
+const COL_RING := DuskColours.WHITE
+const COL_RING_SHADE := DuskColours.OUTLINE
 ## The cloth's last column, frame by frame (polish D1): straight, one pixel up,
 ## one pixel down. The flag is drawn again only when the frame changes.
 const WAVE := [0, -1, 1]
@@ -142,7 +142,7 @@ static func pole_base(at: Vector2) -> Vector2:
 func _draw_flag(f: Dictionary, at: Vector2, n: int, alpha := 1.0, label := "") -> void:
 	if at == Vector2.INF:
 		return
-	var cloth := Color(str(f.get("colour", "c2493a")))
+	var cloth := Color(str(f.get("colour", "932f21")))
 	cloth.a = alpha
 	var base := pole_base(at)
 	if armies.selected_id == int(f.get("id", 0)) and int(f.get("id", 0)) != 0:

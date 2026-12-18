@@ -19,8 +19,8 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 8a | B-fixes (Demolish, K18) | Hermes | `dusk-fixes` | MERGED `143f4df`. Trees demolish (no refund). The only walls the maps start with are neutral camps' built pieces: refused with "Win the camp first" while the camp lives, removed with the normal wall refund once won (that refund is pinned by test_neutral_camps, settlements stage 5; my brief's "no refund" was wrong). |
 | 8b | B-uiaudit (K21) | Hermes | `dusk-uiaudit` | MERGED `170a1e5`. 54 states, desktop + 4 phones: 0 tiles ever unreachable at zoom 1; top catchers quest box 10.5%, HUD column 7.2%, People / Research popups 75% / 83% with their backgrounds catching. My notes are in `jobs/B-uiclear.md`; B-uiclear is ready to launch. |
 | 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
-| 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
-| 11-16 | Wave C | Hermes + Opus | - | - |
+| 8-10 | Wave B: palette, UI clear, code colours, lights, checkpoint 3 | Opus + Hermes | `dusk` | ALL MERGED (evening 2026-12-18): palette `ec2344e`, uiclear `e61f911`, lights `26b59dd`, codecolours `fe5efec`. Checkpoint 3 preview pushed: site `preview/dusk` `38e9e8e` (pck sha256 `bbb366ff…a531`; behind Vercel login, served hash not verified) |
+| 11-16 | Wave C | Hermes + Opus | `dusk` | MERGED: C-editor `61963b0`, C-ruins `73d3e2a`, C-gothic `9df1c5e` (+ sprite rebuild `e1b6c30`). RUNNING at power-off: C-torches, C-life (see End of session 22:10). NOT STARTED: C-ground, C-units, C-weather-fx (`jobs/C-rest.md`) |
 | 17-20 | Gate, export, preview, go live | Opus | - | - |
 
 ## Running Hermes jobs
@@ -281,3 +281,50 @@ Jamie typed his approvals in the manager session, so it now orchestrates (the ea
 - B-codecolours note: `scripts/ruins.gd` colours (`GLOW_COLOR` curse1 `008f7d` and any others) are on its "owned elsewhere" list; map them when codecolours merges.
 
 - 21:31 FULL GATE on merged `dusk` `73d3e2a` (palette + editor + uiclear + ruins): 124 suites, 10,343 passed, 0 failed, SCRIPT_ERROR=0 on all, rc 0 (`ck-qa/logs/dusk-gate-73d3e2a/summary.txt`).
+- 21:45 B-lights MERGED `26b59dd` (job commits `b50ef53`..`2770b69`). Settings > Graphics > Lights Auto / Full / Simple / Off (`[look] lights`, `lights_cap`; old true/false -> Auto/Off); `scripts/night_lights.gd` pool of 16 / 6 / 0 PointLight2D, 4 shadow casters at Full, occluders from footprints, CanvasModulate darkness, stepped 4-band `light()`, 1 px cold unit rim, normal maps at Full only (`tools/sprites/normals.py`, 240 `*_n.png` in `assets/sprites_n/`, `make_sprites.py normals`); Auto fallback (8 s warm-up, 4 s mean > 25 ms, once per 10 s, never back up, cap saved). Windows glow-only. Job gate 121 / 10,044 / 0; test_lights 166, test_look 61 (rewritten for levels: -6 / +27 checks, read). Perf night: meadow 1.44 -> Full 1.54 / Simple 1.40 / Off 1.42 ms; glacier 2.98 -> Full 3.00 / Simple 2.74 / Off 3.01. Web (SwiftShader, meadow zoom 1): Off 41.18 ms, Simple 49.73 (1.21x, budget 1.6x), Full 48.73. Its new checks were not seen red on the old commit (new APIs). Conflicts: PROGRESS.md (both), `tools/make_sprites.py` (ruins step + normals step: kept both, parses). The ruins' glow reads `Look.lights`, still a bool: fine. Branch and appdata removed; empty folder `ck_dusk_lights` held by Windows like `ck_dusk_ruins`: `rmdir` both after the restart. Gate on `26b59dd` running (`ck-qa/logs/dusk-gate-26b59dd`).
+
+| C-torches | `ck_dusk_torches` | `dusk-torches` (from `26b59dd`) | `ck_dusk_torches_appdata` | tab c1, reused | 21:46 |
+| C-life | `ck_dusk_life` | `dusk-life` (from `26b59dd`) | `ck_dusk_life_appdata` | tab c3, reused | 21:48 |
+
+- 21:46 C-torches launched; 21:48 C-life launched, with C-gothic's rule 5 (town window glow, chimney smoke) added to it. Running now: B-codecolours (c2), C-gothic (c4), C-torches (c1), C-life (c3).
+- 21:50 C-gothic MERGED `9df1c5e` (job commits `8c85886`..`584542a`; PROGRESS.md conflict only). Death stain + body for a moment (`scripts/impacts.gd`, enemies only, fades by 3 s), gothic camp hall + pointed-arch cave mouths with iron gates and grave markers, grit (dither + hairline cracks) on ground / dungeon floors / stone, dark undersides + baked contact shadows on buildings and units, UI frames as worn stone / blackened iron at the same sizes. Rule 5 skipped (moved to C-life). `tests/test_dusk_gothic.gd` 68 (red first on the old code). Job gate 124 / 10,323 / 0; readability day min 0.125, night 0.062. Perf night: meadow 1.49 -> 1.51 ms, 54 -> 51 calls; glacier 2.90 -> 2.99 ms, 192 -> 193. I looked at the camp, cave and People panel shots. Then `e1b6c30`: re-ran `python tools/make_sprites.py` on the merged tree (palette PASS): `ruin_a`/`ruin_b` pick up the gothic stone grit, 138 normal maps follow the new silhouettes, hashes updated (`atlas.json` only changed line endings: reverted). Worktree, branch, appdata removed.
+- 21:50 The gate on `26b59dd` was STOPPED part-way (I merged gothic into the same folder while it ran, so its numbers are void). New full gate on `e1b6c30` running (`ck-qa/logs/dusk-gate-e1b6c30`). Rule for next time: never merge into `ck_dusk` while a gate runs there.
+- 21:55 B-codecolours MERGED `fe5efec` (job commits `a455a43`..`e9dbc31`; then `cbd84a3` = today's `dusk` merged INTO the job branch in its own folder, PROGRESS.md kept both; then my `9d81674`). `scripts/dusk_colours.gd` (`DuskColours`, all 64 colours by name), 51 scripts use it, 259 literals mapped (JOB_REPORT section 8), `data/biomes.json` minimap colours mapped, `tools/check_code_colours.py` + `test_code_colours` (red first: 300 literals, 237 off-palette). Existing tests changed only in colour values (read: test_inspect, test_map_editor_ui, test_phone_deck_states, test_qol, test_trees, test_auto_jobs). Job gate 124 / 10,264 / 0. My `9d81674`: the merged lights' colours -> fire glow and Off pools ember3 / ember4, lava ember2, light fallback ember3; neutral white modulates allowed with reasons; `OWNED_ELSEWHERE` now empty; test_ruins' enemy ring follows Dusk red3 (b85934); test_code_colours asks for "owned elsewhere: 0". Re-ran on it: code_colours 9, lights 166, look 61, day_night 134, ruins 88, dusk_gothic 68, palette 15, readability 7, camera 44, night_ambience 37, inspect 98: all 0 failed.
+- The `e1b6c30` gate was stopped at 45 / 125 suites (all green) in favour of one gate on `9d81674`, whose tree is identical to `fe5efec` (`git diff dusk-codecolours HEAD` empty). That gate runs IN `ck_dusk_codecolours` (`ck-qa/logs/dusk-gate-9d81674`): do not remove that worktree until it ends.
+- Open from B-codecolours: `data/buildings.json` icon colours and `data/idle_fx.json` colours are still old data values (outside its scripts-only remit). Small follow-up for the final pass.
+
+- 22:00 CHECKPOINT 3 PREVIEW PUSHED: web export of `fe5efec` (`--export-release "Web"`, rc 0; pck 2,239,936 B, sha256 `bbb366ff15b43d756fb554699d5b93bdef54b848a98add5dac763a9a52c0a531`; only the pck and its size in `index.html` changed, engine files identical). Site `preview/dusk` reset to site `origin/main` `48c509d` (the local probe commit `7995e2a` dropped, it was never pushed), commit `38e9e8e`, pushed. Vercel: success. Preview URL https://corner-kingdoms-site-git-1da87c-jamiegozz45-gmailcoms-projects.vercel.app/play is behind Vercel's login (302 to vercel.com/sso-api), so the SERVED pck hash is NOT verified; Jamie opens it signed in to Vercel. Not run on it: phone_portrait.js, headless Chrome boot. Live site and game `main` untouched.
+
+## End of session 2026-12-18 (22:10), before the 22:36 power-off
+
+**`dusk` = `ee341bb` + this note**, clean, nothing of it pushed (only the site's `preview/dusk`). Last full gate: on `9d81674` (tree identical to `fe5efec`, the current code): **126 suites, 10,563 passed, 0 failed, SCRIPT_ERROR=0, rc 0** (`ck-qa/logs/dusk-gate-9d81674/summary.txt`). Commits after it are docs only.
+
+Running Hermes jobs at power-off (both cut from `26b59dd`; leave them, their commits survive; DO NOT merge or remove them until they report done):
+
+| Job | Worktree | Branch | APPDATA | Tab | Brief | How far at 22:04 |
+|---|---|---|---|---|---|---|
+| C-torches | `ck_dusk_torches` | `dusk-torches` | `ck_dusk_torches_appdata` | c1 | `jobs/C-torches.md` | 0 commits, 15 files changed (WIP, uncommitted) |
+| C-life | `ck_dusk_life` | `dusk-life` | `ck_dusk_life_appdata` | c3 | `jobs/C-life.md` (+ gothic rule 5) | 3 commits (`df230c3` torches/smoker/crows/pond/leaves/moths/tap ring, `a91b37d` D1 impact stack + D2 shake, `63871f9` D4 footstep dust) |
+
+Resume each after the restart (first check `git -C <worktree> status` and `git log`; a job killed mid-step may have left uncommitted WIP, which `--continue` picks up):
+
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_torches' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-torches.md from where you stopped (the PC powered off). Your worktree is ck_dusk_torches, branch dusk-torches, APPDATA ck_dusk_torches_appdata.'
+```
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_life' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-life.md from where you stopped (the PC powered off). Your worktree is ck_dusk_life, branch dusk-life, APPDATA ck_dusk_life_appdata.'
+```
+If `-z` fails with "gateway already running (PID N)" after the reboot: rename the 5 stale lock files to `*.stale-<N>` and `hermes gateway restart` (memory note `hermes-stale-gateway-locks`; first done 2026-12-18 19:55, see "Resumed" above).
+
+Cleanup after the restart: `rmdir` the empty folders `ck_dusk_ruins`, `ck_dusk_lights`, `ck_dusk_codecolours` (Windows held them open; their branches and appdata are already deleted, the worktrees pruned). `ck_dusk_probe` / `dusk-probe` is the throwaway probe: never merged, kept.
+
+Merge rule learned tonight: never merge into `ck_dusk` while a gate runs in that folder (it voided one gate). Either wait, or merge `dusk` into the job branch in the job's own folder, gate there, then land it with `--no-ff` (the tree is then identical, so that gate counts).
+
+Next, in order:
+1. Resume C-torches and C-life; review and merge each (`--no-ff`, its key suites re-run; `tools/sprite_hashes.json` and the normal maps: re-run `python tools/make_sprites.py` on the merged tree, never hand-merge). C-life has gothic rule 5 (town window glow, chimney smoke).
+2. C-ground, C-units, C-weather-fx (`jobs/C-rest.md`), cut from `dusk` after torches and life merge; at most ~4 jobs at once, RAM above 2,048 MB.
+3. Small follow-ups: `data/buildings.json` icon colours and `data/idle_fx.json` colours to the Dusk palette (B-codecolours left them: data files, not scripts); measure the ruins' perf with `Ruins.forced = 1` (C-ruins probed with ruins off).
+4. Final gate; all sims with weather on (no worse than baseline); perf at night, Lights = Full, every map; web export; `tests/phone_portrait.js` (4 phones); preview on `preview/dusk`.
+5. Go live (Jamie's yes is given: no go-live wait): merge `dusk` into `main`, push, copy the nine `index.*` into `corner-kingdoms-site/public/game/`, push its `main`, check the SERVED `https://corner-kingdoms-site.vercel.app/game/index.pck` size and sha256 match the export. Update CHECKPOINT.md and CLAUDE.md "What is open".
+6. GitHub Release v0.10.0 (public, Kazuta4545/CornerKingdoms): `python tools/make_release.py` on the final `dusk`/`main` (Windows zip: exe, pck, `Map Editor.bat`, README credit Kazuta) + its `.sha256`.
+

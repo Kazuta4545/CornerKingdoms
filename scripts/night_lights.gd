@@ -214,7 +214,7 @@ func apply(plan: Dictionary, v: Dictionary, view: Rect2) -> void:
 		var src: Dictionary = item.get("source", {})
 		var pos: Vector2 = src.get("pos", Vector2.ZERO)
 		l.position = pos
-		l.color = src.get("light_color", Color(1.0, 0.62, 0.2))
+		l.color = src.get("light_color", DuskColours.EMBER3)
 		l.texture_scale = maxf(float(src.get("r", 12)) * r_scale, 1.0) / half
 		var e := base_energy
 		if bool(src.get("fire", false)) and motion and not flick.is_empty():
