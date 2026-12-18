@@ -9885,3 +9885,41 @@ one kind (the sims).
 - Gate: **116 suites, 9,351 passed, 0 failed**, `SCRIPT_ERROR=0` on all 116, rc 0.
 - Not verified: the web build, a real phone, Firefox, a long real play across several cycles,
   the tint in motion. Not pushed, not merged, not deployed.
+
+## Dusk B-fixes (2026-12-18, Hermes): Demolish clears trees; a living camp's wall says why
+
+Job B-fixes (K18), branch `dusk-fixes`, commit `fca37a5`. Bug (Jamie, 2026-12-18): "Demolish not
+working on trees or preexisting walls." Step 0 (probe on the four played maps, village mode +
+trees on, camps stepped on their clock): at tile 0 there are 0 buildings and no wall on any map;
+the only walls are the neutral camp's built pieces (6 walls then farm, woodcutter, quarry); map
+objects are rock/crate/barrel/door, obstacles are rock terrain, so the "walls that came with the
+map" are the camp's pieces.
+
+- `scripts/economy.gd`: `check_remove` / `try_remove` learn trees and camp walls through three
+  optional hooks (`tree_at`, `tree_remove`, set by `trees.gd` when town.gd gives it the economy;
+  `camp_wall`, wired by `camps.setup()` to `wall_at`) plus `has_tree()`. A tree or sapling tile
+  is removable (`tree_remove` runs, no refund, no Impress change); a living camp's piece returns
+  `Win the camp first` (was `The camp's wall`); a won camp's wall and every player building are
+  unchanged (50% refund).
+- `scripts/trees.gd`: `remove_tree(tile)` (grown, young or sapling) reuses `_fell`: one terrain
+  batch so soldiers, walkers, the minimap and builders see the open tile, `revision` moves so a
+  Woodcutter that lost its last tree goes inactive; not a chop (no `chopped` signal, no rest, no
+  planting timer). `grid_view.gd` not changed; no save key added (stays 22).
+- New suite `tests/test_demolish_world.gd` (204 checks): per played map grown tree + sapling, no
+  resource / Impress change, Woodcutter inactive, drag over 3 trees, living camp wall refused
+  with the reason on screen and removed after the win, camp hall / Camp Hall / caves / rock /
+  water / map objects refused, player wall keeps its refund, save + load twice, phone tap.
+  On the old code (log `ck-qa/logs/dusk-fixes/test_demolish_world_old.log`): 162 passed, 42
+  failed, rc 1, only the tree and camp-wall checks red. No existing suite changed.
+- Related suites alone, all green: test_economy 81/0, test_trees 117/0, test_construction 159/0,
+  test_neutral_camps 102/0, test_village_walking 27/0, test_villager_fixes 38/0, test_save 62/0,
+  test_phone_touch_taps 25/0, test_map_editor_play 100/0, test_settlement_build 80/0.
+- Gate: **119 suites, 9,867 passed, 0 failed**, `SCRIPT_ERROR=0` on all 119, rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night` and `--map=glacier_teeth --zoom=0 --night`):
+  before 1.25 ms / 52 draw calls and 2.51 ms / 50; after 1.24 ms / 52 and 2.46 ms / 50.
+- Shots: `C:/Users/jamie/prompts/ck-dusk/shots/fixes/` (16: desktop_day/night + phone_day/night
+  × tree_before, tree_after, wall_refused, wall_removed).
+- Open question for Jamie: a won camp's wall still refunds like a player wall (pinned by
+  test_neutral_camps); the job rule said "no refund". A tree under the Demolish hover still draws
+  the red cell (grid_view `_draw`, outside this job's files).
+- Not verified: the web build, a real phone, Firefox, a long real play, multi-city switching.
