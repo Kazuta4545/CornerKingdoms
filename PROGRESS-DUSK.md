@@ -14,8 +14,9 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 3 | Split the sprite maker | Hermes A-split, Opus review | `dusk-split` / `ck_dusk_split` | MERGED `8152965` (I re-ran: old and new maker byte-identical, pixels identical to HEAD) |
 | 4 | Palette (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `assets/palette/corner_kingdoms_dusk.gpl` | DONE: D "Cold Hollow" picked (K16), committed `e1ebb17`; not applied to sprites yet (Wave B) |
 | 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | reviewed SAFE twice; waits for Jamie's own yes in this session (K1) |
-| 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | ui + weather finished; select finishing its gate |
-| 7 | Wave A review + merges | Opus | `dusk` | ui MERGED `8875327` (6 suites re-run green on dusk); weather MERGED `121e2a4` (suites re-running); select next |
+| 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | all three finished |
+| 7 | Wave A review + merges | Opus | `dusk` | ALL MERGED: ui `8875327`, weather `121e2a4`, select `f2eb677`/`f29ebd4`. Re-run on dusk: test_transitions 192, test_save 62, test_menu 76, test_start_screen 151, test_sfx 160, test_look 31, test_weather 238, test_save_v16 21, test_day_night 133, test_army 77, all 0 failed. Full gate on `f2eb677` running (`ck-qa/logs/dusk-waveA/gate`) |
+| 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
 | 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
 | 11-16 | Wave C | Hermes + Opus | - | - |
 | 17-20 | Gate, export, preview, go live | Opus | - | - |
@@ -25,7 +26,9 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | Job | Worktree | Branch | APPDATA | Terminal tab | Launched | Last seen |
 |---|---|---|---|---|---|---|
 | A-weather | `ck_dusk_weather` | `dusk-weather` | `ck_dusk_weather_appdata` | "dusk A-weather" (c1) | 12:19 | ended 13:01, merged `121e2a4` |
-| A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | 13:01 running its gate (`bc12ddf`, `3f3a5cb`) |
+| A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | ended 13:05, merged `f2eb677` + `f29ebd4` (its gate2: 116/9,228/0) |
+| B-fixes | `ck_dusk_fixes` | `dusk-fixes` (from `f2eb677`) | `ck_dusk_fixes_appdata` | "dusk B-fixes" (c6) | 13:07 | running; brief `jobs/B-fixes.md` |
+| B-uiaudit | `ck_dusk_uiaudit` | `dusk-uiaudit` (from `f29ebd4`) | `ck_dusk_uiaudit_appdata` | c5 | 13:08 | running, read-only; brief `jobs/B-uiaudit.md` |
 | A-ui | `ck_dusk_ui` | `dusk-ui` | `ck_dusk_ui_appdata` | "dusk A-ui" (c3) | 12:22 | ended 12:58, merged `8875327` |
 | A-split | `ck_dusk_split` | `dusk-split` | `ck_dusk_split_appdata` | "dusk A-split" (c4) | 12:25 | ended, merged `8152965` |
 
