@@ -601,6 +601,7 @@ var current_map := MapCatalog.DEFAULT_ID
 func show_new_game() -> void:
 	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	_hide_extra()
+	MapCatalog.forget()        # a user map saved while playing shows up in the picker
 	main_page.visible = false
 	settings_page.visible = false
 	fallen_page.visible = false

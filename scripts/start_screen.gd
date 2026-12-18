@@ -11,6 +11,8 @@ extends Control
 ##                 menu's New game page does)
 ##   Load game / Load autosave   greyed out while there is no such file
 ##   Settings      the pause menu's Settings page; its Back returns here
+##   Map editor    desktop only (never in a browser): opens scenes/map_editor.tscn
+##                 to make and play your own maps (Dusk C-editor)
 ##   Exit          desktop only (no window to quit in a browser)
 ## The world behind it is paused (get_tree().paused) and the whole canvas takes
 ## every tap, so nothing of the game can be played until the game starts.
@@ -53,6 +55,9 @@ var has_save: Callable
 var on_exit: Callable
 ## func(): open the pause menu's Settings page (main.open_menu_settings).
 var on_settings: Callable
+## func(): open the map editor (Dusk C-editor). Wired in main.show_start_screen;
+## with no hook the button changes to scenes/map_editor.tscn itself.
+var on_editor: Callable
 ## Dusk A-ui: main's screen transition (set in main.show_start_screen). Start,
 ## Load and Exit play a closing dissolve on it before they hand over; the
 ## opening iris runs in the new scene.
@@ -68,9 +73,13 @@ var bot_button: Button               ## "Bot: Intermediate" - cycles the bot lev
 var start_button: Button
 var load_button: Button
 var load_auto_button: Button
+var map_editor_button: Button         ## desktop only: opens the map editor
 var settings_button: Button
 var exit_button: Button
 var message: Label
+## Dusk C-editor: one line naming any broken file in user://maps/ (hidden when
+## none were skipped); it sits under the Map button.
+var skipped_note: Label
 ## Every button on the page, in order (tests measure them).
 var buttons: Array[Button] = []
 ## The map and bot level the buttons show; "" = pick a starting default.
@@ -112,15 +121,23 @@ func build() -> void:
 
 	map_button = _button("Map", press_map)
 	bot_button = _button("Bot", press_bot)
+	skipped_note = UiKit.label("")
+	skipped_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skipped_note.clip_text = true           # one line: long reasons are clipped, not wrapped tall
+	skipped_note.visible = false
+	page.add_child(skipped_note)
 	start_button = _button("Start game", press_start)
 	load_button = _button("Load game", func(): press_load(SaveGame.MANUAL))
 	load_auto_button = _button("Load autosave", func(): press_load(SaveGame.AUTO))
+	map_editor_button = _button("Map editor", press_map_editor)
 	settings_button = _button("Settings", press_settings)
 	exit_button = _button("Exit", press_exit)
-	for b in [map_button, bot_button, start_button, load_button, load_auto_button, settings_button, exit_button]:
+	for b in [map_button, bot_button, start_button, load_button, load_auto_button,
+			map_editor_button, settings_button, exit_button]:
 		page.add_child(b)
 		buttons.append(b)
 	exit_button.visible = not WindowSizer.is_web()
+	map_editor_button.visible = not WindowSizer.is_web()
 	sync_picks()
 
 	message = UiKit.label("")
@@ -143,6 +160,8 @@ func open() -> void:
 	visible = true
 	get_tree().paused = true
 	set_message("")
+	MapCatalog.forget()       # a map just saved in the editor shows up in the picker
+	sync_picks()
 	refresh_saves()
 	apply_plan(phone_plan)
 	panel.reset_size()
@@ -189,6 +208,23 @@ func sync_picks() -> void:
 		map_button.text = "Map: " + str(MapCatalog.load_map(map_id).get("name", map_id))
 	if bot_button != null:
 		bot_button.text = "Bot: " + Bots.name_of(bot_id)
+	refresh_skipped()
+
+
+## Dusk C-editor: the one-line note under the Map button for broken user maps:
+## the first skipped file and why, and how many more ("" hides the note).
+func refresh_skipped() -> void:
+	if skipped_note == null:
+		return
+	var skipped := MapCatalog.user_skipped()
+	var text := ""
+	if not skipped.is_empty():
+		var first: Dictionary = skipped[0]
+		text = "Skipped %s: %s" % [str(first.get("file", "")), str(first.get("why", ""))]
+		if skipped.size() > 1:
+			text += " (+%d more)" % (skipped.size() - 1)
+	skipped_note.text = text
+	skipped_note.visible = text != ""
 
 
 ## Tap the Map button: the next map, wrapping round the three.
@@ -249,6 +285,19 @@ func press_settings() -> void:
 		on_settings.call()
 
 
+## Dusk C-editor: Map editor (desktop only). Closes the page the same way Start
+## and Exit do, then opens scenes/map_editor.tscn (or main's own hook).
+func press_map_editor() -> void:
+	var go := func():
+		visible = false
+		get_tree().paused = false
+		if on_editor.is_valid():
+			on_editor.call()
+			return
+		get_tree().change_scene_to_file("res://scenes/map_editor.tscn")
+	_leave(go)
+
+
 func press_exit() -> void:
 	var go := func():
 		if on_exit.is_valid():
@@ -290,6 +339,9 @@ func apply_plan(plan: Dictionary) -> void:
 		b.add_theme_font_size_override("font_size", f)
 	title.add_theme_font_size_override("font_size", tf)
 	message.add_theme_font_size_override("font_size", f)
+	if skipped_note != null:
+		skipped_note.add_theme_font_size_override("font_size", f)
+		skipped_note.custom_minimum_size.x = PORTRAIT_W if on else 176
 	if panel != null:
 		panel.reset_size()
 

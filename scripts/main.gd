@@ -179,6 +179,11 @@ var toolbar_shown := true
 
 
 func _ready() -> void:
+	# Dusk C-editor: `CornerKingdoms.exe -- --editor` (Map Editor.bat) opens the
+	# map editor straight away; the editor scene does every change itself.
+	if OS.get_cmdline_user_args().has("--editor"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/map_editor.tscn")
+		return
 	settings = SettingsStore.new()
 	settings.load_file()
 	Look.apply(settings)   # Settings > Graphics, read by every drawing script
@@ -508,6 +513,7 @@ func show_start_screen() -> void:
 	start_screen.has_save = SaveGame.exists
 	start_screen.on_exit = exit_game
 	start_screen.on_settings = open_menu_settings
+	start_screen.on_editor = func(): get_tree().change_scene_to_file("res://scenes/map_editor.tscn")
 	start_screen.phone_plan = phone_plan
 	layer.add_child(start_screen)
 	start_screen.build()

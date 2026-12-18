@@ -306,7 +306,7 @@ static func _town_check(state: Dictionary) -> String:
 		if not state.has(k) or typeof(state[k]) != need[k]:
 			return "Save file is broken"
 	if not MapCatalog.exists(state.map):
-		return "Save is for an unknown map"
+		return MapCatalog.missing_reason(state.map)
 	for b in state.buildings:
 		if not (b is Dictionary and b.get("type") is String and b.get("origin") is Vector2i and b.get("id") is int):
 			return "Save file is broken"

@@ -90,9 +90,15 @@ var _asked := {}
 
 func _ready() -> void:
 	_size_window()
-	doc = MapDoc.open(MapCatalog.DEFAULT_ID)
+	# Dusk C-editor: an exported build saves into user://maps/ (res:// is packed
+	# and read-only); run from the repo the editor keeps saving data/maps/.
+	save_dir = MapDoc.default_dir()
+	print("map editor: ready, saving to %s" % save_dir)
+	var src := save_dir if FileAccess.file_exists(save_dir + MapCatalog.DEFAULT_ID + ".json") else MapDoc.DIR
+	doc = MapDoc.open(MapCatalog.DEFAULT_ID, src)
 	if doc == null:
 		doc = MapDoc.blank()
+	doc.dir = save_dir
 	_build_view()
 	_build_bar()
 	_bind_doc()
@@ -236,6 +242,9 @@ func _build_bar() -> void:
 	play_button.pressed.connect(_on_play)
 	add_list_button = _bar_button("Add to New game list")
 	add_list_button.pressed.connect(_on_add_to_list)
+	# Dusk C-editor: in an export the player's maps are listed from
+	# user://maps/ already, so there is no separate list to add them to.
+	add_list_button.visible = not MapDoc.user_saves
 
 	status = Label.new()
 	status.name = "Status"
@@ -669,11 +678,12 @@ func _why_not_start(t: Vector2i) -> String:
 
 
 
-## One Open entry per file in data/maps/, except the maps.json index, sorted.
+## One Open entry per map file (data/maps/ and the user's own user://maps/),
+## except the maps.json index, sorted.
 func _refresh_open_menu() -> void:
 	var popup := open_menu.get_popup()
 	popup.clear()
-	for id in map_ids():
+	for id in open_ids():
 		popup.add_item(str(id))
 
 
@@ -687,6 +697,15 @@ static func map_ids() -> Array:
 		if f.ends_with(".json") and f != "maps.json":
 			out.append(f.trim_suffix(".json"))
 	out.sort()
+	return out
+
+
+## Every map the editor can open: the built-in files and the good user maps.
+static func open_ids() -> Array:
+	var out := map_ids()
+	for uid in MapCatalog.user_ids():
+		if not out.has(uid):
+			out.append(uid)
 	return out
 
 
@@ -709,12 +728,20 @@ func _bind_doc() -> void:
 
 # --- the bar ----------------------------------------------------------------
 
-## Open <dir><id>.json (data/maps unless a suite points it at a user:// folder).
-## False when the file is missing or not a map.
-func open_map(id: String, from_dir := MapDoc.DIR) -> bool:
-	var d := MapDoc.open(id, from_dir)
+## Open <dir><id>.json. No `from_dir`: the user's own copy when the editor saves
+## to user://maps/ (or the map only exists there), else the built-in data/maps/.
+## False when the file is missing or not a map. The document saves into
+## `save_dir` afterwards.
+func open_map(id: String, from_dir := "") -> bool:
+	var src := from_dir
+	if src == "":
+		var in_user := FileAccess.file_exists(save_dir + id + ".json")
+		var in_builtin := FileAccess.file_exists(MapDoc.DIR + id + ".json")
+		src = save_dir if in_user and (MapDoc.user_saves or not in_builtin) else MapDoc.DIR
+	var d := MapDoc.open(id, src)
 	if d == null:
 		return false
+	d.dir = save_dir
 	doc = d
 	_bind_doc()
 	return true
@@ -729,6 +756,7 @@ func _on_new() -> void:
 
 func _new_now() -> void:
 	doc = MapDoc.blank()
+	doc.dir = save_dir
 	_bind_doc()
 
 
@@ -779,6 +807,8 @@ func _save_into(to_dir: String, as_id := "") -> void:
 ## The write itself (Save, Save as, or the OK on the shipped-map prompt).
 func _write_now(to_dir: String, as_id: String) -> void:
 	var err := doc.save(to_dir) if as_id == "" else doc.save_as(as_id, to_dir)
+	if err == "" and (MapDoc.user_saves or to_dir == MapDoc.USER_DIR):
+		MapCatalog.register_user_map(doc.id())   # so a later missing-map load says which map
 	_notice = "" if err == "" else err
 	refresh_status()
 	_refresh_ship_buttons()
@@ -799,6 +829,8 @@ func prompt_pending() -> String:
 func is_shipped(id: String) -> bool:
 	if str(id) == "":
 		return false
+	if MapDoc.user_saves:
+		return false      # an export saves only into the user's own folder
 	return map_ids().has(str(id)) or MapDoc.list_ids(MapDoc.DIR + "maps.json").has(str(id))
 
 
@@ -860,7 +892,7 @@ func ship_refusal() -> String:
 		return "fix %d problem%s first" % [n, "" if n == 1 else "s"]
 	if doc.dirty:
 		return "save first"
-	if not FileAccess.file_exists(MapCatalog.dir + doc.id() + ".json"):
+	if not FileAccess.file_exists(save_dir + doc.id() + ".json"):
 		return "save it in the map folder first"
 	return ""
 
