@@ -26,6 +26,8 @@ Where things live (the whole sprite maker):
                                make_village
     tools/sprites/dungeon.py   cave dungeon tiles, props, units, boss, icons,
                                make_dungeon
+    tools/sprites/ruins.py     the Dusk C-ruins' ruin sprites and night glow,
+                               make_ruins
 
 The palette, the PNG encoder and the draw order never changed in the split:
 tools/check_sprites_identical.py compares every PNG byte for byte.

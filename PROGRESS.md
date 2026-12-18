@@ -10109,3 +10109,64 @@ exported game opens the map editor, saves maps to `user://maps/`, and New game l
   dungeon view, the Esc menu pages. Open questions in JOB_REPORT.md section 7 (row click vs padding
   click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
   map).
+
+## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
+
+Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per
+played map, placed at random per new game from the saved seed, 3 skeleton guards each, no reward.
+
+- **Placement** (`scripts/ruins.gd`, `Ruins.forced` -1 / 0 / 1 like `TreesScript`): a new game draws
+  `ruin_seed` (`main.new_game` -> `Ruins.set_next_seed(randi())`) and places `RUINS_PER_MAP = 2` ruins;
+  positions are a seeded Fisher-Yates pick over the valid 3 x 3 origins with
+  `hash("%s:ruins:%d:%d" % [map_id, ruin_seed, k])`, so a load rebuilds the same ruins. Rules read the
+  BASE map only (water/obstacle/object/cave rects from the map JSON, base-map camps' 2x2 halls, the
+  48 x 64 base grid): 3 x 3 open ground, above the build band (all footprint tiles y < 36 and the whole
+  7-tile guard leash above it too), > 17 tiles from the start, >= 6 tiles from every cave (and the
+  raid source), camp, camp hall, other ruin, water tile and the map edge. Trees under the footprint
+  are felled (`trees.remove_tree`); no rock or map object is ever under one. `build_band_y()` reads an
+  optional map key `"build_band_y"` (none today) else `grid_h * 36/64` (= 36). If fewer than 2 fit it
+  places what fits and prints why; all 3 played maps get 2 (pinned in the suite).
+- **Guards**: 3 `"skeleton@1"` defs registered from `data/dungeons.json` level-1 stats (hp 7,
+  damage 2, range 1.5, cooldown 1.0, speed 26; aggro 4.0; the same id `raids.kind_for` registers) on
+  the 3 carpet tiles of the middle column, side `enemy`, `cave` = `"ruin:<id>"` (leash radius 7 tiles
+  around the ruin centre), field `ruin`. The existing enemy brain does the rest: aggro at 4 tiles,
+  clamped to the leash, walks home and heals there. No `camp` / `raid` fields (a building near a ruin
+  can never turn guards into raiders: `raids.on_building_placed` skips `ruin` units); no reward
+  (`army._xp_worthy` skips `ruin` units -> no XP, no resources, no Camp Hall, no Impress event) and
+  not needed to win (caves only).
+- **Save version 23** (`scripts/save_game.gd`): optional `"ruin_seed"` (int) and `"ruin_guards"`
+  ([guards left per ruin]) in `collect_state` / `apply_save` (after `village.after_load`);
+  `check_state` refuses bad shapes; `_upgrade` from < 23 sets `ruin_seed = hash(map_id)` and
+  `ruin_guards = [3, 3]`. A saved army's ruin guards are dropped on load and re-spawned from the
+  counts on the carpet. `main.gd` touched only for the seed, the build wiring next to the camps, and
+  those two save keys. `tests/fixtures/v22/meadow.json` is a real v22 save written at `61963b0`
+  (version pins in 12 suites updated 22 -> 23).
+- **Look**: new sprite module `tools/sprites/ruins.py` -> `assets/sprites/ruins/ruin_a.png`,
+  `ruin_b.png` (48 x 48: broken grey stone walls, pointed gothic arch with keystone, ash/bone rubble,
+  deep red carpet `carpet0-2` down the middle) and `ruin_glow.png` (64 x 64 stepped, dithered
+  `curse0-2` disc); palette check PASS, every other sprite byte-identical
+  (`tools/sprite_hashes_before.txt` was stale by 777 files at HEAD from the Dusk palette, so it was
+  refreshed to the pre-change tree and extended by the 3 PNGs + 3 `.import` files only;
+  `check_sprites_identical.py` now prints `IDENTICAL (1603 files)`). The ruins draw from one `_draw()`
+  with `Tex.draw_shadow`; the night glow is the new inner `Glow` node on `day_night.overlay_layer`
+  (additive, alpha = phase glow x 0.42, off with `Look.lights` / Day and night off, pulse held by
+  `Look.reduce_motion`); B-lights hook: comment + `glow_points()`. No edit to `lights.gd`,
+  `day_night.gd` or `look.gd`.
+- **Inspect**: `scripts/inspect.gd` kind `"ruin"` (ring on the 3 x 3 footprint, title `Ruin`, line
+  `N guards left`); its skeletons inspect as enemy units (`Skeleton`, red ring). Map editor untouched.
+- **Tests**: new `tests/test_ruins.gd` **88 passed, 0 failed** (placement rules + pinned 2 per played
+  map, same seed = same ruins / other seed differs, tree removal, guard stats/aggro/leash/heal/no
+  build area, kill all 3 = nothing + caves still clear, inspect, save/load twice, the real v22
+  fixture upgrade, broken keys refused, glow day/night/Look, forced 0 and -1). First in-tree run was
+  red (84/4) and fixed; not run on the pre-feature tree (no `ruins.gd`). Gate: **123 suites,
+  10,089 passed, 0 failed**, SCRIPT_ERROR=0 on all, rc 0 (`ck-qa/logs/dusk-ruins/gate`).
+  Sims unchanged and PASS: `balance_sim` (plain and `--village`), `map_sim`, `raid_sim`,
+  `impress_sim` (`ck-qa/logs/dusk-ruins/sims`).
+- **Perf** (real window, `--night`, `--levels=1`; ruins off in the probe as in every -s script):
+  meadow 1.32 -> 1.37 ms, 56 -> 56 draw calls; glacier_teeth `--zoom=0` 2.88 -> 2.72 ms,
+  196 -> 196 calls (budget +0.3 ms / +4 calls; ruins on cost at most 2 sprite draws + 1 glow draw).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ruins/` (`dusk_ruins_desktop_day.png`,
+  `_desktop_day_inspect.png`, `_desktop_night.png`, `_phone_day.png`, `_phone_night.png`;
+  `tests/dusk_ruins_shot.gd`), all looked at.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; no real-light
+  hand-off with B-lights yet.

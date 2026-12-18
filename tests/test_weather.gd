@@ -562,7 +562,7 @@ func _test_save(m: Node) -> void:
 	check(why == "", "saved: %s" % why)
 	var r: Dictionary = SaveGame.read(SaveGame.path_for(SaveGame.MANUAL))
 	check(r.ok, "read back: %s" % r.get("error", ""))
-	check(int(r.get("version", 0)) == 22 and SaveGame.VERSION == 22, "the save is version 22 (%d)" % int(r.get("version", 0)))
+	check(int(r.get("version", 0)) == 23 and SaveGame.VERSION == 23, "the save is version 23 (%d)" % int(r.get("version", 0)))
 	check(absf(float(r.state.get("game_time", -1.0)) - t_saved) < 0.001,
 		"the save holds game_time %.1f (%.2f)" % [t_saved, float(r.state.get("game_time", -1.0))])
 	var broken: Dictionary = r.state.duplicate(true)
