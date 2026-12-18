@@ -1,0 +1,351 @@
+"""Dusk B-codecolours: every colour written in code is a Dusk palette colour.
+
+Scans scripts/**/*.gd for colour literals -- Color("hex"), Color8(r, g, b),
+Color(r, g, b[, a]) with number/expression channels, Color.NAME constants and
+hex colour strings such as the flag colour table or a default "c2493a" -- and
+prints every one with file:line. Each literal's RGB must be one of the 64 Dusk
+colours in tools/sprites/core.py PALETTE (alpha is free).
+
+Outside the palette, and outside the palette file itself:
+  * pure white / black shade written with an alpha (Color(1, 1, 1, a),
+    Color(0, 0, 0, a)) -- a modulate or alpha mask;
+  * opaque Color.WHITE / Color(1, 1, 1) / Color(0, 0, 0) used only as a
+    modulate or alpha mask, listed in ALLOW with the one-line reason;
+  * the files owned by another Dusk job (OWNED_ELSEWHERE) are listed and
+    skipped here; the orchestrator maps them after those jobs merge.
+
+    python tools/check_code_colours.py
+
+Prints "code colour check: PASS" / "FAIL"; exit 0 only when it passes. Also
+run by tests/test_code_colours.gd (the gate).
+"""
+from __future__ import annotations
+
+import ast
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "scripts"
+
+# Files owned by another Dusk job running at the same time: (glob, job).
+OWNED_ELSEWHERE = [
+    ("scripts/lights.gd", "B-lights"),
+    ("scripts/look.gd", "B-lights"),
+    ("scripts/day_night.gd", "B-lights"),
+    ("scripts/dungeon_light.gd", "B-lights"),
+    ("scripts/ruins*.gd", "C-ruins"),
+]
+
+# Opaque pure white / black used only as a modulate or alpha mask.
+# (file, literal text as written, one-line reason)
+ALLOW = [
+    ("scripts/grid_view.gd", "Color.WHITE", "grid_view.gd: white -> palette white when visible; none left opaque"),
+]
+
+# Godot's named Color constants (only those the scripts may use).
+NAMED = {
+    "WHITE": (255, 255, 255), "BLACK": (0, 0, 0), "RED": (255, 0, 0),
+    "GREEN": (0, 255, 0), "BLUE": (0, 0, 255), "YELLOW": (255, 255, 0),
+    "CYAN": (0, 255, 255), "MAGENTA": (255, 0, 255), "GRAY": (128, 128, 128),
+    "GREY": (128, 128, 128), "ORANGE": (255, 165, 0), "PURPLE": (160, 32, 240),
+    "TRANSPARENT": (255, 255, 255),
+}
+
+COLOR_RE = re.compile(r"\bColor\s*\(")
+COLOR8_RE = re.compile(r"\bColor8\s*\(")
+NAMED_RE = re.compile(r"\bColor\.([A-Za-z_]+)\b")
+STRHEX_RE = re.compile(r'"(#?)([0-9a-fA-F]{6}|[0-9a-fA-F]{8})"')
+
+
+def load_palette():
+    sys.path.insert(0, str(ROOT / "tools"))
+    from sprites import core
+    out = {}
+    for name, hexv in core.PALETTE:
+        rgb = tuple(int(hexv[i:i + 2], 16) for i in (0, 2, 4))
+        out[rgb] = name
+    return out
+
+
+def strip_comment(line: str) -> str:
+    out = []
+    instr = False
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if instr:
+            out.append(ch)
+            if ch == "\\" and i + 1 < len(line):
+                out.append(line[i + 1])
+                i += 2
+                continue
+            if ch == '"':
+                instr = False
+        else:
+            if ch == '"':
+                instr = True
+                out.append(ch)
+            elif ch == "#":
+                break
+            else:
+                out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def find_close(s: str, op: int) -> int:
+    depth = 0
+    instr = False
+    i = op
+    while i < len(s):
+        ch = s[i]
+        if instr:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == '"':
+                instr = False
+        else:
+            if ch == '"':
+                instr = True
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0:
+                    return i
+        i += 1
+    return -1
+
+
+def split_args(s: str):
+    depth = 0
+    cur = ""
+    out = []
+    instr = False
+    for ch in s:
+        if instr:
+            cur += ch
+            if ch == '"':
+                instr = False
+            continue
+        if ch == '"':
+            instr = True
+            cur += ch
+        elif ch in "([":
+            depth += 1
+            cur += ch
+        elif ch in ")]":
+            depth -= 1
+            cur += ch
+        elif ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def parse_num(expr: str):
+    try:
+        node = ast.parse(expr.strip(), mode="eval")
+    except Exception:
+        return None
+    for n in ast.walk(node):
+        if isinstance(n, ast.Constant):
+            if not isinstance(n.value, (int, float)):
+                return None
+        elif not isinstance(n, (ast.Expression, ast.BinOp, ast.UnaryOp,
+                                ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub, ast.UAdd)):
+            return None
+    try:
+        return float(eval(compile(node, "<x>", "eval")))
+    except Exception:
+        return None
+
+
+def scan_line(line: str):
+    """Every colour literal in one GDScript line (comments stripped).
+
+    Returns [(col, kind, rgb, alpha, raw, has_alpha_arg)] where rgb is an
+    8-bit RGB tuple, alpha 0..255 or None when opaque/not a literal value.
+    """
+    code = strip_comment(line)
+    res = []
+    spans = []
+    # bare hex strings first, remembering their spans
+    str_spans = []
+    for m in STRHEX_RE.finditer(code):
+        str_spans.append((m.start(), m.end(), m))
+    color_calls = []
+    for rx, kind in ((COLOR8_RE, "Color8"), (COLOR_RE, "Color")):
+        for m in rx.finditer(code):
+            if any(a <= m.start() < b for a, b in spans):
+                continue
+            op = code.find("(", m.start())
+            cl = find_close(code, op)
+            if cl < 0:
+                continue
+            spans.append((m.start(), cl + 1))
+            color_calls.append((m.start(), cl + 1, kind, op, cl, m))
+    for start, end, kind, op, cl, m in sorted(color_calls):
+        inner = code[op + 1:cl]
+        raw = code[m.start():cl + 1]
+        args = split_args(inner)
+        if kind == "Color8":
+            vals = [parse_num(x) for x in args[:3]]
+            if len(args) in (3, 4) and all(v is not None for v in vals):
+                rgb = tuple(max(0, min(255, int(round(v)))) for v in vals)
+                has_a = len(args) == 4
+                alpha = None
+                if has_a:
+                    av = parse_num(args[3])
+                    alpha = None if av is None else max(0, min(255, int(round(av))))
+                res.append((start, "Color8", rgb, alpha, raw, has_a))
+            else:
+                # hex strings inside a dynamic call (e.g. default colour)
+                for a, b, sm in str_spans:
+                    if start <= a < end:
+                        h = sm.group(2)
+                        res.append((a, "Str", tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)),
+                                    None, sm.group(0), False))
+        else:
+            if len(args) == 1:
+                mm = re.fullmatch(r'"(#?)([0-9a-fA-F]{6}|[0-9a-fA-F]{8})"', args[0])
+                if mm:
+                    h = mm.group(2)
+                    rgb = tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+                    alpha = int(h[6:8], 16) if len(h) == 8 else None
+                    res.append((start, "Color", rgb, alpha, raw, len(h) == 8))
+                    continue
+            elif len(args) in (3, 4):
+                vals = [parse_num(x) for x in args[:3]]
+                if all(v is not None for v in vals):
+                    rgb = tuple(max(0, min(255, int(round(v * 255)))) for v in vals)
+                    has_a = len(args) == 4
+                    alpha = None
+                    if has_a:
+                        av = parse_num(args[3])
+                        alpha = None if av is None else max(0, min(255, int(round(av * 255))))
+                    res.append((start, "Color", rgb, alpha, raw, has_a))
+                    continue
+            # dynamic Color(...): any hex string defaults inside are literals
+            for a, b, sm in str_spans:
+                if start <= a < end:
+                    h = sm.group(2)
+                    res.append((a, "Str", tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)),
+                                None, sm.group(0), False))
+    for m in NAMED_RE.finditer(code):
+        if any(a <= m.start() < b for a, b in spans):
+            continue
+        if m.group(1) in NAMED:
+            res.append((m.start(), "Named", NAMED[m.group(1)], None,
+                        code[m.start():m.end()], False))
+    for a, b, sm in str_spans:
+        if any(s <= a < e for s, e in spans):
+            continue
+        if any(r[0] == a for r in res):
+            continue
+        h = sm.group(2)
+        res.append((a, "Str", tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)),
+                    None, sm.group(0), False))
+    res.sort(key=lambda r: r[0])
+    return res
+
+
+def owned_job(rel: str):
+    for pat, job in OWNED_ELSEWHERE:
+        if Path(rel).match(pat) or Path(rel).as_posix().startswith(pat.replace("*", "")):
+            if "*" in pat:
+                if Path(rel).match(pat):
+                    return job
+            elif rel == pat:
+                return job
+    return None
+
+
+def main() -> int:
+    palette = load_palette()
+    allow = {}
+    for f, lit, reason in ALLOW:
+        allow[(f, lit)] = reason
+    used_allow = set()
+    total = 0
+    fails = []
+    owned = []
+    allowed = []
+    lines = []
+    files = []
+    for dp, _dn, fn in os.walk(SCRIPTS):
+        for f in sorted(fn):
+            if f.endswith(".gd"):
+                files.append(Path(dp) / f)
+    for p in sorted(files):
+        rel = p.relative_to(ROOT).as_posix()
+        job = owned_job(rel)
+        try:
+            text = p.read_text(encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            fails.append(f"{rel}: could not read: {e}")
+            continue
+        for i, line in enumerate(text.splitlines(), 1):
+            for (_col, kind, rgb, alpha, raw, has_a) in scan_line(line):
+                total += 1
+                name = palette.get(rgb)
+                if job:
+                    owned.append((rel, i, raw, job))
+                    lines.append(f"  OWN  {rel}:{i}  {raw}  ({job} owns this file)")
+                    continue
+                if name is not None:
+                    lines.append(f"  ok   {rel}:{i}  {raw}  ({name})")
+                    continue
+                # outside the palette
+                black_white = rgb in ((0, 0, 0), (255, 255, 255))
+                if black_white and (has_a and alpha != 255):
+                    allowed.append((rel, i, raw, "translucent white/black modulate or alpha mask"))
+                    lines.append(f"  ok   {rel}:{i}  {raw}  (translucent white/black modulate/mask)")
+                    continue
+                if (rel, raw) in allow:
+                    used_allow.add((rel, raw))
+                    allowed.append((rel, i, raw, allow[(rel, raw)]))
+                    lines.append(f"  ok   {rel}:{i}  {raw}  (allowed: {allow[(rel, raw)]})")
+                    continue
+                msg = (f"{rel}:{i}  {raw}  rgb {rgb} is not a Dusk palette colour")
+                fails.append(msg)
+                lines.append(f"  FAIL {msg}")
+
+    for ln in lines:
+        print(ln)
+
+    print("")
+    print("colour literals: %d in %d files" % (total, len([f for f in files])))
+    print("owned elsewhere: %d" % len(owned))
+    for job in sorted({j for *_x, j in owned}):
+        n = len([1 for o in owned if o[3] == job])
+        print("  %s: %d literals left for the orchestrator after that job merges" % (job, n))
+    print("allowed white/black use: %d" % len(allowed))
+
+    msgs = []
+    if total == 0:
+        msgs.append("no colour literals were found in scripts/")
+    if fails:
+        msgs.append("%d colour literals are not Dusk palette colours" % len(fails))
+    for (f, lit), reason in allow.items():
+        if (f, lit) not in used_allow:
+            msgs.append("stale allow-list entry %s %s (no such literal left)" % (f, lit))
+        if not reason.strip():
+            msgs.append("allow-list entry %s %s has no reason" % (f, lit))
+    for msg in msgs:
+        print("  FAIL " + msg)
+    ok = not msgs
+    print("code colour check:", "PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
