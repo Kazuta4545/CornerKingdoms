@@ -11,6 +11,10 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const COL_TITLE := Color("e6bf3e")   ## palette gold2
 const COL_DIM := Color("81838c")     ## palette grey2
 const MARGIN := 3.0
+## The strip just above the map's bottom edge, where the tutorial hint banner
+## sits on a desktop: the panel stays above it so its last line is never drawn
+## across.
+const BOTTOM_RESERVE := 18.0
 
 var ins = null                       ## scripts/inspect.gd
 var title_label: Label
@@ -82,8 +86,9 @@ func refresh() -> void:
 	_place()
 
 
-## Bottom-left corner of the map area: above the desktop toolbar strip, above
-## the phone deck (main.map_bottom() is the map's bottom row in both layouts).
+## Bottom-left corner of the map area: above the desktop toolbar strip and its
+## hint banner, above the phone deck (main.map_bottom() is the map's bottom row
+## in both layouts).
 func _place() -> void:
 	if ins == null or ins.main == null:
 		return
@@ -96,5 +101,5 @@ func _place() -> void:
 		bottom = int(m.map_bottom())
 	size = get_combined_minimum_size()
 	var x: float = clampf(MARGIN, 0.0, maxf(0.0, float(canvas_w) - size.x - MARGIN))
-	var y: float = maxf(0.0, float(bottom) - size.y - MARGIN)
+	var y: float = maxf(0.0, float(bottom) - size.y - MARGIN - BOTTOM_RESERVE)
 	position = Vector2(roundf(x), roundf(y))

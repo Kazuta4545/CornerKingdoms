@@ -75,7 +75,9 @@ func _initialize() -> void:
 	await frames(4)
 	await shot("select_desktop_day_enemy.png")
 	# --- ghost chip: hit the inspected raider, hold the chip mid-fade ---
+	main.army._fx_tick(0.0)
 	main.army.damage(enemy, 4)
+	main.army._fx_tick(0.0)
 	if main.army.ghosts.has(int(enemy.uid)):
 		main.army.ghosts[int(enemy.uid)]["age"] = 0.12
 	main.army.queue_redraw()

@@ -224,19 +224,23 @@ func _test_ghost() -> void:
 	main.armies.clear_selection()
 	var e: Dictionary = main.army.spawn("orc", free_tile(Vector2i(29, 51)))
 	await click_world(e.pos)
+	main.army._fx_tick(0.0)   # the cosmetic tick saw it at full HP with its digits on
 	main.army.damage(e, 3)
+	main.army._fx_tick(0.0)
 	var ug: Dictionary = main.army.ghost_of(e.uid) if main.army.has_method("ghost_of") else {}
 	check(not ug.is_empty() and absf(float(ug.get("frac", 0.0)) - 1.0) < 0.001 and float(ug.get("age", 1.0)) == 0.0,
 		"damage to the inspected unit starts a ghost chip (%s)" % str(ug))
-	main.army.step(0.2)
+	main.army._fx_tick(0.2)
 	check(absf(float(main.army.ghost_of(e.uid).get("age", 9.0)) - 0.2) < 0.06,
 		"the unit's chip fades over 0.4 s (age %.2f)" % float(main.army.ghost_of(e.uid).get("age", 9.0)))
-	main.army.step(0.3)
+	main.army._fx_tick(0.25)
 	check(main.army.ghost_of(e.uid).is_empty(), "and is gone after 0.4 s")
 	# Reduce motion: no ghost-chip fade (the bar just drops).
 	Look.reduce_motion = true
 	Look.revision += 1
+	main.army._fx_tick(0.0)
 	main.army.damage(e, 2)
+	main.army._fx_tick(0.0)
 	check(main.army.ghost_of(e.uid).is_empty(), "Reduce motion: no ghost chip on the unit")
 	main.building_hp.damage(house, 5)
 	check(ins.ghost().is_empty(), "Reduce motion: no ghost chip on the building")

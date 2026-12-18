@@ -155,9 +155,10 @@ var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
 ## stays on everyone as before.
 var inspect_uid := 0
 ## uid -> {"frac": old fill fraction, "age": real seconds}. Draw-only ghost
-## chip of the HP a unit with digits just lost (never saved). Cleared when it
-## leaves or dies.
+## chip of the HP a unit with digits just lost (never saved); dropped when the
+## unit stops showing digits or dies.
 var ghosts := {}
+var _ghost_prev := {}              ## uid -> fill fraction at the last cosmetic tick
 var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
 ## The action-effects layer (vfx.gd): set by its setup(), one line is emitted
 ## when a soldier ranks up. null in a test that never bound it.
@@ -1314,8 +1315,6 @@ func load_state(s: Dictionary) -> void:
 	units.clear()
 	_by_uid.clear()
 	projectiles.clear()
-	ghosts.clear()
-	inspect_uid = 0
 	hover_uid = 0
 	for u in s.get("units", []):
 		var d: Dictionary = u
@@ -1439,13 +1438,6 @@ func damage(t: Dictionary, amount: int, src: Dictionary = {}) -> void:
 		amount = maxi(1, roundi(amount * hide))   # a thick hide (the wolf): HP stays a small whole number
 	var before := int(t.hp)
 	t.hp = maxi(0, before - amount)
-	if before > t.hp:
-		# U5 ghost chip: the lost part of a bar this unit shows digits on
-		# lingers, lighter, for GHOST_SECONDS. Reduce motion: the bar just drops.
-		if Look.motion() and (int(t.uid) == inspect_uid or bool(t.selected)) and t.hp > 0:
-			ghosts[int(t.uid)] = {"frac": float(before) / maxf(float(t.max_hp), 1.0), "age": 0.0}
-		elif not Look.motion():
-			ghosts.erase(int(t.uid))
 	if before > t.hp and wolf_brain != null and src.has("wolf"):
 		wolf_brain.on_dealt(src, t, before - int(t.hp))   # the wolf's spirit (and its life steal)
 	# Soldier levels: remember who did the damage (unit id -> HP dealt) so the
@@ -1493,7 +1485,6 @@ func kill(u: Dictionary) -> void:
 		_award_xp(u)
 	units.erase(u)
 	_by_uid.erase(u.uid)
-	ghosts.erase(int(u.uid))
 	if hover_uid == u.uid:
 		hover_uid = 0
 	# Arrows already flying at it keep going to where it stood and vanish
@@ -1511,7 +1502,6 @@ func remove_unit(u: Dictionary) -> void:
 		return
 	units.erase(u)
 	_by_uid.erase(u.uid)
-	ghosts.erase(int(u.uid))
 	if hover_uid == u.uid:
 		hover_uid = 0
 	for p in projectiles.duplicate():
@@ -1783,6 +1773,29 @@ func _fx_tick(delta: float) -> void:
 			u.flash -= 1
 		if u.get("kick_t", 0.0) > 0.0:
 			u.kick_t = maxf(0.0, u.kick_t - delta)
+	# U5 ghost chip (cosmetic, never read by the rules): a unit showing HP
+	# digits that loses HP keeps the lost part of its bar, lighter, for
+	# GHOST_SECONDS. Reduce motion: no chip, the bar just drops.
+	var prev := {}
+	for u in units:
+		if not shows_hp_text(u):
+			continue
+		var frac := float(u.hp) / maxf(float(u.max_hp), 1.0)
+		var was = _ghost_prev.get(int(u.uid), -1.0)
+		if was >= 0.0 and frac < float(was) - 0.0001 and u.hp > 0:
+			if Look.motion():
+				ghosts[int(u.uid)] = {"frac": float(was), "age": 0.0}
+			else:
+				ghosts.erase(int(u.uid))
+		prev[int(u.uid)] = frac
+	_ghost_prev = prev
+	for id in ghosts.keys():
+		if not prev.has(id):
+			ghosts.erase(id)
+			continue
+		ghosts[id]["age"] = float(ghosts[id].get("age", 0.0)) + delta
+		if float(ghosts[id]["age"]) >= GHOST_SECONDS:
+			ghosts.erase(id)
 
 
 ## Draw offset of the 1 px knockback (zero when none).
@@ -1806,11 +1819,6 @@ var _shelter_any := false
 ## Advance everything by `delta` seconds (tests call this directly).
 func step(delta: float) -> void:
 	time += delta
-	if not ghosts.is_empty():
-		for id in ghosts.keys():
-			ghosts[id]["age"] = float(ghosts[id]["age"]) + delta
-			if float(ghosts[id]["age"]) >= GHOST_SECONDS:
-				ghosts.erase(id)
 	_shelter_any = false
 	for v in units:
 		if shelter_of(v) != GridModel.NO_BUILDING:
