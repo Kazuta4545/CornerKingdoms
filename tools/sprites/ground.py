@@ -1,0 +1,785 @@
+"""Terrain, water, roads, caves and biomes for the sprite maker.
+
+Lives here: grass and terrain tiles, water / pond shore / road auto-join
+tiles, cave entrances, and the biome set (BIOMES, ground, liquid, shores,
+obstacle rocks, decor) plus make_biomes which assembles them.
+Shared palette, Canvas and helpers come from tools/sprites/core.py; the
+entry point is tools/make_sprites.py (see tools/sprites/README.md).
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import random
+import sys
+from pathlib import Path
+
+from PIL import Image
+from .core import C, CLEAR, Canvas, E, N, S, W, _blob, _flecks, _mottle, rows_to
+
+
+# --------------------------------------------------------------------------
+# Terrain: 16 x 16 grass variants, tileable in any mix
+# --------------------------------------------------------------------------
+def grass_base(seed: int) -> Canvas:
+    rnd = random.Random(seed)
+    cv = Canvas(16, 16)
+    # soft light and dark clumps of grass, a sunlit blade tip or two on the
+    # light clumps and dark roots in the dark ones. Kept sparse: the same tile
+    # repeats all over the map, so bright marks would line up into a lattice.
+    _mottle(cv, seed, ("green2", "green3", "green4"), (0.10, 0.82, 0.08), dither=0.2,
+            weights=(0.0, 0.3, 0.7))
+    _flecks(cv, rnd, 2, "green5", on="green4")
+    _flecks(cv, rnd, 3, "green1", on="green2")
+    return cv
+
+
+def tuft(cv: Canvas, x, y):
+    """Small grass tuft: light tips, dark root. Wraps across tile edges."""
+    cv.px(x, y, "green4", True)
+    cv.px(x - 1, y + 1, "green4", True)
+    cv.px(x + 1, y + 1, "green5", True)
+    cv.px(x, y + 1, "green2", True)
+    cv.px(x - 1, y + 2, "green2", True)
+    cv.px(x + 1, y + 2, "green2", True)
+
+
+def make_terrain():
+    files = []
+    # 1: plain grass with two tufts
+    cv = grass_base(11)
+    tuft(cv, 4, 3)
+    tuft(cv, 11, 10)
+    files.append(cv.save("terrain/grass_1.png"))
+
+    # 2: grass with tiny flowers
+    cv = grass_base(22)
+    tuft(cv, 12, 2)
+    for (x, y, c) in ((3, 5, "white"), (9, 12, "gold2"), (13, 8, "white"), (5, 13, "gold3")):
+        cv.px(x, y, c)
+        cv.px(x, y + 1, "green1")
+    files.append(cv.save("terrain/grass_2.png"))
+
+    # 3: grass with a pebble
+    cv = grass_base(33)
+    tuft(cv, 3, 10)
+    cv.rect(9, 5, 11, 6, "grey2")
+    cv.px(9, 5, "grey3")
+    cv.px(10, 5, "grey3")
+    cv.hline(9, 11, 7, "green1")
+    cv.px(12, 6, "green1")
+    cv.px(4, 3, "grey2")
+    files.append(cv.save("terrain/grass_3.png"))
+
+    # 4: darker clover patch
+    cv = grass_base(44)
+    for (x, y) in ((5, 6), (7, 5), (6, 8), (8, 7), (10, 9), (4, 9)):
+        cv.px(x, y, "green2")
+        cv.px(x + 1, y, "green2")
+        cv.px(x, y + 1, "green1")
+    cv.px(7, 6, "green4")
+    tuft(cv, 13, 12)
+    files.append(cv.save("terrain/grass_4.png"))
+
+    # 5: worn dirt patch (used sparingly for variety)
+    cv = grass_base(55)
+    for (x0, x1, y) in ((5, 9, 5), (4, 11, 6), (4, 11, 7), (5, 10, 8), (6, 9, 9)):
+        cv.hline(x0, x1, y, "brown3")
+    for (x, y) in ((6, 6), (9, 7), (7, 8)):
+        cv.px(x, y, "brown2")
+    cv.px(5, 6, "brown4")
+    cv.px(7, 5, "brown4")
+    cv.hline(6, 9, 10, "green2")
+    files.append(cv.save("terrain/grass_5.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Water, pond shore and road tiles (auto-joining by neighbour mask)
+# Mask bits: N=1, E=2, S=4, W=8 (set = the same kind of tile is on that side)
+# --------------------------------------------------------------------------
+def make_water():
+    """terrain/water_0.png and water_1.png: tileable water, ripples move on frame 1."""
+    files = []
+    for frame in (0, 1):
+        cv = Canvas(16, 16)
+        cv.rect(0, 0, 15, 15, "blue1")
+        rnd = random.Random(77)
+        for _ in range(10):
+            x, y = rnd.randrange(16), rnd.randrange(16)
+            cv.px(x, y, "blue0", True)
+        for (x, y) in ((2, 3), (9, 6), (4, 11), (12, 13)):
+            x += frame                      # ripples drift one pixel
+            cv.px(x, y, "blue2", True)
+            cv.px(x + 1, y, "blue2", True)
+            cv.px(x + 2, y + 1, "blue2", True)
+            cv.px(x - 1, y + 1, "blue0", True)
+        cv.px((13 + frame * 2) % 16, 2, "white")   # glint
+        files.append(cv.save(f"terrain/water_{frame}.png"))
+    return files
+
+
+def make_pond_shores():
+    """buildings/pond_<mask>.png: shore overlay drawn on top of animated water.
+    Sides with no pond neighbour get a mud bank; outer corners are rounded
+    with grass so separate ponds look round and joined ponds merge."""
+    files = []
+    for mask in range(16):
+        cv = Canvas(16, 16)
+        sides = {N: [(x, 0) for x in range(16)], S: [(x, 15) for x in range(16)],
+                 W: [(0, y) for y in range(16)], E: [(15, y) for y in range(16)]}
+        inner = {N: [(x, 1) for x in range(1, 15)], S: [(x, 14) for x in range(1, 15)],
+                 W: [(1, y) for y in range(1, 15)], E: [(14, y) for y in range(1, 15)]}
+        for bit in (N, E, S, W):
+            if not mask & bit:
+                for (x, y) in sides[bit]:
+                    cv.px(x, y, "brown2")
+                for (x, y) in inner[bit]:
+                    cv.px(x, y, "blue2")
+        for (bx, by, cx, cy) in ((N, W, 0, 0), (N, E, 15, 0), (S, W, 0, 15), (S, E, 15, 15)):
+            if not mask & bx and not mask & by:
+                dx = 1 if cx == 0 else -1
+                dy = 1 if cy == 0 else -1
+                cv.px(cx, cy, "green3")
+                cv.px(cx + dx, cy, "green2")
+                cv.px(cx, cy + dy, "green2")
+                cv.px(cx + dx, cy + dy, "brown2")
+        files.append(cv.save(f"buildings/pond_{mask}.png"))
+    return files
+
+
+def make_roads():
+    """buildings/road_<mask>.png: a 6 px dirt path joining to neighbouring roads."""
+    files = []
+    for mask in range(16):
+        cv = Canvas(16, 16)
+        fill = set()
+        for y in range(5, 11):
+            for x in range(5, 11):
+                fill.add((x, y))
+        if mask & N:
+            fill |= {(x, y) for x in range(5, 11) for y in range(0, 5)}
+        if mask & S:
+            fill |= {(x, y) for x in range(5, 11) for y in range(11, 16)}
+        if mask & W:
+            fill |= {(x, y) for x in range(0, 5) for y in range(5, 11)}
+        if mask & E:
+            fill |= {(x, y) for x in range(11, 16) for y in range(5, 11)}
+        for (x, y) in fill:
+            edge = any(0 <= x + dx < 16 and 0 <= y + dy < 16 and (x + dx, y + dy) not in fill
+                       for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if edge:
+                c = "brown2"
+            elif (x * 7 + y * 3) % 11 == 0:
+                c = "brown4"
+            elif (x * 5 + y * 9) % 23 == 0:
+                c = "grey2"
+            else:
+                c = "brown3"
+            cv.px(x, y, c)
+        # soft grass shadow along the lower / right edges of the path
+        src = cv.img.copy().load()
+        for y in range(16):
+            for x in range(16):
+                if src[x, y][3] == 0 and ((x - 1 >= 0 and (x - 1, y) in fill) or (y - 1 >= 0 and (x, y - 1) in fill)):
+                    cv.px(x, y, "green2")
+        files.append(cv.save(f"buildings/road_{mask}.png"))
+    return files
+
+
+def make_caves():
+    """buildings/cave.png and cave_cleared.png, 32 x 32 (2x2 tiles): a mossy
+    rock mound with a dark mouth. Cleared: rubble in the mouth, gold flag."""
+    files = []
+    for cleared in (False, True):
+        rnd = random.Random(31)
+        cv = Canvas(32, 32)
+        for y in range(32):
+            for x in range(32):
+                if ((x - 15.5) / 15.0) ** 2 + ((y - 19.0) / 12.5) ** 2 <= 1.0 and y <= 30:
+                    shade = (x - 15.5) / 15.0 + (y - 19.0) / 12.5
+                    c = "grey3" if shade < -0.7 else "grey2" if shade < 0.5 else "grey1"
+                    if rnd.random() < 0.05:
+                        c = "grey0"
+                    cv.px(x, y, c)
+        for (x, y) in ((9, 8), (10, 8), (11, 7), (12, 7), (13, 7), (19, 8), (20, 8), (8, 9), (21, 9)):
+            cv.px(x, y, "green3")
+            cv.px(x, y + 1, "green2")
+        for y in range(16, 31):
+            for x in range(9, 23):
+                if ((x - 15.5) / 6.0) ** 2 + ((y - 24.0) / 8.0) ** 2 <= 1.0:
+                    cv.px(x, y, "outline" if ((x - 15.5) / 5.0) ** 2 + ((y - 25.0) / 7.0) ** 2 <= 1.0 else "shadow")
+        if not cleared:
+            cv.px(13, 23, "red3")
+            cv.px(17, 23, "red3")
+            for (x, y) in ((6, 29), (7, 28), (24, 29), (25, 29)):
+                cv.px(x, y, "white")
+        else:
+            for (x, y, c) in ((10, 28, "grey3"), (11, 27, "grey2"), (12, 28, "grey3"), (14, 27, "grey3"),
+                              (15, 28, "grey2"), (17, 27, "grey3"), (18, 28, "grey2"), (20, 28, "grey3"),
+                              (13, 29, "grey2"), (16, 29, "grey3"), (19, 29, "grey2"), (12, 26, "grey2"),
+                              (16, 26, "grey3"), (19, 26, "grey2")):
+                cv.px(x, y, c)
+            cv.vline(22, 1, 10, "brown1")
+            cv.rect(23, 1, 27, 4, "gold2")
+            cv.hline(23, 27, 1, "gold3")
+            cv.px(27, 4, CLEAR)
+        cv.outline()
+        files.append(cv.save("buildings/cave_cleared.png" if cleared else "buildings/cave.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Biomes (raids + biomes chat): ground, liquid + shores, obstacles and
+# decorations for every biome except meadow (meadow keeps the original
+# grass_N / water_N / pond_N files). terrain/<biome>/...:
+#   ground_1..5.png (5 = rare), liquid_0/1.png, shore_<mask>.png (N1 E2 S4 W8),
+#   rock_1/2.png (obstacle terrain), decor_1..3.png (drawn on some ground tiles)
+# --------------------------------------------------------------------------
+BIOMES = {
+    # base, speckles [(chance, colour)], liquid (base, dark, light, glint),
+    # shore (bank, inner), corner ground
+    "forest":   dict(base="green2", spk=[(0.12, "green1"), (0.05, "green3"), (0.02, "brown2")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("brown1", "blue2")),
+    "tundra":   dict(base="white", spk=[(0.10, "grey4"), (0.04, "blue2")],
+                     liquid=("blue2", "grey3", "white", "white"), shore=("grey3", "grey4")),
+    "desert":   dict(base="brown5", spk=[(0.10, "brown4"), (0.04, "gold3")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("gold1", "green3")),
+    "swamp":    dict(base="green1", spk=[(0.12, "green0"), (0.05, "brown1"), (0.03, "green2")],
+                     liquid=("green0", "brown0", "green1", "purple"), shore=("brown0", "green2")),
+    "volcanic": dict(base="grey0", spk=[(0.12, "shadow"), (0.06, "grey1"), (0.01, "red1")],
+                     liquid=("red2", "red1", "red3", "gold2"), shore=("outline", "red0")),
+    "mountain": dict(base="grey2", spk=[(0.12, "grey1"), (0.06, "grey3"), (0.03, "green2")],
+                     liquid=("blue0", "outline", "blue1", "blue2"), shore=("grey1", "blue1")),
+    "coast":    dict(base="brown5", spk=[(0.08, "brown4"), (0.05, "white"), (0.02, "gold3")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("brown4", "white")),
+    "badlands": dict(base="red3", spk=[(0.12, "red2"), (0.05, "brown3"), (0.02, "brown4")],
+                     liquid=("brown2", "brown1", "brown3", "brown4"), shore=("red1", "brown3")),
+    "autumn":   dict(base="green4", spk=[(0.10, "green3"), (0.05, "gold1"), (0.04, "red3")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("brown2", "blue2")),
+    "heath":    dict(base="green2", spk=[(0.12, "purple"), (0.06, "green1"), (0.03, "brown2")],
+                     liquid=("blue0", "purple", "blue1", "blue2"), shore=("brown1", "green1")),
+    "saltflat": dict(base="grey4", spk=[(0.08, "white"), (0.05, "grey3")],
+                     liquid=("blue2", "blue1", "white", "white"), shore=("grey3", "white")),
+}
+
+
+def _ground(biome: str, seed: int) -> Canvas:
+    b = BIOMES[biome]
+    rnd = random.Random(seed)
+    cv = Canvas(16, 16)
+    cv.rect(0, 0, 15, 15, b["base"])
+    for y in range(16):
+        for x in range(16):
+            r = rnd.random()
+            acc = 0.0
+            for chance, col in b["spk"]:
+                acc += chance
+                if r < acc:
+                    cv.px(x, y, col)
+                    break
+    return cv
+
+
+def _put(cv: Canvas, pts, c, wrap=True):
+    for (x, y) in pts:
+        cv.px(x, y, c, wrap)
+
+
+# Small hand-placed details per biome and ground variant (2, 3, 4, 5).
+def _ground_detail(biome: str, v: int, cv: Canvas):
+    if biome in ("forest", "autumn"):
+        leaf = "brown2" if biome == "forest" else "red2"
+        leaf2 = "brown3" if biome == "forest" else "gold2"
+        if v == 2:
+            _put(cv, [(3, 4), (4, 4), (10, 11), (11, 12), (12, 11)], leaf)
+            _put(cv, [(4, 5), (11, 11)], leaf2)
+        elif v == 3:
+            _put(cv, [(7, 7), (8, 7), (7, 8)], "green1" if biome == "forest" else "green3")
+            _put(cv, [(8, 8)], "green4" if biome == "forest" else "gold1")
+        elif v == 4:
+            _put(cv, [(2, 9), (3, 9), (12, 3), (13, 4)], leaf2)
+        elif v == 5:
+            cv.rect(5, 6, 10, 9, "brown2")
+            _put(cv, [(6, 6), (9, 8), (7, 9)], "brown3")
+            cv.hline(5, 10, 10, "green1" if biome == "forest" else "green3")
+    elif biome == "tundra":
+        if v == 2:
+            _put(cv, [(4, 5), (5, 4), (11, 10), (12, 11)], "blue2")
+        elif v == 3:
+            cv.rect(9, 6, 11, 7, "grey3")
+            _put(cv, [(9, 6), (10, 6)], "white")
+            cv.hline(9, 11, 8, "grey4")
+        elif v == 4:
+            _put(cv, [(3, 11), (4, 10), (5, 11), (12, 4), (13, 3)], "green1")
+        elif v == 5:
+            for (x0, x1, y) in ((5, 10, 6), (4, 11, 7), (5, 10, 8)):
+                cv.hline(x0, x1, y, "blue2")
+            _put(cv, [(6, 7), (9, 7)], "white")
+    elif biome in ("desert", "coast"):
+        dark = "brown4"
+        if v == 2:
+            for x in range(2, 14):
+                cv.px(x, 5 + (x // 3) % 2, dark)
+        elif v == 3:
+            _put(cv, [(4, 10), (5, 10), (11, 4)], "brown3")
+            _put(cv, [(4, 9)], "brown5")
+        elif v == 4:
+            if biome == "coast":
+                _put(cv, [(6, 8), (7, 8), (7, 7)], "white")
+                _put(cv, [(8, 8)], "red3")
+            else:
+                for x in range(3, 13):
+                    cv.px(x, 11 - (x // 4) % 2, dark)
+        elif v == 5:
+            for (x0, x1, y) in ((5, 10, 6), (4, 11, 7), (5, 10, 8)):
+                cv.hline(x0, x1, y, "gold3" if biome == "desert" else "brown4")
+    elif biome == "swamp":
+        if v == 2:
+            for (x0, x1, y) in ((4, 8, 6), (3, 9, 7), (4, 8, 8)):
+                cv.hline(x0, x1, y, "green0")
+            _put(cv, [(5, 7)], "brown0")
+        elif v == 3:
+            _put(cv, [(10, 4), (10, 5), (11, 3), (11, 4), (12, 5)], "green3")
+        elif v == 4:
+            _put(cv, [(3, 11), (4, 11), (12, 9)], "brown1")
+        elif v == 5:
+            cv.rect(5, 5, 10, 9, "brown1")
+            _put(cv, [(6, 6), (8, 8)], "brown0")
+            _put(cv, [(9, 6)], "purple")
+    elif biome == "volcanic":
+        if v == 2:
+            _put(cv, [(3, 7), (4, 8), (5, 8), (6, 9), (7, 9)], "red1")
+            _put(cv, [(5, 8)], "red2")
+        elif v == 3:
+            cv.rect(9, 5, 11, 6, "grey1")
+            _put(cv, [(9, 5)], "grey2")
+        elif v == 4:
+            _put(cv, [(11, 11), (12, 10), (12, 12), (4, 3)], "grey1")
+        elif v == 5:
+            for (x0, x1, y) in ((6, 9, 6), (5, 10, 7), (6, 9, 8)):
+                cv.hline(x0, x1, y, "red1")
+            _put(cv, [(7, 7), (8, 7)], "gold2")
+    elif biome == "mountain":
+        if v == 2:
+            cv.rect(4, 4, 6, 5, "grey3")
+            cv.hline(4, 6, 6, "grey1")
+        elif v == 3:
+            _put(cv, [(10, 9), (11, 9), (10, 10), (11, 10), (12, 10)], "green2")
+            _put(cv, [(11, 9)], "green3")
+        elif v == 4:
+            _put(cv, [(3, 12), (4, 11), (5, 12)], "grey1")
+            _put(cv, [(12, 4)], "purple")
+        elif v == 5:
+            for x in range(3, 13):
+                cv.px(x, 7 + (x % 3 == 0), "grey1")
+    elif biome == "badlands":
+        if v == 2:
+            for x in range(2, 14):
+                cv.px(x, 6, "red2")
+        elif v == 3:
+            cv.rect(9, 9, 11, 10, "brown3")
+            _put(cv, [(9, 9)], "brown4")
+        elif v == 4:
+            _put(cv, [(4, 4), (5, 3), (5, 5), (6, 4)], "brown2")
+        elif v == 5:
+            for (x0, x1, y) in ((4, 11, 6), (3, 12, 7), (4, 11, 8)):
+                cv.hline(x0, x1, y, "red2")
+            cv.hline(5, 10, 7, "red1")
+    elif biome == "heath":
+        if v == 2:
+            _put(cv, [(3, 5), (4, 4), (5, 5), (4, 5), (11, 11), (12, 10), (12, 11)], "purple")
+        elif v == 3:
+            _put(cv, [(9, 4), (10, 4), (10, 3)], "gold2")
+            _put(cv, [(9, 5), (10, 5)], "green1")
+        elif v == 4:
+            cv.rect(6, 9, 7, 10, "grey2")
+            _put(cv, [(6, 9)], "grey3")
+        elif v == 5:
+            cv.rect(5, 6, 10, 9, "brown2")
+            _put(cv, [(6, 7), (9, 8)], "brown1")
+    elif biome == "saltflat":
+        if v in (2, 4):
+            # cracked salt crust: a few joined lines
+            pts = [(2, 5), (3, 5), (4, 6), (5, 6), (6, 6), (7, 5), (6, 7), (6, 8), (11, 10), (12, 10), (12, 11), (13, 12)]
+            if v == 4:
+                pts = [(x, (y + 6) % 16) for (x, y) in pts]
+            _put(cv, pts, "grey3")
+        elif v == 3:
+            _put(cv, [(9, 9), (10, 8), (10, 9)], "white")
+        elif v == 5:
+            for (x0, x1, y) in ((5, 10, 6), (4, 11, 7), (5, 10, 8)):
+                cv.hline(x0, x1, y, "grey3")
+            cv.hline(6, 9, 7, "white")
+
+
+# The played maps' biomes get the richer ground (soft clumps + strokes); the
+# others keep the speckle ground above.
+RICH_GROUND = ("tundra", "volcanic")
+
+
+def _ripple(cv: Canvas, x: int, y: int, n: int, shade="grey4", crest="white"):
+    """A wind ripple in snow: a shallow arc of shadow, its ends one pixel lower,
+    with a lit crest above the middle. Wraps across tile edges."""
+    for i in range(n):
+        end = i == 0 or i == n - 1
+        cv.px(x + i, y + (1 if end else 0), shade, True)
+        if not end:
+            cv.px(x + i, y - 1, crest, True)
+
+
+def _crack(cv: Canvas, rnd: random.Random, x: int, y: int, n: int, dark="outline", lip="grey1"):
+    """A crack in rock: a wandering dark line; light from the top-left catches
+    its far (lower) lip now and then."""
+    dx = rnd.choice((1, -1))
+    for _ in range(n):
+        cv.px(x, y, dark, True)
+        if rnd.random() < 0.45:
+            cv.px(x, y + 1, lip, True)
+        r = rnd.random()
+        if r < 0.55:
+            x += dx
+        elif r < 0.8:
+            y += 1
+        else:
+            x += dx
+            y += 1
+
+
+def _rich_ground(biome: str, v: int) -> Canvas:
+    seed = 1000 + v * 37 + len(biome)
+    rnd = random.Random(seed + 1)
+    cv = Canvas(16, 16)
+    if biome == "tundra":
+        # snow: soft grey hollows, wind ripples, now and then a cold blue shadow
+        # tiles 1-4 are each a quarter of the land, so their marks stay small;
+        # the bold ones are for the rare tile 5 and the decor overlays
+        _mottle(cv, seed, ("grey3", "grey4", "white"), (0.02, 0.17, 0.81), weights=(0.1, 0.4, 0.5))
+        for _ in range(2):
+            _ripple(cv, rnd.randrange(16), rnd.randrange(16), rnd.randint(4, 6))
+        _flecks(cv, rnd, 1, "blue2", on="grey4")
+        if v == 2:      # a glint of ice
+            _put(cv, [(5, 9), (6, 9)], "blue2")
+            _put(cv, [(5, 8)], "white")
+            _put(cv, [(6, 10)], "grey4")
+        elif v == 3:    # a pebble poking out, snow on its top
+            _put(cv, [(10, 6)], "white")
+            _put(cv, [(10, 7)], "grey2")
+            _put(cv, [(11, 7)], "grey1")
+            _put(cv, [(11, 8)], "grey4")
+        elif v == 4:    # dry grass stalks through the snow
+            for (x, y) in ((3, 10), (5, 10), (12, 4)):
+                cv.px(x, y, "brown2")
+                cv.px(x, y + 1, "green1")
+                cv.px(x + 1, y + 2, "grey4")
+        elif v == 5:    # a frozen pond (rare tile)
+            for (x0, x1, y) in ((6, 9, 5), (4, 11, 6), (4, 11, 7), (5, 10, 8)):
+                cv.hline(x0, x1, y, "blue2")
+            _put(cv, [(6, 6), (7, 6), (5, 7), (9, 7)], "white")
+            _put(cv, [(10, 8), (11, 7)], "blue1")
+            cv.hline(5, 10, 9, "grey3")
+    else:
+        # volcanic basalt: dark and lighter patches, cracks with a lit lip,
+        # a little pale ash
+        _mottle(cv, seed, ("shadow", "grey0", "grey1"), (0.18, 0.67, 0.15), weights=(0.1, 0.4, 0.5))
+        _crack(cv, rnd, rnd.randrange(16), rnd.randrange(16), rnd.randint(5, 7))
+        _flecks(cv, rnd, 2, "grey2", on="grey1")
+        if v == 2:      # a crack with one ember deep inside
+            path = [(4, 7), (5, 7), (6, 8), (7, 8), (8, 9)]
+            for (x, y) in path:
+                cv.px(x, y, "outline")
+            _put(cv, [(6, 8)], "red1")
+            _put(cv, [(7, 9)], "grey1")
+        elif v == 3:    # a loose basalt chunk
+            cv.hline(10, 11, 6, "grey1")
+            _put(cv, [(10, 6)], "grey2")
+            cv.hline(10, 12, 7, "outline")
+        elif v == 4:    # a thin ash drift
+            cv.hline(3, 6, 11, "grey1")
+            cv.hline(4, 7, 12, "grey1")
+            _put(cv, [(4, 11)], "grey2")
+        elif v == 5:    # a small lava vent (rare tile)
+            for (x0, x1, y) in ((6, 9, 5), (5, 10, 6), (5, 10, 7), (6, 9, 8)):
+                cv.hline(x0, x1, y, "outline")
+            cv.hline(7, 8, 6, "red2")
+            cv.hline(6, 9, 7, "red1")
+            _put(cv, [(7, 6)], "gold2")
+            _put(cv, [(8, 7)], "red3")
+            cv.hline(6, 9, 9, "shadow")
+    return cv
+
+
+def make_biome_ground(biome: str):
+    files = []
+    for v in range(1, 6):
+        if biome in RICH_GROUND:
+            cv = _rich_ground(biome, v)
+        else:
+            cv = _ground(biome, 1000 + v * 37 + len(biome))
+            if v > 1:
+                _ground_detail(biome, v, cv)
+        files.append(cv.save(f"terrain/{biome}/ground_{v}.png"))
+    return files
+
+
+def make_biome_liquid(biome: str):
+    base, dark, light, glint = BIOMES[biome]["liquid"]
+    files = []
+    for frame in (0, 1):
+        cv = Canvas(16, 16)
+        cv.rect(0, 0, 15, 15, base)
+        rnd = random.Random(500 + len(biome))
+        for _ in range(12):
+            cv.px(rnd.randrange(16), rnd.randrange(16), dark, True)
+        if biome == "tundra":
+            # ice: still cracks, the glint moves
+            _put(cv, [(2, 4), (3, 5), (4, 5), (5, 6), (9, 10), (10, 10), (11, 11), (12, 12), (6, 13)], "white")
+            _put(cv, [(3, 4), (10, 11)], "grey3")
+            cv.px((11 + frame * 3) % 16, 3, glint)
+        elif biome == "volcanic":
+            # lava: bright crust lines that drift, a bubble that pops
+            for (x, y) in ((2, 3), (9, 6), (4, 11), (12, 13)):
+                x += frame
+                _put(cv, [(x, y), (x + 1, y), (x + 2, y + 1)], light)
+                cv.px(x - 1, y + 1, dark, True)
+            cv.px(7, 9, glint if frame == 0 else light)
+            cv.px(13, 4, light if frame == 0 else glint)
+        else:
+            for (x, y) in ((2, 3), (9, 6), (4, 11), (12, 13)):
+                x += frame
+                _put(cv, [(x, y), (x + 1, y), (x + 2, y + 1)], light)
+                cv.px(x - 1, y + 1, dark, True)
+            cv.px((13 + frame * 2) % 16, 2, glint)
+        files.append(cv.save(f"terrain/{biome}/liquid_{frame}.png"))
+    return files
+
+
+def make_biome_shores(biome: str):
+    bank, inner_c = BIOMES[biome]["shore"]
+    ground = BIOMES[biome]["base"]
+    spk = BIOMES[biome]["spk"][0][1]
+    files = []
+    for mask in range(16):
+        cv = Canvas(16, 16)
+        sides = {N: [(x, 0) for x in range(16)], S: [(x, 15) for x in range(16)],
+                 W: [(0, y) for y in range(16)], E: [(15, y) for y in range(16)]}
+        inner = {N: [(x, 1) for x in range(1, 15)], S: [(x, 14) for x in range(1, 15)],
+                 W: [(1, y) for y in range(1, 15)], E: [(14, y) for y in range(1, 15)]}
+        for bit in (N, E, S, W):
+            if not mask & bit:
+                _put(cv, sides[bit], bank, False)
+                _put(cv, inner[bit], inner_c, False)
+        for (bx, by, cx, cy) in ((N, W, 0, 0), (N, E, 15, 0), (S, W, 0, 15), (S, E, 15, 15)):
+            if not mask & bx and not mask & by:
+                dx = 1 if cx == 0 else -1
+                dy = 1 if cy == 0 else -1
+                cv.px(cx, cy, ground)
+                cv.px(cx + dx, cy, spk)
+                cv.px(cx, cy + dy, spk)
+                cv.px(cx + dx, cy + dy, bank)
+        files.append(cv.save(f"terrain/{biome}/shore_{mask}.png"))
+    return files
+
+
+def _obstacle(biome: str, v: int) -> Canvas:
+    """A 16x16 tile of impassable obstacle that tiles side by side (fills the
+    whole tile, so a block of them reads as one cliff / thicket / dune)."""
+    cv = _ground(biome, 2000 + v)
+    rnd = random.Random(3000 + v * 7 + len(biome))
+    if biome in ("forest", "autumn", "swamp"):
+        # tree canopy clumps filling the tile
+        dark, mid, light = {"forest": ("green0", "green1", "green3"),
+                            "autumn": ("red1", "red2", "gold2"),
+                            "swamp": ("brown0", "green0", "green2")}[biome]
+        cv.rect(0, 0, 15, 15, dark)
+        for (cx, cy) in ((4, 4), (12, 3), (8, 9), (3, 12), (13, 12)) if v == 1 else ((3, 3), (11, 5), (6, 11), (13, 13), (0, 8)):
+            _blob(cv, cx, cy, 4.2, 3.6, mid)
+            _blob(cv, cx - 1, cy - 1, 2.2, 1.8, light)
+            cv.px(cx + 1, cy + 2, dark)
+        if biome == "swamp":
+            for _ in range(4):
+                cv.px(rnd.randrange(16), rnd.randrange(16), "purple")
+    elif biome in ("desert", "coast", "saltflat"):
+        # dunes / salt banks / sea rocks: rounded humps
+        hi, mid, lo = {"desert": ("brown5", "brown4", "brown3"),
+                       "coast": ("grey3", "grey2", "grey1"),
+                       "saltflat": ("white", "grey4", "grey3")}[biome]
+        cv.rect(0, 0, 15, 15, mid)
+        for y in range(16):
+            for x in range(16):
+                wave = (x + y * 2 + v * 5) % 9
+                if wave == 0:
+                    cv.px(x, y, lo)
+                elif wave == 1:
+                    cv.px(x, y, hi)
+        if biome == "coast":
+            for x in range(16):
+                if (x + v) % 5 == 0:
+                    cv.px(x, 15, "blue0")
+    elif biome == "tundra":
+        cv.rect(0, 0, 15, 15, "grey4")
+        for y in range(16):
+            for x in range(16):
+                if (x * 3 + y + v * 4) % 11 == 0:
+                    cv.px(x, y, "blue2")
+                elif (x + y * 5 + v) % 13 == 0:
+                    cv.px(x, y, "white")
+        cv.hline(0, 15, 15, "grey3")
+    else:
+        # rock: volcanic basalt, mountain cliff, badlands mesa, heath stone
+        hi, mid, lo, dk = {"volcanic": ("grey1", "grey0", "shadow", "outline"),
+                           "mountain": ("grey4", "grey3", "grey2", "grey1"),
+                           "badlands": ("red3", "red2", "red1", "red0"),
+                           "heath": ("grey3", "grey2", "grey1", "grey0")}[biome]
+        cv.rect(0, 0, 15, 15, mid)
+        # layered strata / blocks
+        for y in range(16):
+            if (y + v * 2) % 5 == 0:
+                cv.hline(0, 15, y, lo)
+            elif (y + v * 2) % 5 == 1:
+                cv.hline(0, 15, y, hi)
+        for _ in range(6):
+            x, y = rnd.randrange(16), rnd.randrange(16)
+            cv.px(x, y, dk)
+            cv.px(x + 1, y, lo)
+        if biome == "volcanic":
+            for _ in range(2):
+                cv.px(rnd.randrange(16), rnd.randrange(16), "red2")
+    return cv
+
+
+def _cell_map(seed: int, n: int) -> list:
+    """Tileable cells on 16 x 16 (nearest of `n` random points, distances
+    wrapped): id[y][x] says which cell a pixel is in."""
+    rnd = random.Random(seed)
+    pts = [(rnd.uniform(0, 16), rnd.uniform(0, 16)) for _ in range(n)]
+    ids = [[0] * 16 for _ in range(16)]
+    for y in range(16):
+        for x in range(16):
+            best = None
+            for i, (px, py) in enumerate(pts):
+                dx = abs(x + 0.5 - px)
+                dy = abs(y + 0.5 - py)
+                d = min(dx, 16 - dx) ** 2 + min(dy, 16 - dy) ** 2
+                if best is None or d < best[0]:
+                    best = (d, i)
+            ids[y][x] = best[1]
+    return ids
+
+
+def _bevel_cells(cv: Canvas, ids: list, border, light, body, dark, alt=None):
+    """Draw cells as raised blocks lit from the top-left: a border line, a lit
+    inner edge on the top and left, a shaded one on the bottom and right.
+    `alt` (optional) is a second body colour for every other cell."""
+    def at(x, y):
+        return ids[y % 16][x % 16]
+    for y in range(16):
+        for x in range(16):
+            i = at(x, y)
+            if at(x + 1, y) != i or at(x, y + 1) != i:
+                c = border
+            elif at(x - 1, y) != i or at(x, y - 1) != i:
+                c = light
+            elif at(x + 2, y) != i or at(x, y + 2) != i:
+                c = dark
+            else:
+                c = alt if (alt and i % 2) else body
+            cv.px(x, y, c)
+
+
+def _rich_obstacle(biome: str, v: int) -> Canvas:
+    """Cliff tiles for the played maps. rock_1 and rock_2 share one cell layout
+    (so any mix of them joins without a seam) and differ only inside."""
+    cv = Canvas(16, 16)
+    ids = _cell_map(4000 + len(biome), 5)
+    if biome == "volcanic":
+        # columnar basalt seen from above
+        _bevel_cells(cv, ids, "outline", "grey2", "grey1", "shadow", alt="grey0")
+        if v == 2:      # heat glowing up one joint, and a fleck of ash
+            for (x, y) in ((6, 6), (7, 7), (8, 7), (9, 8)):
+                if cv.get(x, y) == C["outline"]:
+                    cv.px(x, y, "red1")
+            cv.px(7, 7, "red2")
+            cv.px(11, 4, "grey2")
+        else:
+            cv.px(5, 10, "grey2")
+    else:
+        # frost-covered rock: grey blocks, snow on their lit tops, ice in joints
+        _bevel_cells(cv, ids, "grey1", "white", "grey3", "grey2", alt="grey4")
+        if v == 2:
+            for (x, y) in ((4, 9), (5, 9), (10, 3)):
+                if cv.get(x, y) == C["grey1"]:
+                    cv.px(x, y, "blue2")
+            cv.px(9, 11, "white")
+        else:
+            cv.px(6, 4, "blue2")
+    return cv
+
+
+def make_biome_rocks(biome: str):
+    if biome in RICH_GROUND:
+        return [_rich_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
+    return [_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
+
+
+DECOR = {
+    # three 16x16 transparent decorations per biome: rows + key
+    "forest":   [(["..r..", ".rwr.", "rrrrr", "..b.."], {"r": "red2", "w": "white", "b": "brown4"}),
+                 (["g...g", ".g.g.", "..g..", ".ggg."], {"g": "green3"}),
+                 (["bbbbbb", "Bbbbbb"], {"b": "brown3", "B": "brown1"})],
+    "tundra":   [(["..g..", ".g.g.", "g.g.g"], {"g": "green1"}),
+                 ([".ww.", "wggw", "gggg"], {"w": "white", "g": "grey3"}),
+                 (["b.b", ".b.", "b.b"], {"b": "brown1"})],
+    "desert":   [((".g.", ".gg", "gg.", ".g.", ".g."), {"g": "green3"}),
+                 (["w.w", "www", ".w."], {"w": "grey4"}),
+                 (["bb.", ".bb"], {"b": "brown3"})],
+    "swamp":    [(["g.g.g", "g.g.g", ".ggg."], {"g": "green3"}),
+                 ([".p.", "pwp", ".b."], {"p": "purple", "w": "white", "b": "brown2"}),
+                 ([".gg.", "gggg", ".gg."], {"g": "green4"})],
+    "volcanic": [(["r..", ".rr", "..r"], {"r": "red2"}),
+                 ([".g.", "ggg"], {"g": "grey1"}),
+                 (["b.b", ".b.", ".b."], {"b": "outline"})],
+    "mountain": [([".p.", "pgp", ".g."], {"p": "purple", "g": "green3"}),
+                 ([".gg", "ggg"], {"g": "grey3"}),
+                 (["gg.", "ggg"], {"g": "green2"})],
+    "coast":    [(["w.w", ".w."], {"w": "white"}),
+                 (["bbbb.", ".bbbb"], {"b": "brown3"}),
+                 (["g.g", "ggg"], {"g": "green1"})],
+    "badlands": [(["b.b.b", ".bbb.", "..b.."], {"b": "brown2"}),
+                 ([".g.", "ggg"], {"g": "brown3"}),
+                 (["w.w", "www"], {"w": "grey4"})],
+    "autumn":   [((".rg", "grr", ".g."), {"r": "red3", "g": "gold2"}),
+                 ((".gg.", "goog", ".gg."), {"g": "green3", "o": "gold1"}),
+                 (["..r..", ".rwr.", "..b.."], {"r": "red2", "w": "white", "b": "brown4"})],
+    "heath":    [(["p.p.p", ".ppp.", "..g.."], {"p": "purple", "g": "green1"}),
+                 ((".y.", "yyy", ".g."), {"y": "gold2", "g": "green1"}),
+                 ([".g.", "ggg"], {"g": "grey2"})],
+    "saltflat": [((".w.", "www"), {"w": "white"}),
+                 (["g..g", ".gg."], {"g": "grey3"}),
+                 (["w.w", ".w."], {"w": "grey3"})],
+}
+
+
+def make_biome_decor(biome: str):
+    files = []
+    for i, (rows, key) in enumerate(DECOR[biome], start=1):
+        cv = Canvas(16, 16)
+        h = len(rows)
+        w = len(rows[0])
+        ox = 8 - w // 2 + (i - 2) * 2
+        oy = 9 - h // 2
+        rows_to(cv, list(rows), {**key, ".": None}, ox, oy)
+        files.append(cv.save(f"terrain/{biome}/decor_{i}.png"))
+    return files
+
+
+def make_biomes():
+    files = []
+    for b in BIOMES:
+        files += make_biome_ground(b)
+        files += make_biome_liquid(b)
+        files += make_biome_shores(b)
+        files += make_biome_rocks(b)
+        files += make_biome_decor(b)
+    return files
