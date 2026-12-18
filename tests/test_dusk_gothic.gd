@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_gothic_places()
 	_test_grit()
 	_test_heavy()
+	_test_ui_frames()
 	var main := await new_main()
 	await _test_stain(main)
 	main.queue_free()
@@ -265,6 +266,67 @@ func _last_opaque_row(im: Image) -> int:
 			if im.get_pixel(x, y).a > 0.5:
 				return y
 	return -1
+
+
+## Rule 6: UI as carved stone and dark iron, but slim. The panel frames keep
+## the exact sizes B-uiclear shipped (style, not size), and the frames read as
+## worn stone / blackened iron with tiny rivets instead of wood and gold.
+func _test_ui_frames() -> void:
+	print("UI frames: carved stone and dark iron, same sizes")
+	var sizes := {
+		"ui/frame.png": Vector2i(16, 16), "ui/shop_frame.png": Vector2i(16, 16),
+		"ui/bar.png": Vector2i(6, 6), "ui/minimap_frame.png": Vector2i(6, 6),
+		"ui/button.png": Vector2i(8, 8), "ui/button_hover.png": Vector2i(8, 8),
+		"ui/button_pressed.png": Vector2i(8, 8), "ui/knob.png": Vector2i(5, 9),
+		"ui/knob_hover.png": Vector2i(5, 9), "ui/slider_track.png": Vector2i(4, 4),
+		"ui/slider_fill.png": Vector2i(4, 4),
+	}
+	for rel in sizes:
+		var im := _img(rel)
+		if im == null:
+			check(false, "%s exists" % rel)
+			continue
+		check(im.get_width() == sizes[rel].x and im.get_height() == sizes[rel].y,
+			"%s stays %d x %d (%d x %d)" % [rel, sizes[rel].x, sizes[rel].y, im.get_width(), im.get_height()])
+	var frame := _img("ui/frame.png")
+	if frame != null:
+		iron_count(frame, "ui/frame.png")
+		var gold2 := Color("cca82b")
+		var gold := 0
+		for y in frame.get_height():
+			for x in frame.get_width():
+				var c := frame.get_pixel(x, y)
+				if c.a > 0.5 and c.is_equal_approx(gold2):
+					gold += 1
+		check(gold == 0, "frame.png has no gold rivets any more (%d)" % gold)
+		# 9-slice geometry unchanged: outline border, 4 px frame, dark fill
+		check(frame.get_pixel(0, 0).to_html(false) == "1a1420" and frame.get_pixel(15, 15).to_html(false) == "1a1420",
+			"frame.png keeps its 1 px outline border")
+		check(frame.get_pixel(6, 6).to_html(false) == "1d1e25", "frame.png keeps its dark inner fill")
+	var shop := _img("ui/shop_frame.png")
+	if shop != null:
+		var gold2 := Color("cca82b")
+		var n := 0
+		for y in shop.get_height():
+			for x in shop.get_width():
+				var c := shop.get_pixel(x, y)
+				if c.a > 0.5 and c.is_equal_approx(gold2):
+					n += 1
+		check(n >= 8, "shop_frame.png stays gold for the open shop (%d gold px)" % n)
+	var b := _img("ui/bar.png")
+	if b != null:
+		iron_count(b, "ui/bar.png")
+
+
+## True when the sprite carries worn stone / dark iron tones (grey, cold, ash).
+func iron_count(im: Image, rel: String) -> void:
+	var n := 0
+	for y in im.get_height():
+		for x in im.get_width():
+			var c := im.get_pixel(x, y)
+			if c.a > 0.5 and _is_iron(c):
+				n += 1
+	check(n >= 6, "%s reads as worn stone / dark iron (%d iron px)" % [rel, n])
 
 
 ## Rule 1: death leaves a mark.
