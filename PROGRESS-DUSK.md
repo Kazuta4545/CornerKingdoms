@@ -24,7 +24,10 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 | Job | Worktree | Branch | APPDATA | Terminal tab | Launched | Last seen |
 |---|---|---|---|---|---|---|
-| (none yet) | | | | | | |
+| A-weather | `ck_dusk_weather` | `dusk-weather` | `ck_dusk_weather_appdata` | "dusk A-weather" (c1) | 12:19 | 12:19 |
+| A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | 12:21 |
+| A-ui | `ck_dusk_ui` | `dusk-ui` | `ck_dusk_ui_appdata` | "dusk A-ui" (c3) | 12:22 | 12:22 |
+| A-split | `ck_dusk_split` | `dusk-split` | `ck_dusk_split_appdata` | "dusk A-split" (c4) | 12:25 | 12:25 |
 
 ## Key decisions (made before starting, 2026-12-18)
 
@@ -69,12 +72,15 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
   multiplier at the point of use).
 - **K12 The light probe is throwaway:** its own worktree `ck_dusk_probe` on `dusk-probe` (main scene
   pointed at the probe), never merged.
+- **K14 Gemma RAM:** the local model server (llama-swap, `D:\LocalLLM`) keeps a model loaded for 10 min
+  (2.5 GB). After each `ask_agentern` call, free it with `curl http://127.0.0.1:8090/unload`.
 - **K13 Weather slows army units only** (soldiers, raiders, the wolf), not villagers or carriers,
   so the economy sims stay put. Fog shortens tower and archer range.
 
 ## Stage 0 numbers (baseline)
 
-- Gate on `dusk` `b1a64ba`: (running)
+- Gate on `dusk` `b1a64ba` (`ck-qa/logs/dusk-setup/gate`): **115 suites, 9,112 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all, rc 0. Matches the baseline.
 - perf_probe meadow night: -
 - perf_probe glacier_teeth zoom 0 night: -
 - web_perf (headless Chrome): -
@@ -84,6 +90,7 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 | Tool | Version | URL | Size | sha256 | My verdict | DeepSeek verdict | Jamie | Done |
 |---|---|---|---|---|---|---|---|---|
+| Pixelorama | latest stable (to confirm on the page) | github.com/Orama-Interactive/Pixelorama/releases (official repo of Orama Interactive; also orama-interactive.itch.io) | - | - | SAFE: official GitHub org releases, MIT licence, free, no account; Windows portable zip; no checksum file published as far as I know (record sha256 ourselves) | pending | pending | no |
 
 ## Jamie's checkpoint answers
 
