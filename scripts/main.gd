@@ -411,6 +411,13 @@ func _ready() -> void:
 	day_night = DayNightScript.new()
 	add_child(day_night)
 	day_night.setup(self)
+	# Dusk A-weather: the weather rules (scripts/weather.gd); off (no layer, no
+	# icon) in every -s script. Built before apply_save() so a load can put its
+	# game-time clock back.
+	var weather := Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(self)
 	ambience = AmbienceScript.new()
 	add_child(ambience)
 	ambience.setup(self)
@@ -623,6 +630,7 @@ func _process(delta: float) -> void:
 				show_message(why, MESSAGE_SECONDS)
 	for t in towns:
 		t.tick(delta)
+	$Weather.tick(delta)   # Dusk A-weather: the weather clock (game time, like the towns)
 	if research_panel.is_open() and dungeons.viewing != "":
 		research_panel.close()
 	if den_panel.is_open() and dungeons.viewing != "":
@@ -1337,6 +1345,9 @@ func collect_state() -> Dictionary:
 		s["quests"] = village.quests.save_state()
 	if day_night != null and day_night.enabled:
 		s["day_time"] = day_night.time   # stage D1: seconds into the cycle (optional key)
+	var weather := get_node_or_null("Weather")
+	if weather != null and weather.enabled:
+		s["game_time"] = weather.time   # Dusk A-weather, save version 22: game seconds since the game began (optional key)
 	return s
 
 
@@ -1463,6 +1474,9 @@ func apply_save(s: Dictionary) -> void:
 	play_time = float(s.get("play_time", 0.0))
 	if day_night != null:
 		day_night.load_time(s.get("day_time", 0.0))   # stage D1: a save without it starts at the day's beginning
+	var weather := get_node_or_null("Weather")
+	if weather != null:
+		weather.load_time(s.get("game_time", 0.0))   # Dusk A-weather, save version 22: a save without it starts at 0
 	_autosave_left = SaveGame.AUTOSAVE_SECONDS
 	toolbar.deselect()
 	_update_keep_buttons()

@@ -9834,3 +9834,54 @@ Branch `dusk-ui` (cut from `dusk` b1a64ba), look only: every button, key, tap an
 - Gate (background, `ck-qa/logs/dusk-ui/gate`): 116 suites, **114 green, 2 red**: `test_army_group_route` (26/1) and `test_army_route` (34/1) - both wall-clock timing checks ("under 60 ms", "no single step over 20 ms") while other jobs' Godot processes were running; both re-run standalone: 27/0 and 35/0. SCRIPT_ERROR=0 on all 116.
 - Perf (real window, night, PC busy with other jobs): probe A (meadow, levels=1): frame mean 1.40 -> 1.40 ms, draw calls 56 -> 53; probe B (glacier_teeth zoom 0): 3.61 -> 2.89 ms, 195 -> 194 draw calls. Within budget (+6 calls / +0.3 ms).
 - Not verified: the web build, a real phone, a long play, the opening iris against a real run's Keep off-screen clamp beyond the suite's checks.
+
+
+## Dusk A-weather: weather days, the rules (2026-12-18, Hermes)
+
+`data/weather.json`, `scripts/weather.gd` (`class_name Weather`, a Node added by main) and
+`scripts/weather_hud.gd`. Rain, Fog and Thunderstorm come and go every 2-6 day/night cycles and
+last half a cycle; Snow replaces rain on a biome in `snow_biomes` (the ice map's tundra), never
+elsewhere. The schedule is a pure function of the map id (`hash("<map_id>:weather:<k>")`, gap
+drawn first then kind) and a game-time clock, so nothing about it is saved except the clock.
+Effects (all in the JSON, full for the whole spell): rain / storm unit speed x0.90, snow x0.85,
+fog -32 px watchtower and ranged reach, never below melee reach + 1 tile. army.gd reads them at
+three points only (attack_range, the tower's reach line, the _move speed line) and only when
+`walls_enabled`: the surface army, both sides alike (soldiers, raiders, the wolf, camp guards);
+villagers, carriers and dungeon fights never read Weather. Heads-up toast half a cycle before
+through `main.show_message` (one of `lines[kind]`, seeded) and an end line from `end_lines[kind]`
+when it ends; signals `warned` / `started` / `ended`; `seconds_to_next()`. Placeholder look: a
+full-canvas ColorRect on its own CanvasLayer (the UI layer's number, moved just below
+`main.ui_layer` in the tree) faded with `intensity()` (10% ramps), gone with `Look.effects` off
+(rules still run) and in a dungeon view; HUD icon 14 x 14 drawn with `_draw()` at the left edge
+under the stock bar (under the village quest panel when it is there), hidden while clear.
+`Weather.forced` -1 real rule (on only in the real game) / 0 off / 1 on; `Weather.pinned` holds
+one kind (the sims).
+- Save version 22 (`scripts/save_game.gd`): optional `game_time` (seconds of game time since the
+  game began). `main._process` ticks the Weather node right after the towns with the game-speed
+  delta, so it follows Settings > Game speed and stops while paused. No existing saved
+  game-speed clock was found. Upgrade: any older save gets `game_time = play_time`. The
+  SaveGame.VERSION == 21 pin in 11 suites moved to 22 (message text only).
+- New `tests/test_weather.gd` 238/0 (seen failing first on 3328742: `Identifier "Weather" not
+  declared`, rc 1): the schedule over 100 cycles on the 4 map files; snow only on tundra and
+  never rain there; the clock at x1/x2 and paused; heads-up, start and end signals and lines
+  (seeded repeat); intensity ramp; Shieldman and Orc Warrior speed; Archer / Orc Archer /
+  Watchtower reach with fog and its floor; carriers and villagers walk the same; a dungeon
+  unit's walk and Archer reach unchanged; forced 0; Look.effects off; tint layer order; icon
+  layout on 256 x 256 and iPhone 13 portrait (village mode); a save mid-spell loaded twice; a
+  real version-21 save (`tests/fixtures/v21/weather.json`, meadow, village mode, play_time
+  2550.25 inside the first rain spell) upgraded to game_time = play_time and loading in rain
+  twice.
+- Sims get `--weather=off|natural|rain|fog|storm|snow` (balance_sim plain and --village,
+  map_sim, impress_sim, raid_sim, north_raid_sim, wolf_sim default and --job=gather). `off`
+  matches the baseline numbers; `natural` equals `off` in every sim (the first spell starts
+  2-6 cycles = 20-60 min in, beyond every sim: meadow's first gap is 40 min, wolf_sim 30 min);
+  every forced kind keeps its off PASS/FAIL - nothing retuned (north_raid_sim FAIL 10 -> 7,
+  wolf_sim --job=gather FAIL "never Frost Warden" before and after). Full table in JOB_REPORT.md.
+- Shots (tests/dusk_weather_shot.gd, real window): C:/Users/jamie/prompts/ck-dusk/shots/weather/
+  `weather_{256,phone}_{rain,fog,storm,snow}_{day,night}.png`.
+- Perf (real window, --night; weather off in the probe): before 1.62 ms / 56 draw calls and
+  3.77 ms / 194; after (re-runs after a noisy first pair taken while other jobs' Godot ran)
+  1.59-1.67 ms / 51 and 3.77-3.96 ms / 194-196.
+- Gate: **116 suites, 9,351 passed, 0 failed**, `SCRIPT_ERROR=0` on all 116, rc 0.
+- Not verified: the web build, a real phone, Firefox, a long real play across several cycles,
+  the tint in motion. Not pushed, not merged, not deployed.

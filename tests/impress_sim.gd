@@ -18,6 +18,7 @@ extends SceneTree
 ##   -- --hand   the old policy (hunger fix, then every idle villager takes the first free slot)
 ##   -- --hold   (with any of the above) turns on Auto's hold_back_when_food_short
 ##               for this run only (data/auto_jobs.json keeps it OFF)
+##   -- --weather=off|natural|rain|fog|storm|snow (Dusk A-weather; off = today)
 
 const DT := 0.1
 const LIMIT := 720.0
@@ -26,6 +27,7 @@ const FIRST_MAX := 480.0
 
 var policy := "auto"
 var hold := false   ## -- --hold: Auto keeps villagers back while Food is short (flag test)
+var weather_mode := "off"   ## --weather=off|natural|rain|fog|storm|snow (Dusk A-weather)
 
 var main: Node
 var t := 0.0
@@ -48,6 +50,7 @@ func tick() -> void:
 	main.caves.tick(DT)
 	main.army.step(DT)
 	main.research.tick(DT)
+	_weather_tick(DT)
 	var j: Jobs = main.economy.jobs
 	if policy != "pure":
 		# The player's hunger fix (a player who sees "Food short" moves someone to a Farm).
@@ -93,6 +96,10 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	hold = args.has("--hold")
 	policy = "hand" if args.has("--hand") else ("latch" if args.has("--latch") else ("pure" if args.has("--pure") else "auto"))
+	for a in args:
+		if a.begins_with("--weather="):
+			weather_mode = a.substr(10)
+	_apply_weather()
 	load("res://scripts/village.gd").forced = 1
 	load("res://scripts/trees.gd").forced = 1
 	_run.call_deferred()
@@ -164,4 +171,30 @@ func _run() -> void:
 	print("level times: %s" % str(level_at.map(func(x): return "%d:%02d" % [int(x) / 60, int(x) % 60])))
 	var ok := first >= FIRST_MIN and first <= FIRST_MAX and not over_cap_early
 	print("impress sim: %s (first level at %s, wanted 5:00 to 8:00; pool over the level-0 cap before that: %s)" % ["PASS" if ok else "FAIL", "never" if first < 0 else "%d:%02d" % [int(first) / 60, int(first) % 60], over_cap_early])
+	Weather.reset()
 	quit(0 if ok else 1)
+
+
+## Dusk A-weather: the --weather= switch. off = today's behaviour, natural = the
+## real schedule on the game clock, rain / fog / storm / snow = that kind held
+## for the whole run.
+func _apply_weather() -> void:
+	Weather.pinned = ""
+	Weather.forced = -1
+	if weather_mode == "natural":
+		Weather.forced = 1
+	elif ["rain", "fog", "storm", "snow"].has(weather_mode):
+		Weather.forced = 1
+		Weather.pinned = weather_mode
+	elif weather_mode != "off":
+		push_error("unknown --weather=%s" % weather_mode)
+	print("weather: %s" % weather_mode)
+
+
+## The game clock's weather step for --weather=natural (off and a pinned kind
+## need none: the statics read the pinned kind).
+func _weather_tick(dt: float) -> void:
+	if weather_mode == "natural" and main != null:
+		var wn = main.get_node_or_null("Weather")
+		if wn != null:
+			wn.tick(dt)

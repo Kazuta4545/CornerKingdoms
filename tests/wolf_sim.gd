@@ -43,6 +43,7 @@ extends "res://tests/test_base.gd"
 ## PASS = gather and build reach the Frost Warden, hunt the Night Pelt; the wolf
 ## never struck a building of the player's.
 ##   godot --headless --path . -s res://tests/wolf_sim.gd -- --map=<id> --job=hunt [--minutes=30]
+##   -- --weather=off|natural|rain|fog|storm|snow (Dusk A-weather; off = today)
 
 const Village := preload("res://scripts/village.gd")
 const TreesScript := preload("res://scripts/trees.gd")
@@ -61,6 +62,7 @@ var arena := ""   # --level=N (one level) or --level=all (level 1, mid, top): ho
 const DEFEND := 14.0       # tiles from the Keep: a raider inside is the garrison's (as raid_sim)
 const GARRISON_MAX := 12
 var trace := false   # --trace: one line a minute (spirit, form, task, the pushes so far)
+var weather_mode := "off"   # --weather=off|natural|rain|fog|storm|snow (Dusk A-weather)
 
 
 func tick() -> void:
@@ -70,6 +72,7 @@ func tick() -> void:
 	main.army.step(DT)
 	if main.get("research"):
 		main.research.tick(DT)
+	_weather_tick(DT)
 	t += DT
 
 
@@ -459,6 +462,9 @@ func _initialize() -> void:
 			trace = true
 		if a.begins_with("--level="):
 			arena = a.substr(8)
+		if a.begins_with("--weather="):
+			weather_mode = a.substr(10)
+	_apply_weather()
 	if not MapCatalog.exists(map_id):
 		check(false, "no map called %s" % map_id)
 		finish("wolf sim")
@@ -478,6 +484,7 @@ func _initialize() -> void:
 		Village.forced = -1
 		TreesScript.forced = -1
 		WolfScript.forced = -1
+		Weather.reset()
 		finish("wolf sim")
 		return
 	if job != "":
@@ -492,6 +499,7 @@ func _initialize() -> void:
 		Village.forced = -1
 		TreesScript.forced = -1
 		WolfScript.forced = -1
+		Weather.reset()
 		finish("wolf sim")
 		return
 	print("wolf sim: %s, %d min of clan raids, no soldiers; the wolf held off, then by the real rule" % [map_id, int(minutes)])
@@ -505,4 +513,30 @@ func _initialize() -> void:
 	Village.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
+	Weather.reset()
 	finish("wolf sim")
+
+
+## Dusk A-weather: the --weather= switch. off = today's behaviour, natural = the
+## real schedule on the game clock, rain / fog / storm / snow = that kind held
+## for the whole run.
+func _apply_weather() -> void:
+	Weather.pinned = ""
+	Weather.forced = -1
+	if weather_mode == "natural":
+		Weather.forced = 1
+	elif ["rain", "fog", "storm", "snow"].has(weather_mode):
+		Weather.forced = 1
+		Weather.pinned = weather_mode
+	elif weather_mode != "off":
+		push_error("unknown --weather=%s" % weather_mode)
+	print("weather: %s" % weather_mode)
+
+
+## The game clock's weather step for --weather=natural (off and a pinned kind
+## need none: the statics read the pinned kind).
+func _weather_tick(dt: float) -> void:
+	if weather_mode == "natural" and main != null:
+		var wn = main.get_node_or_null("Weather")
+		if wn != null:
+			wn.tick(dt)

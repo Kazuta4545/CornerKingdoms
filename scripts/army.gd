@@ -1836,6 +1836,8 @@ func _tick_towers(delta: float) -> void:
 			continue
 		var from := Vector2(info.origin * TILE) + Vector2(info.size * TILE) / 2.0
 		var reach := float(tw.get("range", 5)) * TILE
+		if walls_enabled:
+			reach = Weather.shrink_ranged_range(reach, float(defs.get("melee", {}).get("range", 1.5)) * TILE)   # Dusk A-weather: fog
 		var best := {}
 		var best_d := reach
 		for o in units:
@@ -2638,7 +2640,10 @@ func attack_range(u: Dictionary, t: Dictionary) -> float:
 	var bonus: float = range_bonus.get(u.kind, 0.0) if not range_bonus.is_empty() else 0.0
 	if u.get("elevated", false) and u.kind == "ranged":
 		bonus += WALL_RANGE_BONUS
-	return (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
+	var reach: float = (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
+	if walls_enabled and def_of(u).has("projectile"):
+		reach = Weather.shrink_ranged_range(reach, float(defs.get("melee", {}).get("range", 1.5)) * TILE)   # Dusk A-weather: fog
+	return reach
 
 
 func _attack(u: Dictionary, t: Dictionary) -> void:
@@ -2746,6 +2751,8 @@ func _step_projectiles(delta: float) -> void:
 
 func _move(u: Dictionary, delta: float) -> void:
 	var speed := float(def_of(u).get("speed", 20))
+	if walls_enabled:
+		speed *= Weather.speed_mult()   # Dusk A-weather: rain / storm / snow slow the surface map's units
 	var budget := speed * delta
 	var start: Vector2 = u.pos
 	while budget > 0.0:

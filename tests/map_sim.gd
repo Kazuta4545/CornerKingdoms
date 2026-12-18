@@ -8,6 +8,7 @@ extends "res://tests/test_base.gd"
 ## PASS = on every map the first cave is cleared within LIMIT seconds with
 ## the starting resources.
 ##   godot --headless --path . -s res://tests/map_sim.gd [-- --map=<id>]
+##   --weather=off|natural|rain|fog|storm|snow (Dusk A-weather; off = today)
 
 const DT := 0.1
 const LIMIT := 480.0
@@ -15,6 +16,7 @@ const ORDER := ["house", "storehouse", "woodcutter", "farm", "woodcutter", "quar
 
 var main: Node
 var t := 0.0
+var weather_mode := "off"   ## --weather=off|natural|rain|fog|storm|snow (Dusk A-weather)
 
 
 func tick() -> void:
@@ -24,6 +26,7 @@ func tick() -> void:
 	main.army.step(DT)
 	main.raids.tick(DT)
 	main.building_hp.tick(DT)
+	_weather_tick(DT)
 	t += DT
 
 
@@ -181,6 +184,9 @@ func _initialize() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--map="):
 			only = a.substr(6)
+		if a.begins_with("--weather="):
+			weather_mode = a.substr(10)
+	_apply_weather()
 	var ids: Array = [only] if only != "" else MapCatalog.ids()
 	print("| Map | Biome | First cave (waves) | Army of 6 | Cave cleared | Lost of 6 | Result |")
 	print("|---|---|---|---|---|---|---|")
@@ -193,4 +199,30 @@ func _initialize() -> void:
 			fmt.call(r.get("army")), fmt.call(r.get("cleared")), str(r.get("lost", "-")),
 			"PASS" if r.ok else "FAIL " + r.note])
 	print("map balance: %s" % ("PASS" if all_ok else "FAIL"))
+	Weather.reset()
 	quit(0 if all_ok else 1)
+
+
+## Dusk A-weather: the --weather= switch. off = today's behaviour, natural = the
+## real schedule on the game clock, rain / fog / storm / snow = that kind held
+## for the whole run.
+func _apply_weather() -> void:
+	Weather.pinned = ""
+	Weather.forced = -1
+	if weather_mode == "natural":
+		Weather.forced = 1
+	elif ["rain", "fog", "storm", "snow"].has(weather_mode):
+		Weather.forced = 1
+		Weather.pinned = weather_mode
+	elif weather_mode != "off":
+		push_error("unknown --weather=%s" % weather_mode)
+	print("weather: %s" % weather_mode)
+
+
+## The game clock's weather step for --weather=natural (off and a pinned kind
+## need none: the statics read the pinned kind).
+func _weather_tick(dt: float) -> void:
+	if weather_mode == "natural" and main != null:
+		var wn = main.get_node_or_null("Weather")
+		if wn != null:
+			wn.tick(dt)
