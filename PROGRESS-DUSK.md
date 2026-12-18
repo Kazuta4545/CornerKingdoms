@@ -16,6 +16,8 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | reviewed SAFE twice; waits for Jamie's own yes in this session (K1) |
 | 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | all three finished |
 | 7 | Wave A review + merges | Opus | `dusk` | ALL MERGED: ui `8875327`, weather `121e2a4`, select `f2eb677`/`f29ebd4`. Re-run on dusk: test_transitions 192, test_save 62, test_menu 76, test_start_screen 151, test_sfx 160, test_look 31, test_weather 238, test_save_v16 21, test_day_night 133, test_army 77, all 0 failed. Full gate on `f2eb677` (`ck-qa/logs/dusk-waveA/gate`): **118 suites, 9,663 passed, 0 failed**, SCRIPT_ERROR=0, rc 0 (13:13) |
+| 8a | B-fixes (Demolish, K18) | Hermes | `dusk-fixes` | MERGED `143f4df`. Trees demolish (no refund). The only walls the maps start with are neutral camps' built pieces: refused with "Win the camp first" while the camp lives, removed with the normal wall refund once won (that refund is pinned by test_neutral_camps, settlements stage 5; my brief's "no refund" was wrong). |
+| 8b | B-uiaudit (K21) | Hermes | `dusk-uiaudit` | MERGED `170a1e5`. 54 states, desktop + 4 phones: 0 tiles ever unreachable at zoom 1; top catchers quest box 10.5%, HUD column 7.2%, People / Research popups 75% / 83% with their backgrounds catching. My notes are in `jobs/B-uiclear.md`; B-uiclear is ready to launch. |
 | 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
 | 8-10 | Wave B: palette, lights, checkpoint 3 | Opus + Hermes | - | - |
 | 11-16 | Wave C | Hermes + Opus | - | - |
@@ -27,8 +29,8 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 |---|---|---|---|---|---|---|
 | A-weather | `ck_dusk_weather` | `dusk-weather` | `ck_dusk_weather_appdata` | "dusk A-weather" (c1) | 12:19 | ended 13:01, merged `121e2a4` |
 | A-select | `ck_dusk_select` | `dusk-select` | `ck_dusk_select_appdata` | "dusk A-select" (c2) | 12:21 | ended 13:05, merged `f2eb677` + `f29ebd4` (its gate2: 116/9,228/0) |
-| B-fixes | `ck_dusk_fixes` | `dusk-fixes` (from `f2eb677`) | `ck_dusk_fixes_appdata` | "dusk B-fixes" (c6) | 13:07 | running; brief `jobs/B-fixes.md` |
-| B-uiaudit | `ck_dusk_uiaudit` | `dusk-uiaudit` (from `f29ebd4`) | `ck_dusk_uiaudit_appdata` | c5 | 13:08 | running, read-only; brief `jobs/B-uiaudit.md` |
+| B-fixes | `ck_dusk_fixes` | `dusk-fixes` (from `f2eb677`) | `ck_dusk_fixes_appdata` | "dusk B-fixes" (c6) | 13:07 | ended 13:30, merged `143f4df` (its gate: 119/9,867/0) |
+| B-uiaudit | `ck_dusk_uiaudit` | `dusk-uiaudit` (from `f29ebd4`) | `ck_dusk_uiaudit_appdata` | c5 | 13:08 | ended 13:30, merged `170a1e5` (`UI_AUDIT.md`, `tests/ui_audit.gd`; no game change) |
 | A-ui | `ck_dusk_ui` | `dusk-ui` | `ck_dusk_ui_appdata` | "dusk A-ui" (c3) | 12:22 | ended 12:58, merged `8875327` |
 | A-split | `ck_dusk_split` | `dusk-split` | `ck_dusk_split_appdata` | "dusk A-split" (c4) | 12:25 | ended, merged `8152965` |
 
@@ -210,6 +212,8 @@ All relayed by the manager session `local_831919aa`:
   open (today's behaviour kept).
 - A-weather: `--weather=natural` equals `off` in every sim (the first spell comes after 20-60 min of
   game time, longer than the sims). The natural schedule is covered by `test_weather` only.
+- B-fixes: with Demolish armed, the hover box over a tree is still the red "invalid" square (grid_view `_draw()` only knows buildings), though the click works. One line in `_draw()`; give it to B-uiclear.
+- Question for Jamie (not blocking): should Demolish also remove a LIVING camp's walls? Today (and after B-fixes) it refuses with "Win the camp first"; once the camp is won they demolish with the normal refund.
 - Gate noise: `test_army_route` / `test_army_group_route` have wall-clock checks ("no single step over
   20 ms") that fail when several Godot runs share the busy PC; green when run alone.
 
@@ -222,9 +226,10 @@ All relayed by the manager session `local_831919aa`:
 
 ## Next
 
-- Review and merge A-select (its gate was running at 13:01), then the full gate on `dusk`.
-- Wave B briefs: B-palette (apply D to every sprite through the split maker), B-lights (K15),
-  B-fixes (K18 Demolish), B-uiaudit (read-only report) then B-uiclear (K21).
-- Wave C briefs: C-torches (random torches, map-editor torches), C-ruins (K17), C-life (K19),
-  C-editor (K20), C-gothic (death stain, rim light, UI frames), plus hit-stop and the rest of the
-  passover's Wave C list.
+1. Launch B-uiclear (`jobs/B-uiclear.md`, notes added) from `dusk` (`143f4df` or later), and in parallel
+   start B-palette (Opus leads, `jobs/B-palette.md`). C-editor (`jobs/C-editor.md`) does not depend on the
+   palette or lights and can run at the same time. Mind the RAM rule (K9): Jamie's apps leave ~1-4 GB.
+2. B-lights after B-palette merges; then checkpoint 3 (export, ask Jamie for the push to `preview/dusk`).
+3. Wave C from the briefs: C-torches, C-ruins, C-life, C-gothic, C-rest (ground, units, weather-fx).
+4. Final gate, export, preview, go-live and the v0.10.0 release: each push and the release need Jamie's
+   own yes in the orchestrator session.
