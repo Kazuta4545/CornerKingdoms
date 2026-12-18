@@ -75,6 +75,18 @@ var source_revision: Callable = Callable()
 ## for land that is not the player's (a neutral settlement's own wall: camps.gd).
 ## Unset (plain economy tests, older games) = only the rules below apply.
 var remove_guard: Callable = Callable()
+## Optional hook: func(cell) -> bool, true while the building on `cell` is a
+## piece a living neutral camp built (camps.gd wall_at, wired by camps.setup()).
+## Demolish refuses it with a line that says why: the player wins the camp
+## first, and only then is the piece theirs to demolish.
+var camp_wall: Callable = Callable()
+## Optional tree-layer hooks (village mode; trees.gd sets both when town.gd
+## hands it the economy). `tree_at` is func(cell) -> Dictionary, the tree
+## standing on that tile ({} = none); `tree_remove` is func(tile) -> bool,
+## removing it at once (its tile open ground again). Set, Demolish clears a tree
+## or a sapling on its own tile: no refund, no Impress change.
+var tree_at: Callable = Callable()
+var tree_remove: Callable = Callable()
 ## Optional: construction.gd. Set (the real game, and suites that force it on)
 ## a placement pays as before but puts down a BUILDING SITE instead of the
 ## building; the site becomes the building when its time is up, and demolishing
@@ -284,11 +296,25 @@ func try_place(type: Dictionary, origin: Vector2i) -> String:
 	return ""
 
 
-## A House can't be removed while its people work.
+## True when a tree (any stage) of the trees layer stands on `cell`.
+func has_tree(cell: Vector2i) -> bool:
+	if not tree_at.is_valid():
+		return false
+	var t = tree_at.call(cell)
+	return t is Dictionary and not t.is_empty()
+
+
+## A House can't be removed while its people work. A tree on its own tile is
+## the tree layer's to give up (Demolish clears it, no refund). A living neutral
+## camp's piece says why not: "Win the camp first".
 func check_remove(cell: Vector2i) -> String:
 	var id := model.building_at(cell)
 	if id == GridModel.NO_BUILDING:
+		if has_tree(cell):
+			return ""
 		return "Nothing here"
+	if camp_wall.is_valid() and bool(camp_wall.call(cell)):
+		return "Win the camp first"
 	if remove_guard.is_valid():
 		var guarded := str(remove_guard.call(cell))
 		if guarded != "":
@@ -305,24 +331,29 @@ func check_remove(cell: Vector2i) -> String:
 ## Removes the building under `cell` and refunds refund_fraction of its cost
 ## (rounded down, up to the storage cap). A building SITE gives back everything
 ## that was delivered to it (stage C2: nothing was paid at placement; the load
-## the builder holds for it is returned by builders.gd). "" on success, else the
-## reason.
+## the builder holds for it is returned by builders.gd). A tree or sapling on
+## open ground is removed by the trees layer instead: no refund, no Impress
+## change. "" on success, else the reason.
 func try_remove(cell: Vector2i) -> String:
 	var reason := check_remove(cell)
-	if reason == "":
-		var id := model.building_at(cell)
-		var type := catalog.get_type(model.get_building(id).type)
-		var refund := {}
-		if construction != null:
-			var rec: Dictionary = construction.record_of(id)
-			if not rec.is_empty():
-				refund = rec.delivered.duplicate()   # read before the removal forgets it
-		model.remove_at(cell)   # caps drop first (Storehouse), then the refund lands
-		if refund.is_empty():
-			refund = refund_for(type)
-		for res in refund:
-			resources.add(res, refund[res])
-	return reason
+	if reason != "":
+		return reason
+	var id := model.building_at(cell)
+	if id == GridModel.NO_BUILDING:
+		tree_remove.call(cell)   # a tree (check_remove said so): gone, nothing paid back
+		return ""
+	var type := catalog.get_type(model.get_building(id).type)
+	var refund := {}
+	if construction != null:
+		var rec: Dictionary = construction.record_of(id)
+		if not rec.is_empty():
+			refund = rec.delivered.duplicate()   # read before the removal forgets it
+	model.remove_at(cell)   # caps drop first (Storehouse), then the refund lands
+	if refund.is_empty():
+		refund = refund_for(type)
+	for res in refund:
+		resources.add(res, refund[res])
+	return ""
 
 
 ## {wood: 7} = what removing a building of `type` gives back.

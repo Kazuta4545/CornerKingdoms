@@ -54,6 +54,8 @@ func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false, place := 
 		town.army.defs[str(id)] = d
 	town.army.camp_hostile = is_hostile
 	town.army.camp_owns_cell = wall_at
+	if town.economy != null:   # a living camp's wall says why Demolish is refused (economy.check_remove)
+		town.economy.camp_wall = wall_at
 	town.army.camp_hit.connect(_on_camp_hit)
 	town.army.unit_died.connect(_on_unit_died)
 	if place:

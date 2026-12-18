@@ -39,7 +39,15 @@ const TreeGenScript := preload("res://scripts/tree_gen.gd")
 
 var model: GridModel
 var catalog: BuildingCatalog
-var economy: Economy = null      ## is_working() for the Woodcutters
+## is_working() for the Woodcutters; giving it an economy also hands that
+## economy this layer's tree hooks (tree_at / remove_tree), so Demolish
+## (economy.try_remove) clears a tree or a sapling on its own tile.
+var economy: Economy = null:
+	set(v):
+		economy = v
+		if v != null:
+			v.tree_at = Callable(self, "tree_at")
+			v.tree_remove = Callable(self, "remove_tree")
 var jobs = null                  ## jobs.gd: filled(id) -> who really works
 var army = null                  ## army.gd: update_cells() so soldiers path around trees
 var town = null                  ## town.gd (tree_gen's cave/camp/raid keep-out), may be null
@@ -620,6 +628,21 @@ func fell_at(tile: Vector2i) -> bool:
 	if tr.is_empty() or str(tr.get("state", "")) != "grown":
 		return false
 	chopped.emit(tile)
+	_fell(tr)
+	return true
+
+
+## Demolish tool (economy.try_remove calls this through its tree hooks): the
+## tree on `tile` - grown, young or sapling - is gone at once and its tile is
+## open ground again, the same end state a Woodcutter's last chop leaves
+## (soldiers, walkers, the minimap and builders see it; a Woodcutter that had
+## it as its last source goes inactive through `revision`). Not a chop: no
+## `chopped` signal, no rest, no planting timer touched. True when a tree stood
+## there.
+func remove_tree(tile: Vector2i) -> bool:
+	var tr: Dictionary = tree_at(tile)
+	if tr.is_empty():
+		return false
 	_fell(tr)
 	return true
 
