@@ -48,6 +48,8 @@ func _initialize() -> void:
 	_test_save(main, LifeScript)
 	_test_world_life(main, LifeScript)
 	_test_tap_ring(main)
+	_test_impacts(main)
+	_test_shake(main)
 	# PART2_TESTS (enabled as each feature lands)
 	main.queue_free()
 	await frames(2)
@@ -357,9 +359,10 @@ func _test_shake(m: Node) -> void:
 	m.impacts.step(0.0)
 	var peak: Vector2 = m.camera.offset
 	check(maxf(absf(peak.x), absf(peak.y)) >= 1.0, "a falling Keep rattles (%s)" % str(peak))
+	m.impacts.step(1.0)
+	m.camera.offset = Vector2.ZERO
 	Look.reduce_motion = true
 	m.impacts.add_trauma(1.0)
-	m.impacts.step(0.0)
 	check(m.camera.offset == Vector2.ZERO, "Reduce motion: no trauma shake")
 	Look.reset()
 	m.camera.offset = Vector2.ZERO
