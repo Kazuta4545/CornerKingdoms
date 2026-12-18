@@ -1,0 +1,90 @@
+# tools/sprites - the Corner Kingdoms sprite maker, by module
+
+`tools/make_sprites.py` is the entry point (same command line, call order and
+printed report as before the split). The drawing code lives here, one module
+per area of art, so art jobs can work in parallel without touching one file.
+Everything is drawn with the shared 32-colour palette (`core.py`) in the same
+pixel-by-pixel code as before; `tools/check_sprites_identical.py` proves every
+PNG stays byte-identical.
+
+## Where each sprite is drawn
+
+| Output (under `assets/sprites/` unless noted) | Module | Functions |
+| --- | --- | --- |
+| `assets/palette/corner_kingdoms.gpl`, `.png` | core | `write_palette` |
+| `terrain/grass_*.png`, `terrain/grass_base` | ground | `make_terrain` (`grass_base`, `tuft`) |
+| `terrain/water_*.png` | ground | `make_water` |
+| `buildings/pond_*.png` | ground | `make_pond_shores` |
+| `buildings/road_*.png` | ground | `make_roads` |
+| `buildings/cave.png`, `buildings/cave_cleared.png` | ground | `make_caves` |
+| `terrain/<biome>/ground_*.png`, `liquid_*.png`, `shore_*.png`, `rock_*.png`, `decor_*.png` | ground | `make_biomes` (`make_biome_ground`, `make_biome_liquid`, `make_biome_shores`, `make_biome_rocks`, `make_biome_decor`) |
+| `buildings/farm*.png` | buildings | `make_farm` |
+| `buildings/house.png` | buildings | `make_house` |
+| `buildings/storehouse.png` | buildings | `make_storehouse` |
+| `buildings/watchtower.png` | buildings | `make_watchtower` |
+| `buildings/woodcutter.png` | buildings | `make_woodcutter` |
+| `buildings/quarry.png` | buildings | `make_quarry` |
+| `buildings/market.png` | buildings | `make_market` |
+| `buildings/manor.png` | buildings | `make_manor` |
+| `buildings/keep.png` | buildings | `make_keep` |
+| `buildings/barracks.png` | buildings | `make_barracks` |
+| `buildings/archery_range.png` | buildings | `make_archery_range` |
+| `buildings/<wall style>_<mask>.png` | buildings | `make_walls` |
+| `buildings/research*.png` | buildings | `make_research` |
+| `buildings/monument*.png` | buildings | `make_monument` |
+| `buildings/storehouse_yard.png` | buildings | `make_storehouse_yard` |
+| `piles/<res>_<n>.png` | buildings | `make_store_piles` |
+| `buildings/site_*.png` | buildings | `make_sites` |
+| `fx/villager_*.png` (walkers) | units | `make_villagers` |
+| `units/<town unit>_*.png` | units | `make_units` |
+| `units/<camp guard>_*.png` | units | `make_camp_units` |
+| `units/<unit>_*_w.png` (hit flashes) | units | `make_unit_flash` |
+| `ui/person_*.png` (people icons) | units | `make_people` |
+| `units/wolf_*.png`, `units/wolf_{frost,night}_*.png` | units | `make_wolf` (`wolf_frame`) |
+| `buildings/wolf_den*.png` | units | `make_wolf` (`_wolf_den`) |
+| `objects/tree_*.png` | trees | `make_trees` |
+| `objects/{rock,crate,barrel,door}_*.png` | trees | `make_objects` |
+| `fx/smoke_*.png` | fx | `make_smoke` |
+| `fx/arrow_*.png` | fx | `make_arrows` |
+| `fx/bolt_*.png` | fx | `make_bolts` |
+| `fx/spark_*.png`, `hit_dust_*`, `puff_*`, `build_dust_*` | fx | `make_impacts` |
+| `buildings/<id>_w.png` (hit flashes) | fx | `make_building_flash` and `make_research` / `make_monument` / `make_wolf` |
+| `fx/carry_*.png` | fx | `make_carry_items` |
+| `fx/banner_*.png` | fx | `make_banner` |
+| `fx/leaf_*`, `snow_*`, `ember_*`, `glint_*`, `terrain/tuft_*` | fx | `make_ambience` |
+| `loops/*.png`, `loops/atlas.json` | fx | `make_loops` |
+| `ui/icon_*.png`, `icons/*.png` (base icons) | ui | `make_icons` (`icon`) |
+| `ui/*.png` (chrome, minimap frame, digits, army icons, flag, shop frame) | ui | `make_ui`, `make_minimap_frame`, `make_digits`, `make_army_icons`, `make_flag_icon`, `make_shop_frame` |
+| `icons/{building}.png` (toolbar icons) | ui | `make_toolbar_icons` |
+| `icons/{tech}.png` | ui | `make_tech_icons` |
+| `ui/village_*.png` | ui | `make_village_icons` |
+| `icons/{village}.png`, `fx/camp_hall*`, `ui/village_*` (bundle) | ui | `make_village` |
+| `fx/select.png`, `fx/target.png` | ui | `make_selection_marker` |
+| `icons/demolish.png` | ui | `make_demolish_icon` |
+| `icons/{unit}.png` (train icons) | ui | `make_train_icons` |
+| the RTS bundle (`make_rts`) | ui | `make_rts` |
+| `dungeon/floor_*`, `stairs`, `wall_*` | dungeon | `make_dungeon_tiles` |
+| `dungeon/door_*`, `torch_*`, `blood_*` | dungeon | `make_dungeon_props` |
+| `units/<dungeon unit>_*.png` | dungeon | `make_dungeon_units` |
+| `units/boss_*.png` | dungeon | `make_boss` |
+| `icons/leave.png`, `icons/town_view.png`, `ui/view_toggle.png` | dungeon | `make_dungeon_icons` |
+| the dungeon bundle (`make_dungeon`) | dungeon | `make_dungeon` |
+| `buildings/camp_hall*.png` | buildings + ui | `_camp_hall`, written by `make_village` |
+
+## Shared state (do not duplicate)
+
+`core.py` owns `PALETTE` / `C`, `Canvas`, `write_png`, `finish`, `finish_unit`,
+`rows_to`, `_halve`, `_noise16`, `_mottle`, `_flecks`, `_blob`, the neighbour
+mask bits `N, E, S, W`, `write_palette`, `check_palette`, and the hand-edit
+guards `FORCE`, `SKIPPED`, `_HASH_DB`, `HAND_EDITED`, `HASHES`, `ROOT`, `SPR`,
+`PAL_DIR`. Every random generator is created inside the function that uses it
+(`random.Random(seed)`), so there is no shared RNG; the only state carried
+between calls is `_HASH_DB` / `SKIPPED` in `core.py`.
+
+## Checking a change
+
+    python tools/check_sprites_identical.py
+
+runs `tools/make_sprites.py` into the real folders and compares the sha256 of
+every file under `assets/sprites/`, `assets/palette/` and
+`tools/sprite_hashes.json` with `tools/sprite_hashes_before.txt`.
