@@ -12,7 +12,7 @@ Run from the project folder:
     python tools/make_sprites.py --force    (overwrite everything, hand edits too)
 Writes:
     assets/palette/corner_kingdoms.gpl   (GIMP palette)
-    assets/palette/corner_kingdoms.png   (swatch image, 8 x 4 colours, 1 px each)
+    assets/palette/corner_kingdoms.png   (swatch image, 8 x 8 colours, 1 px each)
     assets/sprites/...                   (see PROGRESS.md for the list)
 Then checks that every PNG uses only palette colours.
 
@@ -127,7 +127,8 @@ def main(argv):
         files += make_wolf()
     if only in ("all", "sites"):
         files += make_sites()
-    HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8",
+                      newline="\n")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")
     ok = check_palette(files)
     for s in SKIPPED:

@@ -53,7 +53,7 @@ func palette() -> Dictionary:
 func _test_wall_art() -> void:
 	print("gap 3: wall sprites + icon use the palette")
 	var pal := palette()
-	check(pal.size() == 32, "palette read: %d colours" % pal.size())
+	check(pal.size() == 64, "palette read: %d colours (the Dusk palette, 64)" % pal.size())
 	var all_ok := true
 	var missing := 0
 	var paths: Array[String] = [ICON_DIR + "wall.png"]

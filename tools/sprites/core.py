@@ -119,20 +119,30 @@ def write_png(img: Image.Image, rel: str) -> Path:
 
 
 # --------------------------------------------------------------------------
-# Palette: 32 colours. Light comes from the top-left.
+# Palette: 64 colours (Dusk pass: candidate D "Cold Hollow"). The 32 old names
+# are re-valued (darker, muddier, cold blue-grey shadows, forest greens;
+# reds and golds keep their meaning) plus nine new ramps for later art:
+# ember (torch, the only warm light), cold shadow blues, forest greens, fog,
+# night, ice (cyan glow), curse (enemy light), ash/bone and carpet (ruins).
+# Light comes from the top-left.
 # --------------------------------------------------------------------------
 PALETTE = [
-    ("outline", "1a1420"), ("shadow", "2b2433"),
-    ("green0", "1e3b2c"), ("green1", "2c5534"), ("green2", "3e6f38"),
-    ("green3", "5a8a3c"), ("green4", "7fa645"), ("green5", "b0c85a"),
-    ("brown0", "3a2318"), ("brown1", "5b3822"), ("brown2", "7e522d"),
-    ("brown3", "a5703c"), ("brown4", "cc9b5a"), ("brown5", "e8c48a"),
-    ("red0", "5c1f2a"), ("red1", "8a2e30"), ("red2", "b54838"), ("red3", "d9714a"),
-    ("grey0", "393a48"), ("grey1", "595b68"), ("grey2", "81838c"),
-    ("grey3", "aeaeb0"), ("grey4", "d8d6cc"),
-    ("gold0", "7a5a1a"), ("gold1", "b98c26"), ("gold2", "e6bf3e"), ("gold3", "f6e49a"),
-    ("blue0", "263a66"), ("blue1", "3f66a3"), ("blue2", "78a8d0"),
-    ("white", "f4efe2"), ("purple", "6a3f74"),
+    ("outline", "1a1420"), ("shadow", "1d1e25"), ("green0", "15231d"), ("green1", "22392c"),
+    ("green2", "31503c"), ("green3", "476a4e"), ("green4", "658763"), ("green5", "8fad82"),
+    ("brown0", "291f25"), ("brown1", "37252c"), ("brown2", "573c40"), ("brown3", "7c5856"),
+    ("brown4", "938d69"), ("brown5", "bcb395"), ("red0", "410916"), ("red1", "6a141a"),
+    ("red2", "932f21"), ("red3", "b85934"), ("grey0", "23262c"), ("grey1", "4b4e54"),
+    ("grey2", "67696d"), ("grey3", "959596"), ("grey4", "c0c0bb"), ("gold0", "5e4100"),
+    ("gold1", "9c7202"), ("gold2", "cca82b"), ("gold3", "e0d08a"), ("blue0", "19273a"),
+    ("blue1", "394e6a"), ("blue2", "758c9f"), ("white", "dedcd6"), ("purple", "3d3551"),
+    ("ember0", "5d240e"), ("ember1", "954200"), ("ember2", "c66c00"), ("ember3", "e49e2d"),
+    ("ember4", "f0d592"), ("cold0", "15232f"), ("cold1", "283a49"), ("cold2", "405664"),
+    ("cold3", "607580"), ("forest0", "072618"), ("forest1", "153c25"), ("forest2", "295634"),
+    ("forest3", "456f46"), ("fog0", "929ca2"), ("fog1", "adb6bb"), ("fog2", "d3d8dc"),
+    ("night0", "030711"), ("night1", "091423"), ("night2", "1c2e42"), ("ice0", "3396a0"),
+    ("ice1", "46c6cd"), ("ice2", "a6edef"), ("curse0", "005b50"), ("curse1", "008f7d"),
+    ("curse2", "40c3a8"), ("ash0", "4e463d"), ("ash1", "736a5e"), ("ash2", "9d9484"),
+    ("ash3", "c9c0ab"), ("carpet0", "481015"), ("carpet1", "741d22"), ("carpet2", "9b3330"),
 ]
 
 
@@ -154,6 +164,19 @@ RAMPS = [
     ["brown0", "gold0", "gold1", "gold2", "gold3", "white"],
     ["outline", "blue0", "blue1", "blue2", "white"],
     ["outline", "shadow", "purple"],
+]
+# Dusk pass: the new ramps for later art. The seven ramps above come first and
+# keep every colour they share, so the existing sprites light exactly as before.
+RAMPS += [
+    ["outline", "ember0", "ember1", "ember2", "ember3", "ember4", "white"],
+    ["outline", "shadow", "cold0", "cold1", "cold2", "cold3", "fog1"],
+    ["outline", "forest0", "forest1", "forest2", "forest3", "green4"],
+    ["outline", "grey0", "grey1", "cold3", "fog0", "fog1", "fog2", "white"],
+    ["outline", "night0", "night1", "night2", "cold2"],
+    ["outline", "blue0", "cold1", "ice0", "ice1", "ice2", "white"],
+    ["outline", "curse0", "curse1", "curse2", "ice2"],
+    ["outline", "ash0", "ash1", "ash2", "ash3", "white"],
+    ["outline", "carpet0", "carpet1", "carpet2", "red3"],
 ]
 
 
@@ -399,15 +422,18 @@ def _blob(cv: Canvas, cx, cy, rx, ry, c):
 # --------------------------------------------------------------------------
 def write_palette():
     PAL_DIR.mkdir(parents=True, exist_ok=True)
-    lines = ["GIMP Palette", "Name: Corner Kingdoms", "Columns: 8",
-             "# 32 colours shared by every Corner Kingdoms sprite."]
+    lines = ["GIMP Palette", "Name: Corner Kingdoms Dusk", "Columns: 8",
+             "# 64 colours: the Dusk palette (Cold Hollow)."]
     for name, h in PALETTE:
         r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
         lines.append(f"{r:3d} {g:3d} {b:3d}\t{name}")
-    (PAL_DIR / "corner_kingdoms.gpl").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    sw = Image.new("RGBA", (8, 4))
+    (PAL_DIR / "corner_kingdoms.gpl").write_text("\n".join(lines) + "\n", encoding="utf-8",
+                                                 newline="\n")
+    cols = 8
+    rows = (len(PALETTE) + cols - 1) // cols
+    sw = Image.new("RGBA", (cols, rows))
     for i, (name, _h) in enumerate(PALETTE):
-        sw.putpixel((i % 8, i // 8), C[name])
+        sw.putpixel((i % cols, i // cols), C[name])
     sw.save(PAL_DIR / "corner_kingdoms.png")
 
 
