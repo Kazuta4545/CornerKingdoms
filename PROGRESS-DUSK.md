@@ -10,9 +10,9 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | Step | What | Owner | Branch / folder | Status |
 |---|---|---|---|---|
 | 1 | Set up `dusk`, merge research docs, gate, perf baseline | Opus | `dusk` / `ck_dusk` | in progress (branch made `b1a64ba`, imported x2, gate running) |
-| 2 | Light probe (+ checkpoint 2, phone) | Opus | `dusk-probe` / `ck_dusk_probe` (throwaway) | not started |
-| 3 | Split the sprite maker | Hermes A-split, Opus review | `dusk-split` / `ck_dusk_split` | brief written |
-| 4 | Palette candidates (+ checkpoint 1) | Opus | `ck_dusk` (tools only, no sprite regen) | not started |
+| 2 | Light probe (+ checkpoint 2, phone) | Opus | `dusk-probe` / `ck_dusk_probe` (throwaway) | native + Chrome done; Firefox next; site `preview/dusk` `7995e2a` committed locally, waiting for Jamie's yes to push |
+| 3 | Split the sprite maker | Hermes A-split, Opus review | `dusk-split` / `ck_dusk_split` | MERGED `8152965` (I re-ran: old and new maker byte-identical, pixels identical to HEAD) |
+| 4 | Palette candidates (+ checkpoint 1) | Opus | `ck_dusk` `tools/palette_candidates.py`, `tests/dusk_palette_shot.gd` | candidates A/B/C built, all pass readability; sent to Jamie, waiting for his pick |
 | 5 | Pixelorama download + steps | Opus | `C:\Users\jamie\Tools\pixelorama\` | waits for Jamie's yes (see K1) |
 | 6 | A-ui (+A-grid), A-select, A-weather | Hermes | `dusk-ui`, `dusk-select`, `dusk-weather` | briefs written |
 | 7 | Wave A review + merges | Opus | `dusk` | - |
@@ -81,16 +81,23 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 
 - Gate on `dusk` `b1a64ba` (`ck-qa/logs/dusk-setup/gate`): **115 suites, 9,112 passed, 0 failed**,
   SCRIPT_ERROR=0 on all, rc 0. Matches the baseline.
-- perf_probe meadow night: -
-- perf_probe glacier_teeth zoom 0 night: -
-- web_perf (headless Chrome): -
-- Firefox: -
+- Light probe (`ck_dusk_probe` `6a37a26`, `perf/light_probe.gd`; real game at night, a 120-building town,
+  rows: base = today; pN = N PointLight2D + CanvasModulate; sN = N lights all with shadows (occluders on
+  every building and tree); nN = normal maps (CanvasTexture, bevel from alpha); bN = stepped 4-band
+  `light()`; fullN = N lights, N/4 shadows, normal maps, stepped). Frame gap mean in ms.
+  - Native, GTX 1050 Ti, meadow zoom 1: base 1.24, p16 1.20, s4 1.48, n16 1.37, b16 1.30, full16 1.32;
+    draw calls 49 -> 53. Lights cost nothing measurable on a desktop GPU.
+  - Headless Chrome (SwiftShader software WebGL, busy PC), meadow zoom 1: base 46 / 42 (start / end),
+    p8 80, p16 103, p32 96, p64 97, s4 64, s8 79, s16 96, n16 93, n32 93, b16 90, b32 91, full16 87,
+    full32 95; ~505 draw calls. Any light roughly doubles a software-rendered frame, then it is nearly
+    flat from 16 to 64 lights; shadows, normal maps and the stepped shader add little on top.
+  - Firefox and Jamie's phone: pending.
 
 ## Downloads
 
 | Tool | Version | URL | Size | sha256 | My verdict | DeepSeek verdict | Jamie | Done |
 |---|---|---|---|---|---|---|---|---|
-| Pixelorama | latest stable (to confirm on the page) | github.com/Orama-Interactive/Pixelorama/releases (official repo of Orama Interactive; also orama-interactive.itch.io) | - | - | SAFE: official GitHub org releases, MIT licence, free, no account; Windows portable zip; no checksum file published as far as I know (record sha256 ourselves) | pending | pending | no |
+| Pixelorama | v1.2.4 (2026-11-03) | https://github.com/Orama-Interactive/Pixelorama/releases/download/v1.2.4/Pixelorama-Windows-64bit.zip | 41,983,957 B | published: 8ce63c264338b88fd36527f8edb3b7f6bba614d92451efc406ef7ce45b41da85 | SAFE: official GitHub org releases, MIT licence, free, no account; Windows portable zip | SAFE, same source (`prompts/ck-dusk/downloads/Pixelorama-verdict.md`); notes: unsigned exe, SmartScreen may warn | asked 2026-12-18 | no |
 
 ## Jamie's checkpoint answers
 
