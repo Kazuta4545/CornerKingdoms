@@ -198,6 +198,21 @@ All relayed by the manager session `local_831919aa`:
 - Extra scope: ruins (K17), Demolish on trees and map walls (K18), villager torches and the smoker
   (K19), map editor in the Windows release and v0.10.0 (K20), UI never in the way + slimmer UI (K21).
 
+## Small follow-ups from the Wave A reports (not done; decide in a later wave)
+
+- A-ui: opening the Esc menu plays both `menu_open` (old connection in main.gd) and the new
+  `menu_throw`. Suggest dropping the `menu_open` connection (one line) in B-uiclear.
+- A-ui: Exit shows the save badge and chime "for the save on quit", but quitting only saves
+  settings.cfg, not the game. Either autosave the game on quit (a save behaviour change: Jamie's word)
+  or drop the badge on quit. Until then the badge on quit is misleading.
+- A-ui: there is no "Exit to start screen" button; Exit quits. Nothing added.
+- A-select: with the Den or Research panel open, a ground click clears the ring but leaves the panel
+  open (today's behaviour kept).
+- A-weather: `--weather=natural` equals `off` in every sim (the first spell comes after 20-60 min of
+  game time, longer than the sims). The natural schedule is covered by `test_weather` only.
+- Gate noise: `test_army_route` / `test_army_group_route` have wall-clock checks ("no single step over
+  20 ms") that fail when several Godot runs share the busy PC; green when run alone.
+
 ## Waiting on Jamie's own yes (typed in this session)
 
 - Download Pixelorama v1.2.4 (41,983,957 B, sha256 8ce63c26..., github.com/Orama-Interactive).
