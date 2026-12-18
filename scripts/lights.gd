@@ -1,26 +1,38 @@
 extends Node2D
-## Stage L of the polish pass: the night's soft light, drawn the cheap 2D way.
-## Looks only: no rule, timer or saved number reads it.
+## Dusk B-lights (K15): the night's light sources. Two ways to draw them:
 ##
-## day_night.gd darkens the world (layer 1) and brings the day's colour back in
-## stepped pools around lit buildings. This node, on day_night's overlay layer
-## (2, follows the camera) under the lit windows, ADDS a warm round glow on top:
-## Keep and camp fires, torches at gates, watchtowers, the Barracks, the Archery
-## Range and the Wolf Den, window light at Houses and the Manor, and (Jamie,
-## 2026-12-14) the lava pools of a volcanic map's water tiles at night (by the
-## map's biome, capped, through the same atlas). Which building
-## types glow, how far, and whether they are fires is data/day_night.json
-## "lights" (the same entries as the pools); a neutral camp's fire is
-## "camp_fire"; the colour, strength and flicker are "glow".
+## 1. The cheap 2D glow (Stage L of the polish pass, unchanged for the Off
+##    Lights level): this node, on day_night's overlay layer (2, follows the
+##    camera) under the lit windows, ADDS a warm round glow on top: Keep and
+##    camp fires, torches at gates, watchtowers, the Barracks, the Archery
+##    Range and the Wolf Den, window light at Houses and the Manor, and the
+##    lava pools of a volcanic map's water tiles at night (by the map's biome,
+##    capped, through the same atlas). ONE CanvasItem, every glow a region of
+##    ONE small atlas made here at start (a stepped disc per radius in the
+##    data), so Godot batches them into a draw call or two. Only buildings near
+##    the camera glow. The layer's strength is its modulate (day_night's
+##    "glow" value: 0 by day, full at night), so fading needs no redraw; it
+##    redraws at the flicker's pace (data "flicker_hz", game time: it stops
+##    while paused) or when the camera moves on. Fires step through the
+##    "flicker" levels; Reduce motion (Look) holds them at 1.
 ##
-## Cheap by design: ONE CanvasItem, every glow a region of ONE small atlas made
-## here at start (a stepped disc per radius in the data), so Godot batches them
-## into a draw call or two. Only buildings near the camera glow. The layer's
-## strength is its modulate (day_night's "glow" value: 0 by day, full at night),
-## so fading needs no redraw; it redraws at the flicker's pace (data
-## "flicker_hz", game time: it stops while paused) or when the camera moves on.
-## Fires step through the "flicker" levels; Reduce motion (Look) holds them at 1.
-## Settings > Graphics > Lights off (Look.lights) hides it.
+## 2. What the level is: Off = only the glows (today's pools, the shader's and
+##    the glows'). Full (server: 16) and Simple (6) = the nearest sources to
+##    the camera centre become REAL PointLight2D lights (scripts/
+##    night_lights.gd); the rest stay glow sprites. Windows are glow only
+##    (real_ok false). The wolf's forms (wolf.gd) add a source of their own at
+##    the wolf: ice glow for the Frost Warden, curse glow for the Night Pelt
+##    (data day_night.json "lights_pass": colors by Dusk palette name,
+##    wolf_radius). Any future light-giving kind (a forge, a brazier, a torch
+##    map object) is a row in data/day_night.json "lights" with
+##    {"radius", "down", "fire", "kind"}.
+##
+## Which building types glow, how far, and whether they are fires is
+## data/day_night.json "lights" (the same entries as the pools); a neutral
+## camp's fire is "camp_fire"; the colour, strength and flicker are "glow".
+##
+## Settings > Graphics > Lights off (Look.lights) hides it. Fire flicker stops
+## under Reduce motion.
 
 const TILE := 16
 ## Alpha of the disc's rings, centre outwards (a stepped, pixel-art glow).
@@ -32,7 +44,9 @@ const MARGIN := 48.0
 var day_night: Node
 var atlas: ImageTexture
 var regions := {}             ## radius (int) -> Rect2 in the atlas
-## [{pos: Vector2 (world px, centre), r: int, fire: bool, k: float}] being drawn
+## [{pos: Vector2 (world px, centre), r: int, fire: bool, k: float, seed: int,
+##   kind: String, light_color: Color, glow_color: Color or null, real_ok: bool,
+##   real: bool, shadow: bool}] being drawn
 var sources: Array = []
 var color := Color(1.0, 0.64, 0.30)
 var alpha := 0.34
@@ -52,6 +66,11 @@ var lava_color := Color(1.0, 0.42, 0.16)
 var lava_biome := "volcanic"
 var _lava_tiles: Array[Vector2i] = []
 var _lava_bounds := Rect2i()
+## Dusk B-lights: the light colours of the kinds, by Dusk palette name
+## (data "lights_pass" "colors"), and the wolf form radius.
+var light_colors: Dictionary = {}   ## kind -> Color
+var wolf_radius := 0
+var _last_plan: Array = []           ## choose_real's pick for this frame
 
 
 func setup(p_day_night: Node) -> void:
@@ -67,6 +86,7 @@ func setup(p_day_night: Node) -> void:
 	alpha = float(g.get("alpha", alpha))
 	flicker = g.get("flicker", flicker)
 	flicker_hz = float(g.get("flicker_hz", flicker_hz))
+	_load_light_colors()
 	var radii := {}
 	for def in (day_night.cfg.get("lights", {}) as Dictionary).values():
 		radii[int(def.get("radius", 0))] = true
@@ -83,9 +103,43 @@ func setup(p_day_night: Node) -> void:
 		lava_biome = str(lp.get("biome", "volcanic"))
 		if lava_r > 0:
 			radii[lava_r] = true
+	if wolf_radius > 0:
+		radii[wolf_radius] = true
 	radii.erase(0)
 	_build_atlas(radii.keys())
 	visible = false
+
+
+## The real lights' colours: kind -> Color, from Dusk palette names in data
+## "lights_pass" "colors" (e.g. fire = "ember3", ice = "ice2", curse = "curse2").
+func _load_light_colors() -> void:
+	light_colors.clear()
+	var lp: Dictionary = day_night.cfg.get("lights_pass", {})
+	wolf_radius = int(lp.get("wolf_radius", 0))
+	var names: Dictionary = lp.get("colors", {})
+	if names.is_empty():
+		return
+	var pal := _read_palette("res://assets/palette/corner_kingdoms.gpl")
+	for k in names:
+		if pal.has(str(names[k])):
+			light_colors[str(k)] = pal[str(names[k])]
+
+
+## name -> Color from a GIMP palette file (the Dusk palette, 64 colours).
+static func _read_palette(path: String) -> Dictionary:
+	var out := {}
+	if not FileAccess.file_exists(path):
+		return out
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		var p := line.strip_edges().replace("\t", " ").split(" ", false)
+		if p.size() >= 4 and p[0].is_valid_int() and p[1].is_valid_int() and p[2].is_valid_int():
+			out[p[3].strip_edges()] = Color8(int(p[0]), int(p[1]), int(p[2]))
+	return out
+
+
+## The colour a source kind lights in (fire / window / ice / curse / lava).
+func color_of_kind(kind: String) -> Color:
+	return light_colors.get(kind, color)
 
 
 ## One row of stepped discs, one per radius, 1 px apart.
@@ -129,7 +183,11 @@ func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
 		var r := int(def.get("radius", 0))
 		var at := ((Vector2(b.origin) + Vector2(b.size) / 2.0) * TILE + Vector2(0, float(def.get("down", 0.0)))).round()
 		if r > 0 and reach.grow(r).has_point(at):
-			out.append({"pos": at, "r": r, "fire": bool(def.get("fire", false)), "k": 1.0, "seed": hash(id)})
+			var fire := bool(def.get("fire", false))
+			var kind := str(def.get("kind", "fire" if fire else "window"))
+			out.append({"pos": at, "r": r, "fire": fire, "k": 1.0, "seed": hash(id),
+				"kind": kind, "light_color": color_of_kind(kind), "glow_color": null,
+				"real_ok": kind != "window", "real": false, "shadow": false})
 	var cf = day_night.cfg.get("camp_fire")
 	if camps == null:
 		camps = []
@@ -142,7 +200,9 @@ func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
 				continue
 			var at := (Vector2(c.origin) * TILE + Vector2(float(cf.get("x", 16)), float(cf.get("y", 16)))).round()
 			if r > 0 and reach.grow(r).has_point(at):
-				out.append({"pos": at, "r": r, "fire": true, "k": 1.0, "seed": hash(c.origin)})
+				out.append({"pos": at, "r": r, "fire": true, "k": 1.0, "seed": hash(c.origin),
+					"kind": "fire", "light_color": color_of_kind("fire"), "glow_color": null,
+					"real_ok": true, "real": false, "shadow": false})
 	# The volcanic map's lava pools (by the map's biome, not its id).
 	var md = main.get("map_data") if main != null else null
 	if lava_r > 0 and md is Dictionary and str(md.get("biome", "")) == lava_biome:
@@ -153,8 +213,69 @@ func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
 				break
 			var at := ((Vector2(cell) + Vector2(0.5, 0.5)) * TILE).round()
 			if reach.grow(lava_r).has_point(at):
-				out.append({"pos": at, "r": lava_r, "fire": false, "k": 1.0, "seed": hash(cell), "lava": true})
+				out.append({"pos": at, "r": lava_r, "fire": false, "k": 1.0, "seed": hash(cell), "lava": true,
+					"kind": "lava", "light_color": color_of_kind("lava"), "glow_color": null,
+					"real_ok": true, "real": false, "shadow": false})
 				n += 1
+	# Dusk B-lights: the wolf's forms glow at the wolf: ice for the Frost Warden,
+	# curse for the Night Pelt (K15).
+	if wolf_radius > 0 and buildings.is_empty() and main != null and main.get("town") != null:
+		var town = main.town
+		var wolf = town.get("wolf") if town != null else null
+		if wolf != null:
+			var form := str(wolf.get("form"))
+			var kind := "ice" if form == "frost" else ("curse" if form == "night" else "")
+			if kind != "":
+				var u: Dictionary = wolf.unit()
+				if not u.is_empty():
+					var at: Vector2 = (Vector2(u.get("pos", Vector2.ZERO)) + Vector2(0, -4)).round()
+					if reach.grow(wolf_radius).has_point(at):
+						out.append({"pos": at, "r": wolf_radius, "fire": false, "k": 1.0, "seed": hash("wolf:" + kind),
+							"kind": kind, "light_color": color_of_kind(kind), "glow_color": color_of_kind(kind),
+							"real_ok": true, "real": false, "shadow": false})
+	return out
+
+
+## The most real PointLight2D lights at `level` ("full" 16, "simple" 6, "off" 0).
+static func real_cap(level: String, cfg: Dictionary) -> int:
+	if level != "full" and level != "simple":
+		return 0
+	return int((cfg.get("max_real", {}) as Dictionary).get(level, 0))
+
+
+## The most of those that cast shadows at `level` (Full 4, Simple 0).
+static func shadow_cap(level: String, cfg: Dictionary) -> int:
+	if level != "full" and level != "simple":
+		return 0
+	return int((cfg.get("max_shadows", {}) as Dictionary).get(level, 0))
+
+
+## The sources that become real lights: the `cap` nearest `centre` (world px)
+## that may be real (windows stay glow only), nearest first. The nearest
+## `shadow_cap` fires (torch / fire sources) among them cast shadows; windows
+## and lava never do. Returns [{i: source index, shadow: bool}].
+static func choose_real(sources: Array, centre: Vector2, cap: int, shadow_cap_n: int) -> Array:
+	if cap <= 0 or sources.is_empty():
+		return []
+	var idx: Array = []
+	for i in sources.size():
+		if bool(sources[i].get("real_ok", true)):
+			idx.append(i)
+	idx.sort_custom(func(a, b):
+		var da: float = (sources[a].pos as Vector2).distance_squared_to(centre)
+		var db: float = (sources[b].pos as Vector2).distance_squared_to(centre)
+		if da == db:
+			return a < b
+		return da < db)
+	var out: Array = []
+	var shadows := 0
+	for k in mini(cap, idx.size()):
+		var i: int = idx[k]
+		var sh := false
+		if shadows < shadow_cap_n and bool(sources[i].get("fire", false)):
+			sh = true
+			shadows += 1
+		out.append({"i": i, "shadow": sh})
 	return out
 
 
@@ -174,11 +295,17 @@ func _scan_lava() -> void:
 
 ## Called by day_night every frame while its look shows: `glow` is the
 ## phase's strength (0 by day), `view` the world pixels the camera sees.
-func refresh(glow: float, view: Rect2) -> void:
+## Returns the real-light plan for night_lights.gd:
+## {real: [{i, shadow}], sources: [...], glow: float, tick: int, level: String}.
+func refresh(glow: float, view: Rect2) -> Dictionary:
 	visible = glow > 0.0 and Look.lights
+	var lv: String = Look.lights_now if Look.lights else "off"
 	if not visible:
 		_tick = -1
-		return
+		for s in sources:
+			s["real"] = false
+			s["shadow"] = false
+		return {"real": [], "sources": sources, "glow": glow, "tick": _tick, "level": "off"}
 	modulate.a = clampf(glow, 0.0, 1.0)
 	var motion := Look.motion()
 	# Gathered again at the flicker's pace (once a second under Reduce motion),
@@ -188,16 +315,45 @@ func refresh(glow: float, view: Rect2) -> void:
 	var rev: int = main.model.buildings_revision if main != null and "model" in main else 0
 	var moved := absf(view.position.x - _view.position.x) > MARGIN * 0.5 \
 		or absf(view.position.y - _view.position.y) > MARGIN * 0.5 or view.size != _view.size
-	if tick == _tick and not moved and rev == _count and Look.revision == _look_rev:
-		return
-	_tick = tick
-	_count = rev
-	_look_rev = Look.revision
-	_view = view
-	sources = collect(view)
+	if tick != _tick or moved or rev != _count or Look.revision != _look_rev:
+		_tick = tick
+		_count = rev
+		_look_rev = Look.revision
+		_view = view
+		sources = collect(view)
+		_pick_real(view.get_center(), lv)
+		for s in sources:
+			s.k = _flicker_at(int(s.seed), tick) if s.fire and motion else 1.0
+		queue_redraw()
+	else:
+		# The wolf's form or place can change without a building count; keep the
+		# real-light pick fresh for the level in force every frame (it is cheap).
+		_pick_real(view.get_center(), lv)
+	return {"real": _real_plan(), "sources": sources, "glow": glow, "tick": _tick, "level": lv}
+
+
+## Mark the sources that become real lights for level `lv` at `centre`.
+func _pick_real(centre: Vector2, lv: String) -> void:
 	for s in sources:
-		s.k = _flicker_at(int(s.seed), tick) if s.fire and motion else 1.0
-	queue_redraw()
+		s["real"] = false
+		s["shadow"] = false
+	if lv != "full" and lv != "simple":
+		_last_plan = []
+		return
+	var cfg: Dictionary = day_night.cfg.get("lights_pass", {})
+	_last_plan = choose_real(sources, centre, real_cap(lv, cfg), shadow_cap(lv, cfg))
+	for p in _last_plan:
+		var s: Dictionary = sources[int(p.i)]
+		s["real"] = true
+		s["shadow"] = bool(p.shadow)
+
+
+func _real_plan() -> Array:
+	var out: Array = []
+	for p in _last_plan:
+		if int(p.i) < sources.size():
+			out.append({"source": sources[int(p.i)], "shadow": bool(p.shadow)})
+	return out
 
 
 ## A fire's level at flicker step `tick`: each fire has its own sequence.
@@ -212,6 +368,8 @@ func _draw() -> void:
 	if atlas == null:
 		return
 	for s in sources:
+		if bool(s.get("real", false)):
+			continue   # drawn by the real PointLight2D instead
 		var reg: Rect2 = regions.get(int(s.r), Rect2())
 		if reg.size == Vector2.ZERO:
 			continue
@@ -219,5 +377,7 @@ func _draw() -> void:
 			draw_texture_rect_region(atlas, Rect2(s.pos - reg.size / 2.0, reg.size), reg,
 				Color(lava_color.r, lava_color.g, lava_color.b, lava_alpha * float(s.k)))
 			continue
+		var gc = s.get("glow_color")
+		var c: Color = gc if gc is Color else color
 		draw_texture_rect_region(atlas, Rect2(s.pos - reg.size / 2.0, reg.size), reg,
-			Color(color.r, color.g, color.b, alpha * float(s.k)))
+			Color(c.r, c.g, c.b, alpha * float(s.k)))

@@ -127,6 +127,13 @@ def main(argv):
         files += make_wolf()
     if only in ("all", "sites"):
         files += make_sites()
+    if only in ("all", "normals"):
+        # Dusk B-lights: the *_n.png normal maps under assets/sprites_n, read
+        # only by the Full Lights level (tools/sprites/normals.py). They are
+        # not palette art and not in the hash DB.
+        from sprites.normals import write_normals
+        written = write_normals()
+        print(f"normals: {len(written)} normal maps -> assets/sprites_n/")
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                       newline="\n")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")

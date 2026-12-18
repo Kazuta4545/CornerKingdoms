@@ -174,6 +174,10 @@ def main(argv: list[str]) -> int:
     want("dawn", phase_table(mapper, cols_rgb, b["dawn"]))
     night_t = night_table(mapper, cols_rgb, b["night"])
     want("night", night_t)
+    # Dusk B-lights: the night table while real lights are on (the world canvas
+    # is darkened by the light pass's CanvasModulate instead, the screen pass
+    # keeps only the cold night palette mapping, not the dark lean).
+    want("night_lit", night_table(mapper, cols_rgb, b["night_lit"]))
     # the readability night rule is this exact table
     ref = mapper.night(cols_rgb.reshape(-1, 1, 3)).reshape(-1, 3)
     if not np.allclose(ref, night_t, atol=0.5):
@@ -200,6 +204,11 @@ def main(argv: list[str]) -> int:
             return 1
     # night_dark really is darker than night for at least one colour and never brighter
     night_l = pc.rgb_to_lab(night_t)[..., 0]
+    lit_mean = float(pc.rgb_to_lab(images["night_lit"][1])[..., 0].mean())
+    print("night_lit: mean OKLab L %.3f (night %.3f)" % (lit_mean, float(night_l.mean())))
+    if not (lit_mean > float(night_l.mean())):
+        print("night_lit is not lighter than night")
+        return 1
     dark_l = pc.rgb_to_lab(images["night_dark"][1])[..., 0]
     if float((dark_l - night_l).max()) > 1e-6 or float(dark_l.mean()) >= float(night_l.mean()):
         print("night_dark is not darker than night (mean %.3f vs %.3f)" % (dark_l.mean(), night_l.mean()))

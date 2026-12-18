@@ -88,7 +88,7 @@ func _test_look() -> void:
 	s.reduce_motion = true
 	var rev := Look.revision
 	Look.apply(s)
-	check(not Look.lights and Look.lights_now == "off" and Look.shadows and Look.effects and Look.reduce_motion,
+	check(Look.lights_now == "off" and Look.shadows and Look.effects and Look.reduce_motion,
 		"Look.apply copies the settings (Lights Off)")
 	check(Look.revision == rev + 1, "Look.apply bumps the revision (cached drawings redraw)")
 	check(not Look.motion(), "Look.motion() is false under Reduce motion")
@@ -106,7 +106,7 @@ func _test_look() -> void:
 	Look.apply(SettingsStore.new(PATH))
 	check(Look.lights_now == "full" and Look.step_down() == "simple" and Look.lights_cap == "simple",
 		"step_down: Full -> Simple, the cap is Simple")
-	check(Look.lights and Look.step_down() == "off" and Look.lights_cap == "off" and not Look.lights,
+	check(Look.real_lights() and Look.step_down() == "off" and Look.lights_cap == "off" and not Look.real_lights(),
 		"step_down: Simple -> Off, the cap is Off")
 	check(Look.step_down() == "" and Look.lights_now == "off", "step_down at Off: nothing, never back up")
 	Look.lights_level = "full"
@@ -139,12 +139,12 @@ func _test_page() -> void:
 	check(menu.lights_button.text == "Auto" and rows.shadows.text == "On" and rows.effects.text == "On"
 		and rows.reduce_motion.text == "Off", "the rows read Auto, On, On, Off")
 	# The Lights row cycles Auto -> Full -> Simple -> Off -> Auto, saved as it goes.
-	var wanted := [["Full", "full", true], ["Simple", "simple", true], ["Off", "off", false], ["Auto", "auto", true]]
+	var wanted := [["Full", "full", "full"], ["Simple", "simple", "simple"], ["Off", "off", "off"], ["Auto", "auto", "full"]]
 	for w in wanted:
 		var rev := Look.revision
 		menu.lights_button.pressed.emit()
-		check(s.lights_level == w[1] and Look.lights_level == w[1] and Look.lights == w[2],
-			"Lights press: %s (setting %s, lights %s)" % [w[0], s.lights_level, str(Look.lights)])
+		check(s.lights_level == w[1] and Look.lights_level == w[1] and Look.lights_now == w[2],
+			"Lights press: %s (setting %s, level %s)" % [w[0], s.lights_level, Look.lights_now])
 		check(Look.revision > rev, "Lights press bumps Look.revision (%s)" % w[0])
 		var disk := SettingsStore.new(PATH)
 		disk.load_file()

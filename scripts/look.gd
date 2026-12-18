@@ -2,7 +2,10 @@ class_name Look
 extends RefCounted
 ## The player's look switches (Settings > Graphics, the polish pass), in one
 ## static place every drawing script can read without a path to main:
-##   Look.lights         night lights show at all (the level in force is not Off)
+##   Look.lights         the night's light look shows: pools, glow sprites, lit
+##                       windows, night motes (the S5 look; on in every Lights
+##                       level, Off included — it is the master switch the
+##                       polish pass had, kept for the drawing code and tests)
 ##   Look.shadows        ground shadows under buildings and trees (and units)
 ##   Look.effects        action effects: sparks, puffs, debris, trails
 ##   Look.reduce_motion  stops idle animations, light flicker, camera easing,
@@ -57,7 +60,7 @@ static func apply(s) -> void:
 	lights_level = clean_level(lv if lv != null else "auto")
 	lights_cap = clean_cap(cap if cap != null else "")
 	lights_now = start_level(lights_level, lights_cap, is_touch())
-	lights = lights_now != "off"
+	lights = true
 	revision += 1
 
 
@@ -66,11 +69,11 @@ static func reset() -> void:
 	lights_level = "auto"
 	lights_cap = ""
 	touch_override = -1
+	lights = true
 	shadows = true
 	effects = true
 	reduce_motion = false
 	lights_now = start_level(lights_level, lights_cap, is_touch())
-	lights = lights_now != "off"
 	revision += 1
 
 
@@ -119,7 +122,6 @@ static func step_down() -> String:
 	if lights_level != "auto" or lights_now == "off":
 		return ""
 	lights_now = "simple" if lights_now == "full" else "off"
-	lights = lights_now != "off"
 	if lights_now == "off" or lights_cap == "":
 		lights_cap = lights_now
 	revision += 1

@@ -19,6 +19,7 @@
       "dawn": {"lum": 0.84, "chroma": 0.76, "tint": [0.98, 0.93, 1.02]},
       "night": {"lum": 0.56, "lum_add": 0.01, "ab_scale": 0.42, "hue": 255, "shift": 0.028},
       "night_dark": {"lum": 0.78, "chroma": 0.9},
+      "night_lit": {"lum": 0.74, "lum_add": 0.03, "ab_scale": 0.8, "hue": 255, "shift": 0.012},
       "pool": {"bands": [[0.68, 0.025, 0.3], [0.84, 0.05, 0.45], [0.98, 0.08, 0.6]],
                "chroma": 0.85, "hue": 60, "lum_add": 0.02}
     },
@@ -26,7 +27,8 @@
       "day": "res://assets/palette/dusk_lut_day.png",
       "dusk": "res://assets/palette/dusk_lut_dusk.png",
       "night": "res://assets/palette/dusk_lut_night.png",
-      "dawn": "res://assets/palette/dusk_lut_dawn.png"
+      "dawn": "res://assets/palette/dusk_lut_dawn.png",
+      "night_lit": "res://assets/palette/dusk_lut_night_lit.png"
     },
     "pool_luts": ["res://assets/palette/dusk_lut_pool_outer.png",
                   "res://assets/palette/dusk_lut_pool_mid.png",
@@ -65,5 +67,21 @@
   "camp_fire": {"radius": 18, "x": 16, "y": 30},
   "glow": {"alpha": 0.28, "color": [1.0, 0.52, 0.18], "flicker": [1.0, 0.84, 0.93], "flicker_hz": 7},
   "max_lights": 64,
-  "lava_pool": {"biome": "volcanic", "radius": 9, "max": 24, "alpha": 0.55, "color": [1.0, 0.42, 0.16]}
+  "lava_pool": {"biome": "volcanic", "radius": 9, "max": 24, "alpha": 0.55, "color": [1.0, 0.42, 0.16]},
+  "lights_pass": {
+    "note": "Dusk B-lights (K15): the real 2D lights at the Full and Simple levels. max_real = real PointLight2D at once nearest the camera centre (the rest stay glow sprites); max_shadows = those that cast shadows (fires / torches nearest the camera, never windows). colors name Dusk palette ramps: ember = fire, ice = Frost Warden, curse = Night Pelt, window = lit windows (glow only). modulate darkens the world canvas so the real lights have something to light; the night table for the screen pass is palette_pass luts.night_lit while real lights are on. auto = the Auto fallback clock (seconds, ms). rim = the 1 px unit rim light at night. Normal maps live under normal_maps.dir (*_n.png, tools/sprites/normals.py).",
+    "max_real": {"full": 16, "simple": 6},
+    "max_shadows": {"full": 4, "simple": 0},
+    "real_radius": 1.7,
+    "real_energy": 2.0,
+    "colors": {"fire": "ember3", "window": "ember3", "ice": "ice2", "curse": "curse2", "lava": "ember2"},
+    "flicker": [1.0, 0.86, 0.72],
+    "flicker_hz": 7,
+    "wolf_radius": 24,
+    "auto": {"warmup": 8.0, "window": 4.0, "threshold_ms": 25.0, "min_interval": 10.0},
+    "modulate": {"day": [1.0, 1.0, 1.0], "dusk": [0.88, 0.8, 0.8], "night": [0.4, 0.44, 0.56], "dawn": [0.84, 0.86, 0.94]},
+    "rim": {"color": "ice1", "strength": 0.9},
+    "occluders": {"max": 96, "margin": 24},
+    "normal_maps": {"dir": "res://assets/sprites_n/", "suffix": "_n.png"}
+  }
 }
