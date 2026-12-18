@@ -2,6 +2,16 @@ extends Node
 ## Day and night (stage D1): the town's 10-minute day. Only the LOOK changes:
 ## no rule, timer or number anywhere reads the clock.
 ##
+## Dusk S5/P5 (the palette pass): the screen shader also looks every world
+## pixel up in 32-step 3D tables of the 64-colour Dusk palette
+## (assets/palette/dusk_lut_*.png, built from data/day_night.json
+## "palette_pass" by tools/make_day_night_luts.py): the day is the grey
+## overcast afternoon (dim day), dusk and dawn are warm dim grades, night is
+## the dark palette-mapped night, pools are three stepped warm bands, the
+## corners fall one palette step darker at night through a Bayer edge, and
+## each biome gets a colour grade before the table. Two phase tables are
+## blended with a Bayer threshold, so the look always stays in the palette.
+##
 ## A screen shader over the world canvas (assets/shaders/day_night.gdshader)
 ## pushes every world pixel cooler, dimmer and less saturated at night, keeps
 ## two stepped warm light pools around the buildings that carry one in
@@ -95,6 +105,13 @@ var night_fx: Node2D = null      ## night_fx.gd: the biome's night motes (Jamie,
 ## Times the cached world was redrawn for a new shadow strength or Look switch.
 var shadow_redraws := 0
 var _look_rev := -1
+## Dusk S5/P5 palette pass: the phase lookup tables (id -> Texture2D), the
+## three pool band tables (outer, mid, inner), the night-dark table for the
+## vignette, and the map biome's colour bias before the table.
+var luts: Dictionary = {}
+var pool_luts: Array = []
+var dark_lut: Texture2D = null
+var grade := Vector3(1.0, 1.0, 1.0)
 
 
 ## Made by main._ready() once the town, the army and the HUD exist.
@@ -108,12 +125,51 @@ func setup(p_main: Node) -> void:
 	cfg = d
 	if not on():
 		return   # a -s script: off, nothing is drawn and nothing is added
+	_load_palette_pass()
 	_build()
 	var want := true
 	if "settings" in main and main.settings != null:
 		want = bool(main.settings.day_night)
 	time = 0.0
 	set_enabled(want)
+
+
+## The palette pass's lookup tables and the map's biome grade, from
+## data/day_night.json "palette_pass" (built by tools/make_day_night_luts.py).
+func _load_palette_pass() -> void:
+	luts.clear()
+	pool_luts.clear()
+	dark_lut = null
+	grade = Vector3(1.0, 1.0, 1.0)
+	var pp: Dictionary = cfg.get("palette_pass", {})
+	for id in pp.get("luts", {}):
+		var p := str(pp.luts[id])
+		if ResourceLoader.exists(p):
+			var t = load(p)
+			if t is Texture2D:
+				luts[str(id)] = t
+	for p in pp.get("pool_luts", []):
+		var ps := str(p)
+		var t = load(ps) if ResourceLoader.exists(ps) else null
+		pool_luts.append(t if t is Texture2D else null)
+	var dp := str(pp.get("dark_lut", ""))
+	if dp != "" and ResourceLoader.exists(dp):
+		var dt = load(dp)
+		if dt is Texture2D:
+			dark_lut = dt
+	var g = pp.get("grades", {}).get(_biome(), [1.0, 1.0, 1.0])
+	if g is Array and g.size() >= 3:
+		grade = Vector3(float(g[0]), float(g[1]), float(g[2]))
+	if luts.is_empty():
+		push_error("day_night: no palette lookup tables (data/day_night.json palette_pass)")
+
+
+## The map's biome key (data/biomes.json name), "meadow" when there is none.
+func _biome() -> String:
+	var md = main.get("map_data") if main != null else null
+	if md is Dictionary:
+		return str(md.get("biome", "meadow"))
+	return "meadow"
 
 
 func _build() -> void:
@@ -221,8 +277,9 @@ func values_at(t: float) -> Dictionary:
 		var span := fposmod(m1 - m0, c)      # seconds from this middle to the next
 		var off := fposmod(x - m0, c)        # how far past this middle we are
 		if off < span:
-			return _mix(a.values, b.values, off / span)
-	return spans[0].values
+			return _mix(a.values, b.values, off / span, str(a.id), str(b.id))
+	var v0: Dictionary = spans[0].values.duplicate()
+	return v0
 
 
 ## The phases in cycle order: [{id, start, length, values}].
@@ -233,12 +290,12 @@ func _spans() -> Array:
 		var pd: Dictionary = p
 		var length := float(pd.get("seconds", 0.0))
 		out.append({"id": str(pd.get("id", "day")), "start": at, "length": length,
-			"values": _values_of(pd)})
+			"values": _values_of(pd, str(pd.get("id", "day")))})
 		at += length
 	return out
 
 
-static func _values_of(pd: Dictionary) -> Dictionary:
+static func _values_of(pd: Dictionary, id := "day") -> Dictionary:
 	var t: Array = pd.get("tint", [1.0, 1.0, 1.0])
 	return {
 		"tint": Color(float(t[0]), float(t[1]), float(t[2])),
@@ -246,10 +303,13 @@ static func _values_of(pd: Dictionary) -> Dictionary:
 		"glow": float(pd.get("glow", 0.0)),
 		"cap": float(pd.get("cap", 1.0)),
 		"pool": float(pd.get("pool", 0.0)),
+		"phase_a": id,
+		"phase_b": id,
+		"mix": 0.0,
 	}
 
 
-static func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
+static func _mix(a: Dictionary, b: Dictionary, k: float, id_a := "day", id_b := "day") -> Dictionary:
 	var ta: Color = a.tint
 	var tb: Color = b.tint
 	return {
@@ -258,6 +318,9 @@ static func _mix(a: Dictionary, b: Dictionary, k: float) -> Dictionary:
 		"glow": lerpf(float(a.glow), float(b.glow), k),
 		"cap": lerpf(float(a.cap), float(b.cap), k),
 		"pool": lerpf(float(a.pool), float(b.pool), k),
+		"phase_a": id_a,
+		"phase_b": id_b,
+		"mix": k,
 	}
 
 
@@ -328,9 +391,24 @@ func _update_look() -> void:
 		rect.position = Vector2.ZERO
 		rect.size = screen
 	var v := values_at(time)
-	mat.set_shader_parameter("tint", v.tint)
-	mat.set_shader_parameter("sat", v.sat)
-	mat.set_shader_parameter("lift", v.cap)
+	# S5/P5 palette pass: the two phase tables to blend (Bayer), the biome's
+	# grade, the pool bands and the night vignette.
+	var pa := str(v.get("phase_a", "day"))
+	var pb := str(v.get("phase_b", pa))
+	var ta: Texture2D = luts.get(pa)
+	var tb: Texture2D = luts.get(pb)
+	if ta != null:
+		mat.set_shader_parameter("lut_a", ta)
+	if tb != null:
+		mat.set_shader_parameter("lut_b", tb)
+	mat.set_shader_parameter("lut_mix", float(v.get("mix", 0.0)))
+	if dark_lut != null:
+		mat.set_shader_parameter("lut_dark", dark_lut)
+	for i in mini(3, pool_luts.size()):
+		if pool_luts[i] != null:
+			mat.set_shader_parameter("lut_pool%d" % i, pool_luts[i])
+	mat.set_shader_parameter("grade", grade)
+	mat.set_shader_parameter("vignette", clampf((float(v.glow) - 0.75) * 4.0, 0.0, 1.0))
 	mat.set_shader_parameter("pool", v.pool)
 	mat.set_shader_parameter("screen_px", screen)
 	var lights := lights_on_screen(get_viewport().get_canvas_transform(), Rect2(Vector2.ZERO, screen))

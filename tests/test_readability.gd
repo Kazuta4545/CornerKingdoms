@@ -27,4 +27,7 @@ func _initialize() -> void:
 	check(text.contains("readability check: PASS"), "readability check prints PASS")
 	check(text.contains("ok   every unit reads on every biome ground"), "every (unit, biome) pair meets the day and night bar")
 	check(text.contains("ok   every unit and ground pixel is a Dusk palette colour"), "the sprites are in the Dusk palette")
+	check(text.contains("ok   the night table is the readability night rule"), "the look's night table is the readability night rule")
+	check(text.contains("ok   the day table is the dim day (L x 0.88, chroma x 0.78)"), "the look's day table is the dim day")
+	check(text.contains("ok   every biome (data/biomes.json) has a grade"), "every biome has a P5 grade")
 	finish("readability tests")

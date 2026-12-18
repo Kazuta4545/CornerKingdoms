@@ -160,8 +160,132 @@ def main() -> int:
         print("      %-9s %-12s day %.3f (bar %.3f, today %.3f) night %.3f" %
               (r["biome"], r["unit"], r["day"], r["bar"], r["today"], r["night"]))
 
+    read_fails = len(fails)
+    print("readability on the Dusk sprites:", "FAIL" if read_fails else "PASS")
+    _check_day_night_luts(fails)
+    print("day/night lookup tables:", "FAIL" if len(fails) > read_fails else "PASS")
     print("readability check:", "FAIL" if fails else "PASS")
     return 1 if fails else 0
+
+
+def _check_day_night_luts(fails: list[str]) -> None:
+    """Section 2: S5/P5 lookup tables (assets/palette/dusk_lut_*.png) exist,
+    hold only Dusk palette colours, and these 64 colours map through them by
+    the data/day_night.json rules (day = dim day, night = the readability
+    night table, pools warm, night_dark one step darker)."""
+    import json
+    from PIL import Image
+
+    print("the S5/P5 lookup tables (data/day_night.json palette_pass)")
+    data = json.loads((ROOT / "data" / "day_night.json").read_text(encoding="utf-8"))
+    pp = data.get("palette_pass", {})
+    cols = pc.build(pc.CANDIDATES["D"])
+    cols_rgb = np.array([c for _, c in cols], dtype=np.float64)
+    allowed = {tuple(int(v) for v in c) for c in cols_rgb}
+
+    def bad(msg: str) -> None:
+        print("  FAIL " + msg)
+        fails.append(msg)
+
+    def ok(msg: str) -> None:
+        print("  ok   " + msg)
+
+    # biome grades cover every biome of data/biomes.json
+    biomes = json.loads((ROOT / "data" / "biomes.json").read_text(encoding="utf-8"))["biomes"]
+    grades = pp.get("grades", {})
+    missing = [b for b in biomes if b not in grades]
+    if missing:
+        bad("every biome has a grade in day_night.json (%s missing)" % missing[:4])
+    else:
+        ok("every biome (data/biomes.json) has a grade")
+    for b, g in grades.items():
+        if not (isinstance(g, list) and len(g) == 3 and all(isinstance(v, (int, float)) and v > 0 for v in g)):
+            bad("grade %s is three positive numbers" % b)
+
+    def res(p: str) -> Path:
+        return ROOT / p[len("res://"):] if p.startswith("res://") else ROOT / p
+
+    paths = dict(pp.get("luts", {}))
+    paths["night_dark"] = pp.get("dark_lut", "")
+    for i, p in enumerate(pp.get("pool_luts", [])):
+        paths["pool%d" % i] = p
+    imgs = {}
+    for name, p in paths.items():
+        path = res(p) if p else None
+        if path is None or not path.exists():
+            bad("lut %s exists (%s)" % (name, p))
+            continue
+        im = np.array(Image.open(path).convert("RGB"))
+        if im.shape[:2] != (128, 256):
+            bad("lut %s is 256 x 128 (%dx%d)" % (name, im.shape[1], im.shape[0]))
+        uniq = {tuple(int(v) for v in row) for row in np.unique(im.reshape(-1, 3), axis=0)}
+        off = uniq - allowed
+        if off:
+            bad("lut %s uses only the 64 Dusk colours (%d off)" % (name, len(off)))
+        else:
+            ok("lut %s: 256 x 128, %d Dusk colours" % (name, len(uniq)))
+        imgs[name] = im.reshape(128 * 256, 3)
+
+    N = int(pp.get("size", 32))
+    if N != 32:
+        bad("the lookup grid is 32 steps (got %d)" % N)
+    if not pp.get("luts") or any(k not in imgs for k in ("day", "night")):
+        bad("the day and night tables are present")
+        return
+    if not imgs:
+        return
+
+    def sample(name: str, rgb) -> np.ndarray:
+        out = []
+        for c in np.asarray(rgb, dtype=np.float64).reshape(-1, 3):
+            cx, cy, cz = (min(N - 1, int(v) * N // 256) for v in c)
+            idx = cx + cy * N + cz * N * N
+            out.append(imgs[name][idx])
+        return np.array(out, dtype=np.float64)
+
+    b = pp["build"]
+    # day: L x lum, chroma x chroma (the dim-day preview: 0.88 / 0.78)
+    day_rgb = np.clip(cols_rgb * np.asarray(b["day"].get("tint", [1, 1, 1])), 0, 255)
+    mapper = pc.Mapper(cols, pc.CANDIDATES["D"])
+    lab = pc.rgb_to_lab(day_rgb)
+    lab2 = np.stack([lab[..., 0] * b["day"]["lum"], lab[..., 1] * b["day"]["chroma"],
+                     lab[..., 2] * b["day"]["chroma"]], -1)
+    snapped, _idx = mapper.snap(lab2)
+    exp_day = np.clip(np.rint(snapped), 0, 255)
+    got_day = sample("day", cols_rgb)
+    if not np.allclose(exp_day, got_day, atol=0.5):
+        bad("the day table is the dim day (L x %.2f, chroma x %.2f)" % (b["day"]["lum"], b["day"]["chroma"]))
+    else:
+        ok("the day table is the dim day (L x %.2f, chroma x %.2f)" % (b["day"]["lum"], b["day"]["chroma"]))
+    night_rgb = np.asarray(cols_rgb)
+    exp_night = mapper.night(night_rgb.reshape(-1, 1, 3)).reshape(-1, 3)
+    got_night = sample("night", cols_rgb)
+    if not np.allclose(exp_night, got_night, atol=0.5):
+        bad("the night table is the readability night rule (palette_candidates.Mapper.night)")
+    else:
+        ok("the night table is the readability night rule")
+    # the night is darker than the day on average
+    day_l = float(pc.rgb_to_lab(got_day)[..., 0].mean())
+    night_l = float(pc.rgb_to_lab(got_night)[..., 0].mean())
+    if not (night_l < day_l):
+        bad("night (mean L %.3f) is darker than day (%.3f)" % (night_l, day_l))
+    else:
+        ok("night (mean L %.3f) is darker than day (mean L %.3f)" % (night_l, day_l))
+    # night_dark: darker, one palette step
+    if "night_dark" in imgs:
+        got_dark = sample("night_dark", cols_rgb)
+        dark_l = pc.rgb_to_lab(got_dark)[..., 0]
+        if float((dark_l - pc.rgb_to_lab(got_night)[..., 0]).max()) > 1e-6 or float(dark_l.mean()) >= night_l:
+            bad("the vignette table is darker than the night table")
+        else:
+            ok("the vignette table is one palette step darker than night")
+    # pools: outer < mid < inner brightness on average
+    if all(("pool%d" % i) in imgs for i in range(3)):
+        means = [float(pc.rgb_to_lab(sample("pool%d" % i, cols_rgb))[..., 0].mean()) for i in range(3)]
+        if not (means[0] < means[1] < means[2]):
+            bad("the pool bands brighten outward to inward (%s)" % [round(m, 3) for m in means])
+        else:
+            ok("three pool bands, brighter toward the centre (%s)" % [round(m, 3) for m in means])
 
 
 if __name__ == "__main__":
