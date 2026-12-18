@@ -26,6 +26,7 @@ const ACH_PATH := "user://test_big_map_achievements.json"   ## own file: test_ac
 const Village := preload("res://scripts/village.gd")
 const AchievementsScript := preload("res://scripts/achievements.gd")
 const StoreYardsScript := preload("res://scripts/store_yards.gd")
+const ArmyScript := preload("res://scripts/army.gd")
 const LAND := Rect2i(-60, -50, 168, 164)
 const DIRS := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 
@@ -691,16 +692,72 @@ func _test_raids() -> void:
 	check(sent and not party.is_empty(), "an Ironjaw party climbs out of the Black Crag (%d)" % party.size())
 	if party.is_empty():
 		return
-	var target: Vector2 = Vector2(party[0].get("raid_pos", Vector2i.ZERO)) if party[0].has("raid_camp") else Vector2(main.model.get_building(int(party[0].raid)).origin)
 	# (it may win or lose its fight at the end: the closest any of it came counts)
-	var d0: float = party[0].pos.distance_to(target * 16.0)
+	# Closeness is to the building's footprint (Army.building_distance), not its
+	# origin corner: the side band is 6 tiles out, so a party can climb out two
+	# tiles from a House at the edge of the built land, walk to its wall and be
+	# in reach (1.5 tiles = 24 px) having closed under 32 px on the corner (a
+	# 2x2 House's nearest tile centre is 11 px from its corner: 41 -> 11 px).
+	# Being in reach IS reaching the target; otherwise it must close 32 px.
+	var p0: Dictionary = party[0]
+	var b_id := int(p0.raid)
+	var tinfo: Dictionary = main.model.get_building(b_id)
+	var reach: float = main.army.building_range_of(p0) * 16.0
+	var d0: float = ArmyScript.building_distance(p0.pos, tinfo)
 	var best := d0
+	var fell := false
 	for i in 400:
 		main.army.step(0.05)
+		tinfo = main.model.get_building(b_id)
+		if tinfo.is_empty():
+			fell = true
+			break
 		for u in party:
 			if main.army.is_alive(u.uid):
-				best = minf(best, u.pos.distance_to(target * 16.0))
-	check(best < d0 - 32.0, "it marches on its target (%.0f px away, came within %.0f px)" % [d0, best])
+				best = minf(best, ArmyScript.building_distance(u.pos, tinfo))
+	check(fell or best <= reach or best < d0 - 32.0,
+		"it marches on its target (%s %d: %.0f px from its edge, came within %.0f px; reach %.0f px%s)" % [str(tinfo.get("type", "?")), b_id, d0, best, reach, ", it fell" if fell else ""])
+
+	# Close-spawn fixture: a fresh 2x2 House, an orc set down 2-3 tiles from
+	# its top-left corner with the House as its target (the gate's flake: the
+	# side band put a raider's target 41 px from its origin corner). It walks to
+	# the wall and hits it, and the march measure above passes this close spawn.
+	main.territory.bonus = 120.0
+	main.territory._dirty = true
+	var c_at := spot("house", Vector2i(-46, -34))
+	var placed_ok: bool = c_at != GridModel.NO_TILE and main.economy.try_place(main.catalog.get_type("house"), c_at) == ""
+	main.territory.bonus = 0.0
+	main.territory._dirty = true
+	var c_house: int = main.model.building_at(c_at) if placed_ok else GridModel.NO_BUILDING
+	var c_info: Dictionary = main.model.get_building(c_house) if c_house != GridModel.NO_BUILDING else {}
+	var c_start := GridModel.NO_TILE
+	if c_house != GridModel.NO_BUILDING:
+		for t in main.army.free_tiles_near(c_at - Vector2i(2, 2), 1, [], null, 600, true):
+			if ArmyScript.building_distance((Vector2(t) + Vector2(0.5, 0.5)) * 16.0, c_info) >= 32.0:
+				c_start = t
+				break
+	check(c_house != GridModel.NO_BUILDING and c_start != GridModel.NO_TILE,
+		"fixture: a House at %s with an orc set down 2-3 tiles from its corner (%s)" % [c_at, c_start])
+	if c_house != GridModel.NO_BUILDING and c_start != GridModel.NO_TILE:
+		var hp_c: int = main.building_hp.hp_of(c_house)
+		var co: Dictionary = main.army.spawn("orc", c_start, {"raid": c_house, "raid_home": c_start,
+			"raid_cave": str(main.caves.raid_source.id), "raid_state": "march", "raid_stuck": 0.0, "order": "raid"})
+		var c_reach: float = main.army.building_range_of(co) * 16.0
+		var corner0: float = co.pos.distance_to(Vector2(c_at) * 16.0)
+		var corner_best := corner0
+		var edge_best: float = ArmyScript.building_distance(co.pos, c_info)
+		for i in 400:
+			main.army.step(0.05)
+			if not main.army.is_alive(co.uid) or main.model.get_building(c_house).is_empty():
+				break
+			corner_best = minf(corner_best, co.pos.distance_to(Vector2(c_at) * 16.0))
+			edge_best = minf(edge_best, ArmyScript.building_distance(co.pos, c_info))
+			if main.building_hp.hp_of(c_house) < hp_c:
+				break
+		check(main.building_hp.hp_of(c_house) < hp_c or edge_best <= c_reach,
+			"a party raider set down 2-3 tiles from its House walks to it and hits it (corner %.0f -> %.0f px, edge %.0f px)" % [corner0, corner_best, edge_best])
+		check(edge_best <= c_reach or corner_best <= corner0 - 32.0,
+			"the march measure passes this close spawn (corner closed %.0f px, edge %.0f px, reach %.0f px)" % [corner0 - corner_best, edge_best, c_reach])
 
 
 # --- Helpers ---------------------------------------------------------------------------
