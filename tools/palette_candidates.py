@@ -114,6 +114,26 @@ CANDIDATES = {
           "green_hue": 122, "green_k": 0.3, "green_shadow": 0.25,
           "cold_h": 268, "moss_h": 120, "fog_h": 290, "night_h": 312, "ember_h0": 32,
           "lift": {"grey1": 0.035}},
+    # D: Jamie's answer (cold blue-grey, contrasting reds, forest greens) plus
+    # the four mood ramps (cyan ice glow, sickly green-blue curse light, ash and
+    # bone, deep red carpet). Muddy base, strong colour only where it means
+    # something: reds = danger / damage / the ruins' carpets, gold = reward,
+    # ember = torch (the only warm light), ice = frost, curse = enemy light.
+    "D": {"title": "D  Cold Hollow", "note": "blue-grey, forest greens, meaning reds + ice/curse/ash/carpet",
+          "gamma": 1.22, "Ls": 0.95, "C": 0.5, "C_keep": 0.95, "shadow_hue": 245, "shadow_k": 0.55,
+          "green_hue": 150, "green_k": 0.4, "green_shadow": 0.35,
+          "night_h": 255, "lift": {"grey1": 0.04},
+          "ramps": {
+              "ember": [(0.34, 0.09, 40), (0.48, 0.13, 50), (0.62, 0.155, 62), (0.75, 0.145, 74), (0.88, 0.09, 88)],
+              "cold": [(0.25, 0.03, 245), (0.34, 0.035, 243), (0.44, 0.035, 238), (0.55, 0.03, 232)],
+              "forest": [(0.24, 0.045, 160), (0.32, 0.06, 155), (0.41, 0.075, 150), (0.50, 0.08, 145)],
+              "fog": [(0.66, 0.015, 235), (0.77, 0.012, 235), (0.88, 0.008, 235)],
+              "night": [(0.13, 0.025, 258), (0.19, 0.035, 256), (0.26, 0.045, 252)],
+              "ice": [(0.62, 0.09, 205), (0.76, 0.11, 200), (0.90, 0.07, 198)],
+              "curse": [(0.42, 0.08, 182), (0.58, 0.11, 180), (0.74, 0.12, 176)],
+              "ash": [(0.40, 0.018, 75), (0.53, 0.022, 78), (0.67, 0.026, 82), (0.81, 0.03, 88)],
+              "carpet": [(0.26, 0.085, 20), (0.35, 0.12, 22), (0.45, 0.14, 25)],
+          }},
 }
 
 KEEP_CHROMA = ("red", "gold")
@@ -135,7 +155,7 @@ def build(cfg):
             k = cfg["shadow_k"] * max(0.0, 1.0 - L) * (cfg["green_shadow"] if name.startswith("green") else 1.0)
             h2 = hue_toward(h2, cfg["shadow_hue"], k)
         cols.append((name, from_lch(L2, C2, h2)))
-    ramps = {
+    ramps = cfg.get("ramps") or {
         "ember": [(0.32, 0.085, cfg["ember_h0"]), (0.45, 0.13, cfg["ember_h0"] + 10),
                   (0.58, 0.16, cfg["ember_h0"] + 20), (0.70, 0.16, cfg["ember_h0"] + 30),
                   (0.81, 0.13, cfg["ember_h0"] + 42), (0.91, 0.08, cfg["ember_h0"] + 55)],
