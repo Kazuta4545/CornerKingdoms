@@ -7,6 +7,16 @@ Everything is drawn with the shared 32-colour palette (`core.py`) in the same
 pixel-by-pixel code as before; `tools/check_sprites_identical.py` proves every
 PNG stays byte-identical.
 
+Modules: `core.py` (palette, Canvas, PNG writer, shared helpers, hash and
+hand-edit logic), `ground.py` (terrain, water, shores, roads, caves, biomes),
+`buildings.py` (buildings, yard and piles, camp hall), `walls.py` (wall styles
+and `make_walls`), `sites.py` (building sites and scaffolds), `units.py`
+(villagers, town and camp units, people icons, hit flashes, wolf and Den),
+`trees.py` (trees, objects), `fx.py` (smoke, impacts, arrows, bolts, flashes,
+carry items, banner, ambience, loops), `ui.py` (icons, UI, toolbar / tech /
+village / army / train icons, shop frame, selection marker, `make_rts`,
+`make_village`), `dungeon.py` (cave dungeon art).
+
 ## Where each sprite is drawn
 
 | Output (under `assets/sprites/` unless noted) | Module | Functions |
@@ -29,12 +39,12 @@ PNG stays byte-identical.
 | `buildings/keep.png` | buildings | `make_keep` |
 | `buildings/barracks.png` | buildings | `make_barracks` |
 | `buildings/archery_range.png` | buildings | `make_archery_range` |
-| `buildings/<wall style>_<mask>.png` | buildings | `make_walls` |
+| `buildings/<wall style>_<mask>.png` | walls | `make_walls` |
 | `buildings/research*.png` | buildings | `make_research` |
 | `buildings/monument*.png` | buildings | `make_monument` |
 | `buildings/storehouse_yard.png` | buildings | `make_storehouse_yard` |
 | `piles/<res>_<n>.png` | buildings | `make_store_piles` |
-| `buildings/site_*.png` | buildings | `make_sites` |
+| `buildings/site_*.png` | sites | `make_sites` |
 | `fx/villager_*.png` (walkers) | units | `make_villagers` |
 | `units/<town unit>_*.png` | units | `make_units` |
 | `units/<camp guard>_*.png` | units | `make_camp_units` |
