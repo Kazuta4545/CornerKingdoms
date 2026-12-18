@@ -11,6 +11,8 @@ extends "res://tests/test_base.gd"
 ## so the polish pass's lights and glows are measured at their busiest.
 ## --alive: trees and the wolf on (and, once polish D1 is in, the idle looks),
 ## so the polish pass's living world is measured too: -- --levels=1 --night --alive
+## --lights=full|simple|off: the Lights setting for this run (Dusk B-lights
+## budget rows; missing = the game's own default, Auto).
 
 const Village := preload("res://scripts/village.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
@@ -29,6 +31,7 @@ var zoom_i := 1
 var map_id := ""
 var night := false
 var alive := false
+var lights_level := ""
 
 
 func _initialize() -> void:
@@ -46,7 +49,15 @@ func _initialize() -> void:
 				"speed": speed = int(kv[1])
 				"zoom": zoom_i = int(kv[1])
 				"map": map_id = kv[1]
+				"lights": lights_level = kv[1]
 	SettingsStore.default_path = "user://perf_probe.cfg"
+	# Dusk B-lights: --lights=full|simple|off writes the Lights setting into the
+	# probe's own settings file before main reads it; no flag = the default (Auto).
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
+	if lights_level != "":
+		var cfg := SettingsStore.new(SettingsStore.default_path)
+		cfg.lights_level = lights_level
+		cfg.save()
 	Village.forced = 1
 	if night:
 		DayNightScript.forced = 1

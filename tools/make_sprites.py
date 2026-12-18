@@ -81,6 +81,7 @@ from sprites.dungeon import (
     make_dungeon_flash, make_dungeon_icons, make_dungeon_props, make_dungeon_tiles,
     make_dungeon_units,
 )
+from sprites.ruins import make_ruins
 
 
 def main(argv):
@@ -127,6 +128,16 @@ def main(argv):
         files += make_wolf()
     if only in ("all", "sites"):
         files += make_sites()
+    if only in ("all", "ruins"):
+        files += make_ruins()
+
+    if only in ("all", "normals"):
+        # Dusk B-lights: the *_n.png normal maps under assets/sprites_n, read
+        # only by the Full Lights level (tools/sprites/normals.py). They are
+        # not palette art and not in the hash DB.
+        from sprites.normals import write_normals
+        written = write_normals()
+        print(f"normals: {len(written)} normal maps -> assets/sprites_n/")
     HASHES.write_text(json.dumps(_HASH_DB, indent=1, sort_keys=True) + "\n", encoding="utf-8",
                       newline="\n")
     print(f"palette: {len(PALETTE)} colours -> assets/palette/corner_kingdoms.gpl")

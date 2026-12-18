@@ -27,12 +27,13 @@ const GHOST_BAR_FILL := DuskColours.GREEN4   ## palette green5 (grid_view's HP f
 
 var main: Node
 var panel = null                     ## inspect_panel.gd (set by main)
-var kind := ""                       ## "" | "unit" | "wolf" | "villager" | "building" | "camp" | "cave"
+var kind := ""                       ## "" | "unit" | "wolf" | "villager" | "building" | "camp" | "cave" | "ruin"
 var uid := 0                         ## unit uid ("unit" / "wolf")
 var building := GridModel.NO_BUILDING
 var opened := false                  ## building with its own panel / roof flag up
 var camp_id := ""
 var cave_id := ""
+var ruin_id := ""                     ## Dusk C-ruins: which ruin (main.ruins)
 var _walker: Dictionary = {}
 var _carrier: Dictionary = {}
 var _b_last := -1.0                  ## last fill fraction of the inspected building
@@ -109,6 +110,7 @@ func clear() -> void:
 	opened = false
 	camp_id = ""
 	cave_id = ""
+	ruin_id = ""
 	_walker = {}
 	_carrier = {}
 	_ghost_age = -1.0
@@ -214,10 +216,19 @@ func pick_building(id: int, p_opened := false) -> void:
 	_begin()
 
 
-## Rule 3: a camp hall or a cave over town tile `cell`.
+## Rule 3: a ruin, a camp hall or a cave over town tile `cell`.
 func pick_place(_p: Vector2, cell: Vector2i) -> bool:
 	if cell == GridModel.NO_TILE:
 		return false
+	var rs_ruin = main.get("ruins")
+	if rs_ruin != null:
+		var r: Dictionary = rs_ruin.ruin_at_cell(cell)
+		if not r.is_empty():
+			clear()
+			kind = "ruin"
+			ruin_id = str(r.id)
+			_begin()
+			return true
 	var cs = main.town.camps if main.town != null else null
 	if cs != null:
 		var c: Dictionary = cs.camp_hall_at(cell)
@@ -325,6 +336,10 @@ func _validate() -> void:
 				var rs: Dictionary = main.caves.raid_source
 				if main.caves.get_cave(cave_id).is_empty() and str(rs.get("id", "")) != cave_id:
 					clear()
+		"ruin":
+			var rs_ruin = main.get("ruins")
+			if rs_ruin == null or rs_ruin.get_ruin(ruin_id).is_empty():
+				clear()
 		_:
 			clear()
 
@@ -401,6 +416,14 @@ func info() -> Dictionary:
 				"line": "%d guards left" % cs.guards(c).size()}
 		"cave":
 			return _cave_info()
+		"ruin":
+			var rs_ruin = main.get("ruins") if main != null else null
+			if rs_ruin == null:
+				return {}
+			var r: Dictionary = rs_ruin.get_ruin(ruin_id)
+			if r.is_empty():
+				return {}
+			return {"title": "Ruin", "hp": "", "line": "%d guards left" % rs_ruin.guards(r).size()}
 	return {}
 
 
@@ -560,6 +583,14 @@ func _draw() -> void:
 			if tile == null:
 				return
 			_draw_footprint_ring(Rect2(Vector2(Vector2i(tile) * TILE), Vector2(32, 32)), col)
+		"ruin":
+			var rs_ruin = main.get("ruins")
+			if rs_ruin == null:
+				return
+			var r: Dictionary = rs_ruin.get_ruin(ruin_id)
+			if r.is_empty():
+				return
+			_draw_footprint_ring(Rect2(Vector2(Vector2i(r.origin) * TILE), Vector2(48, 48)), col)
 
 
 ## 1 px dotted ellipse under the feet (top and bottom arcs, every other pixel).

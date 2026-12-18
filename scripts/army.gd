@@ -1187,9 +1187,10 @@ func xp_value(u: Dictionary) -> float:
 
 
 ## Enemy units that are worth XP: raiders, cave/dungeon enemies, bosses and the
-## guards of a HOSTILE camp. Doors/rocks (static) and neutral objects are not.
+## guards of a HOSTILE camp. Doors/rocks (static), neutral objects and Dusk
+## C-ruins' skeleton guards (killing a ruin's guards gives nothing) are not.
 func _xp_worthy(u: Dictionary) -> bool:
-	if u.get("static", false):
+	if u.get("static", false) or u.has("ruin"):
 		return false
 	if str(u.get("side", "")) == "enemy":
 		return true

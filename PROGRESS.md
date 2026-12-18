@@ -10151,3 +10151,164 @@ exported game opens the map editor, saves maps to `user://maps/`, and New game l
 - **Not verified**: web build, real phone, Firefox, a long play. Open: `data/buildings.json` icon
   colours and `data/idle_fx.json` colours are still old data values (outside the scripts scope;
   JOB_REPORT.md questions).
+
+## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
+
+Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per
+played map, placed at random per new game from the saved seed, 3 skeleton guards each, no reward.
+
+- **Placement** (`scripts/ruins.gd`, `Ruins.forced` -1 / 0 / 1 like `TreesScript`): a new game draws
+  `ruin_seed` (`main.new_game` -> `Ruins.set_next_seed(randi())`) and places `RUINS_PER_MAP = 2` ruins;
+  positions are a seeded Fisher-Yates pick over the valid 3 x 3 origins with
+  `hash("%s:ruins:%d:%d" % [map_id, ruin_seed, k])`, so a load rebuilds the same ruins. Rules read the
+  BASE map only (water/obstacle/object/cave rects from the map JSON, base-map camps' 2x2 halls, the
+  48 x 64 base grid): 3 x 3 open ground, above the build band (all footprint tiles y < 36 and the whole
+  7-tile guard leash above it too), > 17 tiles from the start, >= 6 tiles from every cave (and the
+  raid source), camp, camp hall, other ruin, water tile and the map edge. Trees under the footprint
+  are felled (`trees.remove_tree`); no rock or map object is ever under one. `build_band_y()` reads an
+  optional map key `"build_band_y"` (none today) else `grid_h * 36/64` (= 36). If fewer than 2 fit it
+  places what fits and prints why; all 3 played maps get 2 (pinned in the suite).
+- **Guards**: 3 `"skeleton@1"` defs registered from `data/dungeons.json` level-1 stats (hp 7,
+  damage 2, range 1.5, cooldown 1.0, speed 26; aggro 4.0; the same id `raids.kind_for` registers) on
+  the 3 carpet tiles of the middle column, side `enemy`, `cave` = `"ruin:<id>"` (leash radius 7 tiles
+  around the ruin centre), field `ruin`. The existing enemy brain does the rest: aggro at 4 tiles,
+  clamped to the leash, walks home and heals there. No `camp` / `raid` fields (a building near a ruin
+  can never turn guards into raiders: `raids.on_building_placed` skips `ruin` units); no reward
+  (`army._xp_worthy` skips `ruin` units -> no XP, no resources, no Camp Hall, no Impress event) and
+  not needed to win (caves only).
+- **Save version 23** (`scripts/save_game.gd`): optional `"ruin_seed"` (int) and `"ruin_guards"`
+  ([guards left per ruin]) in `collect_state` / `apply_save` (after `village.after_load`);
+  `check_state` refuses bad shapes; `_upgrade` from < 23 sets `ruin_seed = hash(map_id)` and
+  `ruin_guards = [3, 3]`. A saved army's ruin guards are dropped on load and re-spawned from the
+  counts on the carpet. `main.gd` touched only for the seed, the build wiring next to the camps, and
+  those two save keys. `tests/fixtures/v22/meadow.json` is a real v22 save written at `61963b0`
+  (version pins in 12 suites updated 22 -> 23).
+- **Look**: new sprite module `tools/sprites/ruins.py` -> `assets/sprites/ruins/ruin_a.png`,
+  `ruin_b.png` (48 x 48: broken grey stone walls, pointed gothic arch with keystone, ash/bone rubble,
+  deep red carpet `carpet0-2` down the middle) and `ruin_glow.png` (64 x 64 stepped, dithered
+  `curse0-2` disc); palette check PASS, every other sprite byte-identical
+  (`tools/sprite_hashes_before.txt` was stale by 777 files at HEAD from the Dusk palette, so it was
+  refreshed to the pre-change tree and extended by the 3 PNGs + 3 `.import` files only;
+  `check_sprites_identical.py` now prints `IDENTICAL (1603 files)`). The ruins draw from one `_draw()`
+  with `Tex.draw_shadow`; the night glow is the new inner `Glow` node on `day_night.overlay_layer`
+  (additive, alpha = phase glow x 0.42, off with `Look.lights` / Day and night off, pulse held by
+  `Look.reduce_motion`); B-lights hook: comment + `glow_points()`. No edit to `lights.gd`,
+  `day_night.gd` or `look.gd`.
+- **Inspect**: `scripts/inspect.gd` kind `"ruin"` (ring on the 3 x 3 footprint, title `Ruin`, line
+  `N guards left`); its skeletons inspect as enemy units (`Skeleton`, red ring). Map editor untouched.
+- **Tests**: new `tests/test_ruins.gd` **88 passed, 0 failed** (placement rules + pinned 2 per played
+  map, same seed = same ruins / other seed differs, tree removal, guard stats/aggro/leash/heal/no
+  build area, kill all 3 = nothing + caves still clear, inspect, save/load twice, the real v22
+  fixture upgrade, broken keys refused, glow day/night/Look, forced 0 and -1). First in-tree run was
+  red (84/4) and fixed; not run on the pre-feature tree (no `ruins.gd`). Gate: **123 suites,
+  10,089 passed, 0 failed**, SCRIPT_ERROR=0 on all, rc 0 (`ck-qa/logs/dusk-ruins/gate`).
+  Sims unchanged and PASS: `balance_sim` (plain and `--village`), `map_sim`, `raid_sim`,
+  `impress_sim` (`ck-qa/logs/dusk-ruins/sims`).
+- **Perf** (real window, `--night`, `--levels=1`; ruins off in the probe as in every -s script):
+  meadow 1.32 -> 1.37 ms, 56 -> 56 draw calls; glacier_teeth `--zoom=0` 2.88 -> 2.72 ms,
+  196 -> 196 calls (budget +0.3 ms / +4 calls; ruins on cost at most 2 sprite draws + 1 glow draw).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ruins/` (`dusk_ruins_desktop_day.png`,
+  `_desktop_day_inspect.png`, `_desktop_night.png`, `_phone_day.png`, `_phone_night.png`;
+  `tests/dusk_ruins_shot.gd`), all looked at.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; no real-light
+  hand-off with B-lights yet.
+
+## Dusk B-lights (2026-12-18, Hermes)
+
+K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal maps.
+
+- **Settings**: Settings > Graphics > Lights cycles Auto -> Full -> Simple -> Off (`pause_menu.gd`
+  `press_lights`, `Look.LEVELS`); settings.cfg `[look] lights` = auto/full/simple/off and
+  `[look] lights_cap` (what Auto stepped down to). Old `[display] lights = true/false` reads as
+  Auto / Off. `Look.apply` resolves `lights_now` (Auto: Full on a desktop / non-touch web, Simple
+  on touch, or the saved cap; `Look.touch_override` for tests); `Look.step_down()` Full -> Simple ->
+  Off, never back up. `Look.lights` stays the master switch of the S5 light look (pools, glows,
+  windows, motes: on in every level, Off included).
+- **Lights** (`scripts/lights.gd`, new `scripts/night_lights.gd`): every source tagged with a kind
+  and a Dusk ramp colour (`data/day_night.json` `lights_pass`: ember fire/window/lava, ice, curse);
+  new sources: the wolf forms (Frost Warden ice glow, Night Pelt curse glow, radius 24);
+  `choose_real` picks the nearest to the camera centre (Full 16, Simple 6, Off 0), shadows on the
+  nearest 4 fires at Full only (never windows). night_lights.gd: a pool of 16 PointLight2D (smooth
+  radial disc), up to 96 pooled LightOccluder2D (buildings, grown trees, rocks near the view),
+  CanvasModulate on main (data `modulate` per phase; it must be a child of main, nested under a
+  Node2D it is ignored), RIM: `assets/shaders/unit_rim.gdshader` (1 px cold fog2 rim on the units'
+  top-left edges, boosted x2 so it reads after the night, plus the stepped `light()`) on army /
+  walkers / carriers, STEP: `assets/shaders/stepped_light.gdshader` (the probe's 4-band light()) on
+  world CanvasItems with no material of their own (the ambience's tree/terrain chunks keep theirs).
+  Lit fire flicker [1.0, 0.86, 0.72] at 7 Hz, stopped by Reduce motion.
+- **Night hand-off** (`scripts/day_night.gd`): real modes turn the screen shader's own pools off,
+  swap the night phase to the new `night_lit` table (phase_table lum 0.92, chroma 0.86, cold tint -
+  a palette map, not the dark night lean), darken the world with the CanvasModulate and redraw when
+  the normal maps switch. Off = the unchanged S5 look (pixel-identical to ec2344e, checked).
+  `_auto_tick`: 8 s warm-up, 4 s mean frame time > 25 ms -> step down (at most once per 10 s),
+  saves the cap, one message line "Lights: Simple, to keep the game smooth".
+- **Normal maps** (`scripts/tex_cache.gd`, `tools/sprites/normals.py`): 240 `*_n.png` under
+  `assets/sprites_n/` (bevel from alpha + gable roof hint on buildings), not under
+  `assets/sprites/` (palette check stays palette-only); `Tex.tex` wraps them in CanvasTexture at
+  Full only. `python tools/make_sprites.py normals` (also last in "all").
+- **Tests**: `test_lights` 166/0 (data, every light-giving kind, caps with 100 sources, shadows on
+  the nearest 4 fires only, Full/Simple/Off counters, normal maps + rim, Auto on a fake clock, never
+  up, Reduce motion), `test_look` 61/0 (four-way row, upgrade, caps, step_down), `test_day_night`
+  134/0, `test_night_ambience` 37/0, `test_ambience` 69/0, `test_trees` 117/0. Gate
+  (`ck-qa/logs/dusk-lights/gate`): 121 suites, 10,043 passed, 1 failed (test_ambience: step_mat on
+  the ambience's chunks; fixed in 9173507, rerun 69/0). `tests/dusk_lights_shot.gd`: day Full ==
+  Simple == Off, Off == pre-B-lights reference (day, dusk, night; 0 px), Full/Simple differ at
+  night, counters.
+- **Perf** (real window, night): meadow 1.44 -> Full 1.54 (+0.10 ms) / Simple 1.40 / Off 1.42;
+  draw calls 56 -> 53 in all three (baseline run had 54 more primitives: HUD text). glacier_teeth
+  2.98 -> Full 3.00 / Simple 2.74 / Off 3.01; calls 194 -> 195. Budgets met.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/lights/` (3 maps x Full/Simple/Off at night,
+  meadow day + dusk, a soldier and a raider at night + crops, iPhone 13 portrait day/night, and
+  `ref/det_*.png`).
+- **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
+- **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
+  `lights` ({"radius","down","fire","kind"}).
+
+## Dusk C-gothic (2026-12-18, Hermes)
+
+Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,
+`f41aa9a`, `7aae4e6`, then this section. **Rule 5 (warm town window glow / chimney smoke) skipped by
+the orchestrator** (needs B-lights' glow sprites; moved to a later job).
+
+- **Death leaves a mark** (`scripts/impacts.gd`, `tools/sprites/fx.py`): a fallen enemy keeps its
+  own `_0` sprite as a body for 0.6 s and leaves a dark stain (`fx/stain_0..2.png`, 13 x 7, three
+  fade frames) gone within 2.6 s (< 3 s), added to the existing death puff, drawn in the one
+  impacts `_draw()` from `Tex.tex` (batches). Reduce motion: frame 0 all its life, no fade pass.
+  Never on the player's own soldiers; off with `Look.effects` off. Switch `ImpactsScript.forced`
+  (-1 real rule, 0 off, 1 on; off in -s scripts unless turned on). Picture only, no save field.
+- **Gothic enemy places** (`ground.py` `make_caves`, `buildings.py` `_camp_hall_gothic`, `ui.py`
+  `make_village`): `camp_hall_camp.png` (the living enemy camp; the player's `camp_hall.png`
+  untouched) is now a stone crypt-hall behind a blackened iron spear fence, slate pointed roof,
+  pointed-arch crypt door with iron bands, curse-lit lancet windows, leaning grave markers;
+  `cave.png` / `cave_cleared.png` keep 32 x 32 and get a pointed ash stone arch, iron gate bars
+  (broken stubs when cleared) and leaning grave markers. Footprints unchanged (camp_hall [2, 2]).
+- **Grit** (`core.py` `grit`): fine 4 x 4 ordered dither one ramp step darker + hairline cracks on
+  every grass and biome ground tile (`ground.py`), dungeon floors (`dungeon.py`), stone walls
+  (`walls.py`), storehouse / watchtower / quarry / keep / research / monument / gothic camp hall
+  (`buildings.py`). No flat fills; readability still PASS (day min 0.125, night 0.062).
+- **Heavy silhouettes** (`core.py` `_weigh`, `_weigh_unit`, `_contact`): buildings drop one ramp step
+  on the bottom 2 opaque pixels of each column and get a 1 px baked contact shadow row under the base
+  where the canvas has a free row; units drop to outline every non-main-colour pixel in the bottom 3
+  opaque pixels of each column (the three main colours `check_readability.py` measures stay exact) and
+  a contact shadow under the feet where a free row exists. Sprite maker only, no view draw code.
+- **UI stone and iron, same sizes** (`ui.py`): `frame.png` (16 x 16, same 4 px 9-slice border and dark
+  fill) worn stone / blackened iron with ash2 tiny rivets and no gold; `bar.png` 6 x 6 and
+  `minimap_frame.png` 6 x 6 dark iron; `button*.png` 8 x 8 iron plates with corner rivets;
+  `knob.png` iron; `shop_frame.png` stays gold (swap map updated). Health / danger reds stay in code
+  (army.gd, B-codecolours owns the values).
+- Tests: `tests/test_dusk_gothic.gd` (68 checks), every group RUN red on the old code first (rule 1
+  parse errors on missing impacts members; rule 2 old camp 5 iron / 0 ash px and cave mouth width 6;
+  rule 3 old grass_1 0.79 dominant, 3-colour flat tiles, floors 0.75-0.77; rule 4 old contact rows 0
+  px and 5 units with light detail tones; rule 6 old frame 0 iron px, 4 gold rivets). Existing suites
+  used: test_sfx 160/0, test_readability 7/0, test_palette PASS, UI size suites all 0 failed. Full gate
+  (`ck-qa/logs/dusk-gothic/gate/`): **124 suites, 10,323 passed, 0 failed**, SCRIPT_ERROR=0 on all,
+  rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night`, real window): meadow 1.49 ms / 54 calls -> 1.51 ms /
+  51 calls (+0.02 ms, -3 calls); glacier_teeth `--zoom=0` 2.90 ms / 192 -> 2.99 ms / 193 (+0.09 ms,
+  +1 call). Budget +0.3 ms / +4 calls.
+- Shots (`tests/dusk_gothic_shot.gd`, `prompts/ck-dusk/shots/gothic/`, 14): desktop 256 x 256 and
+  iPhone 13 portrait 256 x 497, day and night: camp hall, cave mouth, fallen enemy stain in the town,
+  People panel.
+- Not verified: web build, real phone, Firefox, a long play, a live dungeon shot (dungeon floor and
+  unit sprites changed through the shared maker functions; gate's test_dungeon and test_palette cover
+  them). No questions.

@@ -477,8 +477,8 @@ func on_building_placed(id: int) -> int:
 	var radius := float(hostile.get("construction_threat_radius", 8.0)) * TILE
 	var threats: Array = []
 	for u in town.army.units:
-		if u.side != "enemy" or str(u.get("cave", "")) == "" or u.has("raid"):
-			continue
+		if u.side != "enemy" or str(u.get("cave", "")) == "" or u.has("raid") or u.has("ruin"):
+			continue   # Dusk C-ruins' guards (side enemy, cave "ruin:<id>") never turn raider
 		if u.pos.distance_to(center) <= radius:
 			threats.append(u)
 	for u in threats:

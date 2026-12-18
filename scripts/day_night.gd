@@ -41,10 +41,21 @@ extends Node
 ## meadow, frost motes on tundra; Jamie, 2026-12-14), and fades the ground
 ## shadows with the sun (tex_cache.gd shadow_k: 1 by day, 0.5 at dusk and dawn,
 ## 0 at night; the cached world is redrawn once per step).
+##
+## Dusk B-lights (K15): the Lights level hands the night's pools to real 2D
+## lights (night_lights.gd, Full / Simple) or leaves them with this screen
+## pass (Off, the look above). While real lights are on the shader's own pools
+## go off, the night phase is looked up in the lighter night_lit table (a cold
+## palette map) and the world canvas is darkened by night_lights' CanvasModulate
+## instead; the lights.gd glows stay for the sources that are not real lights
+## (windows, distant sources, ice / curse forms). The Auto fallback ticks here
+## each frame with real seconds (_auto_tick): a step saves the cap and shows one
+## message line.
 
 const DATA_PATH := "res://data/day_night.json"
 const SHADER := preload("res://assets/shaders/day_night.gdshader")
 const LightsScript := preload("res://scripts/lights.gd")
+const NightLightsScript := preload("res://scripts/night_lights.gd")
 const NightFxScript := preload("res://scripts/night_fx.gd")
 const Tex := preload("res://scripts/tex_cache.gd")
 const TILE := 16
@@ -55,6 +66,9 @@ const OVERLAY_LAYER := 2
 ## The shader's light array (uniform vec4 lights[64] in day_night.gdshader): the
 ## data's max_lights is clamped to it, so a bigger number can never mismatch.
 const MAX_LIGHTS := 64
+## Dusk B-lights: use the lighter night_lit screen table while real lights are
+## on (true) or the same night table as Off over the light pass's darkness (false).
+const USE_LIT_LUT := true
 
 ## -1 = automatic (see on()), 0 = off, 1 = on.
 static var forced := -1
@@ -101,6 +115,10 @@ var rect: ColorRect = null
 var mat: ShaderMaterial = null
 var overlay: Overlay = null
 var glows: Node2D = null        ## lights.gd: the added night glows (Stage L)
+## Dusk B-lights (K15): night_lights.gd, the real PointLight2D pool, occluders,
+## the world canvas darkness (CanvasModulate), the stepped light() material and
+## the unit rim. Born off; in use at the Full and Simple Lights levels.
+var night_lights: Node2D = null
 var night_fx: Node2D = null      ## night_fx.gd: the biome's night motes (Jamie, 2026-12-14)
 ## Times the cached world was redrawn for a new shadow strength or Look switch.
 var shadow_redraws := 0
@@ -201,6 +219,12 @@ func _build() -> void:
 	var army_node = main.get("army")
 	overlay.army = army_node if army_node is Node2D else null
 	overlay_layer.add_child(overlay)
+	# Dusk B-lights: the real lights in the world canvas (a plain Node2D child
+	# of this node: day_night sits under main, so it is in the world's canvas,
+	# layer 0, not on a CanvasLayer).
+	night_lights = NightLightsScript.new()
+	add_child(night_lights)
+	night_lights.setup(self)
 
 
 ## The Settings switch and the real game's start: show or hide the look. Off
@@ -219,6 +243,9 @@ func set_enabled(on_now: bool) -> void:
 		_update_look()
 	else:
 		_set_shadow_k(1.0)   # shadows exactly as before the pass
+		if night_lights != null:
+			night_lights.set_level("off")
+			night_lights.apply({}, {}, Rect2())
 
 
 func _process(delta: float) -> void:
@@ -228,6 +255,24 @@ func _process(delta: float) -> void:
 		return
 	advance(delta)
 	_update_look()
+	_auto_tick(GameSpeed.real_delta(delta))
+
+
+## Dusk B-lights Auto fallback (K15): night_lights.auto_tick decides (fake-able
+## in tests); a step saves the reached cap to settings.cfg and shows the one
+## message line ("Lights: Simple, to keep the game smooth").
+func _auto_tick(real: float) -> void:
+	if night_lights == null:
+		return
+	var stepped: String = night_lights.auto_tick(real)
+	if stepped == "":
+		return
+	var st = main.get("settings") if main != null else null
+	if st != null:
+		st.lights_cap = Look.lights_cap
+		st.save()
+	if main != null and main.has_method("show_message"):
+		main.show_message("Lights: %s, to keep the game smooth" % Look.level_name(stepped), 5.0)
 
 
 ## The clock: `delta` is already scaled by Engine.time_scale and is not handed
@@ -391,12 +436,25 @@ func _update_look() -> void:
 		rect.position = Vector2.ZERO
 		rect.size = screen
 	var v := values_at(time)
+	# Dusk B-lights (K15): the level in force. Full / Simple hand the night's
+	# pools to the real PointLight2D lights (night_lights.gd): the screen
+	# pass's own pools go off, the night table is the lighter night_lit table
+	# (the world canvas darkness is the light pass's CanvasModulate), and the
+	# world's items get the stepped light() material. Off: today's look.
+	var real_mode: bool = Look.real_lights() and Look.lights
+	if night_lights != null:
+		night_lights.set_level(Look.lights_now if real_mode else "off", redraw_world)
 	# S5/P5 palette pass: the two phase tables to blend (Bayer), the biome's
 	# grade, the pool bands and the night vignette.
 	var pa := str(v.get("phase_a", "day"))
 	var pb := str(v.get("phase_b", pa))
 	var ta: Texture2D = luts.get(pa)
 	var tb: Texture2D = luts.get(pb)
+	if real_mode and USE_LIT_LUT:
+		if pa == "night" and luts.has("night_lit"):
+			ta = luts["night_lit"]
+		if pb == "night" and luts.has("night_lit"):
+			tb = luts["night_lit"]
 	if ta != null:
 		mat.set_shader_parameter("lut_a", ta)
 	if tb != null:
@@ -409,23 +467,30 @@ func _update_look() -> void:
 			mat.set_shader_parameter("lut_pool%d" % i, pool_luts[i])
 	mat.set_shader_parameter("grade", grade)
 	mat.set_shader_parameter("vignette", clampf((float(v.glow) - 0.75) * 4.0, 0.0, 1.0))
-	mat.set_shader_parameter("pool", v.pool)
+	mat.set_shader_parameter("pool", 0.0 if real_mode else v.pool)
 	mat.set_shader_parameter("screen_px", screen)
-	var lights := lights_on_screen(get_viewport().get_canvas_transform(), Rect2(Vector2.ZERO, screen))
-	var packed := PackedVector4Array()
-	packed.resize(MAX_LIGHTS)
-	for i in lights.size():
-		packed[i] = lights[i]
-	mat.set_shader_parameter("lights", packed)
-	var lit := Look.lights    # Settings > Graphics > Lights: pools, windows, glows
-	mat.set_shader_parameter("light_count", lights.size() if lit else 0)
+	var lit := Look.lights    # the night's light look (pools, windows, glows)
+	var n_lights := 0
+	if lit and not real_mode:
+		var lights := lights_on_screen(get_viewport().get_canvas_transform(), Rect2(Vector2.ZERO, screen))
+		n_lights = lights.size()
+		var packed := PackedVector4Array()
+		packed.resize(MAX_LIGHTS)
+		for i in lights.size():
+			packed[i] = lights[i]
+		mat.set_shader_parameter("lights", packed)
+	mat.set_shader_parameter("light_count", n_lights)
 	overlay.strength = v.glow
 	overlay.spots = windows_of() if v.glow > 0.0 and lit else []
 	overlay.queue_redraw()   # the HP bars move every frame
+	var world := world_view()
+	var plan := {}
 	if glows != null:
-		glows.refresh(v.glow, world_view())
+		plan = glows.refresh(v.glow, world)
+	if night_lights != null:
+		night_lights.apply(plan, v, world)
 	if night_fx != null:
-		night_fx.refresh(v.glow, world_view())
+		night_fx.refresh(v.glow, world)
 	_set_shadow_k(shadow_step(v.glow))
 
 
@@ -452,6 +517,13 @@ func _set_shadow_k(k: float) -> void:
 	Tex.shadow_k = k
 	_look_rev = Look.revision
 	shadow_redraws += 1
+	redraw_world()
+
+
+## Redraw every Node2D drawing in the world (the town view, the tree chunks,
+## the army ...): the cached drawings that hold a shadow strength or a texture
+## (Tex.normal_maps).
+func redraw_world() -> void:
 	if main == null:
 		return
 	var stack: Array = [main]

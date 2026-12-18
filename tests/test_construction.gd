@@ -451,7 +451,7 @@ func _test_save() -> void:
 	check(int(state.construction[0].cost.get("wood", 0)) == 15, "and what it still costs in all")
 	var sites_in_buildings := (state.buildings as Array).filter(func(b): return str(b.type) == "site")
 	check(sites_in_buildings.is_empty(), "the site is not in the saved buildings list")
-	check(SaveGame.VERSION == 22, "save version 22 (16 the builder's load, 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders, 21 its levels, 22 the weather's game_time)")
+	check(SaveGame.VERSION == 23, "save version 23 (16 the builder's load, 17 the builder count + crew, 18 the wolf, 19 its jobs and forms, 20 its orders, 21 its levels, 22 the weather's game_time, 23 the ruins)")
 	var why := SaveGame.write(FILE, state, 0.0)
 	check(why == "", "written: %s" % why)
 	var r: Dictionary = SaveGame.read(FILE)

@@ -7,12 +7,43 @@ extends RefCounted
 ##   var t := Tex.tex("res://assets/sprites/fx/puff_0.png")
 
 static var _cache: Dictionary = {}
+## Dusk B-lights (K15): the Full Lights level draws world sprites through
+## CanvasTexture pairs (diffuse + the *_n.png normal map made by
+## tools/sprites/normals.py, under assets/sprites_n), so the real lights see
+## roof slopes and edges. Off (Simple, Off) returns the plain textures.
+static var normal_maps := false
+static var _normal_cache: Dictionary = {}
+const NORMAL_DIR := "res://assets/sprites_n/"
+const SPRITE_PREFIX := "res://assets/sprites/"
 
 
 static func tex(path: String) -> Texture2D:
 	if not _cache.has(path):
 		_cache[path] = load(path) if ResourceLoader.exists(path) else null
-	return _cache[path]
+	var t = _cache[path]
+	if not normal_maps or t == null or not (t is Texture2D):
+		return t
+	return _with_normal(path, t)
+
+
+## `t` wrapped with its normal map (the plain texture when there is none yet).
+static func _with_normal(path: String, t: Texture2D) -> Texture2D:
+	if _normal_cache.has(path):
+		return _normal_cache[path]
+	var out: Texture2D = t
+	if path.begins_with(SPRITE_PREFIX):
+		var rel := path.substr(SPRITE_PREFIX.length())
+		var np := NORMAL_DIR + rel.get_basename() + "_n.png"
+		if ResourceLoader.exists(np):
+			var nt = load(np)
+			if nt is Texture2D:
+				var ct := CanvasTexture.new()
+				ct.diffuse_texture = t
+				ct.normal_texture = nt
+				ct.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				out = ct
+	_normal_cache[path] = out
+	return out
 
 
 ## The see-through ground shadow under buildings, trees and camp halls: the
