@@ -54,6 +54,11 @@ const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
 const COLOR_INVALID := Color(1.0, 0.15, 0.15, 0.45)
 const COLOR_HOVER_EMPTY := Color(1, 1, 1, 0.18)
 const COLOR_REMOVE := Color(1.0, 0.15, 0.15, 0.9)
+## Dusk C-life (U4): the hovered tile is marked by four 2 px corner brackets
+## that blink (palette white / gold2), never a filled square.
+const COLOR_BRACKET := Color("dedcd6")
+const COLOR_BRACKET_GOLD := Color("cca82b")
+const BRACKET_LEN := 2.0
 const COLOR_RING := Color("f4efe2")       ## palette white: ring while building
 const COLOR_RING_IDLE := Color("b98c26")  ## palette gold1: ring otherwise
 const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the ring
@@ -758,6 +763,27 @@ func _set_hover(cell: Vector2i) -> void:
 
 # --- Drawing ----------------------------------------------------------------
 
+## Dusk C-life (U4): the eight 2 px bars of the four corner brackets around `r`
+## (two per corner: one 2 x 1, one 1 x 2).
+func bracket_rects(r: Rect2) -> Array:
+	var l := BRACKET_LEN
+	var x0 := roundf(r.position.x)
+	var y0 := roundf(r.position.y)
+	var x1 := roundf(r.end.x)
+	var y1 := roundf(r.end.y)
+	return [
+		Rect2(x0, y0, l, 1), Rect2(x0, y0, 1, l),
+		Rect2(x1 - l, y0, l, 1), Rect2(x1 - 1, y0, 1, l),
+		Rect2(x0, y1 - 1, l, 1), Rect2(x0, y1 - l, 1, l),
+		Rect2(x1 - l, y1 - 1, l, 1), Rect2(x1 - 1, y1 - l, 1, l),
+	]
+
+
+func _draw_brackets(r: Rect2, col: Color) -> void:
+	for b in bracket_rects(r):
+		draw_rect(b, col)
+
+
 func _draw() -> void:
 	if model == null:
 		return
@@ -811,7 +837,11 @@ func _draw() -> void:
 		elif demolish:
 			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_INVALID)
 		elif under == GridModel.NO_BUILDING:
-			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_HOVER_EMPTY)
+			# U4: four 2 px corner brackets that blink instead of a filled square.
+			var bc := COLOR_BRACKET
+			if Look.motion() and animate:
+				bc.a = 0.6 + 0.4 * (0.5 + 0.5 * sin(anim_time * TAU * 1.6))
+			_draw_brackets(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), bc)
 		return
 	var base_tint := COLOR_VALID if hover_is_valid() else COLOR_INVALID
 	# D3: the fill breathes at the redraw clock above (8 a second) so the spot
@@ -826,6 +856,11 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(base_tint, 1.0), false, 1.0)
+	# U4: corner brackets on the hovered tile (gold when it may go there, red when not).
+	var bcol := COLOR_BRACKET_GOLD if hover_is_valid() else COLOR_REMOVE
+	if Look.motion() and animate:
+		bcol.a = (0.6 + 0.4 * (0.5 + 0.5 * sin(anim_time * TAU * 1.6))) * (1.0 if hover_is_valid() else 0.9)
+	_draw_brackets(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), bcol)
 
 
 ## A piece that lies on the ground (road, pond: autotiled, not a wall; a

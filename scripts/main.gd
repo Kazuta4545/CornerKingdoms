@@ -498,6 +498,7 @@ func _ready() -> void:
 		add_child(tap_ring)
 	if touch != null:
 		touch.ring = tap_ring
+	_apply_cursor()
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -518,6 +519,20 @@ func _ready() -> void:
 	# after the first frame, once every UI piece exists.
 	if settings.mode != "corner":
 		_boot_mode.call_deferred()
+
+
+## Dusk C-life (U4): a small palette cursor on the desktop only (never on a
+## touch device, never headless, never with Effects off).
+var cursor_set := false
+
+
+func _apply_cursor() -> void:
+	if DisplayServer.get_name() == "headless" or touch_mode or not LifeFxScript.on() or not Look.effects:
+		return
+	var tex: Texture2D = LifeFxScript.cursor_texture()
+	if tex != null:
+		Input.set_custom_mouse_cursor(tex, Input.CURSOR_ARROW, Vector2(0, 0))
+		cursor_set = true
 
 
 ## The very first start (Jamie, 2026-12-14): no tutorial record in settings.cfg

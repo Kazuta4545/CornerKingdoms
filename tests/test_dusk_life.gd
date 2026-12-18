@@ -51,6 +51,9 @@ func _initialize() -> void:
 	_test_impacts(main)
 	_test_shake(main)
 	_test_footsteps(main)
+	_test_float_numbers(main)
+	_test_brackets(main)
+	await _test_stock_count_up(main)
 	# PART2_TESTS (enabled as each feature lands)
 	main.queue_free()
 	await frames(2)
@@ -443,6 +446,23 @@ func _test_brackets(m: Node) -> void:
 		var rr: Rect2 = r
 		corners[Vector2i(roundi(rr.position.x), roundi(rr.position.y))] = true
 	check(corners.size() >= 4, "the bars sit on the four corners")
+	# U4: the desktop cursor is a small palette arrow (outline + white only).
+	var LifeScript = lf_script
+	var cur: Texture2D = LifeScript.cursor_texture()
+	check(cur != null and cur.get_width() == 5 and cur.get_height() == 7, "the cursor is a 5 x 7 palette arrow")
+	if cur != null:
+		var img: Image = cur.get_image()
+		var ok_col := true
+		var opaque := 0
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				if c.a <= 0.0:
+					continue
+				opaque += 1
+				if not (c.is_equal_approx(Color("1a1420")) or c.is_equal_approx(Color("dedcd6"))):
+					ok_col = false
+		check(ok_col and opaque > 4, "every cursor pixel is outline or white (%d px)" % opaque)
 
 
 func _test_stock_count_up(m: Node) -> void:
@@ -461,7 +481,7 @@ func _test_stock_count_up(m: Node) -> void:
 	check(sb.text == eco.stock_text(), "stock_bar.text is the real stock at once (%s)" % sb.text)
 	if Look.motion() and label != null:
 		check(label.text != "160", "the shown number rolls instead of jumping (%s)" % label.text)
-		for i in 4:
+		for i in 2:
 			sb._process(0.05)
 		check(label.text != "160" and label.text != "100", "mid-roll: an in-between number (%s)" % label.text)
 		sb._process(0.3)

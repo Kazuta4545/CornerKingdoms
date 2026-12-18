@@ -18,6 +18,13 @@ const LIFE := 0.9
 const RISE := 12.0
 const FONT_SIZE := preload("res://scripts/ui_kit.gd").FONT_SIZE
 const COLOR := Color("e6bf3e")   ## palette gold2 (the same as float_text.gd)
+## Dusk C-life (U3): one 1 px dark outline under the fill (palette outline).
+const OUTLINE := Color("1a1420")
+const OUTLINE_PX := 1
+const STACK_PX := 5.0            ## a new float on a live one stacks 5 px up
+const STACK_DX := 20.0
+const STACK_DY := 4.0
+const ARC_PX := 2.0              ## the slight sideways arc as it rises
 const THUNK_SECONDS := 0.15
 const THUNK_PX := 2
 const TILE := 16
@@ -47,11 +54,26 @@ func setup(p_economy: Economy, p_model: GridModel, p_catalog: BuildingCatalog,
 
 
 ## A new float text ("+5 wood") at world pixel `at` (the middle of the top edge).
+## U3: when it lands on a live float (same spot) it stacks STACK_PX up per
+## collision; the first one stays where it was.
 func spawn(text: String, at: Vector2) -> void:
 	if _floats.size() >= MAX_TEXT:
 		_floats.pop_front()          # cap the alive texts: the oldest goes
-	_floats.append({"text": text, "at": at, "age": 0.0})
+	var p: Vector2 = at
+	var guard := 0
+	while guard < 8 and _stacked(p):
+		p.y -= STACK_PX
+		guard += 1
+	_floats.append({"text": text, "at": p, "age": 0.0})
 	queue_redraw()
+
+
+## U3: a live float sits at `p`'s spot already.
+func _stacked(p: Vector2) -> bool:
+	for f in _floats:
+		if absf(float(f.at.x) - p.x) < STACK_DX and absf(float(f.at.y) - p.y) < STACK_DY:
+			return true
+	return false
 
 
 ## The squash a placement does: the building at `id` dips and rises back.
@@ -138,8 +160,12 @@ func _draw() -> void:
 		col.a = 1.0 - k
 		var w: float = font.get_string_size(str(f.text), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 		var at: Vector2 = Vector2(f.at) * z
-		draw_string(font, Vector2(at.x - roundf(w / 2.0), at.y - roundf(RISE * k)), str(f.text),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
+		var ocol := OUTLINE
+		ocol.a = 1.0 - k
+		# U3: a slight arc, one 1 px dark outline, then the fill.
+		var pos := Vector2(at.x - roundf(w / 2.0) + roundf(sin(k * PI) * ARC_PX), at.y - roundf(RISE * k))
+		draw_string_outline(font, pos, str(f.text), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, OUTLINE_PX, ocol)
+		draw_string(font, pos, str(f.text), HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
 
 
 ## The bottom (h - cut) pixel rows of the building, on whole pixels: it looks

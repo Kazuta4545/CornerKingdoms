@@ -9,6 +9,10 @@ const RISE := 12.0
 const LIFE := 1.0
 const FONT_SIZE := preload("res://scripts/ui_kit.gd").FONT_SIZE
 const COLOR := Color("e6bf3e")   ## palette gold2 (impress.gd's points)
+## Dusk C-life (U3): one 1 px dark outline under the fill (palette outline).
+const OUTLINE := Color("1a1420")
+const OUTLINE_PX := 1
+const ARC_PX := 2.0
 
 var text := ""
 var age := 0.0
@@ -37,5 +41,9 @@ func _draw() -> void:
 	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE).x
 	var col := COLOR
 	col.a = 1.0 - t
-	draw_string(font, Vector2(-roundf(w / 2.0), -roundf(RISE * t)), text,
-		HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
+	var ocol := OUTLINE
+	ocol.a = 1.0 - t
+	# U3: a slight arc, one 1 px dark outline, then the fill.
+	var pos := Vector2(-roundf(w / 2.0) + roundf(sin(t * PI) * ARC_PX), -roundf(RISE * t))
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, OUTLINE_PX, ocol)
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE, col)
