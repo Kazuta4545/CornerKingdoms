@@ -9970,3 +9970,47 @@ map" are the camp's pieces.
   test_neutral_camps); the job rule said "no refund". A tree under the Demolish hover still draws
   the red cell (grid_view `_draw`, outside this job's files).
 - Not verified: the web build, a real phone, Firefox, a long real play, multi-city switching.
+
+## Dusk C-editor (2026-12-18, Hermes): make and play your own maps from the Windows download
+
+Job C-editor (K20), branch `dusk-editor`, commits `2308290`, `fbb862f`, `01d3329` (+ docs). The
+exported game opens the map editor, saves maps to `user://maps/`, and New game lists and plays them.
+
+- **Opening the editor**: `start_screen.gd` gets a "Map editor" button, desktop only
+  (`WindowSizer.is_web()` = `OS.has_feature("web")`), wired in `main.show_start_screen` to
+  `get_tree().change_scene_to_file("res://scenes/map_editor.tscn")` (the scene `tools/edit_maps.*`
+  opens). `main._ready` has one `--editor` check on `OS.get_cmdline_user_args()` that changes to the
+  editor and returns before the world is built (`Map Editor.bat` runs `CornerKingdoms.exe -- --editor`).
+- **The one save switch**: `MapDoc.user_saves = OS.has_feature("template")` with
+  `MapDoc.default_dir()`: exported build -> `user://maps/<id>.json`; repo editor -> `data/maps/` as
+  before. `editor_app.gd` reads `save_dir` from it, prints `map editor: ready, saving to <dir>`, hides
+  "Add to New game list" in the export, skips the shipped-map overwrite prompt there, lists built-in +
+  user maps in Open, and records each user save in `user://maps/maps.json`.
+- **New game lists them**: `MapCatalog.ids()` = built-in ids then the good maps from `user://maps/`
+  (validated with `MapDoc.problems()`); `user_skipped()` has a one-line reason per broken file and the
+  start screen shows `Skipped <file>: <why> (+N more)` under the Map button. `load_map` prefers a valid
+  user file, falls back to `data/maps/`; a save on a user map reloads by its saved map id; a missing
+  user map is refused with "Save needs your map '<id>', which is missing from your maps folder"
+  (unknown ids keep "Save is for an unknown map"). No save field change (still version 23).
+  `MapCatalog.forget()` in `start_screen.open()` / `pause_menu.show_new_game()` refreshes the list.
+- **Torches hook**: a comment in `MapDoc._out()` marks where a "torches" map key goes (user maps are
+  the same JSON); no torch system on this branch and user maps play without it.
+- **The zip**: `tools/make_release.py` exports the Windows Desktop preset (`embed_pck=false`) and
+  writes `build/release/CornerKingdoms-v0.10.0-windows.zip` (40,701,346 B, sha256
+  `143ade8765238ef7...`) + `.sha256`: `CornerKingdoms.exe`, `CornerKingdoms.pck`, `Map Editor.bat`,
+  `README.txt`. Never uploads. Extracted and run with this job's APPDATA: `--editor` printed
+  `map editor: ready, saving to user://maps/`; the game booted with 0 `SCRIPT ERROR`.
+- **Tests first**: new `tests/test_user_maps.gd` (88 checks) seen red first (failed to parse on the old
+  code: no `user_saves` / `USER_DIR` / `user_dir` / `user_skipped`): the switch both ways, export save,
+  repo save, listing order, three broken files skipped with reasons, start screen picker and Start
+  game on a user map (caves, tundra biome, trees, weather id/biome, Keep placeable), save/load on a
+  user map, deleted user map reason, web hides the button, button opens the editor, `--editor`
+  subprocess. Full gate: **120 suites, 9,979 passed, 0 failed**, SCRIPT_ERROR=0 on all, rc 0
+  (`ck-qa/logs/dusk-editor/gate`).
+- **Perf** (night): meadow --levels=1 before 1.26 ms / 56 draw calls, after 1.35 ms / 53; glacier
+  --zoom=0 before 2.76 ms / 195, after 2.78 ms / 195 (within Wave C budget).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/editor/` (start desktop, skipped note, portrait,
+  user map day and night, editor window; all looked at).
+- **Not verified**: the web build, a real phone, Firefox; clicking Save/Play inside the exported exe
+  by hand (the export switch is covered by the suite and the exported `--editor` line); no upload,
+  no GitHub Release (waits for Jamie's own yes).
