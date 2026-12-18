@@ -4,6 +4,11 @@ Written 2026-12-18 from the brief `C:\Users\jamie\prompts\ck-look-research.md`. 
 nothing in the game was changed, regenerated, exported, deployed or tested.** This document is the
 menu the next build prompts are cut from.
 
+**Update, later on 2026-12-18:** Jamie answered section 6. His answers are in section 8 and
+override two rules below: the palette will be expanded (darker, gloomy), and real 2D lights
+(PointLight2D, normal maps, shadows) are allowed. The build prompts are in
+`C:\Users\jamie\prompts\ck-dusk\`.
+
 The rules every entry keeps:
 
 - Same picture size: the 256 x 256 view, the same sprite sizes (units 11 x 12, tiles 16 x 16),
@@ -1320,3 +1325,29 @@ Every link in sections 1-6, in the order first used, as printed by
 - https://docs.godotengine.org/en/4.7/classes/class_input.html
 - https://godotshaders.com/shader/2d-tilemap-grid-overlay-with-mouse-highlight/
 - https://godotshaders.com/shader/double-bar-progress-for-lerping-or-rpg-type-drain/
+
+## 8. Jamie's answers (2026-12-18)
+
+Given after reading section 6. Where an answer differs from a recommendation, the answer wins.
+
+1. **Palette: expand it**, darker and gloomy, not eye candy. Mood reference: the Duskwood zone in
+   World of Warcraft (a cursed forest that never fully brightens; cold blue-grey and moss shadows,
+   purple-black nights, fog, warm torch light as almost the only warm colour). Original art only:
+   no copying or colour-sampling from that game.
+2. **Grid lines only while placing a building: yes.**
+3. **Weather days: yes.** A spell every 2 to 6 day/night cycles, lasting half a cycle. Rain, Fog,
+   Thunderstorm, and Snow on the ice map only. **Small gameplay effects** (not looks only), tuned
+   with the sims.
+4. **Hit-stop: picture only** (A4 as written).
+5. **Cheap light: overridden.** Use real lights: PointLight2D, normal maps and shadows, measured on
+   the phone first. Plus torches placed at random around the map, with rich animated flames.
+6. **Screen transitions**: start screen to game, the Esc menu popping up (Esc already pauses), and
+   exit, each with a small sound. Plus a save icon with a short progress bar on every save.
+7. **HP digits only on the selected unit: yes.** Also: everything can be selected to inspect it
+   (enemies, the wolf, villagers, buildings), but only the player's own soldiers take orders.
+8. **Workers**: DeepSeek writes most of the code with Opus's guidance and review; Gemma (16k
+   context) does short writing and research. Many Hermes sessions are fine.
+9. **Pixelorama: yes.** Tools may be downloaded from official sources after an unbiased DeepSeek
+   safety review, without asking Jamie each time.
+10. **Daytime brightness**: dim, overcast days and properly dark nights (units must stay readable
+    on a phone).
