@@ -723,6 +723,19 @@ func _try_remove() -> void:
 		model.remove_at(hover_cell)
 
 
+## What the Demolish hover box marks under hover_cell: "building", "tree" (Dusk
+## B-fixes: trees can be demolished) or "none" (the red "nothing here" square).
+## "none" too while Demolish is off or the hover is off the map.
+func demolish_hover() -> String:
+	if not demolish or hover_cell == NO_CELL:
+		return "none"
+	if model.building_at(hover_cell) != GridModel.NO_BUILDING:
+		return "building"
+	if economy != null and economy.has_tree(hover_cell):
+		return "tree"
+	return "none"
+
+
 func over_ui(screen_pos: Vector2) -> bool:
 	return UiKit.over_any(ui_blockers, screen_pos)
 
@@ -783,10 +796,13 @@ func _draw() -> void:
 		return
 	if selected_type.is_empty():
 		var under := model.building_at(hover_cell)
-		if demolish and under != GridModel.NO_BUILDING:
+		var kind := demolish_hover()
+		if kind == "building":
 			var info := model.get_building(under)
 			var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
 			draw_rect(r.grow(-0.5), COLOR_REMOVE, false, 1.0)
+		elif kind == "tree":   # Dusk B-fixes: a tree can be demolished, so it gets the remove outline
+			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)).grow(-0.5), COLOR_REMOVE, false, 1.0)
 		elif demolish:
 			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_INVALID)
 		elif under == GridModel.NO_BUILDING:

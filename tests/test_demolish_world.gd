@@ -153,8 +153,19 @@ func test_trees_on(m: Node, id: String) -> void:
 	check(m.army.astar.is_point_solid(tile), "%s: (set-up) the tree at %s is solid for soldiers" % [id, str(tile)])
 	var stock: Dictionary = m.economy.resources.stock.duplicate()
 	var imp: float = m.town.impress.value()
+	# The hover box under Demolish says a tree can go (the remove outline, not the red "invalid" square).
+	m.view.set_demolish(true)
+	m.view.hover_cell = tile
+	check(m.view.has_method("demolish_hover") and m.view.demolish_hover() == "tree",
+		"%s: with Demolish armed, the hover over the tree at %s marks it removable" % [id, str(tile)])
+	var open_cell := free_grass(m)
+	m.view.hover_cell = open_cell
+	check(m.view.has_method("demolish_hover") and m.view.demolish_hover() == "none",
+		"%s: and open grass at %s stays the red 'nothing here' square" % [id, str(open_cell)])
 	var status := demolish_at(m, tile)
 	check(trees.tree_at(tile).is_empty(), "%s: Demolish on the grown tree at %s removes it (status '%s')" % [id, str(tile), status])
+	check(m.view.has_method("demolish_hover") and m.view.demolish_hover() == "none",
+		"%s: after the tree goes, its tile is no longer marked removable" % id)
 	check(m.model.building_at(tile) == GridModel.NO_BUILDING and m.model.terrain_at(tile) == ""
 		and m.model.is_free(tile), "%s: the tree's tile is open ground (terrain '%s')" % [id, m.model.terrain_at(tile)])
 	check(not m.army.astar.is_point_solid(tile), "%s: and soldiers can walk on it" % id)

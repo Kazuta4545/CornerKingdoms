@@ -212,7 +212,7 @@ All relayed by the manager session `local_831919aa`:
   open (today's behaviour kept).
 - A-weather: `--weather=natural` equals `off` in every sim (the first spell comes after 20-60 min of
   game time, longer than the sims). The natural schedule is covered by `test_weather` only.
-- B-fixes: with Demolish armed, the hover box over a tree is still the red "invalid" square (grid_view `_draw()` only knows buildings), though the click works. One line in `_draw()`; give it to B-uiclear.
+- B-fixes follow-up DONE by me (13:33): with Demolish armed the hover box over a tree was the red "invalid" square; now `grid_view.demolish_hover()` marks it removable (remove outline). 12 new checks in test_demolish_world failed on the old code, 216/0 after; test_economy, test_construction, test_phone_touch_taps, test_desire_banner, test_influence, test_nav, test_phone_deck, test_phone_text, test_scene, test_sfx, test_transitions all 0 failed.
 - Question for Jamie (not blocking): should Demolish also remove a LIVING camp's walls? Today (and after B-fixes) it refuses with "Win the camp first"; once the camp is won they demolish with the normal refund.
 - Gate noise: `test_army_route` / `test_army_group_route` have wall-clock checks ("no single step over
   20 ms") that fail when several Godot runs share the busy PC; green when run alone.
