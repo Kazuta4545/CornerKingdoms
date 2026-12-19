@@ -17,9 +17,9 @@ const MAX_TEXT := 8
 const LIFE := 0.9
 const RISE := 12.0
 const FONT_SIZE := preload("res://scripts/ui_kit.gd").FONT_SIZE
-const COLOR := Color("e6bf3e")   ## palette gold2 (the same as float_text.gd)
+const COLOR := DuskColours.GOLD2   ## palette gold2 (the same as float_text.gd)
 ## Dusk C-life (U3): one 1 px dark outline under the fill (palette outline).
-const OUTLINE := Color("1a1420")
+const OUTLINE := DuskColours.OUTLINE
 const OUTLINE_PX := 1
 const STACK_PX := 5.0            ## a new float on a live one stacks 5 px up
 const STACK_DX := 20.0

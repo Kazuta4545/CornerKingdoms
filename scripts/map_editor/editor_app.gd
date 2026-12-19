@@ -35,10 +35,11 @@ const WINDOW_SIZE := Vector2i(MapDoc.W * 16 + 200 + PANEL_WIDTH, MapDoc.H * 16 +
 ## Stage 6: the window can be dragged smaller and bigger, never under this.
 const MIN_SIZE := Vector2i(960, 720)
 ## The palette's tools in order (1 / 2 / 3 / - / = stay the stage 2 zoom keys).
-const TOOLS := ["water", "rock", "erase", "cave", "object", "start"]
+const TOOLS := ["water", "rock", "erase", "cave", "object", "start", "torch"]
 const TOOL_TEXT := {
 	"water": "Water (W)", "rock": "Rock (R)", "erase": "Erase (E)",
 	"cave": "Cave (C)", "object": "Object (O)", "start": "Start (S)",
+	"torch": "Torch (T)",
 }
 
 var save_dir := MapDoc.DIR
@@ -216,7 +217,7 @@ func _build_bar() -> void:
 	strip.name = "Strip"
 	bar.add_child(strip)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("1a1420")
+	style.bg_color = DuskColours.OUTLINE
 	style.set_content_margin_all(BAR_PAD)
 	style.border_width_bottom = 2
 	style.border_color = Color(0, 0, 0, 0.6)
@@ -300,6 +301,7 @@ func _build_palette() -> void:
 		b.name = str(t).capitalize()
 		b.text = str(TOOL_TEXT.get(t, str(t)))
 		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", 10)   # 7 tools + the type row fit a 256 px window
 		_fit(b)
 		b.pressed.connect(_on_tool_button.bind(str(t)))
 		palette.add_child(b)
@@ -467,6 +469,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			select_tool("object")
 		KEY_S:
 			select_tool("start")
+		KEY_T:
+			select_tool("torch")
 
 
 # --- the edits (MapDoc is the only writer) -----------------------------------
@@ -633,6 +637,15 @@ func _on_place_requested(tool_id: String, t: Vector2i) -> void:
 				_notice = _why_not_start(t)
 			else:
 				done = true
+		"torch":
+			var had := doc.torch_at(t) >= 0
+			if had:
+				doc.remove_torch(t)
+				done = true
+			elif doc.toggle_torch(t):
+				done = true
+			else:
+				_notice = _why_not_torch(t)
 	if done:
 		_after_change()
 	refresh_status()
@@ -675,6 +688,20 @@ func _why_not_start(t: Vector2i) -> String:
 	if doc.cave_at(t) >= 0:
 		return "tile %d,%d has a cave on it" % [t.x, t.y]
 	return "the start was refused"
+
+
+## Why a torch cannot stand at `t` (Dusk C-torches).
+func _why_not_torch(t: Vector2i) -> String:
+	if not doc.inside(t):
+		return "a torch needs a tile inside the map"
+	if doc.is_water(t) or doc.is_obstacle(t):
+		return "tile %d,%d is %s: a torch needs land" % [t.x, t.y,
+			"water" if doc.is_water(t) else "rock"]
+	if doc.cave_at(t) >= 0:
+		return "tile %d,%d has a cave on it" % [t.x, t.y]
+	if doc.object_at(t) >= 0:
+		return "tile %d,%d has an object on it" % [t.x, t.y]
+	return "the torch was refused"
 
 
 

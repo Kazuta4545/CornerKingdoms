@@ -23,22 +23,22 @@ const MAX_ZOOM := 3.0
 const PAN_STEP := 16.0
 
 ## Palette colours (tools/make_sprites.py PALETTE): no new art.
-const COLOR_OUTLINE := Color("1a1420")   ## outline
-const COLOR_CAVE := Color("595b68")      ## grey1
-const COLOR_OBJECT := Color("a5703c")    ## brown3
-const COLOR_KEEP := Color("f4efe2")      ## white
+const COLOR_OUTLINE := DuskColours.OUTLINE   ## outline
+const COLOR_CAVE := DuskColours.GREY1      ## grey1
+const COLOR_OBJECT := DuskColours.BROWN3    ## brown3
+const COLOR_KEEP := DuskColours.WHITE      ## white
 const COLOR_GRID := Color(0, 0, 0, 0.25)
 ## Behind a cave's id, so the label reads on snow, sand or grass.
-const COLOR_LABEL_BG := Color(0.102, 0.078, 0.125, 0.85)
+const COLOR_LABEL_BG := Color(DuskColours.OUTLINE, 0.85)
 ## The drag's preview: green4 for a plain paint, gold2 when the rect covers a
 ## cave, an object or the Keep (still painted: the problems list says so).
-const COLOR_PAINT_OK := Color("7fa645")  ## green4
-const COLOR_PAINT_WARN := Color("e6bf3e") ## gold2
+const COLOR_PAINT_OK := DuskColours.GREEN4  ## green4
+const COLOR_PAINT_WARN := DuskColours.GOLD2 ## gold2
 ## The inspector's picks: the selected cave / object (gold2, which reads on the
 ## grass where green4 does not) and the tile of the problem that was clicked
 ## (white, the Keep's own outline colour).
-const COLOR_SELECT := Color("e6bf3e")    ## gold2
-const COLOR_MARK := Color("f4efe2")      ## white
+const COLOR_SELECT := DuskColours.GOLD2    ## gold2
+const COLOR_MARK := DuskColours.WHITE      ## white
 
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 
@@ -315,7 +315,7 @@ func _on_left(e: InputEventMouseButton) -> void:
 		_last_mouse = e.position
 		if t.x < 0:
 			return
-		if tool == "cave" or tool == "object" or tool == "start":
+		if tool == "cave" or tool == "object" or tool == "start" or tool == "torch":
 			place_requested.emit(tool, t)
 			return
 		_painting = true
@@ -505,6 +505,12 @@ func draw_markers(ci: CanvasItem) -> void:
 		ci.draw_rect(Rect2(at + Vector2(4, 4), Vector2(8, 8)), COLOR_OUTLINE, false, 1.0)
 		if selected_object_tile.x >= 0 and Vector2i(int(tl[0]), int(tl[1])) == selected_object_tile:
 			ci.draw_rect(Rect2(at, Vector2(TILE, TILE)).grow(-1.0), COLOR_SELECT, false, 2.0)
+	# Dusk C-torches: the hand-placed torches of the map ("torches").
+	for p in doc.torches():
+		var at := Vector2(p) * TILE
+		ci.draw_rect(Rect2(at + Vector2(7, 5), Vector2(2, 9)), Color("37252c"))     # brown1 post
+		ci.draw_rect(Rect2(at + Vector2(6, 3), Vector2(4, 3)), Color("e49e2d"))     # ember3 flame
+		ci.draw_rect(Rect2(at + Vector2(7, 1), Vector2(2, 2)), Color("c66c00"))     # ember2 tip
 	var s := doc.start_tile()
 	ci.draw_rect(Rect2(Vector2(s - Vector2i.ONE) * TILE, Vector2(TILE * MapDoc.KEEP_SIDE,
 		TILE * MapDoc.KEEP_SIDE)), COLOR_KEEP, false, 1.0)

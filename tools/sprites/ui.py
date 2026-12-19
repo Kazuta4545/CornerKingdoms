@@ -19,7 +19,7 @@ from PIL import Image
 from .core import C, CLEAR, Canvas, E, N, S, SPR, W, _halve, finish_unit, rows_to, write_png
 from .ground import make_caves
 from .fx import flash_frames, flash_of, make_arrows, make_impacts
-from .buildings import _camp_hall, make_archery_range, make_barracks, make_keep
+from .buildings import _camp_hall, _camp_hall_gothic, make_archery_range, make_barracks, make_keep
 from .walls import WALL_STYLES
 from .units import UNIT_ROWS, make_camp_units, make_unit_flash, make_units
 
@@ -89,29 +89,38 @@ def make_icons():
 # --------------------------------------------------------------------------
 def make_ui():
     files = []
-    # Panel frame 16x16, 4 px border: dark outline, wooden frame, gold rivets,
-    # dark inner fill.
+    # Panel frame 16x16, 4 px border (Dusk C-gothic: carved stone and
+    # blackened iron, tiny rivets, worn chips in the corners; same 9-slice
+    # geometry as before, never bigger).
     cv = Canvas(16, 16)
     cv.rect(0, 0, 15, 15, "outline")
-    cv.rect(1, 1, 14, 14, "brown2")
-    cv.hline(1, 14, 1, "brown3")       # light top / left edge
-    cv.vline(1, 1, 14, "brown3")
-    cv.hline(1, 14, 14, "brown1")      # dark bottom / right edge
-    cv.vline(14, 1, 14, "brown1")
+    cv.rect(1, 1, 14, 14, "grey1")     # worn stone / blackened iron body
+    cv.hline(1, 14, 1, "grey2")        # dim steel top / left edge
+    cv.vline(1, 1, 14, "grey2")
+    cv.hline(1, 14,14, "grey0")        # dark bottom / right edge
+    cv.vline(14, 1, 14, "grey0")
     cv.rect(3, 3, 12, 12, "outline")   # inner line
     cv.rect(4, 4, 11, 11, "shadow")    # fill
     for (x, y) in ((2, 2), (13, 2), (2, 13), (13, 13)):
-        cv.px(x, y, "gold2")           # corner rivets
+        cv.px(x, y, "ash2")            # tiny corner rivets
+        cv.px(x + 1 if x < 8 else x - 1, y + 1 if y < 8 else y - 1, "grey0")   # their shadow
+    cv.px(2, 1, "grey1")               # a few worn chips in the iron edge
+    cv.px(1, 2, "cold1")
+    cv.px(13, 1, "grey0")
+    cv.px(14, 13, "cold1")
     files.append(cv.save("ui/frame.png"))
 
-    # Thin bar for the stockpile line: 6x6, 2 px border
+    # Thin bar for the stockpile line: 6x6, 2 px border, dark iron
     cv = Canvas(6, 6)
     cv.rect(0, 0, 5, 5, "outline")
     cv.rect(1, 1, 4, 4, "shadow")
-    cv.hline(1, 4, 4, "brown2")
+    cv.hline(1, 4, 4, "grey1")         # iron bottom bevel
+    cv.px(1, 1, "grey2")               # tiny rivets
+    cv.px(4, 1, "grey2")
+    cv.px(2, 1, "cold1")               # wear
     files.append(cv.save("ui/bar.png"))
 
-    # Buttons 8x8, 3 px border
+    # Buttons 8x8, 3 px border: riveted stone / dark iron plates
     def button(name, face, light, dark, edge):
         b = Canvas(8, 8)
         b.rect(0, 0, 7, 7, edge)
@@ -120,11 +129,15 @@ def make_ui():
         b.vline(1, 1, 6, light)
         b.hline(1, 6, 6, dark)
         b.vline(6, 1, 6, dark)
+        b.px(1, 1, "ash2")             # tiny corner rivets (fixed 3 x 3 corners)
+        b.px(6, 1, "ash2")
+        b.px(1, 6, "ash2")
+        b.px(6, 6, "ash2")
         files.append(b.save(f"ui/{name}.png"))
 
     button("button", "grey1", "grey2", "grey0", "outline")
     button("button_hover", "grey2", "grey3", "grey1", "outline")
-    button("button_pressed", "brown2", "brown1", "brown3", "gold2")
+    button("button_pressed", "cold1", "cold2", "cold0", "gold2")
 
     # Pause-menu button for the top bar: 8x7 "three bars" icon (normal /
     # hover / pressed), drawn on the dark bar so no background of its own.
@@ -181,7 +194,7 @@ def make_ui():
         k.vline(3, 2, 7, dark)
         files.append(k.save(f"ui/{name}.png"))
 
-    knob("knob", "brown3", "brown4", "brown2")
+    knob("knob", "grey1", "grey2", "grey0")
     knob("knob_hover", "gold2", "gold3", "gold1")
     for name, fill in (("slider_track", "grey0"), ("slider_fill", "gold1")):
         t = Canvas(4, 4)
@@ -308,12 +321,14 @@ def make_flag_icon():
 
 
 def make_minimap_frame():
-    """ui/minimap_frame.png 6 x 6, a 9-slice with 2 px corners: dark edge, gold rim."""
+    """ui/minimap_frame.png 6 x 6, a 9-slice with 2 px corners: dark outline,
+    Dusk C-gothic blackened iron rim with a worn steel lip (same size)."""
     cv = Canvas(6, 6)
     cv.rect(0, 0, 5, 5, "outline")
-    cv.rect(1, 1, 4, 4, "gold1")
-    cv.hline(1, 4, 1, "gold2")
-    cv.vline(1, 1, 4, "gold2")
+    cv.rect(1, 1, 4, 4, "grey1")
+    cv.hline(1, 4, 1, "grey2")
+    cv.vline(1, 1, 4, "grey2")
+    cv.px(4, 4, "grey0")
     cv.rect(2, 2, 3, 3, "outline")
     return cv.save("ui/minimap_frame.png")
 
@@ -517,7 +532,9 @@ def make_shop_frame():
     """ui/shop_frame.png: the toolbar frame (ui/frame.png on disk) in gold, for
     the open shop."""
     src = Image.open(SPR / "ui" / "frame.png").convert("RGBA")
-    swap = {C["brown3"]: C["gold2"], C["brown2"]: C["gold1"], C["brown1"]: C["gold0"], C["gold2"]: C["gold3"]}
+    swap = {C["grey2"]: C["gold2"], C["grey1"]: C["gold1"], C["grey0"]: C["gold0"], C["ash2"]: C["gold3"]}
+    # Dusk C-gothic: frame.png is stone / iron now; gold for the open shop
+    swap[C["cold1"]] = C["gold0"]
     cv = Canvas(src.width, src.height)
     for y in range(src.height):
         for x in range(src.width):
@@ -528,7 +545,7 @@ def make_shop_frame():
 
 def make_village():
     files = []
-    camp = _camp_hall(("brown4", "brown5"))
+    camp = _camp_hall_gothic(("brown4", "brown5"))
     files.append(camp.save("buildings/camp_hall_camp.png"))
     mine = _camp_hall(("blue1", "blue2"))
     files.append(mine.save("buildings/camp_hall.png"))

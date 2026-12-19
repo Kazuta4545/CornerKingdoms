@@ -49,7 +49,7 @@ var regions := {}             ## radius (int) -> Rect2 in the atlas
 ##   kind: String, light_color: Color, glow_color: Color or null, real_ok: bool,
 ##   real: bool, shadow: bool}] being drawn
 var sources: Array = []
-var color := Color(1.0, 0.64, 0.30)
+var color := DuskColours.EMBER3   # fire glow (Dusk ember3)
 var alpha := 0.34
 var flicker: Array = [1.0]
 var flicker_hz := 7.0
@@ -63,7 +63,7 @@ var _look_rev := -1
 var lava_r := 0
 var lava_max := 0
 var lava_alpha := 0.5
-var lava_color := Color(1.0, 0.42, 0.16)
+var lava_color := DuskColours.EMBER2   # lava, deeper (Dusk ember2)
 var lava_biome := "volcanic"
 var _lava_tiles: Array[Vector2i] = []
 var _lava_bounds := Rect2i()
@@ -95,6 +95,11 @@ func setup(p_day_night: Node) -> void:
 	var cf = day_night.cfg.get("camp_fire")
 	if cf is Dictionary:
 		radii[int(cf.get("radius", 0))] = true
+	# Dusk C-torches (K4): the torch and camp brazier fire lights.
+	for tkey in ["torch", "brazier"]:
+		var tdef = day_night.cfg.get(tkey)
+		if tdef is Dictionary and int(tdef.get("radius", 0)) > 0:
+			radii[int(tdef.get("radius", 0))] = true
 	var lp: Dictionary = day_night.cfg.get("lava_pool", {})
 	if not lp.is_empty():
 		lava_r = int(lp.get("radius", 0))
@@ -209,6 +214,28 @@ func collect(view: Rect2, buildings: Dictionary = {}, camps = null) -> Array:
 				out.append({"pos": at, "r": r, "fire": true, "k": 1.0, "seed": hash(c.origin),
 					"kind": "fire", "light_color": color_of_kind("fire"), "glow_color": null,
 					"real_ok": true, "real": false, "shadow": false})
+	# Dusk C-torches (K4): every torch and camp brazier near the view is a fire
+	# source (data day_night.json "torch" / "brazier": radius, down, fire);
+	# B-lights' pool picks the nearest as real lights, the rest stay glows.
+	var tnode = main.get("torches") if main != null else null
+	if buildings.is_empty() and tnode != null:
+		for tkey in ["torch", "brazier"]:
+			var tdef = day_night.cfg.get(tkey)
+			if not (tdef is Dictionary):
+				continue
+			var tr := int(tdef.get("radius", 0))
+			if tr <= 0:
+				continue
+			var tdown := float(tdef.get("down", 0.0))
+			for lp in tnode.light_points(view):
+				if str(lp.get("kind", "")) != tkey:
+					continue
+				var tat: Vector2 = ((lp.pos as Vector2) + Vector2(0, tdown)).round()
+				if reach.grow(tr).has_point(tat):
+					out.append({"pos": tat, "r": tr, "fire": true, "k": 1.0,
+						"seed": int(lp.get("seed", 0)), "kind": "fire",
+						"light_color": color_of_kind("fire"), "glow_color": null,
+						"real_ok": true, "real": false, "shadow": false})
 	# The volcanic map's lava pools (by the map's biome, not its id).
 	var md = main.get("map_data") if main != null else null
 	if lava_r > 0 and md is Dictionary and str(md.get("biome", "")) == lava_biome:

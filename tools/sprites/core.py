@@ -84,20 +84,104 @@ def _hand_edited() -> set[str]:
 _HASH_DB: dict[str, str] = json.loads(HASHES.read_text(encoding="utf-8")) if HASHES.exists() else {}
 
 
+def _band(cv: "Canvas", src, depth: int) -> set:
+    """The bottom `depth` opaque pixels of every column: the underside band."""
+    band = set()
+    for x in range(cv.w):
+        ys = [y for y in range(cv.h) if src[x, y][3]]
+        for y in ys[-depth:]:
+            band.add((x, y))
+    return band
+
+
+def _weigh(cv: "Canvas", depth: int = 2, steps: int = 1):
+    """Dusk C-gothic heavy silhouettes (buildings, objects): the underside
+    band (the lowest `depth` opaque pixels of every column) drops `steps`
+    more ramp steps, on top of light()'s own shade, so a building sits heavy
+    on the ground."""
+    src = cv.img.copy().load()
+    for (x, y) in _band(cv, src, depth):
+        n = NAME_OF.get(src[x, y])
+        if n is None or n == "outline":
+            continue
+        c = n
+        for _ in range(steps):
+            c = DARKER.get(c, c)
+        cv.px(x, y, c)
+
+
+def _weigh_unit(cv: "Canvas", depth: int = 3):
+    """Dusk C-gothic heavy silhouettes on units: in the underside band every
+    pixel that is not one of the sprite's three main colours (the same three
+    tools/check_readability.py measures) drops to outline, so the unit sits
+    heavier while its readability colours stay exactly as they were."""
+    src = cv.img.copy().load()
+    counts: dict = {}
+    order: dict = {}
+    idx = 0
+    for y in range(cv.h):
+        for x in range(cv.w):
+            if not src[x, y][3]:
+                continue
+            n = NAME_OF.get(src[x, y])
+            if n is None or n == "outline":
+                continue
+            idx += 1
+            if n not in counts:
+                counts[n] = 0
+                order[n] = idx
+            counts[n] += 1
+    keep = set(sorted(counts, key=lambda k: (-counts[k], order[k]))[:3])
+    for (x, y) in _band(cv, src, depth):
+        n = NAME_OF.get(src[x, y])
+        if n is None or n == "outline" or n in keep:
+            continue
+        cv.px(x, y, "outline")
+
+
+def _contact(cv: "Canvas", c: str = "shadow", slop: int = 1):
+    """Dusk C-gothic contact shadow: where the sprite still has an empty row
+    under its base (a column whose lowest pixel is within `slop` rows of the
+    sprite's lowest pixel), a 1 px dark line. Nothing where the art already
+    fills the canvas to the last row."""
+    src = cv.img.copy().load()
+    ymax = -1
+    for y in range(cv.h):
+        for x in range(cv.w):
+            if src[x, y][3]:
+                ymax = y
+    if ymax < 0:
+        return
+    for x in range(cv.w):
+        y_last = -1
+        for y in range(cv.h):
+            if src[x, y][3]:
+                y_last = y
+        if ymax - slop <= y_last < cv.h - 1 and src[x, y_last + 1][3] == 0:
+            cv.px(x, y_last + 1, c)
+
+
 def finish(cv: "Canvas"):
-    """A building's last step: rim light, then an outline lit on the top-left.
-    No baked ground shadow: the game draws it (see tex_cache.gd draw_shadow)."""
+    """A building's last step: rim light, a heavy dark underside, then an
+    outline lit on the top-left, then its contact shadow in the free row
+    under the base (see tex_cache.gd draw_shadow for the runtime shadow)."""
     cv.light()
+    _weigh(cv, depth=2, steps=1)
     cv.outline(lit=True)
+    _contact(cv)
 
 
 def finish_unit(cv: "Canvas"):
     """A unit's last step: light from straight above (top edges one step up,
-    bottom edges one step down), then a black outline. Units flip to face left,
-    so their light must not lean to one side. Their contact shadow is drawn by
-    the game (army.gd, walkers.gd)."""
+    bottom edges one step down), a heavy dark underside on the detail pixels
+    of the lowest rows (its 3 main colours stay, for readability), then a
+    black outline and a contact shadow under the feet where the sprite still
+    has a free row. Units flip to face left, so their light must not lean to
+    one side. Their big contact shadow is drawn by the game (army.gd, walkers.gd)."""
     cv.light(top_only=True)
+    _weigh_unit(cv, depth=3)
     cv.outline()
+    _contact(cv, "outline")
 
 
 def write_png(img: Image.Image, rel: str) -> Path:
@@ -375,6 +459,39 @@ def _flecks(cv: Canvas, rnd: random.Random, n: int, c, on=None):
         if on is None or cv.get(x, y) == C[on]:
             cv.px(x, y, c)
             n -= 1
+
+
+def grit(cv: "Canvas", seed: int, base, share: float = 0.25, cracks: int = 0, dark=None):
+    """Dusk C-gothic grit: a fine 4 x 4 ordered dither of one ramp step darker
+    over `share` of the tile's `base` pixels (`base` = a palette name or a
+    tuple of names; wrapped, so a ground tile still tiles), then `cracks`
+    hairline cracks (a dark wandering line, two ramp steps down) through it."""
+    rnd = random.Random(seed)
+    bases = (base,) if isinstance(base, str) else tuple(base)
+    baseset = set(bases)
+    thr = int(round(share * 16))
+    for y in range(cv.h):
+        for x in range(cv.w):
+            n = NAME_OF.get(cv.get(x, y))
+            if n in baseset and BAYER4[y % 4][x % 4] < thr:
+                cv.px(x, y, dark if dark else DARKER.get(n, n))
+    for _ in range(cracks):
+        x, y = rnd.randrange(cv.w), rnd.randrange(cv.h)
+        dx = rnd.choice((1, -1))
+        for _i in range(rnd.randint(4, 7)):
+            n = NAME_OF.get(cv.get(x % cv.w, y % cv.h))
+            if n is None:
+                n = bases[0]
+            c = DARKER.get(DARKER.get(n, n), n)
+            cv.px(x, y, c, wrap=True)
+            r = rnd.random()
+            if r < 0.55:
+                x += dx
+            elif r < 0.8:
+                y += 1
+            else:
+                x += dx
+                y += 1
 
 
 # Neighbour mask bits: N=1, E=2, S=4, W=8 (set = the same kind of tile is on that side)

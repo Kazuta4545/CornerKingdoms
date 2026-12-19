@@ -35,10 +35,10 @@ const UID_BLOCK := 1000000
 ## Soldiers given the Leave order go up once they stop this close (tiles) to
 ## the stair (a big group can't all stand next to it).
 const LEAVE_RANGE := 3
-const C_WALL := Color("1a1420")
-const C_FLOOR := Color("595b68")
-const C_STAIR := Color("e6bf3e")
-const C_DOOR := Color("a5703c")
+const C_WALL := DuskColours.OUTLINE
+const C_FLOOR := DuskColours.GREY1
+const C_STAIR := DuskColours.GOLD2
+const C_DOOR := DuskColours.BROWN3
 
 var data: Dictionary = {}       ## whole dungeons.json
 var def: Dictionary = {}        ## this dungeon's entry

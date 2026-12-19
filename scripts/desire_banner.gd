@@ -27,8 +27,8 @@ const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
 const TILE := 16
 const CONTENT := "content"
-const COL_TITLE := Color("e6bf3e")
-const COL_DIM := Color("81838c")
+const COL_TITLE := DuskColours.GOLD2
+const COL_DIM := DuskColours.GREY2
 
 var main: Node
 var town: RefCounted             ## the city whose Keep and Desires this shows

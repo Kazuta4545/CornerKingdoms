@@ -10110,6 +10110,48 @@ exported game opens the map editor, saves maps to `user://maps/`, and New game l
   click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
   map).
 
+
+## Dusk B-codecolours (2026-12-18, Hermes, branch `dusk-codecolours`): every colour written in code is a Dusk palette colour
+
+- **One place for code colours**: `scripts/dusk_colours.gd` (`class_name DuskColours`) holds the 64
+  Dusk palette colours by palette name (constant = upper-case name, e.g. `DuskColours.GOLD2`). 51
+  scripts under `scripts/` now write `DuskColours.NAME` instead of `Color("hex")` / `Color8` /
+  `Color(r,g,b)` / `Color.WHITE` / hex strings (flag colours, minimap/editor defaults,
+  `save_icon`'s table, `ui_kit`, bars, rings, panels, the transition ink). Old palette values went
+  old hex -> old name -> Dusk value of that name; off-palette ones through
+  `palette_candidates.Mapper.day` with meaning-keeping overrides (shop gold -> gold2, alert red ->
+  red3, frost -> fog1/fog2, sapling -> green4, valid build -> green5, firefly -> gold3/green5, raid
+  cave tint -> red3 / red2, terrain tiles -> green2/green1, the 8 army flag colours -> red2, blue1,
+  forest3, gold2, ice0, carpet2, blue2, green5; dark scrims -> outline, disabled greys -> grey2/1/4).
+  Visible pure whites/blacks -> palette white/outline; modulate/mask whites stay pure white.
+  `data/biomes.json` minimap colours (48) mapped the same way (off-palette 1e3b2c -> green0,
+  3a2318 -> brown0, 263a66 -> blue0). Colour values only; no layout, text, sprite or palette change.
+- **New check**: `tools/check_code_colours.py` + `tests/test_code_colours.gd` (9 checks: the tool
+  passes, lists every literal with file:line, lists files owned elsewhere, and every DuskColours
+  constant matches the Dusk .gpl). It scans `scripts/**/*.gd` literals and the 48 biome minimap
+  colours; alpha is free. Allowed outside the palette: translucent pure white/black
+  (`Color(1,1,1,a)`, `Color(0,0,0,a)`), opaque pure white only as modulate/mask (6 allow-list
+  entries with reasons), and files owned by other jobs: `scripts/lights.gd`, `scripts/look.gd`,
+  `scripts/day_night.gd`, `scripts/dungeon_light.gd` -> B-lights (8 literals, left for the
+  orchestrator), `scripts/ruins*.gd` -> C-ruins (none yet). Seen failing first on the old tree
+  (300 literals, 237 off-palette; test 2 passed, 4 failed).
+- **Tests**: test_code_colours 9/0, test_palette 15/0, test_readability 7/0, test_look 31/0,
+  test_ui_clear 253/0. Tests pinning an old hex updated to the new palette value: test_auto_jobs,
+  test_inspect, test_map_editor_ui, test_phone_deck_states, test_qol, test_trees. Full gate
+  (`ck-qa/logs/dusk-codecolours/gate2`): **124 suites, 10,264 passed, 0 failed**, SCRIPT_ERROR=0,
+  rc 0. (The first gate had test_camera 42/2 "minimap shows lakes / influence area lighter" from
+  data/biomes.json still old; mapped it, test_camera 44/0.)
+- **Perf** (real window, night, levels=1; fresh pair): meadow 1.92 -> 2.02 ms, 51 -> 49 calls;
+  glacier_teeth zoom 0 3.35 -> 3.28 ms, 194 -> 193 calls (+0.10 / -0.07 ms, -3 calls over both;
+  budget Off +0.2 ms, +3 calls). Platform busy: first before/after was 1.38/1.39 and 2.83/3.10.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/codecolours/` (20 after shots, desktop 256x256
+  and iPhone 13 portrait 256x497, day and night, normal/people/research/den/busy with the quest
+  box open, `tests/dusk_codecolours_shot.gd`; plus 4 compare_*.png side-by-side strips with
+  `shots/uiclear/after_*`; looked at all four: layout/text unchanged, Dusk colours, readable).
+- **Not verified**: web build, real phone, Firefox, a long play. Open: `data/buildings.json` icon
+  colours and `data/idle_fx.json` colours are still old data values (outside the scripts scope;
+  JOB_REPORT.md questions).
+
 ## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
 
 Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per
@@ -10221,6 +10263,125 @@ K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal
 - **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
 - **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
   `lights` ({"radius","down","fire","kind"}).
+
+## Dusk C-torches (2026-12-18, Hermes): random torches with rich flames, camp braziers, editor torches
+
+- **Torches** (`scripts/torches.gd`, `data/torches.json`): one node built next to the ruins when
+  `TorchesScript.on()` (-1 real rule: on in the real game only; 0 off; 1 on; every -s suite/sim runs
+  without them). Seeded from `hash("<map_id>:torches:<ruin_seed>")` (C-ruins' saved seed, no new save
+  key) from the BASE MAP only (map data, base caves, base camps on the base map, ruins, the start
+  Keep's 3x3, and the seeded base forest `TreeGen.base_tiles` reproduced on a scratch grid so a load
+  or a grown map rebuilds the very same list): 1 torch at every cave mouth (1.5..5 tiles), 2 near
+  every base camp (when the camp has ground above the build band; meadow's camp at y=50 sits inside
+  the build band where torches never stand), and up to 24 along forest edges (8-adjacent to a tree,
+  2-tile spacing). Never in the build band (y < 36), never on water/rock/objects/caves/camp land/
+  trees/ruins/Keep/building. 2 braziers per enemy camp on its ring land (`brazier_offsets` around the
+  2x2 hall; gone once the camp is won or overrun). A building placed over a torch hides it (the live
+  list is the seeded list minus tiles any building covers), so save/load keeps it gone with no new
+  key.
+- **Map editor**: `MapDoc` has `torches()`, `torch_at(t)`, `add_torch`, `remove_torch`,
+  `toggle_torch`; the optional `"torches": [[x, y], ...]` key is in `_out()` / `_normalise` (old
+  maps without it round-trip key-free), erased by `erase_rect` too; the app has a Torch tool (T, a
+  palette button, font 10 so 7 tools + the type row still fit the 256 px window) and the view draws
+  a small torch marker; editor torches load with the game (`MapCatalog` user maps) and are added to
+  the seeded ones.
+- **Flames** (`scripts/torches.gd` code-drawn at setup into one atlas, no PNGs, no sprite maker
+  run): 8 frames (6-8) of torch and brazier, palette cycling the Dusk ember ramp (S6: band + frame
+  mod 5), rising 1 px embers gold3 -> gold2 -> red3 -> red1 capped at 64 (D8), a thin grey2 smoke
+  wisp (D5), heat haze close up (P6: 3 warm 1 px rows shifting one whole pixel when the fire is
+  within 44 px of the view centre), lights' fire flicker [1.0, 0.86, 0.72] (3-level). One
+  CanvasItem on its own follow-viewport CanvasLayer layer 2 (above the day/night screen pass so the
+  flames stay warm at night, under the HUD; hidden in a dungeon view), every flame/ember/wisp a
+  region of the one atlas texture, culled to the view. Reduce motion holds frame 0 and drops
+  embers, smoke and haze.
+- **Light**: rows `"torch"` (radius 12, fire) and `"brazier"` (radius 16, fire) in
+  `data/day_night.json`; `lights.gd` adds every active torch and brazier near the view as fire
+  sources (kind fire, ember colour), so B-lights' pool picks the nearest as real PointLight2D (Full
+  16 / Simple 6 / Off 0, shadows on the nearest 4 fires at Full) and draws the rest as glow
+  sprites; the glow/jump atlas has the 12 and 16 radii. By day the flame shows and the light is off
+  (glow 0); Lights = Off: flames still show, no Light2D.
+- **Crackle**: new quiet sound `crackle` in `tools/make_sfx.py` (peak -19 dBFS, under menu_open's
+  -10) and `Sfx.TORCH_SOUNDS` (`assets/sfx/crackle.wav`); `torches.gd` asks for it every 2.5-5.5 s
+  only at night (day_night glow >= 0.7) when a torch stands within 64 px of the camera view, through
+  `sfx.play("crackle", pos)`.
+- **Tests**: `tests/test_torches.gd` 91/0 (seen red first on the old code: `scripts/torches.gd`
+  missing, 0 passed 1 failed): data (frames 6-8, ember ramp palette names, day_night torch/brazier
+  rows, crackle WAV quieter than menu_open, TORCH_SOUNDS), off/-1/0/1, every placement rule on every
+  played map (counts 27/28/30 on meadow/glacier/ashfall), cave mouth, camp torches and 2 braziers,
+  forest edges, same map+seed same torches / other seed other, editor MapDoc add/remove/undo,
+  editor tool place/remove/refuse, editor torches in a user map JSON load into the game plus the
+  random ones, old maps without the key, building over a torch removes it and stays gone after
+  save/load with no torch save key, torch/brazier light sources and caps (16/6/0, 4 shadows) with
+  every source on screen, day light off + flame, Lights Off flames and 0 Light2D, 6-8 frames in the
+  ember ramp, Reduce motion holds frame 0 and no embers, crackle day/night near/far. Related suites
+  green: test_lights 166/0, test_map_doc 298/0, test_map_editor_ui 637/0, test_map_editor_play
+  100/0, test_ruins 88/0, test_day_night 134/0, test_sfx 160/0, test_look 61/0, test_palette 15/0.
+  Full gate (`ck-qa/logs/dusk-torches/gate`): **125 suites, 10,578 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all, rc 0.
+- **Perf** (real window, night; `perf_probe.gd` now forces Torches on; before = commit 26b59dd):
+  meadow --levels=1 --night frame mean 1.39 -> 1.49 ms (+0.10), draw calls 55 -> 57 (+2); glacier
+  --map=glacier_teeth --zoom=0 --night 3.20 -> 3.03 ms (-0.17), calls 194 -> 198 (+4). After at the
+  other levels (meadow): Simple 1.43 ms / 54 calls, Off 1.41 ms / 53 calls. Within the Full
+  +1.0 ms / +12 calls budget.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/torches/` DT_desktop_{day,dusk,night}.png (+_2x),
+  DT_camp_{day,night}.png (two braziers at the meadow camp), DT_phone_{day,night}.png (iPhone 13
+  portrait). Script `tests/dusk_torches_shot.gd`.
+- **Not verified**: web build / headless Chrome Simple row (no web check in the job file), a real
+  phone, an iPhone browser, a long play.
+- **Open (for the orchestrator)**: (1) meadow's camp sits at y=50 inside the build band, so its two
+  torches are skipped (never in the build area) while its two braziers stand on camp land; (2) no
+  base map has roads, so "along roads" is only the building-over-torch rule (a Road placed on a
+  torch removes it), no road-side torches are spawned; (3) hand-placed editor torches may be placed
+  in the build band (only the seeded ones obey the band).
+
+## Dusk C-gothic (2026-12-18, Hermes)
+
+Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,
+`f41aa9a`, `7aae4e6`, then this section. **Rule 5 (warm town window glow / chimney smoke) skipped by
+the orchestrator** (needs B-lights' glow sprites; moved to a later job).
+
+- **Death leaves a mark** (`scripts/impacts.gd`, `tools/sprites/fx.py`): a fallen enemy keeps its
+  own `_0` sprite as a body for 0.6 s and leaves a dark stain (`fx/stain_0..2.png`, 13 x 7, three
+  fade frames) gone within 2.6 s (< 3 s), added to the existing death puff, drawn in the one
+  impacts `_draw()` from `Tex.tex` (batches). Reduce motion: frame 0 all its life, no fade pass.
+  Never on the player's own soldiers; off with `Look.effects` off. Switch `ImpactsScript.forced`
+  (-1 real rule, 0 off, 1 on; off in -s scripts unless turned on). Picture only, no save field.
+- **Gothic enemy places** (`ground.py` `make_caves`, `buildings.py` `_camp_hall_gothic`, `ui.py`
+  `make_village`): `camp_hall_camp.png` (the living enemy camp; the player's `camp_hall.png`
+  untouched) is now a stone crypt-hall behind a blackened iron spear fence, slate pointed roof,
+  pointed-arch crypt door with iron bands, curse-lit lancet windows, leaning grave markers;
+  `cave.png` / `cave_cleared.png` keep 32 x 32 and get a pointed ash stone arch, iron gate bars
+  (broken stubs when cleared) and leaning grave markers. Footprints unchanged (camp_hall [2, 2]).
+- **Grit** (`core.py` `grit`): fine 4 x 4 ordered dither one ramp step darker + hairline cracks on
+  every grass and biome ground tile (`ground.py`), dungeon floors (`dungeon.py`), stone walls
+  (`walls.py`), storehouse / watchtower / quarry / keep / research / monument / gothic camp hall
+  (`buildings.py`). No flat fills; readability still PASS (day min 0.125, night 0.062).
+- **Heavy silhouettes** (`core.py` `_weigh`, `_weigh_unit`, `_contact`): buildings drop one ramp step
+  on the bottom 2 opaque pixels of each column and get a 1 px baked contact shadow row under the base
+  where the canvas has a free row; units drop to outline every non-main-colour pixel in the bottom 3
+  opaque pixels of each column (the three main colours `check_readability.py` measures stay exact) and
+  a contact shadow under the feet where a free row exists. Sprite maker only, no view draw code.
+- **UI stone and iron, same sizes** (`ui.py`): `frame.png` (16 x 16, same 4 px 9-slice border and dark
+  fill) worn stone / blackened iron with ash2 tiny rivets and no gold; `bar.png` 6 x 6 and
+  `minimap_frame.png` 6 x 6 dark iron; `button*.png` 8 x 8 iron plates with corner rivets;
+  `knob.png` iron; `shop_frame.png` stays gold (swap map updated). Health / danger reds stay in code
+  (army.gd, B-codecolours owns the values).
+- Tests: `tests/test_dusk_gothic.gd` (68 checks), every group RUN red on the old code first (rule 1
+  parse errors on missing impacts members; rule 2 old camp 5 iron / 0 ash px and cave mouth width 6;
+  rule 3 old grass_1 0.79 dominant, 3-colour flat tiles, floors 0.75-0.77; rule 4 old contact rows 0
+  px and 5 units with light detail tones; rule 6 old frame 0 iron px, 4 gold rivets). Existing suites
+  used: test_sfx 160/0, test_readability 7/0, test_palette PASS, UI size suites all 0 failed. Full gate
+  (`ck-qa/logs/dusk-gothic/gate/`): **124 suites, 10,323 passed, 0 failed**, SCRIPT_ERROR=0 on all,
+  rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night`, real window): meadow 1.49 ms / 54 calls -> 1.51 ms /
+  51 calls (+0.02 ms, -3 calls); glacier_teeth `--zoom=0` 2.90 ms / 192 -> 2.99 ms / 193 (+0.09 ms,
+  +1 call). Budget +0.3 ms / +4 calls.
+- Shots (`tests/dusk_gothic_shot.gd`, `prompts/ck-dusk/shots/gothic/`, 14): desktop 256 x 256 and
+  iPhone 13 portrait 256 x 497, day and night: camp hall, cave mouth, fallen enemy stain in the town,
+  People panel.
+- Not verified: web build, real phone, Firefox, a long play, a live dungeon shot (dungeon floor and
+  unit sprites changed through the shared maker functions; gate's test_dungeon and test_palette cover
+  them). No questions.
 
 ## Dusk C-life (2026-12-18, Hermes)
 

@@ -19,8 +19,8 @@ const BUILDING_DIR := "res://assets/sprites/buildings/"
 const RARE_TILE := 4
 const RARE_EVERY := 30
 const WATER_FPS := 1.5
-const COLOR_TILE_A := Color("#3d5a3a")
-const COLOR_TILE_B := Color("#36523a")
+const COLOR_TILE_A := DuskColours.GREEN2
+const COLOR_TILE_B := DuskColours.GREEN1
 const COLOR_GRID_LINE := Color(0, 0, 0, 0.10)
 
 var model: GridModel
@@ -34,8 +34,8 @@ var biome := ""                ## "" = meadow (the original tiles)
 var _rock: Array[Texture2D] = []
 var _decor: Array[Texture2D] = []
 const DECOR_EVERY := 9
-const COLOR_ROCK := Color("595b68")
-const COLOR_ROCK_EDGE := Color("1a1420")
+const COLOR_ROCK := DuskColours.GREY1
+const COLOR_ROCK_EDGE := DuskColours.OUTLINE
 const CHUNK := 16                ## tiles per chunk side
 
 var _chunks := {}                ## Vector2i key -> Chunk

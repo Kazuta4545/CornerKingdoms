@@ -65,7 +65,7 @@ static func load_cfg() -> Dictionary:
 
 
 static func col_of(name: String) -> Color:
-	return Color(str(COL.get(name, "ffffff")))
+	return Color(str(COL.get(name, "dedcd6")))
 
 
 ## K19: 1 in 20 villagers smokes. The same id always gives the same answer;

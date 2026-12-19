@@ -200,8 +200,36 @@ BUILD_DUST = [
 ]
 
 
+STAIN = [
+    # 13 x 7, Dusk C-gothic: a fallen enemy's dark stain on the ground, three
+    # frames of fading (strong red-black, brown-black, then a thin shadow).
+    [".............",
+     "..r1r...rr...",
+     ".rR1RRr.rRRr.",
+     "rRRRRRRrRRRRr",
+     ".rRRRRrRRRRr.",
+     "..rrRRRRRrr..",
+     ".....rrr....."],
+    [".............",
+     "....r.r.r....",
+     "...r.RRR.r...",
+     "..r.RRRRR.r..",
+     "...rRRRrRr...",
+     "....r.RRr....",
+     ".....r.r....."],
+    [".............",
+     "....r...r....",
+     "...r.r.r.r...",
+     "....rr.rr....",
+     "...r.rrr.r...",
+     "....r...r....",
+     "............."],
+]
+
+
 def make_impacts():
-    """fx/spark_0..2, hitdust_0..2 (7 x 7), puff_0..3 (11 x 11), builddust_0..3 (9 x 6)."""
+    """fx/spark_0..2, hitdust_0..2 (7 x 7), puff_0..3 (11 x 11), builddust_0..3 (9 x 6),
+    stain_0..2 (13 x 7, Dusk C-gothic: the death mark fading away)."""
     files = []
     sets = (
         ("spark", SPARK, {"W": "white", "w": "gold3", "g": "gold2", "y": "gold1", "o": "brown3"}),
@@ -213,6 +241,17 @@ def make_impacts():
         for f, rows in enumerate(frames):
             cv = Canvas(len(rows[0]), len(rows))
             rows_to(cv, [r[:cv.w] for r in rows], key)
+            files.append(cv.save(f"fx/{name}_{f}.png"))
+    for name, frames, keys in (
+        ("stain", STAIN, (
+            {"R": "red0", "r": "carpet0", "1": "red1"},
+            {"R": "brown0", "r": "shadow"},
+            {"R": "shadow", "r": "shadow"},
+        )),
+    ):
+        for f, rows in enumerate(frames):
+            cv = Canvas(len(rows[0]), len(rows))
+            rows_to(cv, rows, keys[f])
             files.append(cv.save(f"fx/{name}_{f}.png"))
     return files
 

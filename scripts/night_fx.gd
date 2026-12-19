@@ -19,8 +19,8 @@ const MAX_MOTES := 24
 const TILE := 16
 const CELL := 3            ## world cells of CELL x CELL tiles: at most one mote each
 const MARGIN := 8.0        ## world px past the view a mote may still show
-const CORE := {"firefly": Color("e8f07a"), "frost": Color("e8f4ff")}
-const HALO := {"firefly": Color("8fd15a"), "frost": Color("b8dcf0")}
+const CORE := {"firefly": DuskColours.GOLD3, "frost": DuskColours.FOG2}
+const HALO := {"firefly": DuskColours.GREEN5, "frost": DuskColours.FOG1}
 
 var day_night: Node
 var biome := ""
@@ -129,8 +129,8 @@ func mote_alpha(m: Dictionary) -> float:
 func _draw() -> void:
 	if kind == "" or motes.is_empty() or not Look.lights:
 		return
-	var core: Color = CORE.get(kind, Color.WHITE)
-	var halo: Color = HALO.get(kind, Color.WHITE)
+	var core: Color = CORE.get(kind, DuskColours.WHITE)
+	var halo: Color = HALO.get(kind, DuskColours.WHITE)
 	for m in motes:
 		var p: Vector2 = mote_pos(m)
 		var k: float = mote_alpha(m)

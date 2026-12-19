@@ -124,7 +124,7 @@ func _draw() -> void:
 			if tex:
 				draw_texture(tex, at)
 			else:
-				draw_rect(Rect2(at, Vector2(TILE, TILE)), Color("393a48") if k == "wall" else Color("81838c"))
+				draw_rect(Rect2(at, Vector2(TILE, TILE)), DuskColours.GREY0 if k == "wall" else DuskColours.GREY2)
 	for d in dungeon.decals:
 		var b := _tex("blood_%d.png" % int(d[1]))
 		if b:

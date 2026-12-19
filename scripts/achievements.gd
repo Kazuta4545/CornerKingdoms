@@ -17,8 +17,8 @@ const UiKit := preload("res://scripts/ui_kit.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const CHECK_EVERY := 0.5
 const TOAST_SECONDS := 3.0
-const GOLD := Color("f6e49a")
-const DIM := Color("81838c")
+const GOLD := DuskColours.GOLD3
+const DIM := DuskColours.GREY2
 
 var main: Node
 var village: Node

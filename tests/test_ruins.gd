@@ -470,7 +470,7 @@ func _test_inspect() -> void:
 	var gs: Array = rs.guards(r)
 	main.view._open_building_at(gs[0].pos)
 	check(insp.kind == "unit" and int(insp.uid) == int(gs[0].uid), "a click on its skeleton inspects the unit")
-	check(insp.ring_color() == Color("d9714a"), "the ruin's skeleton shows as an enemy (red ring)")
+	check(insp.ring_color() == Color("b85934"), "the ruin's skeleton shows as an enemy (red ring: Dusk red3, B-codecolours)")
 	check(str(insp.info().get("title", "")) == "Skeleton", "its title is Skeleton (%s)" % str(insp.info().get("title", "")))
 	main.army.kill(gs[0])
 	main.view._open_building_at(corner)

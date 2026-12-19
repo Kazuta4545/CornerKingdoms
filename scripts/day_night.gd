@@ -103,10 +103,10 @@ class Overlay extends Node2D:
 				var warm := 1.0
 				if boost_ok and i < inside.size() and bool(inside[i]):
 					warm = 1.0 + refuge_extra
-					draw_rect(r.grow(3), Color(1.0, 0.70, 0.30, 0.10 * strength * refuge_extra / 0.35))
-				draw_rect(r.grow(2), Color(1.0, 0.70, 0.30, 0.12 * strength * warm))
-				draw_rect(r.grow(1), Color(1.0, 0.74, 0.34, 0.22 * strength * warm))
-				draw_rect(r, Color(1.0, 0.82, 0.45, minf(0.85 * strength * warm, 0.96)))
+					draw_rect(r.grow(3), Color(DuskColours.EMBER3, 0.10 * strength * refuge_extra / 0.35))
+				draw_rect(r.grow(2), Color(DuskColours.EMBER3, 0.12 * strength * warm))
+				draw_rect(r.grow(1), Color(DuskColours.EMBER3, 0.22 * strength * warm))
+				draw_rect(r, Color(DuskColours.EMBER4, minf(0.85 * strength * warm, 0.96)))
 		if bars and army != null and is_instance_valid(army):
 			army.draw_bars(self, which_bars)
 

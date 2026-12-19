@@ -949,7 +949,7 @@ func test_latch_button() -> void:
 	await frames(2)
 	check(j.auto.latch and panel.latch_button.text == "Always ON" and panel.latch_button.button_pressed, "click: ON ('%s')" % panel.latch_button.text)
 	var off_col: Color = panel.latch_button.get_theme_color("font_color")
-	check(off_col != Color("f4efe2") or panel.latch_button.button_pressed, "the ON state looks different (pressed + colour)")
+	check(off_col != Color("dedcd6") or panel.latch_button.button_pressed, "the ON state looks different (pressed + colour)")
 	var jobs_before := j.assigned.duplicate()
 	# A newcomer while ON gets a job by itself, with the news line, nobody removed.
 	j.pool = j.employed() + 1

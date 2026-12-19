@@ -43,8 +43,8 @@ const THROW_SCALE := 0.94
 const THROW_OVERSHOOT := -2.0
 const THROW_PEAK_AT := 0.62   ## where the rise reaches the 2 px overshoot
 const THROW_SCALE_PEAK := 1.02
-const COLOR_UP := Color("b0c85a")    ## palette green5: a gain
-const COLOR_DOWN := Color("d9714a")  ## palette red3: a loss
+const COLOR_UP := DuskColours.GREEN5    ## palette green5: a gain
+const COLOR_DOWN := DuskColours.RED3  ## palette red3: a loss
 ## The numbers are scaled, not the frame: a glyph is already drawn at a scale.
 ## A control whose scale is already its own (a pop) is never offset by hand.
 

@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import Canvas, E, N, S, W, write_png
+from .core import Canvas, E, N, S, W, grit, write_png
 
 
 # --------------------------------------------------------------------------
@@ -153,5 +153,8 @@ def make_walls():
                 cv.hline(6, 9, 6, st["light"])
                 cv.hline(7, 8, 9, "grey1")
                 cv.px(8, 10, "gold2")
+            if stone:
+                # Dusk C-gothic grit: fine dither and a hairline crack in the stone
+                grit(cv, 900 + mask, st["body"], share=0.18, cracks=1, dark=st["dark"])
             files.append(write_png(cv.img, f"buildings/{style_id}_{mask}.png"))
     return files

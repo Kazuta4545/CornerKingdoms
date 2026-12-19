@@ -11,7 +11,7 @@ extends VBoxContainer
 ## A line was clicked (or `select()` was called by the panel's own click test).
 signal item_selected(index: int)
 
-const SELECT_COLOR := Color("e6bf3e")    ## gold2, the canvas' own pick colour
+const SELECT_COLOR := DuskColours.GOLD2    ## gold2, the canvas' own pick colour
 
 var _rows: Array[Button] = []
 var _selected := -1

@@ -33,7 +33,7 @@ const LAYER := 20
 const DISSOLVE_SECONDS := 0.35
 const IRIS_SECONDS := 0.35
 const EXIT_SECONDS := 0.3
-const INK := Color(26.0 / 255.0, 20.0 / 255.0, 32.0 / 255.0, 1.0)   # palette outline
+const INK := DuskColours.OUTLINE   # palette outline
 const WHOOSH := "transition_whoosh"
 const NO_AT := Vector2(1e20, 1e20)   ## no point given (dissolve)
 
