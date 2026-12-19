@@ -218,4 +218,90 @@ def make_trees():
     finish(st)
     files.append(st.save("objects/tree_stump.png"))
     files.append(flash_of(16, 16, st.get).save("objects/tree_stump_w.png"))
+    # --- Dusk C-ground S4: gloom trees in the same 16 x 16 tile ---------------
+    tw = _tree_twisted()
+    files.append(tw.save("objects/tree_twisted.png"))
+    files.append(flash_of(16, 16, tw.get).save("objects/tree_twisted_w.png"))
+    ba = _tree_bare()
+    files.append(ba.save("objects/tree_bare.png"))
+    files.append(flash_of(16, 16, ba.get).save("objects/tree_bare_w.png"))
+    ps = _tree_pine_snow()
+    files.append(ps.save("objects/tree_pine_snow.png"))
+    files.append(flash_of(16, 16, ps.get).save("objects/tree_pine_snow_w.png"))
     return files
+
+
+def _tree_twisted() -> Canvas:
+    """Dusk C-ground S4: a gnarled leaning tree: crooked trunk, a dead branch
+    poking out and a thin, broken dark canopy (twisted gloom tree)."""
+    cv = Canvas(16, 16)
+    for (cx, cy, rx, ry) in ((5.0, 4.6, 3.2, 2.5), (10.6, 4.0, 3.0, 2.3), (8.0, 6.4, 2.4, 1.8)):
+        _blob(cv, cx, cy, rx, ry, "green2")
+    for (cx, cy, rx, ry) in ((5.6, 5.4, 1.8, 1.3), (8.2, 6.9, 1.5, 1.0), (11.0, 4.6, 1.6, 1.1)):
+        _blob(cv, cx, cy, rx, ry, "green1")
+    for (x, y) in ((4, 4), (5, 3), (9, 3), (10, 3), (7, 5)):
+        cv.px(x, y, "green3")
+    # crooked trunk bending left and a dead branch poking out right
+    for (x, y) in ((8, 13), (8, 12), (7, 11), (7, 10), (8, 9), (8, 8), (7, 7)):
+        cv.px(x, y, "brown2")
+    for (x, y) in ((9, 12), (8, 11), (9, 8), (10, 9), (11, 8), (12, 8), (13, 7)):
+        cv.px(x, y, "brown1")
+    for (x, y) in ((7, 12), (7, 8), (11, 9)):
+        cv.px(x, y, "brown3")
+    cv.px(6, 13, "brown2")
+    cv.px(9, 13, "brown1")
+    finish(cv)
+    return cv
+
+
+def _tree_bare() -> Canvas:
+    """Dusk C-ground S4: a bare, twisted tree: no leaves, three crooked limbs
+    stepping up and out from a leaning trunk, twig tips."""
+    cv = Canvas(16, 16)
+    for y in range(9, 14):
+        cv.px(7, y, "brown2")
+        cv.px(8, y, "brown1")
+    cv.px(7, 10, "brown3")
+    cv.px(6, 13, "brown2")
+    cv.px(9, 13, "brown1")
+    limbs = [
+        [(7, 8), (6, 7), (6, 6), (5, 5), (4, 4), (4, 3), (3, 2)],
+        [(8, 8), (8, 7), (9, 6), (10, 5), (11, 4), (12, 3), (12, 2)],
+        [(7, 8), (7, 7), (7, 6), (8, 5), (8, 4), (9, 3), (9, 2)],
+    ]
+    for limb in limbs:
+        for (i, (x, y)) in enumerate(limb):
+            cv.px(x, y, "brown2" if i % 2 == 0 else "brown3")
+    for (x, y) in ((2, 3), (5, 3), (5, 4), (11, 3), (13, 2), (10, 2), (10, 4)):
+        cv.px(x, y, "brown2")
+    for (x, y) in ((6, 5), (9, 5), (8, 6), (7, 7)):
+        cv.px(x, y, "brown1")
+    finish(cv)
+    return cv
+
+
+def _tree_pine_snow() -> Canvas:
+    """Dusk C-ground: a snow-heavy pine for Glacier Teeth: a dark tiered pine
+    with a deep white cap on every tier and blue shadows under the snow."""
+    cv = Canvas(16, 16)
+    cv.rect(7, 10, 8, 13, "brown2")
+    cv.vline(7, 10, 13, "brown3")
+    cv.vline(8, 10, 13, "brown1")
+    cv.px(6, 13, "brown2")
+    cv.px(9, 13, "brown1")
+    # half-width of the pine by row (y = 1..10): narrow tip, three tiers widening down
+    hw = [0, 1, 1, 1, 2, 2, 2, 3, 4, 5]
+    tops = (1, 4, 7)
+    for y in range(1, 11):
+        w = hw[y - 1]
+        for x in range(7 - w, 9 + w):
+            c = "forest2" if x <= 7 else "forest1"
+            if y in tops:
+                c = "white"
+            elif y in (2, 5, 8):
+                c = "grey4" if (x + y) % 3 != 0 else "blue2"
+            elif (x + y) % 5 == 0 and y < 8:
+                c = "forest3"
+            cv.px(x, y, c)
+    finish(cv)
+    return cv

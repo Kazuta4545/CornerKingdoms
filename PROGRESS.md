@@ -10490,3 +10490,49 @@ toasts, HUD icon, tint); no rule, timer or saved number reads any of this.
   caught, snow on glacier_teeth (flakes and roof caps), plus the Lights = Off screen flash at night.
   All looked at. Not verified: web build / headless Chrome, a real phone, Firefox, a long play; the
   lightning light at day seen in the desktop shots only.
+
+## Dusk C-ground (2026-12-19, Hermes)
+
+Passover step 12 (job `C:/Users/jamie/prompts/ck-dusk/jobs/C-ground.md`), branch `dusk-ground` from `faa6c15`.
+- **S3 quiet ground** (`tools/sprites/ground.py`): softer grass mottle, lighter dither, light/dark marks as 3-5 px
+  clusters one ramp step nearer the base; biome speckles as wrapped blobs instead of per-pixel noise.
+- **W8 clumped scatter** (`scripts/terrain_view.gd` `decor_at`): 8 x 8 regions pick a density (calm 3/8, sparse 3/8,
+  thick 2/8) and a theme (tufts, stones, gloom mushrooms/moss); decor ~9-10% of ground tiles (was 1 in 9 on biome
+  maps, none on meadow); meadow gets `terrain/decor_1..6.png`; variance/mean > 3x even noise on all 4 played maps.
+- **W4 / W5 seams** (`ground.py` `_band`, `make_biome_edges`, `make_meadow_extras`): per biome `dither_1..14.png`
+  (3 px Bayer band into rock) and `seam_1..14.png` (3 px band into water) drawn in the ground chunk from the same
+  atlas (no extra draw call); meadow's rock dither is `terrain/mountain/dither_*`.
+- **Gloom props**: moss + pale mushrooms (decor theme 2), `hollow_1..2.png` static ordered-dither fog in a few
+  regions (`hollow_at`), `terrain/volcanic/bones_1..2.png` (rib cage, long bone + skull, ash ramp) in clumps on
+  volcanic only (`bones_at`).
+- **S2 grounded buildings**: `terrain_view.gd` `ContactRing` sibling canvas: 1 px `SHADOW` 0.35 alpha ring outside
+  each footprint (left, right, bottom; top open, never doubled with C-gothic's baked contact shadow), off with
+  `Look.shadows` and the ground look switch.
+- **S1 selective outlines**: `core.py` `SELOUT` in `Canvas.outline(lit=True)`: lit top/left outline pixels take the
+  dark shade of the fill they touch (green1, brown1, grey1, red1, gold -> brown1, ...), bottom/right stay outline;
+  buildings, trees, objects, ruins (units unchanged).
+- **S4 tree and rock variety**: `trees.py` `tree_twisted`, `tree_bare`, `tree_pine_snow` (+ `_w`), same 16 x 16;
+  `trees.gd` `variant_for(tile, map)` picks by `absi(hash(tile)) % 6` (2 standing, 2 twisted, 2 bare; Glacier Teeth:
+  4 snow-heavy pines + twisted + bare); placement untouched (`tree_gen.gd`, `tiles_per_tree` 90; cells equal
+  tree_gen's, 34 trees per played map); `rock_1..3` per biome.
+- **S7 biome recolours**: `ground.py` `BIOMES` on each biome's own Dusk ramp; the 12 grades in `day_night.json`
+  untouched. `check_palette` PASS (1198 sprites), `check_readability` PASS, `check_code_colours` PASS.
+- **P1 shore foam**: `terrain_view.gd` `foam_pixels` / `draw_foam`: 1 px dashed foam line on the water side of every
+  shore edge, stepping 1 px out in patches, 4 steps at 1.5/s on the water layer redraw; Reduce motion / Effects off
+  hold it (Look.revision redraws).
+- **P7 reflections**: `_reflections_of` / `_draw_reflection`: [water cell, tree sprite] for water tiles next to a
+  grown tree, cached on the water layer, flipped copy in `BLUE1` 0.55 alpha, nudged with the foam only with motion
+  on; trees only (a multi-tile building would spill past the water tile).
+- **Switch**: `scripts/ground_look.gd` `GroundLook.forced` (-1 real rule / 0 off / 1 on): off = no scatter, seams,
+  hollow fog, bones, foam, reflections or ring. `tests/perf_probe.gd` turns it on with Torches.
+- **Tests**: new `tests/test_dusk_ground.gd` 182/0 (seen failing on the starting commit as parse/script errors for
+  the missing API, rc 1; first cut 142/11). Suites re-run green: trees 117, maps 42, palette 15, readability 7,
+  code_colours 9, dusk_gothic 68, ambience 69, lights 166, big_map 126, transitions 192, scene 38, growth 41,
+  weather 238, torches 91, save_v2 42, map_editor_ui 637, map_editor_play 100, new_land 36, look 61. Gate
+  (`ck-qa/logs/dusk-ground/gate`): 129 suites, 10,944 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (real window, `--night`, `--levels=1`; before `faa6c15`): meadow LEVEL 1 1.51 -> 1.55 ms, 57 -> 54 draw
+  calls; glacier_teeth `--zoom=0` 3.34 -> 3.46 ms, 199 -> 200 calls (+0.12 ms, +1 call; within +4 calls / +0.3 ms).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ground/` (`tests/dusk_ground_shot.gd`: pond/foam/reflection,
+  seams, town ring on desktop 256 x 256 and iPhone 13 256 x 497, day and night; pines on Glacier Teeth and bones on
+  Ashfall Caldera), all looked at. Report: `ck-qa/logs/dusk-ground/JOB_REPORT.md`.
+- **Not verified**: web build / headless Chrome, Firefox, a real phone, a long play, the Windows export.

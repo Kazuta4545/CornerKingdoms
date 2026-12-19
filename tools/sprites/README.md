@@ -28,7 +28,9 @@ C-ruins' 3 x 3 ruin sprites and their night glow, `make_ruins`).
 | `buildings/pond_*.png` | ground | `make_pond_shores` |
 | `buildings/road_*.png` | ground | `make_roads` |
 | `buildings/cave.png`, `buildings/cave_cleared.png` | ground | `make_caves` |
-| `terrain/<biome>/ground_*.png`, `liquid_*.png`, `shore_*.png`, `rock_*.png`, `decor_*.png` | ground | `make_biomes` (`make_biome_ground`, `make_biome_liquid`, `make_biome_shores`, `make_biome_rocks`, `make_biome_decor`) |
+| `terrain/<biome>/ground_*.png`, `liquid_*.png`, `shore_*.png`, `rock_1..3.png`, `decor_1..6.png` | ground | `make_biomes` (`make_biome_ground`, `make_biome_liquid`, `make_biome_shores`, `make_biome_rocks`, `make_biome_decor`) |
+| `terrain/<biome>/dither_1..14.png`, `seam_1..14.png`, `hollow_1..2.png`, `bones_1..2.png` (volcanic only) | ground | `make_biome_edges` (`_band`, `_hollow`, `_bones`) — Dusk C-ground seam dither bands, hollow fog, ash-land bones |
+| `terrain/decor_1..6.png`, `terrain/seam_1..14.png`, `terrain/hollow_1..2.png` (meadow; its rock dither is `terrain/mountain/dither_*`) | ground | `make_meadow_extras` (called by `make_biomes`) |
 | `buildings/farm*.png` | buildings | `make_farm` |
 | `buildings/house.png` | buildings | `make_house` |
 | `buildings/storehouse.png` | buildings | `make_storehouse` |
@@ -53,7 +55,7 @@ C-ruins' 3 x 3 ruin sprites and their night glow, `make_ruins`).
 | `ui/person_*.png` (people icons) | units | `make_people` |
 | `units/wolf_*.png`, `units/wolf_{frost,night}_*.png` | units | `make_wolf` (`wolf_frame`) |
 | `buildings/wolf_den*.png` | units | `make_wolf` (`_wolf_den`) |
-| `objects/tree_*.png` | trees | `make_trees` |
+| `objects/tree_*.png` (standing, young, sapling, stump; Dusk C-ground: `tree_twisted`, `tree_bare`, `tree_pine_snow`, each with its `_w`) | trees | `make_trees` (`_tree_twisted`, `_tree_bare`, `_tree_pine_snow`) |
 | `objects/{rock,crate,barrel,door}_*.png` | trees | `make_objects` |
 | `fx/smoke_*.png` | fx | `make_smoke` |
 | `fx/arrow_*.png` | fx | `make_arrows` |

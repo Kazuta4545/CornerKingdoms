@@ -72,6 +72,7 @@ func _initialize() -> void:
 		cfg.save()
 	Village.forced = 1
 	TorchesScript.forced = 1   # Dusk C-torches: the measured night has the torches
+	GroundLook.forced = 1      # Dusk C-ground: the measured ground has its extras (scatter, seams, foam, reflections, ring)
 	if ruins_on:
 		RuinsScript.forced = 1
 	if weather_kind != "":
@@ -115,6 +116,7 @@ func _initialize() -> void:
 		print("  %6.0f  %s" % [s[0], s[1]])
 	Village.forced = -1
 	TorchesScript.forced = -1
+	GroundLook.forced = -1
 	RuinsScript.forced = -1
 	Weather.reset()
 	DayNightScript.forced = -1

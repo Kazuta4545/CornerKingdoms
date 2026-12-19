@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 
 from PIL import Image
-from .core import C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle, grit, rows_to
+from .core import BAYER4, C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle, grit, rows_to
 
 
 # --------------------------------------------------------------------------
@@ -25,13 +25,15 @@ from .core import C, CLEAR, Canvas, DARKER, E, N, S, W, _blob, _flecks, _mottle,
 def grass_base(seed: int) -> Canvas:
     rnd = random.Random(seed)
     cv = Canvas(16, 16)
-    # soft light and dark clumps of grass, a sunlit blade tip or two on the
-    # light clumps and dark roots in the dark ones. Kept sparse: the same tile
-    # repeats all over the map, so bright marks would line up into a lattice.
-    _mottle(cv, seed, ("green2", "green3", "green4"), (0.10, 0.82, 0.08), dither=0.2,
-            weights=(0.0, 0.3, 0.7))
-    _flecks(cv, rnd, 2, "green5", on="green4")
-    _flecks(cv, rnd, 3, "green1", on="green2")
+    # S3 quiet ground: softer mottle with a lighter dither, and the light and
+    # dark marks as small 3-5 px clusters one ramp step nearer the base colour
+    # (green4 / green2) instead of single bright flecks, so the grass stays the
+    # quietest layer and units read on top of it. The same tile repeats all
+    # over the map, so bright marks would line up into a lattice.
+    _mottle(cv, seed, ("green2", "green3", "green4"), (0.10, 0.84, 0.06), dither=0.12,
+            weights=(0.0, 0.35, 0.65))
+    _blob(cv, rnd.uniform(2, 14), rnd.uniform(2, 14), 1.6, 1.2, "green4")
+    _blob(cv, rnd.uniform(2, 14), rnd.uniform(2, 14), 1.8, 1.3, "green2")
     # Dusk C-gothic grit: a fine dither and a hairline in the turf
     grit(cv, seed + 13, "green3", share=0.22, cracks=1, dark="green2")
     return cv
@@ -300,28 +302,31 @@ def make_caves():
 BIOMES = {
     # base, speckles [(chance, colour)], liquid (base, dark, light, glint),
     # shore (bank, inner), corner ground
-    "forest":   dict(base="green2", spk=[(0.12, "green1"), (0.05, "green3"), (0.02, "brown2")],
+    # Dusk C-ground S7: recoloured inside the Dusk palette, each biome on its
+    # own ramp (forest / cold / ash / fog / red / brown), ready for the
+    # per-biome look without touching the 12 biome grades in day_night.json.
+    "forest":   dict(base="forest2", spk=[(0.10, "forest1"), (0.05, "forest3"), (0.02, "brown1")],
                      liquid=("blue1", "blue0", "blue2", "white"), shore=("brown1", "blue2")),
     "tundra":   dict(base="white", spk=[(0.10, "grey4"), (0.04, "blue2")],
                      liquid=("blue2", "grey3", "white", "white"), shore=("grey3", "grey4")),
-    "desert":   dict(base="brown5", spk=[(0.10, "brown4"), (0.04, "gold3")],
-                     liquid=("blue1", "blue0", "blue2", "white"), shore=("gold1", "green3")),
-    "swamp":    dict(base="green1", spk=[(0.12, "green0"), (0.05, "brown1"), (0.03, "green2")],
-                     liquid=("green0", "brown0", "green1", "purple"), shore=("brown0", "green2")),
-    "volcanic": dict(base="grey0", spk=[(0.12, "shadow"), (0.06, "grey1"), (0.01, "red1")],
+    "desert":   dict(base="ash3", spk=[(0.10, "ash1"), (0.05, "ash2")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("ash1", "ash2")),
+    "swamp":    dict(base="forest1", spk=[(0.10, "forest0"), (0.05, "brown1"), (0.03, "forest2")],
+                     liquid=("green0", "brown0", "green1", "purple"), shore=("brown0", "forest2")),
+    "volcanic": dict(base="grey0", spk=[(0.10, "shadow"), (0.06, "grey1"), (0.015, "red1")],
                      liquid=("red2", "red1", "red3", "gold2"), shore=("outline", "red0")),
-    "mountain": dict(base="grey2", spk=[(0.12, "grey1"), (0.06, "grey3"), (0.03, "green2")],
+    "mountain": dict(base="grey2", spk=[(0.10, "cold2"), (0.06, "grey1"), (0.03, "green1")],
                      liquid=("blue0", "outline", "blue1", "blue2"), shore=("grey1", "blue1")),
-    "coast":    dict(base="brown5", spk=[(0.08, "brown4"), (0.05, "white"), (0.02, "gold3")],
-                     liquid=("blue1", "blue0", "blue2", "white"), shore=("brown4", "white")),
-    "badlands": dict(base="red3", spk=[(0.12, "red2"), (0.05, "brown3"), (0.02, "brown4")],
+    "coast":    dict(base="cold2", spk=[(0.08, "cold1"), (0.05, "fog0"), (0.02, "ash2")],
+                     liquid=("blue1", "blue0", "blue2", "white"), shore=("cold1", "fog0")),
+    "badlands": dict(base="red2", spk=[(0.10, "red1"), (0.05, "brown2"), (0.02, "red3")],
                      liquid=("brown2", "brown1", "brown3", "brown4"), shore=("red1", "brown3")),
-    "autumn":   dict(base="green4", spk=[(0.10, "green3"), (0.05, "gold1"), (0.04, "red3")],
+    "autumn":   dict(base="brown3", spk=[(0.10, "brown2"), (0.05, "gold1"), (0.04, "red2")],
                      liquid=("blue1", "blue0", "blue2", "white"), shore=("brown2", "blue2")),
-    "heath":    dict(base="green2", spk=[(0.12, "purple"), (0.06, "green1"), (0.03, "brown2")],
-                     liquid=("blue0", "purple", "blue1", "blue2"), shore=("brown1", "green1")),
-    "saltflat": dict(base="grey4", spk=[(0.08, "white"), (0.05, "grey3")],
-                     liquid=("blue2", "blue1", "white", "white"), shore=("grey3", "white")),
+    "heath":    dict(base="forest2", spk=[(0.10, "purple"), (0.06, "forest1"), (0.03, "brown1")],
+                     liquid=("blue0", "purple", "blue1", "blue2"), shore=("brown1", "forest1")),
+    "saltflat": dict(base="ash3", spk=[(0.08, "fog2"), (0.05, "fog0")],
+                     liquid=("blue2", "blue1", "white", "white"), shore=("fog0", "ash3")),
 }
 
 
@@ -330,15 +335,18 @@ def _ground(biome: str, seed: int) -> Canvas:
     rnd = random.Random(seed)
     cv = Canvas(16, 16)
     cv.rect(0, 0, 15, 15, b["base"])
-    for y in range(16):
-        for x in range(16):
-            r = rnd.random()
-            acc = 0.0
-            for chance, col in b["spk"]:
-                acc += chance
-                if r < acc:
-                    cv.px(x, y, col)
-                    break
+    # Dusk C-ground S3 / W8: speckles come as small wrapped clusters of 3-6
+    # pixels, not even per-pixel noise (the old chance was a share of single
+    # pixels; n clusters of about 5 px cover the same ground in clumps).
+    for chance, col in b["spk"]:
+        n = max(1, int(round(chance * 40.0)))
+        for _ in range(n):
+            cx, cy = rnd.uniform(0, 15), rnd.uniform(0, 15)
+            rx, ry = rnd.choice(((1.7, 1.2), (1.2, 1.7), (2.0, 1.1)))
+            for dy in range(-2, 3):
+                for dx in range(-2, 3):
+                    if (dx / rx) ** 2 + (dy / ry) ** 2 <= 1.0:
+                        cv.px(int(cx) + dx, int(cy) + dy, col, True)
     # Dusk C-gothic grit: fine dither and a crack instead of the flat base
     grit(cv, seed + 5, b["base"], share=0.26, cracks=1)
     return cv
@@ -656,7 +664,10 @@ def _obstacle(biome: str, v: int) -> Canvas:
                             "autumn": ("red1", "red2", "gold2"),
                             "swamp": ("brown0", "green0", "green2")}[biome]
         cv.rect(0, 0, 15, 15, dark)
-        for (cx, cy) in ((4, 4), (12, 3), (8, 9), (3, 12), (13, 12)) if v == 1 else ((3, 3), (11, 5), (6, 11), (13, 13), (0, 8)):
+        layouts = {1: ((4, 4), (12, 3), (8, 9), (3, 12), (13, 12)),
+                   2: ((3, 3), (11, 5), (6, 11), (13, 13), (0, 8)),
+                   3: ((7, 4), (13, 9), (2, 6), (8, 12), (4, 14))}
+        for (cx, cy) in layouts[min(v, 3)]:
             _blob(cv, cx, cy, 4.2, 3.6, mid)
             _blob(cv, cx - 1, cy - 1, 2.2, 1.8, light)
             cv.px(cx + 1, cy + 2, dark)
@@ -752,38 +763,58 @@ def _bevel_cells(cv: Canvas, ids: list, border, light, body, dark, alt=None):
 
 
 def _rich_obstacle(biome: str, v: int) -> Canvas:
-    """Cliff tiles for the played maps. rock_1 and rock_2 share one cell layout
-    (so any mix of them joins without a seam) and differ only inside."""
+    """Cliff tiles for the played maps. rock_1, rock_2 and rock_3 (S4: three
+    rock shapes per biome) share one cell layout (so any mix of them joins
+    without a seam) and differ only inside."""
     cv = Canvas(16, 16)
     ids = _cell_map(4000 + len(biome), 5)
     if biome == "volcanic":
         # columnar basalt seen from above
-        _bevel_cells(cv, ids, "outline", "grey2", "grey1", "shadow", alt="grey0")
-        if v == 2:      # heat glowing up one joint, and a fleck of ash
+        if v == 3:      # a lighter run of columns with one glowing seam
+            _bevel_cells(cv, ids, "outline", "grey2", "grey0", "shadow", alt="grey1")
+            for (x, y) in ((3, 10), (4, 11), (11, 3), (12, 4)):
+                if cv.get(x, y) == C["outline"]:
+                    cv.px(x, y, "red1")
+            cv.px(4, 11, "red2")
+            cv.px(12, 12, "grey2")
+        elif v == 2:    # heat glowing up one joint, and a fleck of ash
+            _bevel_cells(cv, ids, "outline", "grey2", "grey1", "shadow", alt="grey0")
             for (x, y) in ((6, 6), (7, 7), (8, 7), (9, 8)):
                 if cv.get(x, y) == C["outline"]:
                     cv.px(x, y, "red1")
             cv.px(7, 7, "red2")
             cv.px(11, 4, "grey2")
-        else:
+        else:           # plain dark basalt
+            _bevel_cells(cv, ids, "outline", "grey2", "grey1", "shadow")
             cv.px(5, 10, "grey2")
+            cv.px(9, 4, "grey0")
     else:
         # frost-covered rock: grey blocks, snow on their lit tops, ice in joints
-        _bevel_cells(cv, ids, "grey1", "white", "grey3", "grey2", alt="grey4")
-        if v == 2:
+        if v == 3:      # a darker, snow-dusted face with a blue crack
+            _bevel_cells(cv, ids, "grey1", "white", "grey2", "grey1", alt="grey3")
+            for (x, y) in ((7, 6), (8, 7), (9, 7), (10, 8)):
+                if cv.get(x, y) in (C["grey2"], C["grey3"]):
+                    cv.px(x, y, "blue2")
+            cv.px(3, 4, "white")
+            cv.px(13, 12, "white")
+        elif v == 2:    # snow-bright blocks with blue joints
+            _bevel_cells(cv, ids, "grey1", "white", "grey3", "grey2", alt="grey4")
             for (x, y) in ((4, 9), (5, 9), (10, 3)):
                 if cv.get(x, y) == C["grey1"]:
                     cv.px(x, y, "blue2")
             cv.px(9, 11, "white")
-        else:
+        else:           # plain grey blocks
+            _bevel_cells(cv, ids, "grey1", "white", "grey4", "grey3")
             cv.px(6, 4, "blue2")
+            cv.px(11, 10, "grey2")
     return cv
 
 
 def make_biome_rocks(biome: str):
+    # S4: three rock shapes per biome (rock_1..3), picked by the tile hash at draw time.
     if biome in RICH_GROUND:
-        return [_rich_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
-    return [_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2)]
+        return [_rich_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2, 3)]
+    return [_obstacle(biome, v).save(f"terrain/{biome}/rock_{v}.png") for v in (1, 2, 3)]
 
 
 DECOR = {
@@ -834,6 +865,198 @@ def make_biome_decor(biome: str):
         oy = 9 - h // 2
         rows_to(cv, list(rows), {**key, ".": None}, ox, oy)
         files.append(cv.save(f"terrain/{biome}/decor_{i}.png"))
+    # Dusk C-ground W8 / gloom props: decor_4 stones, decor_5 moss, decor_6 mushrooms
+    g = GLOOM[biome]
+    files.append(_decor_stone(g).save(f"terrain/{biome}/decor_4.png"))
+    files.append(_decor_moss(g).save(f"terrain/{biome}/decor_5.png"))
+    files.append(_decor_mushrooms(g).save(f"terrain/{biome}/decor_6.png"))
+    return files
+
+
+# --------------------------------------------------------------------------
+# Dusk C-ground: gloom props, seam dither bands (W4 / W5), hollow fog, bones
+# --------------------------------------------------------------------------
+# Per-biome colours (Dusk palette names): stone (lit, shade), moss (body, tip),
+# mushroom (cap, cap light, stem).
+GLOOM = {
+    "forest":   dict(stone=("grey2", "grey1"), moss=("forest2", "forest3"), cap=("fog1", "white", "ash2")),
+    "tundra":   dict(stone=("grey3", "grey2"), moss=("forest1", "forest2"), cap=("cold3", "fog1", "grey4")),
+    "desert":   dict(stone=("ash2", "ash1"), moss=("brown3", "brown4"), cap=("ash3", "white", "ash1")),
+    "swamp":    dict(stone=("grey1", "grey0"), moss=("green2", "green3"), cap=("purple", "carpet2", "ash1")),
+    "volcanic": dict(stone=("grey1", "grey0"), moss=("forest0", "forest1"), cap=("ash2", "ash3", "ash0")),
+    "mountain": dict(stone=("grey2", "grey1"), moss=("cold1", "forest1"), cap=("fog1", "white", "grey3")),
+    "coast":    dict(stone=("cold2", "cold1"), moss=("forest2", "forest3"), cap=("fog1", "white", "ash2")),
+    "badlands": dict(stone=("red1", "red0"), moss=("brown2", "brown3"), cap=("ash2", "ash3", "brown1")),
+    "autumn":   dict(stone=("grey2", "grey1"), moss=("forest1", "green2"), cap=("brown4", "gold3", "brown2")),
+    "heath":    dict(stone=("grey2", "grey1"), moss=("forest2", "forest3"), cap=("purple", "carpet2", "grey3")),
+    "saltflat": dict(stone=("grey3", "grey2"), moss=("brown3", "brown4"), cap=("fog2", "white", "ash2")),
+    "meadow":   dict(stone=("grey2", "grey1"), moss=("forest2", "green3"), cap=("ash2", "ash3", "fog1")),
+}
+
+# Dither band colours: rock (light, dark), water bank (bank, shade), hollow fog (pale, dim).
+BANDS = {
+    "forest":   dict(rock=("forest1", "forest0"), bank=("brown1", "brown0"), fog=("fog1", "fog0")),
+    "tundra":   dict(rock=("grey3", "grey2"), bank=("grey3", "grey2"), fog=("white", "grey4")),
+    "desert":   dict(rock=("ash2", "ash1"), bank=("ash1", "ash0"), fog=("fog1", "fog0")),
+    "swamp":    dict(rock=("forest1", "forest0"), bank=("brown0", "outline"), fog=("fog0", "green3")),
+    "volcanic": dict(rock=("grey1", "shadow"), bank=("outline", "grey0"), fog=("grey2", "grey1")),
+    "mountain": dict(rock=("grey2", "grey1"), bank=("grey1", "grey0"), fog=("fog1", "fog0")),
+    "coast":    dict(rock=("cold2", "cold1"), bank=("cold1", "cold0"), fog=("fog1", "fog0")),
+    "badlands": dict(rock=("red2", "red1"), bank=("red1", "red0"), fog=("fog1", "fog0")),
+    "autumn":   dict(rock=("brown2", "brown1"), bank=("brown2", "brown1"), fog=("fog1", "fog0")),
+    "heath":    dict(rock=("grey2", "grey1"), bank=("brown1", "brown0"), fog=("fog1", "fog0")),
+    "saltflat": dict(rock=("fog0", "grey3"), bank=("fog0", "grey3"), fog=("fog2", "fog1")),
+    "meadow":   dict(rock=("grey2", "grey1"), bank=("brown2", "brown1"), fog=("fog1", "fog0")),
+}
+
+
+def _decor_stone(g: dict) -> Canvas:
+    """A small rounded stone with a shadow pixel beneath and a second pebble."""
+    lit, shade = g["stone"]
+    cv = Canvas(16, 16)
+    _blob(cv, 7.0, 8.0, 3.0, 2.1, lit)
+    _blob(cv, 8.2, 8.8, 1.9, 1.2, shade)
+    cv.px(5, 7, lit)
+    _blob(cv, 12.0, 11.0, 1.4, 1.0, shade)
+    cv.px(11, 11, lit)
+    return cv
+
+
+def _decor_moss(g: dict) -> Canvas:
+    """A low moss patch: a soft flat bed with a tip cluster and a stray fleck."""
+    body, tip = g["moss"]
+    cv = Canvas(16, 16)
+    _blob(cv, 7.0, 8.5, 3.8, 1.7, body)
+    _blob(cv, 10.5, 9.5, 1.8, 1.0, body)
+    for (x, y) in ((5, 7), (7, 7), (8, 8), (6, 8), (11, 9)):
+        cv.px(x, y, tip)
+    return cv
+
+
+def _decor_mushrooms(g: dict) -> Canvas:
+    """Two pale gloom mushrooms (one tall, one small) with dark stems."""
+    cap, lit, stem = g["cap"]
+    cv = Canvas(16, 16)
+    rows_to(cv, [".lcl.", "ccccc", "..s..", "..s.."], {"c": cap, "l": lit, "s": stem, ".": None}, 4, 4)
+    rows_to(cv, ["lc.", "ccc", ".s."], {"c": cap, "l": lit, "s": stem, ".": None}, 10, 8)
+    return cv
+
+
+def _side_cells(bit: int, depth: int):
+    """The 16 pixels of one tile edge, `depth` pixels in."""
+    if bit == N:
+        return [(x, depth) for x in range(16)]
+    if bit == S:
+        return [(x, 15 - depth) for x in range(16)]
+    if bit == W:
+        return [(depth, y) for y in range(16)]
+    return [(15 - depth, y) for y in range(16)]
+
+
+def _band(mask: int, cols, densities) -> Canvas:
+    """Dusk C-ground W5 / W4: a 2-3 px Bayer-dithered band along every side in
+    `mask` (N1 E2 S4 W8): `densities[0]` % of the pixels on the edge row in
+    `cols[1]` (the dark seam tone), then falling shares in `cols[0]`."""
+    cv = Canvas(16, 16)
+    for bit in (N, E, S, W):
+        if not mask & bit:
+            continue
+        for d, pct in enumerate(densities):
+            col = cols[1] if d == 0 else cols[0]
+            for (x, y) in _side_cells(bit, d):
+                if BAYER4[y % 4][x % 4] * 100.0 / 15.0 < pct:
+                    cv.px(x, y, col)
+    return cv
+
+
+def _hollow(seed: int, band: dict) -> Canvas:
+    """Gloom fog lying in a hollow: a low static bank of ordered-dither fog
+    (palette pixels, no alpha), denser in the middle and thinning at the rim."""
+    pale, dim = band["fog"]
+    rnd = random.Random(seed)
+    cv = Canvas(16, 16)
+    cx, cy = 7.5 + rnd.uniform(-1.0, 1.0), 8.5 + rnd.uniform(-1.0, 1.0)
+    rx, ry = 6.2, 3.2
+    for y in range(16):
+        for x in range(16):
+            d = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2
+            if d > 1.0:
+                continue
+            dens = 0.55 * (1.0 - d) + 0.08
+            if BAYER4[y % 4][x % 4] / 15.0 < dens:
+                cv.px(x, y, pale if d < 0.5 else dim)
+    return cv
+
+
+def _bones(kind: int) -> Canvas:
+    """Ash-land bones half buried: 1 = a rib cage rising out of the ash, 2 = a long
+    bone beside a buried skull. Bone in ash3 / ash2, shade in ash1, ash over them."""
+    bone, shade, buried = "ash3", "ash1", "grey0"
+    cv = Canvas(16, 16)
+    if kind == 1:
+        for i, x0 in enumerate((4, 6, 9, 11)):
+            h = 4 + (i % 2)
+            for k in range(h):
+                bend = k // 2 if 1 <= i <= 2 else 0
+                cv.px(x0 - bend, 11 - k, bone if k < h - 1 else shade)
+                cv.px(x0 - bend + 1, 11 - k, shade)
+        for (x, y) in ((3, 12), (4, 12), (5, 12), (6, 12), (7, 12), (8, 12), (9, 12), (10, 12),
+                       (11, 12), (12, 12), (5, 13), (7, 13), (10, 13)):
+            cv.px(x, y, buried)
+    else:
+        for i in range(7):
+            cv.px(3 + i, 10 - i // 2, bone)
+            cv.px(3 + i, 11 - i // 2, shade)
+        _blob(cv, 11.5, 6.5, 2.4, 2.0, bone)
+        cv.px(11, 6, shade)
+        cv.px(12, 7, shade)
+        cv.px(13, 8, shade)
+        for (x, y) in ((5, 12), (6, 12), (7, 11), (10, 8), (12, 8)):
+            cv.px(x, y, buried)
+    return cv
+
+
+def make_biome_edges(biome: str):
+    """Saves the seam dither bands (dither_<rock mask>, seam_<water mask> for
+    masks 1..14), the hollow fog (hollow_1/2) and, on volcanic, the bones."""
+    files = []
+    band = BANDS[biome]
+    for mask in range(1, 15):
+        files.append(_band(mask, band["rock"], (75, 50, 25)).save(f"terrain/{biome}/dither_{mask}.png"))
+        files.append(_band(mask, band["bank"], (50, 25, 12)).save(f"terrain/{biome}/seam_{mask}.png"))
+    for k in (1, 2):
+        files.append(_hollow(700 + k * 13 + len(biome), band).save(f"terrain/{biome}/hollow_{k}.png"))
+    if biome == "volcanic":
+        for k in (1, 2):
+            files.append(_bones(k).save(f"terrain/volcanic/bones_{k}.png"))
+    return files
+
+
+def make_meadow_extras():
+    """Dusk C-ground: the meadow (terrain/ root) gets the same scatter decor
+    (decor_1..6), water seam bands (seam_1..14) and hollow fog (hollow_1/2).
+    Its rock dither bands are terrain/mountain/dither_* (meadow's rocks are the
+    mountain rock set, see terrain_view.gd)."""
+    files = []
+    g = GLOOM["meadow"]
+    band = BANDS["meadow"]
+    cv = Canvas(16, 16)
+    rows_to(cv, ["..l...", ".l.d..", "l.l.l.", ".ldl.."], {"l": "green3", "d": "green2", ".": None}, 5, 6)
+    files.append(cv.save("terrain/decor_1.png"))   # grass tuft
+    cv = Canvas(16, 16)
+    rows_to(cv, [".l.l.", "ldldl", ".l.l."], {"l": "green3", "d": "green2", ".": None}, 5, 7)
+    files.append(cv.save("terrain/decor_2.png"))   # clover knot
+    cv = Canvas(16, 16)
+    rows_to(cv, ["bb.", ".bb", "..b"], {"b": "brown3", ".": None}, 7, 8)
+    cv.px(8, 9, "brown2")
+    files.append(cv.save("terrain/decor_3.png"))   # dry leaf
+    files.append(_decor_stone(g).save("terrain/decor_4.png"))
+    files.append(_decor_moss(g).save("terrain/decor_5.png"))
+    files.append(_decor_mushrooms(g).save("terrain/decor_6.png"))
+    for mask in range(1, 15):
+        files.append(_band(mask, band["bank"], (50, 25, 12)).save(f"terrain/seam_{mask}.png"))
+    for k in (1, 2):
+        files.append(_hollow(700 + k * 13 + 6, band).save(f"terrain/hollow_{k}.png"))
     return files
 
 
@@ -845,4 +1068,6 @@ def make_biomes():
         files += make_biome_shores(b)
         files += make_biome_rocks(b)
         files += make_biome_decor(b)
+        files += make_biome_edges(b)
+    files += make_meadow_extras()
     return files
