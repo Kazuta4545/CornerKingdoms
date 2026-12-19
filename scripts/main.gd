@@ -694,7 +694,8 @@ func _town_at(i) -> RefCounted:
 
 func _on_trained(_id: int, units: Array, i: int) -> void:
 	_town_at(i).armies.joined(units)   # the men join the flag that ordered them
-	_town_at(i).notify("%d soldiers ready" % units.size(), MESSAGE_SECONDS, PRIO_CHATTER)
+	var n := units.size()
+	_town_at(i).notify("%d %s ready" % [n, "soldier" if n == 1 else "soldiers"], MESSAGE_SECONDS, PRIO_CHATTER)
 
 
 func _on_town_selection(i: int) -> void:

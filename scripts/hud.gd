@@ -191,6 +191,7 @@ func add_people_button(on_press: Callable) -> Button:
 	people_button = _army_button("people.png", on_press, row)
 	people_button.text = "People"
 	people_button.clip_text = true
+	people_button.add_theme_constant_override("h_separation", 1)   # "People" needs the 1 px (it read "Peopl")
 	people_button.custom_minimum_size.x = minimap.custom_minimum_size.x
 	row.visible = not phone
 	_place()

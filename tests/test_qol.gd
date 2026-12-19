@@ -75,6 +75,11 @@ func _test_message_priority() -> void:
 	main._on_trained(0, units.slice(0, 1), -1)
 	check(main.toolbar.status_text() == "Raid two",
 		"and soldiers-ready still waits behind it (%s)" % main.toolbar.status_text())
+	# Playtest 2026-12-19: one recruit said "1 soldiers ready".
+	for i in 52:
+		main._process(0.1)
+	check(main.toolbar.status_text() == "1 soldier ready",
+		"one recruit: '1 soldier ready', singular (%s)" % main.toolbar.status_text())
 
 
 # --- 2. Minimap frame red while raiders are in the town ------------------------------
