@@ -20,7 +20,7 @@ relaunch a job whose worktree already has commits without reading its JOB_REPORT
 | 8b | B-uiaudit (K21) | Hermes | `dusk-uiaudit` | MERGED `170a1e5`. 54 states, desktop + 4 phones: 0 tiles ever unreachable at zoom 1; top catchers quest box 10.5%, HUD column 7.2%, People / Research popups 75% / 83% with their backgrounds catching. My notes are in `jobs/B-uiclear.md`; B-uiclear is ready to launch. |
 | 7b | Wave B/C briefs | Opus | `prompts/ck-dusk/jobs/` | written: B-fixes, B-uiaudit, B-uiclear (needs audit notes), B-palette, B-lights, C-ruins, C-life, C-editor, C-torches, C-gothic, C-rest (ground, units, weather-fx) |
 | 8-10 | Wave B: palette, UI clear, code colours, lights, checkpoint 3 | Opus + Hermes | `dusk` | ALL MERGED (evening 2026-12-18): palette `ec2344e`, uiclear `e61f911`, lights `26b59dd`, codecolours `fe5efec`. Checkpoint 3 preview pushed: site `preview/dusk` `38e9e8e` (pck sha256 `bbb366ff…a531`; behind Vercel login, served hash not verified) |
-| 11-16 | Wave C | Hermes + Opus | `dusk` | MERGED: C-editor `61963b0`, C-ruins `73d3e2a`, C-gothic `9df1c5e` (+ sprite rebuild `e1b6c30`). RUNNING at power-off: C-torches, C-life (see End of session 22:10). NOT STARTED: C-ground, C-units, C-weather-fx (`jobs/C-rest.md`) |
+| 11-16 | Wave C | Hermes + Opus | `dusk` | MERGED: C-editor `61963b0`, C-ruins `73d3e2a`, C-gothic `9df1c5e` (+ sprite rebuild `e1b6c30`), C-torches `1713ced`, C-life `646daec`. RUNNING (launched 2026-12-19 ~09:50 from `faa6c15`): C-units, C-weather-fx, C-ground (see Resumed 2026-12-19) |
 | 17-20 | Gate, export, preview, go live | Opus | - | - |
 
 ## Running Hermes jobs
@@ -336,3 +336,40 @@ Job commits `652b5cb` (torches.gd + data/torches.json, 8-frame ember-cycled flam
 
 ### Update 22:30: C-life FINISHED (not merged); no Hermes job is running
 7 commits, last `e946660`; its gate 125 / 10,593 / 0; report in `ck-qa/logs/dusk-life/JOB_REPORT.md`. A trial merge of `dusk` into `dusk-life` (in `ck_dusk_life`) hit real conflicts in PROGRESS.md and 6 scripts (`day_night.gd`, `float_text.gd`, `grid_view.gd`, `impacts.gd`, `vfx.gd`, `world_fx.gd`: DuskColours values vs C-life's new code). Aborted at 22:29 for the power-off; the branch is clean. After the restart: resolve by hand (C-life's code, DuskColours names), run check_code_colours + make_sprites + its suites + the gate there, then land it with --no-ff. Its --continue command is no longer needed.
+
+## Resumed 2026-12-19 09:20 (after the 22:36 power-off), orchestrator = Claude Code session in worktree `resume-from-checkpoint-3ae906`
+
+Jamie typed in this session: "Yes from me, Jamie: download anything that passes both safety reviews; push whenever needed (game repo, site preview/dusk and site main); no "go live" wait; publish GitHub Release v0.10.0 at go-live; delete merged job folders and branches; restart the Hermes gateway if its lock files are stale."
+
+- State on restart matched the 22:30 note. Hermes gateway healthy (PID 23500); a test `-z` replied OK, no stale locks this time.
+- FULL GATE on `dusk` `3f1f940` (torches in): **127 suites, 10,655 passed, 0 failed**, SCRIPT_ERROR=0, rc 0 (`ck-qa/logs/dusk-gate-3f1f940`). Then `ck_dusk_torches`, `dusk-torches`, `ck_dusk_torches_appdata` removed (report kept in `ck-qa/logs/dusk-torches/`); empty folders `ck_dusk_ruins`, `ck_dusk_lights`, `ck_dusk_codecolours` removed.
+- C-life: `dusk` merged into `dusk-life` by hand in its folder (`ef41f7c`): C-life's code kept, colours as DuskColours names (refuge window glow EMBER3/EMBER4, U3 outline, U4 brackets WHITE/GOLD2, D1 constants), `impacts.step` keeps C-gothic's stains and C-life's trauma drain, PROGRESS.md both sections; `life_fx.col_of` fallback "ffffff" -> palette white. check_code_colours PASS; `make_sprites.py` changed nothing (atlas.json line endings reverted). Key suites 0 failed: dusk_life 95, vfx 84, code_colours 9, dusk_gothic 68, day_night 134, lights 166, torches 91, look 61, idle_fx 112, demolish_world 216. Gate on `ef41f7c`: **128 suites, 10,762 passed, 0 failed**, rc 0 (`ck-qa/logs/dusk-life/gate-ef41f7c`). LANDED `646daec` (`--no-ff`, tree identical). Worktree, branch, appdata removed (report in `ck-qa/logs/dusk-life/`).
+- Follow-up DONE `f018f02`: `data/buildings.json` "color" (22) and `data/idle_fx.json` colours (6) are Dusk colours; `check_code_colours.py` checks both files now (28 failed first). Graded mapper, keeping meaning: market gold2, pennant red3, glints white/fog2, archery green3, research cold2. test_code_colours 9, idle_fx 112, phone_deck 342, phone_deck_states 309, map_editor_ui 637, economy 81: 0 failed.
+- `faa6c15`: `tests/perf_probe.gd --ruins` (ruins on, camera on the first ruin) for the ruins perf.
+- 09:42 free RAM fell to ~400 MB for a few minutes (Windows maintenance in taskhostw, 3.8 GB); back to 4,150 MB by 09:48.
+
+| Job | Worktree | Branch (from `faa6c15`) | APPDATA | Tab | Brief | Launched |
+|---|---|---|---|---|---|---|
+| C-units | `ck_dusk_units` | `dusk-units` | `ck_dusk_units_appdata` | c1 "dusk C-units" | `jobs/C-units.md` | ~09:50 |
+| C-weather-fx | `ck_dusk_weatherfx` | `dusk-weatherfx` | `ck_dusk_weatherfx_appdata` | c2 "dusk C-weatherfx" | `jobs/C-weather-fx.md` | ~09:51 |
+| C-ground | `ck_dusk_ground` | `dusk-ground` | `ck_dusk_ground_appdata` | c3 "dusk C-ground" | `jobs/C-ground.md` | ~09:53 |
+
+Resume one after a power-off (check `git -C <worktree> status` / `git log` and its JOB_REPORT.md first):
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_units' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-units.md from where you stopped. Your worktree is ck_dusk_units, branch dusk-units, APPDATA ck_dusk_units_appdata.'
+```
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_weatherfx' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-weather-fx.md from where you stopped. Your worktree is ck_dusk_weatherfx, branch dusk-weatherfx, APPDATA ck_dusk_weatherfx_appdata.'
+```
+```powershell
+& 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_ground' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-ground.md from where you stopped. Your worktree is ck_dusk_ground, branch dusk-ground, APPDATA ck_dusk_ground_appdata.'
+```
+
+- Ruins perf DONE (`perf_probe --ruins`, `dusk` `faa6c15`, real window, night, Lights = Full, logs `ck-qa/logs/dusk-followups/perf_*.log`): zoom 1 camera on a ruin 1.86 ms / 58 calls vs city view 1.66 ms / 57; zoom 0 1.77 ms vs 1.74 ms; the Ruins node itself saves 2 draw calls when hidden; 6 more units (the skeletons). Within the non-light Wave C budget (+4 calls, +0.3 ms). Jobs were starting up on the PC at the same time.
+
+- Docstring check (Jamie, 2026-12-19: weaker models' comments are claims nothing tests). Every `##` line the Dusk pass added to `scripts/` (1,191) checked: `ck-qa/tools/doc_check.py <repo> 0f3df27 dusk` finds every backticked / snake_case / `Name.member` / `func()` name and every path in them in the code (0 missing; it does flag an injected fake); numbers next to constants match; the long headers of torches, life_fx, ruins, night_lights, weather, transition, save_icon, inspect, hud_fade, tap_ring, weather_hud read against their code and data. Three wrong claims corrected in `2c34c6d` (crackle in tools/make_sfx.py, the smoker's double hash, crows also skip storms). Review step from now on: run `doc_check.py <repo> <job base> <job head>` on each job before landing it, and read its new headers against the code.
+- Helper scripts kept in `ck-qa/tools/`: `suites.sh` (named suites), `sim_matrix.sh` + `sim_compare.py` (every sim x every weather, compared with `ck-qa/logs/dusk-weather/matrix`), `doc_check.py`.
+
+Next: review and land the three jobs (C-units: sims before/after identical); `tools/sprite_hashes.json` + normal maps conflict between ground and units: re-run `python tools/make_sprites.py` on the merged tree. Then the final checks and go-live (approved above).
+
+Open points for Jamie (left as they are, from C-torches): Meadow's camp sits in the build band, so it gets braziers but no random torches; torches placed by hand in the map editor may stand in the build band.

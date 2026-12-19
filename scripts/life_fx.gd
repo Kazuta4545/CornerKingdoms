@@ -11,18 +11,18 @@ extends Node2D
 ##                 camera centre may become real PointLight2D lights inside
 ##                 B-lights' pool; Simple/Off never). Off with Lights = Off or
 ##                 Effects off. Idle villagers indoors carry none.
-##   the smoker    1 in 20 villagers (hash(villager id) % 20 == 0, no save
-##                 field) has a 1 px ember at the mouth that brightens every
+##   the smoker    1 in 20 villagers (absi(hash(hash(villager id))) % 20 == 0:
+##                 see is_smoker(); no save field) has a 1 px ember at the mouth that brightens every
 ##                 few seconds and a thin 2 px puff that rises and fades.
 ##                 Reduce motion stops the puffs (the ember stays).
 ## Part 2 (step 15, W1/W3/W9/moths):
 ##   crows         a loose line of 3-5 small birds crosses the view every
-##                 25-45 s by day (never at night, never in rain or snow).
+##                 25-45 s by day (never at night, in rain, storm or snow).
 ##   pond life     every few seconds one water tile shows a ripple ring or a
 ##                 dark fish back arcing over the surface (never on ice).
 ##   falling leaves each grown tree in view drops a 2 x 2 leaf every 8-20 s,
 ##                 swaying and flipping (snowflakes on tundra trees).
-##   moths         pale 1-2 px moths flt around torches and fires at night.
+##   moths         pale 1-2 px moths flit around torches and fires at night.
 ##
 ## On / off: the `forced` switch every new system gets (-1 = the real game,
 ## 0 = off, 1 = on; every -s suite sees it off unless it sets forced = 1).
