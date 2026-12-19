@@ -18,6 +18,16 @@ var app: Node
 
 
 func _initialize() -> void:
+	# Own settings file with a clean start: Play boots the real game
+	# (scenes/main.tscn), which otherwise reads the player's user://settings.cfg
+	# (speed, zoom, window mode - and saves it back when the mode is Window /
+	# Full screen), and saves would go to the player's savegame.json /
+	# autosave.json.
+	SettingsStore.default_path = "user://test_map_editor_play.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
+	check(SaveGame.path_for(SaveGame.MANUAL) != "user://savegame.json"
+		and SaveGame.path_for(SaveGame.AUTO) != "user://autosave.json",
+		"saves go to test files, not the player's (%s, %s)" % [SaveGame.path_for(SaveGame.MANUAL), SaveGame.path_for(SaveGame.AUTO)])
 	_clean()
 	var maps_before := _snapshot_maps()
 	var real := FileAccess.get_file_as_string(SHIPPED)
@@ -170,6 +180,8 @@ func _initialize() -> void:
 	if main == null or main == app:
 		await _end(maps_before)
 		return
+	check(main.settings.path != "user://settings.cfg",
+		"Play boots the game on a test settings file, not the player's (%s)" % main.settings.path)
 	check(str(main.map_id) == "test_isle", "the game runs on the map the editor wrote (%s)" % str(main.map_id))
 	check(main.caves != null and main.caves.caves.size() == 2,
 		"it has the doc's 2 caves (%d)" % (main.caves.caves.size() if main.caves != null else -1))
@@ -270,6 +282,8 @@ func test_done_when() -> void:
 		"and starts the real game (%s)" % where)
 	if main == null or main == a:
 		return
+	check(main.settings.path != "user://settings.cfg",
+		"Done when: Play boots the game on a test settings file, not the player's (%s)" % main.settings.path)
 	check(str(main.map_id) == "test_three", "on the map the editor wrote (%s)" % str(main.map_id))
 	check(main.caves != null and main.caves.caves.size() == 3,
 		"with the three caves (%d)" % (main.caves.caves.size() if main.caves != null else -1))

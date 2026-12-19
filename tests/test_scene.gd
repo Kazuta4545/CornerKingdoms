@@ -16,10 +16,20 @@ func over_ui(main, p: Vector2) -> bool:
 
 
 func _initialize() -> void:
+	# Own settings file with a clean start: never read or overwrite the player's
+	# user://settings.cfg (their tutorial hints, zoom and game speed live there),
+	# and saves go to the test files (SaveGame.path_for keys off this path).
+	SettingsStore.default_path = "user://test_scene.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
 	await process_frame
+	check(main.settings.path != "user://settings.cfg",
+		"the real scene runs on a test settings file, not the player's (%s)" % main.settings.path)
+	check(SaveGame.path_for(SaveGame.MANUAL) != "user://savegame.json"
+		and SaveGame.path_for(SaveGame.AUTO) != "user://autosave.json",
+		"saves go to test files, not the player's (%s, %s)" % [SaveGame.path_for(SaveGame.MANUAL), SaveGame.path_for(SaveGame.AUTO)])
 	var m: GridModel = main.model
 	var v = main.view
 	var tb = main.toolbar
