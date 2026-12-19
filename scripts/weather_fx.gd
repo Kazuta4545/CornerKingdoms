@@ -202,7 +202,9 @@ func setup(p_weather: Node) -> void:
 	flash_light.texture = flash_tex
 	flash_light.color = FLASH_COL
 	flash_light.energy = 0.0
-	flash_light.height = 24.0
+	# A high light (height) so the normal dot product stays near 1 across the
+	# whole view: the flash lights the WHOLE scene, not just a pool under it.
+	flash_light.height = maxf(float(part("storm").get("light_height", 520.0)), 1.0)
 	flash_light.visible = false
 	flash_light.enabled = false
 	flash_light.shadow_enabled = false

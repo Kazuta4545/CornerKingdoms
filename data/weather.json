@@ -19,7 +19,7 @@
     "snow": {"color": [0.78, 0.86, 0.97], "alpha": 0.12}
   },
   "fx": {
-    "info": "Dusk C-weather-fx (scripts/weather_fx.gd): the PICTURE and SOUND of each kind on top of A-weather's rules above (which stay exactly as they are: same schedule, kinds, effects, tint, save key, toasts, icon). Looks and sound only: nothing here is read by a rule and nothing is saved. rain: streaks at two depths (far 1 x far_len px slow and faint, near 1 x near_len px fast and brighter) from one pooled array wrapping round the camera, small splashes where drops land (splash_life_s of a splash_period_s cycle, 3 frames), ground_darken = how much darker the terrain is modulated while it rains (0 = not at all, back to its old value after). fog: soft drifting banks (banks, capped at cap, radius_min..radius_max px, alpha) that thin to thin_floor of their alpha within thin_radius_px of a torch or light. storm: rain plus lightning every min_gap_s..max_gap_s (never more often than min_gap_s), flash_s long: a real PointLight2D flash (light_radius px, light_energy) when Lights = Full/Simple, a screen flash of screen_alpha instead when Lights = Off; thunder_delay_s after the flash the thunder sounds; Reduce motion: no flash at all (only the darker sky). snow: flakes (flakes, capped at cap; they fall fall_min..fall_max px/s, sway sway_px every sway_s, blow sideways wind_px_s) and snow caps on building roofs (cap_alpha, growing in and melting over cap_fade_s; at most cap_max_buildings roofs and cap_rects cap pixels), only on a map whose biome is in snow_biomes. wind: streaks and blown specks (streaks, specks, capped at cap) during rain, storm and snow, and lean_px = how far smoke leans downwind at the end of its life.",
+    "info": "Dusk C-weather-fx (scripts/weather_fx.gd): the PICTURE and SOUND of each kind on top of A-weather's rules above (which stay exactly as they are: same schedule, kinds, effects, tint, save key, toasts, icon). Looks and sound only: nothing here is read by a rule and nothing is saved. rain: streaks at two depths (far 1 x far_len px slow and faint, near 1 x near_len px fast and brighter) from one pooled array wrapping round the camera, small splashes where drops land (splash_life_s of a splash_period_s cycle, 3 frames), ground_darken = how much darker the terrain is modulated while it rains (0 = not at all, back to its old value after). fog: soft drifting banks (banks, capped at cap, radius_min..radius_max px, alpha) that thin to thin_floor of their alpha within thin_radius_px of a torch or light. storm: rain plus lightning every min_gap_s..max_gap_s (never more often than min_gap_s), flash_s long: a real PointLight2D flash (light_radius px, light_height, light_energy) when Lights = Full/Simple, a screen flash of screen_alpha instead when Lights = Off; thunder_delay_s after the flash the thunder sounds; Reduce motion: no flash at all (only the darker sky). snow: flakes (flakes, capped at cap; they fall fall_min..fall_max px/s, sway sway_px every sway_s, blow sideways wind_px_s) and snow caps on building roofs (cap_alpha, growing in and melting over cap_fade_s; at most cap_max_buildings roofs and cap_rects cap pixels), only on a map whose biome is in snow_biomes. wind: streaks and blown specks (streaks, specks, capped at cap) during rain, storm and snow, and lean_px = how far smoke leans downwind at the end of its life.",
     "rain": {
       "far_count": 32,
       "near_count": 24,
@@ -39,9 +39,9 @@
     "fog": {
       "banks": 14,
       "cap": 16,
-      "radius_min": 40.0,
-      "radius_max": 84.0,
-      "alpha": 0.20,
+      "radius_min": 36.0,
+      "radius_max": 76.0,
+      "alpha": 0.24,
       "drift_px_s": 6.0,
       "sway_px": 6.0,
       "sway_s": 7.0,
@@ -53,9 +53,10 @@
       "min_gap_s": 4.0,
       "max_gap_s": 9.0,
       "flash_s": 0.14,
-      "light_radius": 420.0,
-      "light_energy": 1.6,
-      "screen_alpha": 0.42,
+      "light_radius": 520.0,
+      "light_height": 520.0,
+      "light_energy": 1.05,
+      "screen_alpha": 0.34,
       "thunder_delay_s": 0.25
     },
     "snow": {
