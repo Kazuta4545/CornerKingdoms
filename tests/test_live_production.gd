@@ -23,9 +23,19 @@ func _initialize() -> void:
 		elif a.begins_with("--shot="):
 			shot = a.substr(7)
 
+	# Own settings file with a clean start: the player's user://settings.cfg
+	# (game speed x2/x3 is Engine.time_scale) must never change this run, a
+	# settings write must not overwrite their file, and saves go to test files.
+	SettingsStore.default_path = "user://test_live_production.cfg"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	check(main.settings.path != "user://settings.cfg",
+		"the real scene runs on a test settings file, not the player's (%s)" % main.settings.path)
+	check(SaveGame.path_for(SaveGame.MANUAL) != "user://savegame.json"
+		and SaveGame.path_for(SaveGame.AUTO) != "user://autosave.json",
+		"saves go to test files, not the player's (%s, %s)" % [SaveGame.path_for(SaveGame.MANUAL), SaveGame.path_for(SaveGame.AUTO)])
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	# The player's own settings can sit at x2/x3, which is Engine.time_scale: this
