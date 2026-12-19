@@ -2,6 +2,18 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## First-time-player playtest, Claude and DeepSeek (2026-12-19 afternoon; PROGRESS "Playtest 2026-12-19")
+
+- Two testers played the real web build blind on Green Meadow at x3 (Claude: desktop page and
+  screenshots, `docs/playtests/2026-12-19-claude.md`; DeepSeek on Hermes: phone page and the deck's
+  text, `docs/playtests/2026-12-19-deepseek.md`).
+- **Both found the same blocker (open for Jamie):** the tutorial (Keep, House, Farm) never asks for
+  a Storehouse, Farms only deliver to a Storehouse, so a new town starves and empties in about 10
+  game minutes; at Pop 0 a town can never recover and nothing says so. With a Storehouse first the
+  town thrives (all stock capped by ~37 game minutes, then little to aim for).
+- Fixed (tests first): "1 soldier ready" (was "1 soldiers ready"), the desktop People button shows
+  the whole word (read "Peopl"). Gate on the merge: 131 suites, 11,390 passed, 0 failed.
+
 ## Demolish on a living camp's walls (2026-12-19 12:45, Claude; PROGRESS "Demolish takes down a living camp's walls")
 
 - Jamie: "Yes, allow it" (replaces his earlier "Keep 'Win the camp first'"). Demolish now
