@@ -2,7 +2,7 @@ extends RefCounted
 class_name GroundLook
 ## Dusk C-ground: the switch for the ground's new look layer (terrain_view.gd):
 ##   - W8 clumped scatter: grass tufts, stones, moss and mushrooms in patches,
-##     with calm clearings between them (decor_for / decor_at)
+##     with calm clearings between them (terrain_view.gd decor_at)
 ##   - W4 / W5 soft seams: the dithered band where rock or water meets ground
 ##     (rock_mask / water_mask + the dither_<mask> / seam_<mask> tiles)
 ##   - hollow fog, and the bones half buried on the volcanic ash lands

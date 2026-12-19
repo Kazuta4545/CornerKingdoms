@@ -777,6 +777,74 @@ def crackle():
 TORCH_SOUNDS = [crackle]
 
 
+# --------------------------------------------------------------------------
+# Dusk C-weather-fx: the weather loops (rain, wind) and thunder. Their own
+# list (WEATHER_SOUNDS), so the older WAVs stay byte-identical. Quiet: the
+# loops are seamless (their ends meet, no fade) and peak at -18 / -19 dBFS,
+# thunder at -9.
+# --------------------------------------------------------------------------
+def _loop_wrap(x: list[float], n: int, fade_s: float) -> list[float]:
+    """Make `x` (n + m samples) loop over its first n samples: the extra tail
+    (m = n_of(fade_s)) is crossfaded over the head, so the end meets the start."""
+    m = len(x) - n
+    out = x[:n]
+    for i in range(m):
+        w = i / max(m, 1)
+        out[i] = x[i] * w + x[n + i] * (1.0 - w)
+    return out
+
+
+def rain():
+    """A steady rain loop (3 s, seamless): soft low patter under a light high
+    hiss, breathing a little."""
+    r = rng_for("rain")
+    dur, fade_s = 3.0, 0.4
+    secs = dur + fade_s
+    low = filt(noise(r, secs), "bp", 420, 0.6)
+    mid = filt(noise(r, secs), "bp", 1500, 0.5)
+    hiss = filt(noise(r, secs), "bp", 5200, 0.7)
+    swell = smooth_noise(r, secs, 0.6)
+    x = [l * 0.35 * (0.7 + 0.3 * s) + m * 0.55 + h * 0.40 * (0.75 + 0.25 * s)
+         for l, m, h, s in zip(low, mid, hiss, swell)]
+    return _loop_wrap(x, n_of(dur), fade_s), -18.0
+
+
+def wind():
+    """A slow wind loop (4 s, seamless): a low hollow whoosh that swells and
+    falls with a breath of air on top."""
+    r = rng_for("wind")
+    dur, fade_s = 4.0, 0.6
+    secs = dur + fade_s
+    low = filt(noise(r, secs), "bp", 320, 0.8, passes=2)
+    air = filt(noise(r, secs), "bp", 820, 1.4)
+    swell = smooth_noise(r, secs, 0.35)
+    x = [l * (0.3 + 0.7 * s) + a * 0.35 * (0.2 + 0.8 * s) * s
+         for l, a, s in zip(low, air, swell)]
+    return _loop_wrap(x, n_of(dur), fade_s), -19.0
+
+
+def thunder():
+    """Thunder rolling in: a small crack then a low rumble that rolls away (2 s)."""
+    r = rng_for("thunder")
+    dur = 2.0
+    out = buf(dur)
+    roll = smooth_noise(r, dur, 2.2)
+    body = filt(noise(r, dur), "lp", 240, passes=2)
+    sub = filt(noise(r, dur), "lp", 90, passes=2)
+    n = len(out)
+    for i in range(n):
+        t = i / RATE
+        env = math.exp(-t / 0.85) * (0.55 + 0.45 * roll[i])
+        out[i] = body[i] * env + sub[i] * env * 0.9
+    crack = env_exp(filt(noise(r, 0.5), "bp", 900, 0.8), 0.08, attack=0.004)
+    mix(out, crack, 0.02, 0.35)
+    return fade(filt(out, "lp", 1400), 0.004, 0.25), -9.0
+
+
+WEATHER_SOUNDS = [rain, wind, thunder]
+WEATHER_LOOPS = (rain, wind)
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -796,9 +864,13 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS:
+    all_fns = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS + WEATHER_SOUNDS
+    for fn in all_fns:
         samples, peak_db = fn()
-        samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
+        if fn in WEATHER_LOOPS:
+            samples = filt(samples, "hp", 25)   # a loop's ends already meet: no outer fade
+        else:
+            samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
         write_wav(OUT / f"{fn.__name__}.wav", pcm)
         secs = len(samples) / RATE
@@ -806,7 +878,7 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS
+    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS + WEATHER_SOUNDS
     print(f"wrote {len(all_sounds)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 

@@ -15,6 +15,9 @@ extends "res://tests/test_base.gd"
 ## budget rows; missing = the game's own default, Auto).
 ## --ruins: the Dusk ruins on (Ruins.forced = 1) and the camera on the first
 ## ruin, so their own cost is measured (they stand outside the build area).
+## --weather=rain|fog|storm|snow: Dusk C-weather-fx, that kind pinned for the
+## whole run (Weather.forced = 1, Weather.pinned = kind), so the cost of the
+## heaviest kind (storm at night) is measured.
 
 const Village := preload("res://scripts/village.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
@@ -37,6 +40,7 @@ var night := false
 var alive := false
 var lights_level := ""
 var ruins_on := false
+var weather_kind := ""
 
 
 func _initialize() -> void:
@@ -57,6 +61,7 @@ func _initialize() -> void:
 				"zoom": zoom_i = int(kv[1])
 				"map": map_id = kv[1]
 				"lights": lights_level = kv[1]
+				"weather": weather_kind = kv[1]
 	SettingsStore.default_path = "user://perf_probe.cfg"
 	# Dusk B-lights: --lights=full|simple|off writes the Lights setting into the
 	# probe's own settings file before main reads it; no flag = the default (Auto).
@@ -70,6 +75,9 @@ func _initialize() -> void:
 	GroundLook.forced = 1      # Dusk C-ground: the measured ground has its extras (scatter, seams, foam, reflections, ring)
 	if ruins_on:
 		RuinsScript.forced = 1
+	if weather_kind != "":
+		Weather.forced = 1
+		Weather.pinned = weather_kind
 	if night:
 		DayNightScript.forced = 1
 	if alive:
@@ -110,6 +118,7 @@ func _initialize() -> void:
 	TorchesScript.forced = -1
 	GroundLook.forced = -1
 	RuinsScript.forced = -1
+	Weather.reset()
 	DayNightScript.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
