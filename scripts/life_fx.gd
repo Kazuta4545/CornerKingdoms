@@ -37,6 +37,8 @@ const DATA_PATH := "res://data/life.json"
 const BIOMES_PATH := "res://data/biomes.json"
 const TILE := 16
 const OVERLAY_LAYER := 1
+## Dusk C-weather-fx: the smoker's puff lean downwind while the weather wind blows.
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
 
 ## Dusk palette colours used here (assets/palette/corner_kingdoms.gpl).
 const COL := {
@@ -381,7 +383,9 @@ func _smoker_of(mouth: Vector2, id: int, period: float, bright_s: float, dim: fl
 	var puff_f := -1.0
 	if live and age < puff_life:
 		puff_f = age / puff_life
-		puff_at = mouth + Vector2(roundf(sin(puff_f * 4.0) * 1.0), -roundf(2.0 + puff_f * rise))
+		# D5: the wind leans the puff downwind as it rises (position only).
+		var lean := WeatherFxScript.wind_lean_px(puff_f)
+		puff_at = mouth + Vector2(roundf(sin(puff_f * 4.0) * 1.0) + roundf(lean), -roundf(2.0 + puff_f * rise))
 	return {"pos": mouth, "id": id, "ember": ember, "puff_at": puff_at, "puff_f": puff_f}
 
 

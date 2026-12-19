@@ -54,6 +54,11 @@ var shown_shadows := 0
 var shown_occluders := 0
 var normals_on := false
 var modulate_now := Color.WHITE
+## Dusk C-weather-fx: true while weather_fx.gd shows its lightning flash light,
+## which takes one of the Full/Simple real-light slots so the pool never goes
+## over its cap (one small switch, set by weather_fx.gd; the flash itself is
+## weather_fx.gd's own short-lived PointLight2D).
+var lightning := false
 ## Auto fallback clock (seconds).
 var auto_t := 0.0
 var _win_t := 0.0
@@ -196,6 +201,8 @@ func apply(plan: Dictionary, v: Dictionary, view: Rect2) -> void:
 		_scan_items()
 	var list: Array = plan.get("real", [])
 	var n := mini(list.size(), POOL_MAX)
+	if lightning:
+		n = maxi(n - 1, 0)   # Dusk C-weather-fx: one slot for the flash light (any Lights level)
 	var tick := int(plan.get("tick", 0))
 	var flick: Array = cfg.get("flicker", [1.0])
 	var motion := Look.motion()
@@ -232,6 +239,12 @@ func apply(plan: Dictionary, v: Dictionary, view: Rect2) -> void:
 		_rebuild_occluders(view)
 	else:
 		_disable_occluders()
+
+
+## Dusk C-weather-fx: the lightning flash light takes one real-light slot while
+## it shows (weather_fx.gd calls this and owns the flash light itself).
+func set_lightning(on: bool) -> void:
+	lightning = on
 
 
 ## The world darkening at a phase (data "modulate": one [r, g, b] per phase,
