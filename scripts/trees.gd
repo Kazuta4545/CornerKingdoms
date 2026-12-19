@@ -760,12 +760,37 @@ func load_state(list: Array) -> void:
 
 
 ## The sprite for a tree: its stage, or the white hit-flash frame of a grown one.
+## Dusk C-ground S4: a grown tree's shape comes from a hash of its tile (round,
+## twisted or bare; snow-heavy pines on Glacier Teeth). Look only: placement is
+## tree_gen.gd's and never changes.
 func _art(t: Dictionary) -> String:
 	if t.state == "sapling":
 		return "tree_sapling.png"
 	if t.state == "young":
 		return "tree_young.png"
-	return "tree_standing_w.png" if t.flash > 0.0 else "tree_standing.png"
+	var v := variant_for(t.tile, map_id)
+	if t.flash > 0.0:
+		return v + "_w.png"
+	return v + ".png"
+
+
+## S4: the grown-tree sprite base name for `tile` on map `map` (by tile hash).
+static func variant_for(tile: Vector2i, map: String) -> String:
+	var h := absi(hash(tile))
+	if map == "glacier_teeth":
+		return ["tree_pine_snow", "tree_pine_snow", "tree_pine_snow", "tree_twisted",
+			"tree_bare", "tree_pine_snow"][h % 6]
+	return ["tree_standing", "tree_standing", "tree_twisted", "tree_bare",
+		"tree_twisted", "tree_bare"][h % 6]
+
+
+## The grown-tree sprite standing on `tile` ("" when no grown tree is there):
+## the still shore reflections of terrain_view.gd (P7) read it.
+func art_for_tile(tile: Vector2i) -> String:
+	var t: Dictionary = _by_tile.get(tile, {})
+	if t.is_empty() or t.state != "grown":
+		return ""
+	return _art(t)
 
 
 static func chunk_key(c: Vector2i) -> Vector2i:

@@ -9,11 +9,19 @@ extends Node2D
 ## opaque, so a layer looks exactly like the old one-pass drawing: tile,
 ## shore, grid line). A growth adds chunks and draws them all once.
 ## Biomes (data/biomes.json, raids + biomes chat): any biome but meadow uses
-## terrain/<biome>/ground_1..5, liquid_0/1 + shore_<mask> for lakes, rock_1/2
+## terrain/<biome>/ground_1..5, liquid_0/1 + shore_<mask> for lakes, rock_1..3
 ## for "rock" obstacle terrain (with a 1 px dark edge where the block ends) and
-## decor_1..3 on about 1 ground tile in 9. Meadow draws exactly as before.
+## decor_1..6 on clumped scatter tiles. Meadow uses terrain/grass_1..5,
+## terrain/water_0/1 and buildings/pond_<mask>; its extra ground art (decor,
+## seam bands, hollow fog) sits in terrain/, its rock art in terrain/mountain/.
+## Dusk C-ground (GroundLook.on(), scripts/ground_look.gd): quiet ground with
+## clumped decor scatter (W8) and hollow fog, dithered seam bands where rock or
+## water touches the ground (W4 / W5), a 1 px stepped foam line on the shore
+## (P1, moves with Reduce motion off), still reflections of shore trees (P7)
+## and the 1 px darker ground ring under each building footprint (S2).
 
 const TILE := 16
+const Tex := preload("res://scripts/tex_cache.gd")
 const TERRAIN_DIR := "res://assets/sprites/terrain/"
 const BUILDING_DIR := "res://assets/sprites/buildings/"
 const RARE_TILE := 4
@@ -22,6 +30,14 @@ const WATER_FPS := 1.5
 const COLOR_TILE_A := DuskColours.GREEN2
 const COLOR_TILE_B := DuskColours.GREEN1
 const COLOR_GRID_LINE := Color(0, 0, 0, 0.10)
+const SCATTER_REGION := 8        ## tiles per scatter region (W8)
+const FOAM_FRAMES := 4           ## steps of the shore foam line (P1)
+const FOAM_FPS := 1.5            ## foam steps a second (moves with Reduce motion off)
+const COLOR_FOAM := DuskColours.FOG2      ## the 1 px foam line
+const COLOR_FOAM_STEP := DuskColours.COLD3  ## foam stepping one pixel out
+const COLOR_REFLECTION := Color(DuskColours.BLUE1, 0.55)   ## dim flipped shore trees (P7)
+const COLOR_RING := Color(DuskColours.SHADOW, 0.35)        ## the darker ground ring (S2)
+const OBJECT_DIR := "res://assets/sprites/objects/"
 
 var model: GridModel
 var animate := true
@@ -33,10 +49,20 @@ var _frame := 0
 var biome := ""                ## "" = meadow (the original tiles)
 var _rock: Array[Texture2D] = []
 var _decor: Array[Texture2D] = []
+## Dusk C-ground overlay tiles: mask -> dither band where a rock touches the
+## ground (dither_<mask>.png) / where water touches the ground (seam_<mask>.png);
+## hollow_1/2 = static fog in hollows; bones_1/2 = the volcanic ash lands.
+var _edge_rock: Array = []
+var _edge_water: Array = []
+var _hollow: Array[Texture2D] = []
+var _bones: Array[Texture2D] = []
 const DECOR_EVERY := 9
 const COLOR_ROCK := DuskColours.GREY1
 const COLOR_ROCK_EDGE := DuskColours.OUTLINE
 const CHUNK := 16                ## tiles per chunk side
+var _foam_frame := 0             ## the shore foam step now (0 when Reduce motion / off)
+var _look_rev := -1              ## Look.revision the layers were last drawn for
+var contact_ring: Node2D = null  ## the S2 ground ring node (a sibling, like grid_lines)
 
 var _chunks := {}                ## Vector2i key -> Chunk
 var _water_layers: Array = []    ## WaterLayer of every chunk with water (redrawn on a water frame)
@@ -76,11 +102,25 @@ class GridLayer:
 		view.draw_grid_lines(self)
 
 
+## S2 grounded buildings: the 1 px darker ground ring around each building
+## footprint, on a canvas of its own right above the grid lines and under the
+## buildings (a sibling of this view in its parent, like GridLayer).
+class ContactRing:
+	extends Node2D
+	var view: Node2D
+
+	func _draw() -> void:
+		view.draw_contact_ring(self)
+
+
 ## A chunk's water tiles, drawn over the chunk.
 class WaterLayer:
 	extends Node2D
 	var view: Node2D
 	var cells: Array[Vector2i] = []
+	## P7: [water cell, tree sprite name] of the still reflections drawn on it.
+	var refl: Array = []
+	var refl_rev := -1   ## Look.revision the reflection list was built for
 
 	func _draw() -> void:
 		view.draw_water(self)
@@ -108,24 +148,45 @@ func setup(p_model: GridModel, p_biome := "") -> void:
 		var p := shore % mask
 		_shore.append(load(p) if ResourceLoader.exists(p) else null)
 	var rock_dir := dir if biome != "" else TERRAIN_DIR + "mountain/"
-	for v in [1, 2]:
+	for v in [1, 2, 3]:
 		if ResourceLoader.exists(rock_dir + "rock_%d.png" % v):
 			_rock.append(load(rock_dir + "rock_%d.png" % v))
-	if biome != "":
-		for v in [1, 2, 3]:
-			if ResourceLoader.exists(dir + "decor_%d.png" % v):
-				_decor.append(load(dir + "decor_%d.png" % v))
+	var dv := 1
+	while dv <= 8 and ResourceLoader.exists(dir + "decor_%d.png" % dv):
+		_decor.append(load(dir + "decor_%d.png" % dv))
+		dv += 1
+	# Dusk C-ground: the dither bands (rock on this ground is ridge_rock; water
+	# seams), hollow fog and (volcanic) the buried bones.
+	for mask in 16:
+		var pr := rock_dir + "dither_%d.png" % mask
+		_edge_rock.append(load(pr) if ResourceLoader.exists(pr) else null)
+		var pw := dir + "seam_%d.png" % mask
+		_edge_water.append(load(pw) if ResourceLoader.exists(pw) else null)
+	var hk := 1
+	while hk <= 4 and ResourceLoader.exists(dir + "hollow_%d.png" % hk):
+		_hollow.append(load(dir + "hollow_%d.png" % hk))
+		hk += 1
+	var bk := 1
+	while bk <= 4 and ResourceLoader.exists(dir + "bones_%d.png" % bk):
+		_bones.append(load(dir + "bones_%d.png" % bk))
+		bk += 1
+	model.building_placed.connect(func(_id): _on_buildings_changed())
+	model.building_removed.connect(func(_id, _info): _on_buildings_changed())
 	_build_atlas()
 	_make_chunks()
 	_make_grid_layer()
+	_make_contact_ring()
 
 
 func _exit_tree() -> void:
-	# the grid layer lives in the parent (editor_view rebuilds this view): it
-	# goes with the view that drew it
+	# the grid layer and the contact ring live in the parent (editor_view
+	# rebuilds this view): they go with the view that drew them
 	if grid_lines != null and is_instance_valid(grid_lines):
 		grid_lines.queue_free()
 	grid_lines = null
+	if contact_ring != null and is_instance_valid(contact_ring):
+		contact_ring.queue_free()
+	contact_ring = null
 
 
 ## The grid lines node: a sibling right after this view in the parent, drawn
@@ -164,6 +225,76 @@ func _update_grid() -> void:
 			grid_lines.queue_redraw()
 
 
+## S2 grounded buildings: the contact ring node, a sibling right after the grid
+## lines (above the ground, behind the parent's own paint: the buildings).
+func _make_contact_ring() -> void:
+	if contact_ring != null and is_instance_valid(contact_ring):
+		return
+	var p := get_parent()
+	if p == null:
+		return
+	contact_ring = ContactRing.new()
+	contact_ring.name = "ContactRing"
+	contact_ring.view = self
+	contact_ring.show_behind_parent = true
+	p.add_child(contact_ring)
+	var at := get_index() + 2
+	if p.has_node("GridLines"):
+		at = maxi(at, p.get_node("GridLines").get_index() + 1)
+	p.move_child(contact_ring, mini(at, p.get_child_count() - 1))
+	contact_ring.visible = _ring_wanted()
+
+
+## The ring shows when the ground look is on and Settings > Graphics > Shadows
+## is on (it is a shadow, a light one).
+func _ring_wanted() -> bool:
+	return GroundLook.on() and Look.shadows
+
+
+func _update_ring() -> void:
+	if contact_ring == null or not is_instance_valid(contact_ring):
+		return
+	var want := _ring_wanted()
+	if contact_ring.visible != want:
+		contact_ring.visible = want
+		if want:
+			contact_ring.queue_redraw()
+
+
+## The ring strips drawn now (tests and draw_contact_ring): the left, right and
+## bottom 1 px of ground just outside each building footprint (the top edge
+## faces the light and stays open, so the ring is never doubled with the
+## contact shadow C-gothic baked into the building sprites).
+func ring_rects() -> Array:
+	var out: Array = []
+	if model == null or not _ring_wanted():
+		return out
+	var all := model.buildings_view()
+	for id in all:
+		var info: Dictionary = all[id]
+		var origin: Vector2i = info.origin
+		var size: Vector2i = info.size
+		var x0 := origin.x * TILE
+		var y0 := origin.y * TILE
+		var w := size.x * TILE
+		var h := size.y * TILE
+		out.append(Rect2(x0 - 1, y0, 1, h + 1))
+		out.append(Rect2(x0 + w, y0, 1, h + 1))
+		out.append(Rect2(x0, y0 + h, w, 1))
+	return out
+
+
+## Called from the ContactRing node's _draw.
+func draw_contact_ring(ci: CanvasItem) -> void:
+	for r in ring_rects():
+		_rect(ci, r, COLOR_RING)
+
+
+func _on_buildings_changed() -> void:
+	if contact_ring != null and is_instance_valid(contact_ring) and contact_ring.visible:
+		contact_ring.queue_redraw()
+
+
 ## Every line of the grid (called from GridLayer's _draw): one 1 px line on
 ## every tile edge inside the land, not on its outer edge - the rects the
 ## chunks used to bake.
@@ -181,7 +312,7 @@ func draw_grid_lines(ci: CanvasItem) -> void:
 ## into it (the same pixels, so the land looks exactly as before).
 func _build_atlas() -> void:
 	var tiles: Array[Texture2D] = []
-	for list in [_grass, _water, _rock, _decor, _shore]:
+	for list in [_grass, _water, _rock, _decor, _shore, _edge_rock, _edge_water, _hollow, _bones]:
 		for t in list:
 			if t != null and not tiles.has(t):
 				tiles.append(t)
@@ -230,6 +361,12 @@ func _build_atlas() -> void:
 			list[i] = swap.call(list[i])
 	for i in _shore.size():
 		_shore[i] = swap.call(_shore[i])
+	for list in [_edge_rock, _edge_water]:
+		for i in list.size():
+			list[i] = swap.call(list[i])
+	for list in [_hollow, _bones]:
+		for i in list.size():
+			list[i] = swap.call(list[i])
 
 
 ## A plain rectangle from the atlas's white block (same draw call as the tiles).
@@ -315,6 +452,7 @@ func _fill_water(ch: Chunk) -> void:
 		ch.add_child(ch.water)
 		_water_layers.append(ch.water)
 	ch.water.cells = cells
+	ch.water.refl_rev = -1          # P7: the reflections are built again on the next draw
 	ch.water.queue_redraw()
 
 
@@ -365,13 +503,37 @@ func redraw_water() -> void:
 
 func _process(delta: float) -> void:
 	_update_grid()   # the grid layer follows has_tool(), even while animate is off
+	_update_ring()
+	var rev := Look.revision
+	if rev != _look_rev:
+		_look_rev = rev
+		_foam_frame = _foam_frame_for(anim_time)
+		redraw_water()   # Effects / Reduce motion changed: foam and reflections again
+		if contact_ring != null and is_instance_valid(contact_ring) and contact_ring.visible:
+			contact_ring.queue_redraw()
 	if not animate:
 		return
 	anim_time += GameSpeed.real_delta(delta)   # shimmering water keeps real seconds
 	var f := floori(anim_time * WATER_FPS) % 2
-	if f != _frame:
+	var ff := _foam_frame_for(anim_time)
+	if f != _frame or ff != _foam_frame:
 		_frame = f
+		_foam_frame = ff
 		redraw_water()
+
+
+## Dusk C-ground: the ground extras are on (scripts/ground_look.gd; off in
+## suites and sims unless they set GroundLook.forced = 1).
+func _extras() -> bool:
+	return GroundLook.on()
+
+
+## The shore foam step now (P1): 0 (still) when Reduce motion is on, Effects is
+## off or the ground look is off; otherwise the animating step.
+func _foam_frame_for(t: float) -> int:
+	if not _extras() or not Look.effects or not Look.motion():
+		return 0
+	return floori(t * FOAM_FPS) % FOAM_FRAMES
 
 
 func grass_for(x: int, y: int) -> Texture2D:
@@ -426,22 +588,252 @@ func draw_chunk(ch: CanvasItem) -> void:
 				_rect(ch, Rect2(at, Vector2(TILE, TILE)), COLOR_TILE_A if (x + y) % 2 == 0 else COLOR_TILE_B)
 			else:
 				ch.draw_texture(grass_for(x, y), at)
-				if not _decor.is_empty() and kind == "":
-					var h := absi(hash(Vector2i(x * 7 + 3, y * 13 + 5)))
-					if h % DECOR_EVERY == 0:
-						ch.draw_texture(_decor[(h / DECOR_EVERY) % _decor.size()], at)
+				if _extras() and kind == "":
+					_draw_ground_extras(ch, c, at)
 	# (no grid lines here: the GridLayer draws them while a tool is armed)
 
 
-## Draws water layer `w`: each water tile and its shore overlay (the grid
-## lines are the GridLayer's now).
+## Dusk C-ground extras on one ground tile (drawn into the same chunk, from the
+## same atlas: no extra draw call): the rock and water seam dither bands
+## (W4 / W5), the clumped decor scatter (W8), hollow fog and the volcanic bones.
+func _draw_ground_extras(ci: CanvasItem, c: Vector2i, at: Vector2) -> void:
+	var rm := rock_mask(c)
+	if rm != 0 and rm < _edge_rock.size() and _edge_rock[rm] != null:
+		ci.draw_texture(_edge_rock[rm], at)
+	var wm := water_mask(c)
+	if wm != 0 and wm < _edge_water.size() and _edge_water[wm] != null:
+		ci.draw_texture(_edge_water[wm], at)
+	var d := decor_at(c)
+	if d >= 0 and d < _decor.size():
+		ci.draw_texture(_decor[d], at)
+	var hl := hollow_at(c)
+	if hl >= 0 and hl < _hollow.size():
+		ci.draw_texture(_hollow[hl], at)
+	var bn := bones_at(c)
+	if bn >= 0 and bn < _bones.size():
+		ci.draw_texture(_bones[bn], at)
+
+
+## Draws water layer `w`: each water tile, the still reflections of the trees
+## on its shore (P7), its shore overlay and the 1 px stepped foam line (P1).
 func draw_water(w: CanvasItem) -> void:
 	if model == null or _water.is_empty():
 		return
 	var tex: Texture2D = _water[_frame]
 	for c in w.cells:
-		var at := Vector2(c.x * TILE, c.y * TILE)
-		w.draw_texture(tex, at)
+		w.draw_texture(tex, Vector2(c.x * TILE, c.y * TILE))
+	var fx := _extras() and Look.effects
+	# P7: a dim flipped copy of the grown tree standing on the shore tile,
+	# drawn down into the water tile next to it (only shore tiles; the list is
+	# cached on the layer and rebuilt when the terrain or Look changes)
+	if fx:
+		if w.refl_rev != Look.revision:
+			w.refl = _reflections_of(w.cells)
+			w.refl_rev = Look.revision
+		for r in w.refl:
+			_draw_reflection(w, r[0], str(r[1]))
+	for c in w.cells:
 		var s: Texture2D = _shore[water_mask(c)]
 		if s:
-			w.draw_texture(s, at)
+			w.draw_texture(s, Vector2(c.x * TILE, c.y * TILE))
+	# P1: the 1 px foam line on the water side of every shore edge, stepping in
+	# and out; with Reduce motion on it holds still
+	if fx:
+		for c in w.cells:
+			draw_foam(w, c, _foam_frame)
+
+
+## P7: tree sprite `art` flipped into water tile `cell`, one pixel a step with
+## the foam (still with Reduce motion on), dimmed to the water's dark blue.
+func _draw_reflection(w: CanvasItem, cell: Vector2i, art: String) -> void:
+	if art == "":
+		return
+	var rt: Texture2D = Tex.tex(OBJECT_DIR + art)
+	if rt == null:
+		return
+	var shift := 0
+	if Look.motion():
+		shift = (_foam_frame + cell.x + cell.y) % 2
+	w.draw_set_transform(Vector2(cell.x * TILE + shift, cell.y * TILE + TILE), 0.0, Vector2(1, -1))
+	w.draw_texture(rt, Vector2.ZERO, COLOR_REFLECTION)
+	w.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## P7: the reflections of the water `cells`: [water cell, tree sprite name] for
+## every water tile that touches a tile with a grown tree on it (at most one
+## per tile, only shore tiles).
+func _reflections_of(cells: Array[Vector2i]) -> Array:
+	var out: Array = []
+	if not _extras() or not Look.effects:
+		return out
+	var trees = _trees_node()
+	if trees == null or not trees.has_method("art_for_tile"):
+		return out
+	var wet := {}
+	for c in cells:
+		wet[c] = true
+	for c in cells:
+		for d in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]:
+			if wet.has(c + d):
+				continue
+			var art: String = trees.art_for_tile(c + d)
+			if art != "":
+				out.append([c, art])
+				break
+	return out
+
+
+func _trees_node():
+	var p := get_parent()
+	if p == null:
+		return null
+	return p.get_node_or_null("Trees")
+
+
+## Water cells where a reflection is drawn now (tests).
+func reflection_cells() -> Array:
+	var out: Array = []
+	if not _extras() or not Look.effects:
+		return out
+	for w in _water_layers:
+		if w.refl_rev != Look.revision:
+			w.refl = _reflections_of(w.cells)
+			w.refl_rev = Look.revision
+		for r in w.refl:
+			out.append(r[0])
+	return out
+
+
+## P1: the 1 px foam pixels of water tile `c` on foam step `frame` (0..3), as
+## [Vector2i pixel offset in the tile, Color]. Every side of the water tile that
+## faces land gets a dashed line of foam one pixel in from the edge, stepping
+## one pixel out in patches; the dashes move with `frame`. Empty when the
+## ground look or Effects is off (draw_foam draws exactly these).
+func foam_pixels(c: Vector2i, frame: int) -> Array:
+	var out: Array = []
+	if not _extras() or not Look.effects or model == null:
+		return out
+	var m := _shore_mask(c)
+	if m == 0:
+		return out
+	for bit in [[1, Vector2i(0, 1), Vector2i(1, 0)], [2, Vector2i(-1, 0), Vector2i(0, 1)],
+			[4, Vector2i(0, -1), Vector2i(1, 0)], [8, Vector2i(1, 0), Vector2i(0, 1)]]:
+		if not (m & int(bit[0])):
+			continue
+		var inside: Vector2i = bit[1]   # one pixel toward the middle of the tile
+		var along: Vector2i = bit[2]    # one pixel along the edge
+		for i in 13:                    # 1 px in from each corner
+			var k := (i + frame * 3) % 12
+			if k >= 10:
+				continue                # a gap between two dashes
+			var base := Vector2i(7, 7) + along * (i - 6)
+			# the edge pixel of the tile, then stepped one pixel out into the water
+			var off := _edge_pixel(base, -inside)
+			off += inside * (1 if k >= 6 else 0)
+			off.x = clampi(off.x, 0, TILE - 1)
+			off.y = clampi(off.y, 0, TILE - 1)
+			out.append([off, COLOR_FOAM if k < 6 else COLOR_FOAM_STEP])
+	return out
+
+
+## The pixel of the tile edge from `from` walking outwards in direction `dir`
+## (1 px past the tile is clamped to the edge pixel).
+func _edge_pixel(from: Vector2i, dir: Vector2i) -> Vector2i:
+	if dir.x != 0:
+		return Vector2i(0 if dir.x < 0 else TILE - 1, clampi(from.y, 0, TILE - 1))
+	return Vector2i(clampi(from.x, 0, TILE - 1), 0 if dir.y < 0 else TILE - 1)
+
+
+func draw_foam(ci: CanvasItem, c: Vector2i, frame: int) -> void:
+	var at := Vector2(c.x * TILE, c.y * TILE)
+	for p in foam_pixels(c, frame):
+		_rect(ci, Rect2(at + Vector2(p[0]), Vector2.ONE), p[1])
+
+
+## N=1 E=2 S=4 W=8 for each side of `c` that is land (not water): the sides of
+## a water tile that have a shore.
+func _shore_mask(c: Vector2i) -> int:
+	var mask := 0
+	var bits := [[Vector2i.UP, 1], [Vector2i.RIGHT, 2], [Vector2i.DOWN, 4], [Vector2i.LEFT, 8]]
+	for b in bits:
+		if model.terrain_at(c + b[0]) != "water":
+			mask |= b[1]
+	return mask
+
+
+## N=1 E=2 S=4 W=8 for each side of ground tile `c` that is rock.
+func rock_mask(c: Vector2i) -> int:
+	if model == null:
+		return 0
+	var mask := 0
+	var bits := [[Vector2i.UP, 1], [Vector2i.RIGHT, 2], [Vector2i.DOWN, 4], [Vector2i.LEFT, 8]]
+	for b in bits:
+		if model.terrain_at(c + b[0]) == "rock":
+			mask |= b[1]
+	return mask
+
+
+## W8: the hash of the 8 x 8 scatter region `c` is in, with `salt` to pick a
+## different draw from the same region (density, theme, hollow, bones).
+static func _region_hash(c: Vector2i, salt: int) -> int:
+	var r := Vector2i(floori(float(c.x) / float(SCATTER_REGION)), floori(float(c.y) / float(SCATTER_REGION)))
+	return absi(hash(Vector3i(r.x, r.y, salt)))
+
+
+## W8 clumped scatter: the decor sprite index for ground tile `c` (into
+## _decor, -1 = none). Each 8 x 8 tile region picks a density (calm 3 in 8,
+## sparse 3 in 8, thick 2 in 8) and a theme (0 tufts decor_1/2, 1 stones
+## decor_3/4, 2 gloom decor_5/6), so tufts, stones, moss and mushrooms come in
+## patches with calm clearings between them: fewer marks than the old one in
+## nine, and far from even noise. Deterministic from the tile, nothing saved.
+func decor_at(c: Vector2i) -> int:
+	if not _extras() or _decor.size() < 6 or model == null:
+		return -1
+	if model.terrain_at(c) != "":
+		return -1
+	var rh := _region_hash(c, 1)
+	var dens := rh % 8
+	var pct := 0
+	if dens < 3:
+		pct = 0          # calm
+	elif dens < 6:
+		pct = 6          # sparse
+	else:
+		pct = 28         # thick
+	var h := absi(hash(Vector3i(c.x, c.y, 11)))
+	if h % 100 >= pct:
+		return -1
+	var theme := (rh / 8) % 3
+	return theme * 2 + (h / 100) % 2
+
+
+## Gloom fog lying in hollows: the fog sprite index (into _hollow, -1 = none).
+## Only a few regions hold a hollow; the fog is static, drawn with the ground.
+func hollow_at(c: Vector2i) -> int:
+	if not _extras() or _hollow.is_empty() or model == null:
+		return -1
+	if model.terrain_at(c) != "":
+		return -1
+	var rh := _region_hash(c, 2)
+	if rh % 8 != 0:
+		return -1
+	var h := absi(hash(Vector3i(c.x, c.y, 23)))
+	if h % 100 >= 22:
+		return -1
+	return (h / 100) % _hollow.size()
+
+
+## Bones half buried in the ash lands (volcanic only: _bones is empty on every
+## other biome): the sprite index (into _bones, -1 = none), in a few clumps.
+func bones_at(c: Vector2i) -> int:
+	if not _extras() or _bones.is_empty() or model == null:
+		return -1
+	if model.terrain_at(c) != "":
+		return -1
+	var rh := _region_hash(c, 3)
+	if rh % 12 != 0:
+		return -1
+	var h := absi(hash(Vector3i(c.x, c.y, 31)))
+	if h % 100 >= 18:
+		return -1
+	return (h / 100) % _bones.size()

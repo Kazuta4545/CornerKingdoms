@@ -22,6 +22,8 @@ extends Node2D
 
 const DATA_PATH := "res://data/idle_fx.json"
 const TILE := 16
+## Dusk C-weather-fx: the puff's lean downwind while the weather wind blows.
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
 const COL_POLE := DuskColours.OUTLINE
 const COL_GOLD := DuskColours.GOLD2
 const COL_OUTLINE := DuskColours.OUTLINE
@@ -191,7 +193,9 @@ func smoke_now() -> Array:
 				var f := age / life
 				var col := Color(str(cols[mini(int(f * float(cols.size())), cols.size() - 1)]))
 				col.a = 0.85 * (1.0 - f)
-				out.append({"at": chimney + Vector2(roundf(drift * f), -roundf(rise * f)), "col": col})
+				# D5: the wind leans a puff downwind as it ages (position only).
+				var lean := WeatherFxScript.wind_lean_px(f)
+				out.append({"at": chimney + Vector2(roundf(drift * f) + roundf(lean), -roundf(rise * f)), "col": col})
 				if out.size() >= cap:
 					return out
 	return out

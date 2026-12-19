@@ -11,18 +11,18 @@ extends Node2D
 ##                 camera centre may become real PointLight2D lights inside
 ##                 B-lights' pool; Simple/Off never). Off with Lights = Off or
 ##                 Effects off. Idle villagers indoors carry none.
-##   the smoker    1 in 20 villagers (hash(villager id) % 20 == 0, no save
-##                 field) has a 1 px ember at the mouth that brightens every
+##   the smoker    1 in 20 villagers (absi(hash(hash(villager id))) % 20 == 0:
+##                 see is_smoker(); no save field) has a 1 px ember at the mouth that brightens every
 ##                 few seconds and a thin 2 px puff that rises and fades.
 ##                 Reduce motion stops the puffs (the ember stays).
 ## Part 2 (step 15, W1/W3/W9/moths):
 ##   crows         a loose line of 3-5 small birds crosses the view every
-##                 25-45 s by day (never at night, never in rain or snow).
+##                 25-45 s by day (never at night, in rain, storm or snow).
 ##   pond life     every few seconds one water tile shows a ripple ring or a
 ##                 dark fish back arcing over the surface (never on ice).
 ##   falling leaves each grown tree in view drops a 2 x 2 leaf every 8-20 s,
 ##                 swaying and flipping (snowflakes on tundra trees).
-##   moths         pale 1-2 px moths flt around torches and fires at night.
+##   moths         pale 1-2 px moths flit around torches and fires at night.
 ##
 ## On / off: the `forced` switch every new system gets (-1 = the real game,
 ## 0 = off, 1 = on; every -s suite sees it off unless it sets forced = 1).
@@ -37,6 +37,8 @@ const DATA_PATH := "res://data/life.json"
 const BIOMES_PATH := "res://data/biomes.json"
 const TILE := 16
 const OVERLAY_LAYER := 1
+## Dusk C-weather-fx: the smoker's puff lean downwind while the weather wind blows.
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
 
 ## Dusk palette colours used here (assets/palette/corner_kingdoms.gpl).
 const COL := {
@@ -381,7 +383,9 @@ func _smoker_of(mouth: Vector2, id: int, period: float, bright_s: float, dim: fl
 	var puff_f := -1.0
 	if live and age < puff_life:
 		puff_f = age / puff_life
-		puff_at = mouth + Vector2(roundf(sin(puff_f * 4.0) * 1.0), -roundf(2.0 + puff_f * rise))
+		# D5: the wind leans the puff downwind as it rises (position only).
+		var lean := WeatherFxScript.wind_lean_px(puff_f)
+		puff_at = mouth + Vector2(roundf(sin(puff_f * 4.0) * 1.0) + roundf(lean), -roundf(2.0 + puff_f * rise))
 	return {"pos": mouth, "id": id, "ember": ember, "puff_at": puff_at, "puff_f": puff_f}
 
 

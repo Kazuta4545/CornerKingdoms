@@ -36,7 +36,7 @@ extends Node2D
 ## the rest as glow sprites through data/day_night.json "torch" / "brazier").
 ## By day the flame shows and the light is off (the night glow is 0).
 ##
-## Crackle: data/make_sfx.py's "crackle" (quiet, under menu_open's peak),
+## Crackle: tools/make_sfx.py's "crackle" (quiet, under menu_open's peak),
 ## played by Sfx near the camera at night only (day_night glow >= crackle_glow)
 ## and only while a torch stands within crackle_near_px of the view.
 ##
@@ -48,6 +48,8 @@ const DATA_PATH := "res://data/torches.json"
 const TREES_DATA := "res://data/trees.json"
 const PALETTE := "res://assets/palette/corner_kingdoms.gpl"
 const TreeGenScript := preload("res://scripts/tree_gen.gd")
+## Dusk C-weather-fx: the wisp's lean downwind while the weather wind blows.
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
 const CELL_W := 16
 const CELL_H := 20
 const LAYER := 2
@@ -808,7 +810,9 @@ func smoke_now(view: Rect2, t: float) -> Array:
 		for s in stages:
 			var ph := fposmod(t / life + _rnd01(sd * 7 + s * 37) + float(s) / float(maxi(stages, 1)), 1.0)
 			var drift := roundf(sin(ph * 3.0 + float(sd % 7)) * 2.0 * ph)
-			var pos := Vector2(roundf(anchor.x + drift), roundf(anchor.y - 8.0 - ph * rise))
+			# D5: the wind leans the wisp downwind as it rises (position only).
+			var lean := WeatherFxScript.wind_lean_px(ph)
+			var pos := Vector2(roundf(anchor.x + drift) + roundf(lean), roundf(anchor.y - 8.0 - ph * rise))
 			var col := _col_smoke
 			col.a = clampf(alpha * (1.0 - ph), 0.0, 1.0)
 			out.append({"pos": pos, "col": col})

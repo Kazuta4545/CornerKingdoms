@@ -10435,6 +10435,108 @@ prints, U3 readable floats, U4 tap ripple and corner brackets, U6 count-up stock
   building is otherwise always inside its own ring).
 
 
+## Dusk C-weather-fx (2026-12-19, Hermes)
+
+Passover step 14: the real picture and sound of each weather kind on top of A-weather's rules.
+A-weather's rules are untouched (schedule, kinds, effects on speed and range, save key `game_time`,
+toasts, HUD icon, tint); no rule, timer or saved number reads any of this.
+
+- **`data/weather.json` `"fx"`** (new section; A-weather's keys and numbers unchanged): rain (pool
+  counts and cap, far/near length, speed, alpha, margin, splash count/life/period, ground_darken),
+  fog (banks, cap, radius, alpha, drift/sway, thin_radius_px, thin_floor), storm (min/max gap,
+  flash_s, light_radius/light_height/light_energy, screen_alpha, thunder_delay_s), snow (flakes,
+  cap, fall, sway, wind, alpha, margin, cap_fade_s, cap_alpha, cap_margin_px, cap_max_buildings,
+  cap_rects), wind (streaks, specks, cap, streak_len, speed, alpha, margin_px, lean_px).
+- **`scripts/weather_fx.gd`** (new; made by `Weather._build()` when the weather is on, `weather.fx`;
+  `scripts/weather.gd` only gained the preload, the `fx` var and those four lines in `_build`). One
+  `View` CanvasItem on its own follow-viewport CanvasLayer (layer 3, under the tint and the HUD,
+  over the day/night screen pass), drawn in world pixels: plain rects over one white texture plus
+  one small radial fog texture (the storm adds ~1 draw call). Rain (D6): far 1 x 3 px and near
+  1 x 4 px streaks from a fixed pool wrapping round the camera, 3-frame splashes, wind streaks and
+  specks (W6). Fog: soft drifting banks that thin to `thin_floor` within 48 px of a torch or light
+  (positions READ from torches.active, night_lights.pool and lights.gd sources). Storm: rain plus
+  lightning every 4-9 s for 0.14 s: a short-lived PointLight2D (its own, high and flat so it lights
+  the whole view) at Lights = Full/Simple, a full-screen rect flash at Lights = Off, none at Reduce
+  motion or Effects off; thunder sounds `thunder_delay_s` after; `night_lights.set_lightning` (one
+  small function plus one `if` in `apply`) frees one real-light slot while the flash shows so the
+  Full 16 / Simple 6 caps hold. Snow on a biome in snow_biomes only: drifting flakes (D7) and 1 px
+  roof caps drawn from each building sprite's own skyline (`_top_runs`, cached per type; no new
+  sprite). Ground: `terrain.modulate` darkened by `ground_darken` while rain/storm, the old value
+  put back after (terrain_view.gd untouched). Reduce motion: the same overlays, frozen (the clock
+  does not advance), no flash, no thunder. Effects off: nothing drawn, no ground darkening, no
+  smoke lean (A-weather's tint stays). A dungeon on screen hides it all, like the tint.
+- **Sounds**: `tools/make_sfx.py` new `WEATHER_SOUNDS` list (older WAVs byte-identical): `rain`
+  (3 s seamless loop, -18 dBFS), `wind` (4 s seamless loop, -19), `thunder` (2 s roll, -9).
+  `scripts/sfx.gd`: `WEATHER_SOUNDS` (rain / wind loops, thunder one-shot; SOUNDS stays 17),
+  `Sfx.set_loop(key, level)` / `loop_playing(key)` with one player per loop on the SFX bus, outside
+  the 16 one-shot voices. weather_fx.gd drives the loops from the kind and intensity and plays
+  thunder with the lightning.
+- **Leaning smoke (D5, puff position only)**: `WeatherFxScript.wind_lean_px(f)` added to the puff x
+  in `idle_fx.gd` (`smoke_now`), `torches.gd` (`smoke_now`) and `life_fx.gd` (`_smoker_of`); 0
+  unless the wind blows (rain, storm, snow) and Effects is on.
+- **Tests**: new `tests/test_dusk_weatherfx.gd` 177/0 (seen failing first on the old code: no
+  weather_fx.gd, no WEATHER_SOUNDS; then 172/5 -> 176/1 -> 177/0 while building). `test_weather`
+  238/0, `test_sfx` 160/0, `test_idle_fx` 112/0, `test_torches` 91/0, `test_dusk_life` 95/0,
+  `test_lights` 166/0, `test_day_night` 134/0; `check_code_colours.py` PASS; `balance_sim` PASS.
+  Gate (`ck-qa/logs/dusk-weatherfx/gate`): 129 suites, 10,939 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (`perf_probe.gd -- --levels=1 --night --lights=full --weather=storm`; the probe gained
+  `--weather=<kind>`; real window, storm pinned). Fresh A/B pair (`ab_before` = starting commit
+  034b2a7, `ab_after` = this branch, back to back on the busy PC): meadow LEVEL 1 1.63 ms / 55 draw
+  calls -> 1.82 ms / 56 (+0.19 ms, +1 call); glacier_teeth `--zoom=0` 3.45 ms / 200 -> 3.55 ms / 199
+  (+0.10 ms, -1 call). Budget +0.5 ms, +4 calls. (Earlier same-session runs: before 1.51/58 and
+  3.22/199; after 1.95/56, 3.57/201, 1.93/56, 3.96/200; machine noise from parallel jobs.)
+- **Shots** (`tests/dusk_weatherfx_shot.gd`, `prompts/ck-dusk/shots/weatherfx/`, 27 PNGs): desktop
+  256 x 256 (with 2x copies) and iPhone 13 portrait, day and night: rain, fog, storm with the flash
+  caught, snow on glacier_teeth (flakes and roof caps), plus the Lights = Off screen flash at night.
+  All looked at. Not verified: web build / headless Chrome, a real phone, Firefox, a long play; the
+  lightning light at day seen in the desktop shots only.
+
+## Dusk C-ground (2026-12-19, Hermes)
+
+Passover step 12 (job `C:/Users/jamie/prompts/ck-dusk/jobs/C-ground.md`), branch `dusk-ground` from `faa6c15`.
+- **S3 quiet ground** (`tools/sprites/ground.py`): softer grass mottle, lighter dither, light/dark marks as 3-5 px
+  clusters one ramp step nearer the base; biome speckles as wrapped blobs instead of per-pixel noise.
+- **W8 clumped scatter** (`scripts/terrain_view.gd` `decor_at`): 8 x 8 regions pick a density (calm 3/8, sparse 3/8,
+  thick 2/8) and a theme (tufts, stones, gloom mushrooms/moss); decor ~9-10% of ground tiles (was 1 in 9 on biome
+  maps, none on meadow); meadow gets `terrain/decor_1..6.png`; variance/mean > 3x even noise on all 4 played maps.
+- **W4 / W5 seams** (`ground.py` `_band`, `make_biome_edges`, `make_meadow_extras`): per biome `dither_1..14.png`
+  (3 px Bayer band into rock) and `seam_1..14.png` (3 px band into water) drawn in the ground chunk from the same
+  atlas (no extra draw call); meadow's rock dither is `terrain/mountain/dither_*`.
+- **Gloom props**: moss + pale mushrooms (decor theme 2), `hollow_1..2.png` static ordered-dither fog in a few
+  regions (`hollow_at`), `terrain/volcanic/bones_1..2.png` (rib cage, long bone + skull, ash ramp) in clumps on
+  volcanic only (`bones_at`).
+- **S2 grounded buildings**: `terrain_view.gd` `ContactRing` sibling canvas: 1 px `SHADOW` 0.35 alpha ring outside
+  each footprint (left, right, bottom; top open, never doubled with C-gothic's baked contact shadow), off with
+  `Look.shadows` and the ground look switch.
+- **S1 selective outlines**: `core.py` `SELOUT` in `Canvas.outline(lit=True)`: lit top/left outline pixels take the
+  dark shade of the fill they touch (green1, brown1, grey1, red1, gold -> brown1, ...), bottom/right stay outline;
+  buildings, trees, objects, ruins (units unchanged).
+- **S4 tree and rock variety**: `trees.py` `tree_twisted`, `tree_bare`, `tree_pine_snow` (+ `_w`), same 16 x 16;
+  `trees.gd` `variant_for(tile, map)` picks by `absi(hash(tile)) % 6` (2 standing, 2 twisted, 2 bare; Glacier Teeth:
+  4 snow-heavy pines + twisted + bare); placement untouched (`tree_gen.gd`, `tiles_per_tree` 90; cells equal
+  tree_gen's, 34 trees per played map); `rock_1..3` per biome.
+- **S7 biome recolours**: `ground.py` `BIOMES` on each biome's own Dusk ramp; the 12 grades in `day_night.json`
+  untouched. `check_palette` PASS (1198 sprites), `check_readability` PASS, `check_code_colours` PASS.
+- **P1 shore foam**: `terrain_view.gd` `foam_pixels` / `draw_foam`: 1 px dashed foam line on the water side of every
+  shore edge, stepping 1 px out in patches, 4 steps at 1.5/s on the water layer redraw; Reduce motion / Effects off
+  hold it (Look.revision redraws).
+- **P7 reflections**: `_reflections_of` / `_draw_reflection`: [water cell, tree sprite] for water tiles next to a
+  grown tree, cached on the water layer, flipped copy in `BLUE1` 0.55 alpha, nudged with the foam only with motion
+  on; trees only (a multi-tile building would spill past the water tile).
+- **Switch**: `scripts/ground_look.gd` `GroundLook.forced` (-1 real rule / 0 off / 1 on): off = no scatter, seams,
+  hollow fog, bones, foam, reflections or ring. `tests/perf_probe.gd` turns it on with Torches.
+- **Tests**: new `tests/test_dusk_ground.gd` 182/0 (seen failing on the starting commit as parse/script errors for
+  the missing API, rc 1; first cut 142/11). Suites re-run green: trees 117, maps 42, palette 15, readability 7,
+  code_colours 9, dusk_gothic 68, ambience 69, lights 166, big_map 126, transitions 192, scene 38, growth 41,
+  weather 238, torches 91, save_v2 42, map_editor_ui 637, map_editor_play 100, new_land 36, look 61. Gate
+  (`ck-qa/logs/dusk-ground/gate`): 129 suites, 10,944 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (real window, `--night`, `--levels=1`; before `faa6c15`): meadow LEVEL 1 1.51 -> 1.55 ms, 57 -> 54 draw
+  calls; glacier_teeth `--zoom=0` 3.34 -> 3.46 ms, 199 -> 200 calls (+0.12 ms, +1 call; within +4 calls / +0.3 ms).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ground/` (`tests/dusk_ground_shot.gd`: pond/foam/reflection,
+  seams, town ring on desktop 256 x 256 and iPhone 13 256 x 497, day and night; pines on Glacier Teeth and bones on
+  Ashfall Caldera), all looked at. Report: `ck-qa/logs/dusk-ground/JOB_REPORT.md`.
+- **Not verified**: web build / headless Chrome, Firefox, a real phone, a long play, the Windows export.
+
 ## Dusk C-units (2026-12-19, Hermes)
 
 The units' animation pass, passover step 13: A1 four-frame walk, A2 wind-up, A3 smear, A4 picture-only

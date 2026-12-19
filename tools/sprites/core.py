@@ -287,6 +287,32 @@ for _r in RAMPS:
 LIT_EDGE_MAX = 2
 
 
+# Dusk C-ground S1: selective outlines. On the lit (top, left) edge an outline
+# pixel takes a dark shade of the fill it touches instead of the near-black
+# outline: green -> green1, brown -> brown1, grey -> grey1, red -> red1, gold ->
+# brown1 ... The bottom and right edges keep `outline`, so sprites still read
+# against every ground. Used by Canvas.outline(lit=True) (finish()).
+SELOUT = {}
+
+
+def _selout_table() -> dict:
+    out = {}
+    head = {"green": "green1", "forest": "forest1", "brown": "brown1", "grey": "grey1",
+            "white": "grey1", "red": "red1", "carpet": "carpet0", "gold": "brown1",
+            "ember": "ember0", "cold": "cold0", "blue": "blue0", "purple": "purple",
+            "ice": "cold1", "curse": "curse0", "ash": "ash0", "fog": "grey1",
+            "night": "night1", "shadow": "shadow"}
+    for name, _h in PALETTE:
+        for prefix, shade in head.items():
+            if name.startswith(prefix):
+                out[name] = shade
+                break
+    return out
+
+
+SELOUT = _selout_table()
+
+
 NAME_OF = {v: k for k, v in C.items()}
 
 
@@ -354,9 +380,11 @@ class Canvas:
                     open_side = not (0 <= ox < self.w and 0 <= oy < self.h) or src[ox, oy][3] == 0
                     if inner and open_side:
                         n = NAME_OF.get(src[nx, ny])
-                        edge = DARKER.get(DARKER.get(n, c), c)
-                        while RAMP_STEP.get(edge, 0) > LIT_EDGE_MAX:
-                            edge = DARKER[edge]
+                        edge = SELOUT.get(n)
+                        if edge is None:
+                            edge = DARKER.get(DARKER.get(n, c), c)
+                            while RAMP_STEP.get(edge, 0) > LIT_EDGE_MAX:
+                                edge = DARKER[edge]
                         self.p[x, y] = C[edge]
                         break
 
