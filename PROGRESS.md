@@ -9786,3 +9786,35 @@ Gate before any change (main `f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's re
 - Not verified: a real window or the web build (test-only change). Not pushed, not
   deployed. The two red sims (`north_raid_sim`, `wolf_sim --job=gather`) are Jamie's
   call: numbers reported, nothing retuned.
+
+
+## Night shift 2026-12-19 08:21 (Hermes): the last three suites that boot main.tscn never read or write the player's settings
+
+Gate before any change (main `b28da6f`, `ck-qa/logs/night-1219-0821`, Jamie's real
+`settings.cfg` in place): **115 suites, 9,112 passed, 0 failed**, `SCRIPT_ERROR=0`
+on all 115, rc 0.
+
+- The 12-17 fix (`1c8f2c7`) covered suites that make their Main through
+  `test_base.new_main()`; the ones that instantiate `scenes/main.tscn` themselves still
+  left `SettingsStore.default_path` at `user://settings.cfg`. Grepping every test found
+  three: `test_scene`, `test_live_production` (already named on 12-18) and
+  `test_map_editor_play` (boots main.tscn through the map editor's Play, twice). They
+  read the player's game speed (`Engine.time_scale`), zoom and window mode; a
+  `settings.save()` (e.g. `WindowSwitch.set_mode` when the player's mode is Window /
+  Full screen) landed in the player's file, and `SaveGame.path_for` sent their saves to
+  the player's `savegame.json` / `autosave.json`.
+- Changed (`ddd4a65`, test-only): each of the three sets its own settings path
+  (`user://test_scene.cfg`, `user://test_live_production.cfg`,
+  `user://test_map_editor_play.cfg`; removed first) before making a scene, and checks
+  that the Main it got loaded a test settings file and that saves go to the test files.
+  Test-first, on the old code: `test_scene` 38/2, `test_live_production` 16/2,
+  `test_map_editor_play` 100/3 (each failed the settings-path / save-path checks for
+  the stated reason). After: 40/0, 18/0, 103/0. No existing check changed, weakened or
+  removed.
+- Gate after (`ddd4a65`, `ck-qa/logs/night-1219-0833`, Jamie's real `settings.cfg` still
+  in place): **115 suites, 9,119 passed, 0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0;
+  the real file's sha256 (`305cd0b0...`) and mtime (Dec 18 12:16) unchanged, and no
+  `savegame.json` / `autosave.json` appeared in the user folder. 9,112 -> 9,119
+  (+2 +2 +3).
+- Not verified: a real window or the web build (test-only change). Not pushed, not
+  deployed. No sims rerun tonight (no game code changed; the 12-18 numbers stand).

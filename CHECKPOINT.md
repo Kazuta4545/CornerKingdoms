@@ -2,6 +2,30 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Night shift (2026-12-19 08:33, Hermes; PROGRESS "the last three suites that boot main.tscn never read or write the player's settings")
+
+- Gate before any change (`b28da6f`, `ck-qa/logs/night-1219-0821`, Jamie's real
+  `settings.cfg` in place): **115 suites, 9,112 passed, 0 failed**, `SCRIPT_ERROR=0` on
+  all 115, rc 0.
+- Changed (`ddd4a65`, test-only): the three suites that boot `scenes/main.tscn` without
+  `test_base.new_main()` now use their own settings files (removed first):
+  `test_scene` (`user://test_scene.cfg`), `test_live_production`
+  (`user://test_live_production.cfg`) and `test_map_editor_play`
+  (`user://test_map_editor_play.cfg`; the editor's Play boots the real game twice). Each
+  checks its Main loaded a test settings path and that `SaveGame.path_for` gives the
+  test save files, so no suite reads the player's speed / zoom / mode, writes their
+  settings, or saves into their `savegame.json` / `autosave.json`. Test-first on the
+  old code: 38/2, 16/2, 100/3; after: 40/0, 18/0, 103/0. No existing check changed.
+- Gate after (`ddd4a65`, `ck-qa/logs/night-1219-0833`, Jamie's real `settings.cfg` still
+  in place): **115 suites, 9,119 passed, 0 failed**, `SCRIPT_ERROR=0` on all 115, rc 0;
+  the real file's sha256 (`305cd0b0...`) and mtime (Dec 18 12:16) unchanged, no
+  `savegame.json` / `autosave.json` in the user folder. Not pushed, not deployed.
+- Every suite now stays off the player's `user://settings.cfg` (`test_base.new_main`
+  redirects unset suites; the 12-17 pair and these three set their own paths). Next for
+  a night shift: only Jamie's calls remain - pacing/balance pass, settlements stage 6,
+  camp supply, the wolf look, per-map camp pinning, and the two red sims
+  `north_raid_sim` and `wolf_sim --job=gather`.
+
 ## Night shift (2026-12-18 08:41, Hermes; PROGRESS "the Ironjaw march check measures reach to the building, not its origin corner")
 
 - Gate before any change (`f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's real
@@ -464,17 +488,13 @@ one on meadow and ashfall, so they stay red; whether they should go to the leftm
 "later" buildings (House, Manor) never fit ("Outside influence", one cell 0.5 tiles out),
 on `2fdcf67` too. `tests/grow_shot.gd` still checks the old 168 x 140 (not run here).
 
-## Next, in order (updated 2026-12-16 by the night shift)
+## Next, in order (updated 2026-12-19 by the night shift)
 
-A night shift can take these without asking Jamie:
-
-1. Rerun the sims after the 2026-12-15 raider targeting change (`north_raid_sim` FAILs,
-   buildings 10 -> 7; `wolf_sim` not rerun; the after-gate sim batch wrote an empty
-   `summary.txt`) and report the numbers. Do not retune without Jamie's word.
-2. Isolate the suites that still write the real `user://settings.cfg` (`test_ui_anim`,
-   `test_hud_fade`; they set no `SettingsStore.default_path`, so `SaveGame.path_for` treats
-   them as the real game). Give each a test path (or a shared one cleaned first); keep
-   `SaveGame`'s test-path rule true for them.
+A night shift can take these without asking Jamie: none left for now - run the gate,
+fix only a real red check, report. Every suite now stays off the player's
+`user://settings.cfg` (`test_base.new_main` redirects unset suites; `test_ui_anim`,
+`test_hud_fade`, `test_scene`, `test_live_production` and `test_map_editor_play` set
+their own paths). The 12-18 sim numbers stand (no game code changed since).
 
 These need Jamie's word or his eyes:
 
@@ -495,7 +515,10 @@ These need Jamie's word or his eyes:
 4. A real full screen, a hand resize and the web build in a browser (Jamie plays it; never
    seen here). Question 5 (install Playwright, ~150 MB) is still his call for web frame time.
 
-Done and off the list (history in PROGRESS): the builder's pace (2026-12-13, `b3130f3`), the
+Done and off the list (history in PROGRESS): the suites' settings isolation (2026-12-17
+`1c8f2c7` for `new_main` suites + the 12-17 pair, 2026-12-19 `ddd4a65` for `test_scene`,
+`test_live_production` and `test_map_editor_play`), the 12-18 sim rerun (numbers only),
+the builder's pace (2026-12-13, `b3130f3`), the
 carrier's pace (2026-12-14, `2e892d5`), the wall-clock check in `test_army_group_route`
 (2026-12-15, `a01a647`, median of three orders), the carrier's load when its producer is
 demolished mid-walk (2026-12-16, `a5995fb`, finishes the delivery then goes), the `test_sfx`
