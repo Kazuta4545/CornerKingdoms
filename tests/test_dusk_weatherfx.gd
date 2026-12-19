@@ -80,9 +80,9 @@ func _initialize() -> void:
 	_test_off()
 	_test_rain()
 	_test_fog()
-	_test_storm()
-	_test_look_off()
-	_test_sounds()
+	await _test_storm()
+	await _test_look_off()
+	await _test_sounds()
 	_test_smoke()
 	_test_meadow_snow()
 	main.queue_free()
@@ -415,7 +415,9 @@ func _test_storm() -> void:
 			gap_ok = false
 	check(gap_ok, "storm: never more than once every min_gap (%.1f s)" % min_gap)
 	# Thunder comes with the flash, through Sfx
+	await frames(1)   # a fresh frame: Sfx's per-frame start limit resets
 	var sfx = main.get("sfx")
+	sfx.stop_all()   # the earlier (simulated) thunders: let the voices be free again
 	sfx.clear_log()
 	before = fx.flash_count
 	guard = 0
@@ -518,7 +520,9 @@ func _test_sounds() -> void:
 	check(float(keys.thunder.db) <= -3.0, "thunder is quiet (%s dB)" % str(keys.thunder.db))
 	check(float(keys.rain.db) <= -6.0 and float(keys.wind.db) <= -6.0,
 		"the loops are quiet too (%s / %s dB)" % [str(keys.rain.db), str(keys.wind.db)])
+	await frames(1)   # a fresh frame: Sfx's per-frame start limit resets
 	var sfx = main.sfx
+	sfx.stop_all()
 	sfx.clear_log()
 	check(sfx.play("thunder"), "thunder plays through Sfx")
 	check(sfx.requests.has("thunder"), "thunder is logged by Sfx")
@@ -626,10 +630,10 @@ func _test_smoke() -> void:
 		var mouth := Vector2(120, 120)
 		var calm_p := Vector2.INF
 		var windy_p := Vector2.INF
-		for tt in 40:
+		for tt in 70:
 			lf.set_time(0.05 * float(tt))
 			var a0: Dictionary = lf._smoker_of(mouth, 7, 3.0, 0.65, 0.35, 1.1, 7.0, true)
-			if float(a0.get("puff_f", -1.0)) >= 0.0:
+			if float(a0.get("puff_f", -1.0)) >= 0.5:
 				calm_p = a0.puff_at
 				Weather.pinned = "rain"
 				var a1: Dictionary = lf._smoker_of(mouth, 7, 3.0, 0.65, 0.35, 1.1, 7.0, true)
@@ -731,6 +735,7 @@ func _test_glacier() -> void:
 		"glacier snow: the cap alpha reaches cap_alpha (%.2f of %.2f)" % [a_full, float(s.cap_alpha)])
 	# The snow stops: the caps melt away.
 	Weather.pinned = ""
+	w.load_time(1.0)   # the weather clock is clear again (Weather._kind = "")
 	guard = 0
 	while fx.snow_weight() > 0.0 and guard < 1000:
 		fx.advance(0.05)

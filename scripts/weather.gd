@@ -41,6 +41,7 @@ signal ended(kind: String)
 const DATA_PATH := "res://data/weather.json"
 const DAY_NIGHT_PATH := "res://data/day_night.json"
 const WeatherHudScript := preload("res://scripts/weather_hud.gd")
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
 const TILE := 16
 ## How long a weather line holds the status line (a toast, normal priority).
 const TOAST_SECONDS := 4.0
@@ -224,6 +225,7 @@ var time := 0.0            ## game seconds since the game began (the weather clo
 var layer: CanvasLayer = null
 var rect: ColorRect = null
 var hud: Control = null
+var fx: Node = null        ## Dusk C-weather-fx: the picture and sound (scripts/weather_fx.gd)
 var _spells: Array = []
 var _planned_until := -1.0
 
@@ -265,6 +267,11 @@ func _build() -> void:
 	if ui is CanvasLayer:
 		ui.add_child(hud)
 		hud.setup(self, _hud_y())
+	# Dusk C-weather-fx: the real rain, fog, lightning, snow and wind and the
+	# weather sounds, on top of these rules (scripts/weather_fx.gd).
+	fx = WeatherFxScript.new()
+	main.add_child(fx)
+	fx.setup(self)
 
 
 ## Where the icon sits: the left edge under the stock bar, or under the
