@@ -365,6 +365,8 @@ Resume one after a power-off (check `git -C <worktree> status` / `git log` and i
 & 'C:\Users\jamie\.local\bin\game-dev.bat' --in 'C:\Users\jamie\Documents\Projects for Deepseek\ck_dusk_ground' --continue -z 'Carry on with C:\Users\jamie\prompts\ck-dusk\jobs\C-ground.md from where you stopped. Your worktree is ck_dusk_ground, branch dusk-ground, APPDATA ck_dusk_ground_appdata.'
 ```
 
+- Ruins perf DONE (`perf_probe --ruins`, `dusk` `faa6c15`, real window, night, Lights = Full, logs `ck-qa/logs/dusk-followups/perf_*.log`): zoom 1 camera on a ruin 1.86 ms / 58 calls vs city view 1.66 ms / 57; zoom 0 1.77 ms vs 1.74 ms; the Ruins node itself saves 2 draw calls when hidden; 6 more units (the skeletons). Within the non-light Wave C budget (+4 calls, +0.3 ms). Jobs were starting up on the PC at the same time.
+
 Next: review and land the three jobs (C-units: sims before/after identical); `tools/sprite_hashes.json` + normal maps conflict between ground and units: re-run `python tools/make_sprites.py` on the merged tree. Then the final checks and go-live (approved above).
 
 Open points for Jamie (left as they are, from C-torches): Meadow's camp sits in the build band, so it gets braziers but no random torches; torches placed by hand in the map editor may stand in the build band.
