@@ -64,20 +64,22 @@ func _initialize() -> void:
 		"and the wall is on the map at %s" % str(first.get("cell")))
 	check(camps.land_cells(c2.center).has(first.get("cell", Vector2i.ZERO)), "on the camp's own land")
 	check(float(c2.build_at) > 0.0, "the build clock resets (%s s)" % str(c2.build_at))
-	# --- D2: a camp's wall is not the player's to demolish ---
+	# --- a living camp's wall: Demolish removes it with no refund (Jamie,
+	# 2026-12-19; until then D2 refused it) and the camp forgets the piece ---
 	var wall_cell := Vector2i(first.get("cell", Vector2i.ZERO))
 	var wood_before: float = float(main.economy.resources.stock.get("wood", 0.0))
-	check(main.economy.remove_guard.is_valid(), "the economy asks the camps before a demolition")
+	check(main.economy.camp_wall.is_valid() and main.economy.camp_forget.is_valid(),
+		"the economy asks the camps before a demolition")
 	var reason: String = main.economy.try_remove(wall_cell)
-	check(reason != "", "demolishing a camp wall is refused ('%s')" % reason)
-	check(model.building_at(wall_cell) != GridModel.NO_BUILDING,
-		"the camp's wall is still at %s" % str(wall_cell))
+	check(reason == "", "demolishing a living camp's wall works ('%s')" % reason)
+	check(model.building_at(wall_cell) == GridModel.NO_BUILDING,
+		"the camp's wall at %s is gone" % str(wall_cell))
 	check(is_equal_approx(float(main.economy.resources.stock.get("wood", 0.0)), wood_before),
-		"and the stock did not change (%.1f -> %.1f)" % [wood_before, float(main.economy.resources.stock.get("wood", 0.0))])
-	check(c2.built.size() == 1, "the camp still counts the piece it built (%d)" % c2.built.size())
+		"and nothing is paid back (%.1f -> %.1f)" % [wood_before, float(main.economy.resources.stock.get("wood", 0.0))])
+	check(c2.built.is_empty(), "the camp forgets the piece (%d left)" % c2.built.size())
 	# walls stop at the plan's count, then come farm, woodcutter, quarry
 	var plan_walls := int(camps.plan().get("walls", 6))
-	for k in plan_walls - 1:
+	for k in plan_walls - c2.built.size():
 		camps.tick(every + 1.0)
 	var walls := 0
 	for bb in c2.built:

@@ -71,15 +71,19 @@ var source_need_text: Callable = Callable()
 ## without it every building's rules were worked out again every frame).
 ## Unset with a source check = no cache, as before.
 var source_revision: Callable = Callable()
-## Optional hook: func(cell) -> "" or why this building may not be demolished,
-## for land that is not the player's (a neutral settlement's own wall: camps.gd).
-## Unset (plain economy tests, older games) = only the rules below apply.
+## Optional hook: func(cell) -> "" or why this building may not be demolished.
+## Unset (plain economy tests, older games, and today every game: nothing sets
+## it since 2026-12-19) = only the rules below apply.
 var remove_guard: Callable = Callable()
 ## Optional hook: func(cell) -> bool, true while the building on `cell` is a
 ## piece a living neutral camp built (camps.gd wall_at, wired by camps.setup()).
-## Demolish refuses it with a line that says why: the player wins the camp
-## first, and only then is the piece theirs to demolish.
+## Demolish takes such a piece down too (Jamie, 2026-12-19) but pays nothing
+## back for it: it is not the player's, and the camp builds it again.
 var camp_wall: Callable = Callable()
+## Optional hook: func(cell), called after a living camp's piece on `cell` was
+## demolished so the camp drops it from its `built` list at once (camps.gd
+## forget_piece, wired by camps.setup()).
+var camp_forget: Callable = Callable()
 ## Optional tree-layer hooks (village mode; trees.gd sets both when town.gd
 ## hands it the economy). `tree_at` is func(cell) -> Dictionary, the tree
 ## standing on that tile ({} = none); `tree_remove` is func(tile) -> bool,
@@ -306,15 +310,13 @@ func has_tree(cell: Vector2i) -> bool:
 
 ## A House can't be removed while its people work. A tree on its own tile is
 ## the tree layer's to give up (Demolish clears it, no refund). A living neutral
-## camp's piece says why not: "Win the camp first".
+## camp's piece may be demolished too (try_remove pays nothing back for it).
 func check_remove(cell: Vector2i) -> String:
 	var id := model.building_at(cell)
 	if id == GridModel.NO_BUILDING:
 		if has_tree(cell):
 			return ""
 		return "Nothing here"
-	if camp_wall.is_valid() and bool(camp_wall.call(cell)):
-		return "Win the camp first"
 	if remove_guard.is_valid():
 		var guarded := str(remove_guard.call(cell))
 		if guarded != "":
@@ -333,7 +335,8 @@ func check_remove(cell: Vector2i) -> String:
 ## that was delivered to it (stage C2: nothing was paid at placement; the load
 ## the builder holds for it is returned by builders.gd). A tree or sapling on
 ## open ground is removed by the trees layer instead: no refund, no Impress
-## change. "" on success, else the reason.
+## change. A living neutral camp's piece is removed with no refund, and the
+## camp forgets it (camp_forget). "" on success, else the reason.
 func try_remove(cell: Vector2i) -> String:
 	var reason := check_remove(cell)
 	if reason != "":
@@ -343,6 +346,11 @@ func try_remove(cell: Vector2i) -> String:
 		tree_remove.call(cell)   # a tree (check_remove said so): gone, nothing paid back
 		return ""
 	var type := catalog.get_type(model.get_building(id).type)
+	if camp_wall.is_valid() and bool(camp_wall.call(cell)):
+		model.remove_at(cell)   # a living camp's piece: gone, nothing paid back
+		if camp_forget.is_valid():
+			camp_forget.call(cell)
+		return ""
 	var refund := {}
 	if construction != null:
 		var rec: Dictionary = construction.record_of(id)

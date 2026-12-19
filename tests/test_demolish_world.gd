@@ -6,9 +6,11 @@ extends "res://tests/test_base.gd"
 ##   - a grown tree or a sapling under Demolish is removed: its tile is open
 ##     ground, no resource change, no Impress change; a Woodcutter that loses
 ##     its last tree in reach goes inactive; a drag over 3 trees removes 3;
-##   - a living camp's wall / piece is refused with a reason line that says why
-##     ("Win the camp first"), nothing removed; once the camp is won it is
-##     removed with the player's own wall refund;
+##   - a living camp's wall / piece is removed too (Jamie, 2026-12-19: "allow
+##     it"), with NO refund (it is not the player's wall, and the camp builds
+##     it again), and the camp forgets the piece at once; the camp still lives
+##     and its hall is still refused; once the camp is won a wall is removed
+##     with the player's own wall refund;
 ##   - the player's own wall keeps its refund; caves, the camp hall, map
 ##     objects (door, rock, crate, barrel), rocks (obstacles) and water are
 ##     refused;
@@ -26,7 +28,7 @@ const MAPS := ["meadow", "greycrag_pass", "ashfall_caldera", "glacier_teeth"]
 const CFG := "user://test_demolish_world.cfg"
 const SAVE := "user://test_demolish_world.json"
 const PHONE_PX := Vector2i(1170, 1992)   ## iPhone 13 portrait, as test_phone_touch_taps
-const CAMP_REASON := "Win the camp first"
+const OLD_CAMP_REASONS := ["Win the camp first", "The camp's wall"]   ## the refusals before 2026-12-19
 
 var main: Node
 
@@ -44,6 +46,7 @@ func _initialize() -> void:
 	await test_player_wall()
 	await test_refusals()
 	await test_save_load()
+	await test_living_save_load()
 	await test_phone()
 	root.size = Vector2i(256, 256)
 	root.content_scale_size = Vector2i(256, 256)
@@ -193,19 +196,27 @@ func test_walls_on(m: Node, id: String) -> void:
 	var c: Dictionary = camps.camps[0]
 	grow_camp(m, c, 7)
 	var walls: Array = c.get("built", []).filter(func(p): return str(p.get("type", "")) == "wall")
-	check(walls.size() >= 1, "%s: the camp built its walls (%d pieces)" % [id, c.get("built", []).size()])
-	if walls.is_empty():
+	check(walls.size() >= 2, "%s: the camp built its walls (%d walls of %d pieces)" % [id, walls.size(), c.get("built", []).size()])
+	if walls.size() < 2:
 		return
+	var living_cell := Vector2i(walls[1].cell)
 	var cell := Vector2i(walls[0].cell)
-	check(m.model.building_at(cell) != GridModel.NO_BUILDING, "%s: (set-up) the camp's wall stands at %s" % [id, str(cell)])
-	# While the camp lives: refused, with a line that says why, nothing removed.
+	check(m.model.building_at(living_cell) != GridModel.NO_BUILDING, "%s: (set-up) the camp's wall stands at %s" % [id, str(living_cell)])
+	# While the camp lives: Demolish takes the camp's wall down, no refund, and
+	# the camp forgets it at once.
 	var stock: Dictionary = m.economy.resources.stock.duplicate()
-	var why: String = m.economy.check_remove(cell)
-	check(why == CAMP_REASON, "%s: a living camp's wall is refused with '%s' (got '%s')" % [id, CAMP_REASON, why])
-	var shown := demolish_at(m, cell)
-	check(m.model.building_at(cell) != GridModel.NO_BUILDING, "%s: the Demolish tool leaves the living camp's wall standing" % id)
-	check(same_stock(stock, m.economy.resources.stock), "%s: no stock change from a refused camp wall" % id)
-	check(shown.contains(CAMP_REASON), "%s: the reason line shows on screen ('%s')" % [id, shown])
+	var why: String = m.economy.check_remove(living_cell)
+	check(why == "", "%s: a living camp's wall may be demolished (was '%s')" % [id, why])
+	var shown := demolish_at(m, living_cell)
+	check(m.model.building_at(living_cell) == GridModel.NO_BUILDING and m.model.is_free(living_cell),
+		"%s: Demolish removes the living camp's wall (status '%s')" % [id, shown])
+	check(not OLD_CAMP_REASONS.any(func(r): return shown.contains(r)), "%s: no refusal line ('%s')" % [id, shown])
+	check(same_stock(stock, m.economy.resources.stock), "%s: no refund for a living camp's wall" % id)
+	check(not c.get("built", []).any(func(p): return Vector2i(p.get("cell", Vector2i(-1, -1))) == living_cell),
+		"%s: the camp forgets the piece at once" % id)
+	check(not camps.wall_at(living_cell) and camps.camp_of_cell(living_cell).is_empty(), "%s: no camp claims the cell" % id)
+	check(not c.won and not bool(c.get("lost", false)) and not camps.guards(c).is_empty(), "%s: the camp still lives" % id)
+	check(m.model.building_at(cell) != GridModel.NO_BUILDING, "%s: (set-up) its other wall at %s still stands" % [id, str(cell)])
 	# The camp hall while the camp lives: refused too.
 	var hall_cell := Vector2i(c.origin)
 	check(m.economy.check_remove(hall_cell) != "", "%s: the living camp's hall is refused" % id)
@@ -430,6 +441,47 @@ func test_save_load() -> void:
 	main = null
 
 
+## A living camp's wall demolished and saved before the camp's clock runs
+## again: it stays gone through two loads, the loaded camp does not list it,
+## and the camp still lives.
+func test_living_save_load() -> void:
+	var first: Node = await fresh("meadow")
+	var camps: Node2D = first.town.camps
+	var c: Dictionary = camps.camps[0]
+	var cid := str(c.id)
+	grow_camp(first, c, 7)
+	var walls: Array = c.get("built", []).filter(func(p): return str(p.get("type", "")) == "wall")
+	check(walls.size() >= 1, "living save: (set-up) the camp built walls")
+	if walls.is_empty():
+		first.free()
+		return
+	var wall_cell := Vector2i(walls[0].cell)
+	demolish_at(first, wall_cell)
+	check(first.model.building_at(wall_cell) == GridModel.NO_BUILDING and not c.won,
+		"living save: (set-up) the living camp's wall at %s is demolished" % str(wall_cell))
+	check(SaveGame.write(SAVE, first.collect_state(), 1.0) == "", "living save: the game is written")
+	var r: Dictionary = SaveGame.read(SAVE)
+	check(r.ok, "living save: it reads back (%s)" % str(r.get("error", "")))
+	first.free()
+	for n in [1, 2]:
+		main = await load_save(r.state)
+		var lc: Dictionary = {}
+		for k in main.town.camps.camps:
+			if str(k.id) == cid:
+				lc = k
+		check(not lc.is_empty(), "living save, load %d: the camp is back" % n)
+		check(main.model.building_at(wall_cell) == GridModel.NO_BUILDING and main.model.is_free(wall_cell),
+			"living save, load %d: the demolished wall at %s stays gone" % [n, str(wall_cell)])
+		check(not lc.get("built", []).any(func(p): return Vector2i(p.get("cell", Vector2i(-1, -1))) == wall_cell),
+			"living save, load %d: the camp does not list it" % n)
+		check(not bool(lc.get("won", false)) and not bool(lc.get("lost", false)), "living save, load %d: the camp still lives" % n)
+		if n == 1:
+			check(SaveGame.write(SAVE, main.collect_state(), 1.0) == "", "living save: written again after load 1")
+			r = SaveGame.read(SAVE)
+		main.free()
+	main = null
+
+
 ## A fresh Main that loads `state` the real way (SaveGame.pending in _ready).
 func load_save(state: Dictionary) -> Node:
 	SaveGame.pending = {"state": state, "label": "Loaded save (test)", "scale": 1}
@@ -526,24 +578,32 @@ func test_phone() -> void:
 		check(trees.tree_at(tile_v).is_empty(), "phone: a finger tap on the tree removes it (status '%s')" % m.toolbar._status.text)
 		check(m.model.is_free(tile_v) and m.model.terrain_at(tile_v) == "", "phone: the tree's tile is open ground")
 		check(same_stock(stock, m.economy.resources.stock), "phone: no resource change from the tree")
-	# A living camp's wall: refused with the reason line; removed after the win.
+	# A living camp's wall: a tap removes it, no refund; after the win a tap
+	# removes its other wall.
 	var camps: Node2D = m.town.camps
 	var c: Dictionary = camps.camps[0]
 	camps.tick(Bots.build_every() + 1.0)
+	camps.tick(Bots.build_every() + 1.0)
 	var walls: Array = c.get("built", []).filter(func(p): return str(p.get("type", "")) == "wall")
-	check(walls.size() >= 1, "phone: (set-up) the camp built a wall")
-	if walls.size() >= 1:
+	check(walls.size() >= 2, "phone: (set-up) the camp built two walls (%d)" % walls.size())
+	if walls.size() >= 2:
 		var wall_cell := Vector2i(walls[0].cell)
 		var wp := phone_center(m, Vector2(wall_cell) * TILE + Vector2(8, 8))
 		await frames(2)
 		check(phone_spot_ok(m, wp), "phone: the camp's wall at %s is in view (screen %s)" % [str(wall_cell), str(wp)])
+		var stock: Dictionary = m.economy.resources.stock.duplicate()
 		await finger_tap(wp, Vector2(1, 1))
-		check(m.model.building_at(wall_cell) != GridModel.NO_BUILDING, "phone: a tap leaves the living camp's wall standing")
-		check(m.toolbar._status.text.contains(CAMP_REASON), "phone: the tap shows the reason line ('%s')" % m.toolbar._status.text)
+		check(m.model.building_at(wall_cell) == GridModel.NO_BUILDING, "phone: a tap removes the living camp's wall (status '%s')" % m.toolbar._status.text)
+		check(not OLD_CAMP_REASONS.any(func(r): return m.toolbar._status.text.contains(r)), "phone: no refusal line ('%s')" % m.toolbar._status.text)
+		check(same_stock(stock, m.economy.resources.stock), "phone: no refund for the living camp's wall")
 		win_camp(m, c)
 		m.economy.base_storage = -1.0
 		for res in m.economy.resources.ids:
 			m.economy.resources.caps.erase(res)
-		await finger_tap(wp, Vector2(1, 1))
-		check(m.model.building_at(wall_cell) == GridModel.NO_BUILDING, "phone: after the win a tap removes the camp's wall (status '%s')" % m.toolbar._status.text)
+		var won_cell := Vector2i(walls[1].cell)
+		var wp2 := phone_center(m, Vector2(won_cell) * TILE + Vector2(8, 8))
+		await frames(2)
+		check(phone_spot_ok(m, wp2), "phone: the camp's other wall at %s is in view (screen %s)" % [str(won_cell), str(wp2)])
+		await finger_tap(wp2, Vector2(1, 1))
+		check(m.model.building_at(won_cell) == GridModel.NO_BUILDING, "phone: after the win a tap removes the camp's other wall (status '%s')" % m.toolbar._status.text)
 	m.free()

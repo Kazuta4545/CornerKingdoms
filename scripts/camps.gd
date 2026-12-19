@@ -54,8 +54,9 @@ func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false, place := 
 		town.army.defs[str(id)] = d
 	town.army.camp_hostile = is_hostile
 	town.army.camp_owns_cell = wall_at
-	if town.economy != null:   # a living camp's wall says why Demolish is refused (economy.check_remove)
+	if town.economy != null:   # a living camp's piece: Demolish removes it with no refund (economy.try_remove)
 		town.economy.camp_wall = wall_at
+		town.economy.camp_forget = forget_piece
 	town.army.camp_hit.connect(_on_camp_hit)
 	town.army.unit_died.connect(_on_unit_died)
 	if place:
@@ -337,10 +338,11 @@ func camp_hall_at(cell: Vector2i) -> Dictionary:
 
 
 ## True when `cell` holds a piece a living camp built (the player's own
-## buildings are not in any camp's `built` list). Economy.remove_guard asks this
-## before a demolition: a living settlement's wall is not the player's to sell.
-## A won camp's pieces ARE the player's (you may demolish them), and an overrun
-## camp's are gone.
+## buildings are not in any camp's `built` list). Economy.camp_wall asks this
+## before a demolition: a living settlement's piece is not the player's to sell,
+## so Demolish removes it with no refund (Jamie, 2026-12-19). A won camp's pieces
+## ARE the player's (demolished with the normal refund), and an overrun camp's
+## are gone.
 func wall_at(cell: Vector2i) -> bool:
 	for c in camps:
 		if c.won or c.get("lost", false):
@@ -349,6 +351,18 @@ func wall_at(cell: Vector2i) -> bool:
 			if Vector2i(p.get("cell", NO_CELL)) == cell:
 				return true
 	return false
+
+
+## A living camp's piece on `cell` was demolished: the camp drops it from its
+## `built` list at once (its own tick would too, but a save in between would
+## keep the gone piece in the list). The camp builds again on its own clock.
+func forget_piece(cell: Vector2i) -> void:
+	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
+		var kept: Array = c.get("built", []).filter(func(p): return Vector2i(p.get("cell", NO_CELL)) != cell)
+		if kept.size() != c.get("built", []).size():
+			c["built"] = kept
 
 
 ## Puts camp `c` on the map (hall terrain, leash, patrol), with fresh guards
