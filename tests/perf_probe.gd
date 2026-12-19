@@ -13,6 +13,8 @@ extends "res://tests/test_base.gd"
 ## so the polish pass's living world is measured too: -- --levels=1 --night --alive
 ## --lights=full|simple|off: the Lights setting for this run (Dusk B-lights
 ## budget rows; missing = the game's own default, Auto).
+## --ruins: the Dusk ruins on (Ruins.forced = 1) and the camera on the first
+## ruin, so their own cost is measured (they stand outside the build area).
 
 const Village := preload("res://scripts/village.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
@@ -20,6 +22,7 @@ const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
 const TorchesScript := preload("res://scripts/torches.gd")
+const RuinsScript := preload("res://scripts/ruins.gd")
 const FRAMES := 240
 
 var main: Node
@@ -33,6 +36,7 @@ var map_id := ""
 var night := false
 var alive := false
 var lights_level := ""
+var ruins_on := false
 
 
 func _initialize() -> void:
@@ -41,6 +45,8 @@ func _initialize() -> void:
 			night = true
 		if a == "--alive":
 			alive = true
+		if a == "--ruins":
+			ruins_on = true
 		var kv := a.trim_prefix("--").split("=")
 		if kv.size() == 2:
 			match kv[0]:
@@ -61,6 +67,8 @@ func _initialize() -> void:
 		cfg.save()
 	Village.forced = 1
 	TorchesScript.forced = 1   # Dusk C-torches: the measured night has the torches
+	if ruins_on:
+		RuinsScript.forced = 1
 	if night:
 		DayNightScript.forced = 1
 	if alive:
@@ -99,6 +107,7 @@ func _initialize() -> void:
 		print("  %6.0f  %s" % [s[0], s[1]])
 	Village.forced = -1
 	TorchesScript.forced = -1
+	RuinsScript.forced = -1
 	DayNightScript.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
@@ -124,6 +133,9 @@ func fresh(lv: int) -> Node:
 		await frames(2)
 	build_city(city)
 	m.camera.set_zoom_index(zoom_i)
+	if ruins_on and m.get("ruins") != null and not m.ruins.ruins.is_empty():
+		m.camera.jump_to(Vector2(m.ruins.ruins[0].center) * 16.0)
+		print("RUINS %d on the map, camera on %s" % [m.ruins.ruins.size(), str(m.ruins.ruins[0].center)])
 	var j = m.economy.jobs
 	j.pool = people
 	j.auto.set_latch(true)
