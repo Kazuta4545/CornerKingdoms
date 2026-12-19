@@ -140,6 +140,13 @@ var _terrain_old = null
 var _terrain_saved := false
 var _was_kind := ""
 var _look_rev := -1
+## What the flash is showing now (0 none, 1 the light, 2 the screen rect) and
+## the strength shown last: the light / rect are only touched when that changes.
+var _flash_shown := 0
+var _flash_last := -1.0
+## The loop levels last sent to Sfx (only a changed level touches Sfx).
+var _loop_rain := -1.0
+var _loop_wind := -1.0
 ## Skyline of building sprites for the snow caps: type_id -> {w, h, spans}.
 var _runs_cache: Dictionary = {}
 ## Draw counters of the last draw_view (shots, tests).
@@ -214,10 +221,15 @@ func setup(p_weather: Node) -> void:
 	_terrain_saved = false
 	_terrain = null
 	_terrain_node()   # remember the terrain's own modulate before any rain
+	_flash_shown = 0
+	_flash_last = -1.0
+	_loop_rain = -1.0
+	_loop_wind = -1.0
 	enabled = true
 
 
 func _exit_tree() -> void:
+	_set_nl_lightning(false)
 	if _terrain != null and is_instance_valid(_terrain) and _terrain_saved and _terrain_old != null:
 		_terrain.modulate = _terrain_old
 	if main != null and is_instance_valid(main):
@@ -748,25 +760,34 @@ func _play_thunder() -> void:
 
 
 ## Show the flash at strength `s` (0 = none): the PointLight2D when the Lights
-## level is Full or Simple, the screen rect when it is Off.
+## level is Full or Simple, the screen rect when it is Off. Touches the light /
+## the rect only when the mode or the strength changed (costs nothing between
+## storms).
 func _show_flash(s: float) -> void:
-	var use_light := flash_uses_light()
-	if s > 0.0 and use_light:
+	var want := 0
+	if s > 0.0:
+		want = 1 if flash_uses_light() else 2
+	if want == _flash_shown and (want == 0 or is_equal_approx(s, _flash_last)):
+		return
+	var was := _flash_shown
+	_flash_shown = want
+	_flash_last = s
+	if want == 1:
 		var sc := part("storm")
 		var rad := maxf(float(sc.get("light_radius", 420.0)), 32.0)
-		var view := view_rect()
 		if flash_light != null:
-			flash_light.position = view.get_center().round()
+			flash_light.position = view_rect().get_center().round()
 			flash_light.texture_scale = rad / (float(flash_tex.get_width()) * 0.5)
 			flash_light.energy = float(sc.get("light_energy", 1.6)) * s
-			flash_light.visible = true
-			flash_light.enabled = true
+			if not flash_light.visible:
+				flash_light.visible = true
+				flash_light.enabled = true
 	else:
-		if flash_light != null:
+		if flash_light != null and (flash_light.visible or flash_light.enabled or flash_light.energy != 0.0):
 			flash_light.energy = 0.0
 			flash_light.visible = false
 			flash_light.enabled = false
-	if s > 0.0 and not use_light:
+	if want == 2:
 		var a := float(part("storm").get("screen_alpha", 0.42)) * s
 		flash_rect.color = Color(FLASH_COL, a)
 		flash_rect.visible = true
@@ -774,9 +795,27 @@ func _show_flash(s: float) -> void:
 		if flash_rect.size != screen:
 			flash_rect.position = Vector2.ZERO
 			flash_rect.size = screen
-	elif flash_rect != null:
+	elif flash_rect != null and flash_rect.visible:
 		flash_rect.visible = false
 		flash_rect.color = Color(FLASH_COL, 0.0)
+	# While the light flash shows, night_lights leaves one of its real-light
+	# slots free for it, so the Full / Simple pool stays within its cap.
+	if want == 1 and was != 1:
+		_set_nl_lightning(true)
+	elif want != 1 and was == 1:
+		_set_nl_lightning(false)
+
+
+## Tell night_lights (if it is there) that the flash light takes a slot now.
+func _set_nl_lightning(on: bool) -> void:
+	if main == null or not is_instance_valid(main):
+		return
+	var dn = main.get("day_night")
+	if dn == null or not is_instance_valid(dn):
+		return
+	var nl = dn.get("night_lights")
+	if nl != null and is_instance_valid(nl) and nl.has_method("set_lightning"):
+		nl.set_lightning(on)
 
 
 # --- Sounds: the rain and wind loops through Sfx -------------------------------
@@ -790,8 +829,12 @@ func _apply_sounds(k: String, inten: float) -> void:
 	var lv := clampf(inten, 0.0, 1.0) if k != "" else 0.0
 	var rain_lv := lv if (k == "rain" or k == "storm") else 0.0
 	var wind_lv := lv if (k == "rain" or k == "storm" or k == "snow") else 0.0
-	sfx.set_loop("rain", rain_lv)
-	sfx.set_loop("wind", wind_lv)
+	if not is_equal_approx(rain_lv, _loop_rain):
+		_loop_rain = rain_lv
+		sfx.set_loop("rain", rain_lv)
+	if not is_equal_approx(wind_lv, _loop_wind):
+		_loop_wind = wind_lv
+		sfx.set_loop("wind", wind_lv)
 
 
 # --- Drawing (one CanvasItem, plain rects + one fog texture) -------------------
