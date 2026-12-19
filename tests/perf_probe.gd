@@ -11,12 +11,21 @@ extends "res://tests/test_base.gd"
 ## so the polish pass's lights and glows are measured at their busiest.
 ## --alive: trees and the wolf on (and, once polish D1 is in, the idle looks),
 ## so the polish pass's living world is measured too: -- --levels=1 --night --alive
+## --lights=full|simple|off: the Lights setting for this run (Dusk B-lights
+## budget rows; missing = the game's own default, Auto).
+## --ruins: the Dusk ruins on (Ruins.forced = 1) and the camera on the first
+## ruin, so their own cost is measured (they stand outside the build area).
+## --weather=rain|fog|storm|snow: Dusk C-weather-fx, that kind pinned for the
+## whole run (Weather.forced = 1, Weather.pinned = kind), so the cost of the
+## heaviest kind (storm at night) is measured.
 
 const Village := preload("res://scripts/village.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const TreesScript := preload("res://scripts/trees.gd")
 const WolfScript := preload("res://scripts/wolf.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
+const TorchesScript := preload("res://scripts/torches.gd")
+const RuinsScript := preload("res://scripts/ruins.gd")
 const FRAMES := 240
 
 var main: Node
@@ -29,6 +38,9 @@ var zoom_i := 1
 var map_id := ""
 var night := false
 var alive := false
+var lights_level := ""
+var ruins_on := false
+var weather_kind := ""
 
 
 func _initialize() -> void:
@@ -37,6 +49,8 @@ func _initialize() -> void:
 			night = true
 		if a == "--alive":
 			alive = true
+		if a == "--ruins":
+			ruins_on = true
 		var kv := a.trim_prefix("--").split("=")
 		if kv.size() == 2:
 			match kv[0]:
@@ -46,8 +60,24 @@ func _initialize() -> void:
 				"speed": speed = int(kv[1])
 				"zoom": zoom_i = int(kv[1])
 				"map": map_id = kv[1]
+				"lights": lights_level = kv[1]
+				"weather": weather_kind = kv[1]
 	SettingsStore.default_path = "user://perf_probe.cfg"
+	# Dusk B-lights: --lights=full|simple|off writes the Lights setting into the
+	# probe's own settings file before main reads it; no flag = the default (Auto).
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SettingsStore.default_path))
+	if lights_level != "":
+		var cfg := SettingsStore.new(SettingsStore.default_path)
+		cfg.lights_level = lights_level
+		cfg.save()
 	Village.forced = 1
+	TorchesScript.forced = 1   # Dusk C-torches: the measured night has the torches
+	GroundLook.forced = 1      # Dusk C-ground: the measured ground has its extras (scatter, seams, foam, reflections, ring)
+	if ruins_on:
+		RuinsScript.forced = 1
+	if weather_kind != "":
+		Weather.forced = 1
+		Weather.pinned = weather_kind
 	if night:
 		DayNightScript.forced = 1
 	if alive:
@@ -85,6 +115,10 @@ func _initialize() -> void:
 	for s in shares.slice(0, 25):
 		print("  %6.0f  %s" % [s[0], s[1]])
 	Village.forced = -1
+	TorchesScript.forced = -1
+	GroundLook.forced = -1
+	RuinsScript.forced = -1
+	Weather.reset()
 	DayNightScript.forced = -1
 	TreesScript.forced = -1
 	WolfScript.forced = -1
@@ -110,6 +144,9 @@ func fresh(lv: int) -> Node:
 		await frames(2)
 	build_city(city)
 	m.camera.set_zoom_index(zoom_i)
+	if ruins_on and m.get("ruins") != null and not m.ruins.ruins.is_empty():
+		m.camera.jump_to(Vector2(m.ruins.ruins[0].center) * 16.0)
+		print("RUINS %d on the map, camera on %s" % [m.ruins.ruins.size(), str(m.ruins.ruins[0].center)])
 	var j = m.economy.jobs
 	j.pool = people
 	j.auto.set_latch(true)

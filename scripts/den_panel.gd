@@ -20,19 +20,19 @@ signal job_picked(job: String)
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
 const WIDTH := 208
-const BUTTON := Vector2(47, 16)           ## a finger-size job button on the iPhone 13 too
+const BUTTON := Vector2(40, 16)           ## a finger-size job button on the iPhone 13 too (was 47; 40 fits the words)
 const ORDER_BUTTON := Vector2(96, 16)     ## Command / Back to job
 const BAR_H := 5
-const COL_TITLE := Color("e6bf3e")        ## palette gold2
-const COL_TEXT := Color("f4efe2")         ## white
-const COL_DIM := Color("81838c")          ## grey2
-const COL_BAR_BG := Color("1a1420")       ## outline
-const COL_MID := Color("393a48")          ## grey0
-const COL_DARK := Color("6a3f74")         ## purple: the Night Pelt's side
-const COL_LIGHT := Color("3f66a3")        ## blue1: the Frost Warden's side
-const COL_MARK := Color("aeaeb0")         ## grey3: where a form begins / ends
-const COL_NOW := Color("f4efe2")          ## the spirit now
-const FORM_COLORS := {"grey": Color("aeaeb0"), "frost": Color("78a8d0"), "night": Color("d9714a")}
+const COL_TITLE := DuskColours.GOLD2        ## palette gold2
+const COL_TEXT := DuskColours.WHITE         ## white
+const COL_DIM := DuskColours.GREY2          ## grey2
+const COL_BAR_BG := DuskColours.OUTLINE       ## outline
+const COL_MID := DuskColours.GREY0          ## grey0
+const COL_DARK := DuskColours.PURPLE         ## purple: the Night Pelt's side
+const COL_LIGHT := DuskColours.BLUE1        ## blue1: the Frost Warden's side
+const COL_MARK := DuskColours.GREY3         ## grey3: where a form begins / ends
+const COL_NOW := DuskColours.WHITE          ## the spirit now
+const FORM_COLORS := {"grey": DuskColours.GREY3, "frost": DuskColours.BLUE2, "night": DuskColours.RED3}
 const LABELS := {"free": "Free", "gather": "Gather", "build": "Build", "hunt": "Hunt"}
 
 var wolf: RefCounted = null               ## wolf.gd of the town whose Den was tapped
@@ -46,6 +46,8 @@ var buttons: Dictionary = {}              ## job -> Button
 var command_button: Button                ## selects the wolf (then the map orders it)
 var back_button: Button                   ## ends its order: back to its job
 var sfx: Node = null
+## Called on open / close (main wires the tutorial: the hint banner hides at once).
+var on_visibility: Callable = Callable()
 ## The row under the stock bar (build's `top`): place() keeps it on every canvas.
 var _top := 0.0
 
@@ -55,6 +57,7 @@ func build(top: float, p_sfx: Node = null) -> void:
 	name = "DenPanel"
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_bg_input)   # empty background: closes the panel, eaten
 	add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
 	custom_minimum_size = Vector2(WIDTH, 0)
 	var v := VBoxContainer.new()
@@ -121,6 +124,14 @@ func place(canvas: Vector2i) -> void:
 	position = Vector2(roundf((canvas.x - WIDTH) / 2.0), _top)
 
 
+## A click that no button took (the panel's padding / text lines): close the
+## popup and eat the click (it must not act on the hidden map).
+func _on_bg_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		close()
+		accept_event()
+
+
 ## The button of job `j` (null for no such job).
 func job_button(j: String) -> Button:
 	return buttons.get(j, null)
@@ -132,10 +143,14 @@ func open(p_wolf: RefCounted, p_den: int) -> void:
 	UiAnim.open_panel(self)   # D3: fades in over 0.12 s; a click still lands
 	move_to_front()   # above the quest overlay in the top-left corner
 	refresh()
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func close() -> void:
 	visible = false
+	if on_visibility.is_valid():
+		on_visibility.call()
 
 
 func is_open() -> bool:

@@ -115,8 +115,8 @@ func _test_keeps_everything() -> void:
 	check(main.camera.cam == cam_before, "the camera stays where it was")
 	check(main.camera.min_cam() == Vector2i(-12, -10) * 16 and main.camera.max_cam() == Vector2i(-12, -10) * 16
 		+ Vector2i(72 * 16 - 256, 84 * 16 - (256 - 48)), "the camera can scroll over the whole land (%s .. %s)" % [main.camera.min_cam(), main.camera.max_cam()])
-	check(main.hud.minimap.custom_minimum_size == Vector2(52, 44) and is_equal_approx(main.hud.minimap.tiles_per_px, 2.1),
-		"the minimap keeps its box and shows 2.1 tiles per pixel")
+	check(main.hud.minimap.custom_minimum_size == Vector2(46, 38) and is_equal_approx(main.hud.minimap.tiles_per_px, 84.0 / 36.0),
+		"the minimap keeps its box (44 x 36 + 1 px border, Dusk B-uiclear) and shows 84 / 36 tiles per pixel")
 	main.free()
 
 
@@ -139,7 +139,7 @@ func _test_sizes_and_last() -> void:
 	main.growth.on_cave_cleared()
 	await frames(2)
 	check(main.growth.level == 5 and main.caves.caves.size() == n, "clearing the last land's caves grows nothing more")
-	check(is_equal_approx(main.hud.minimap.tiles_per_px, 4.1), "the minimap shows 4.1 tiles per pixel at 168 x 164")
+	check(is_equal_approx(main.hud.minimap.tiles_per_px, 164.0 / 36.0), "the minimap shows 164 / 36 tiles per pixel at 168 x 164")
 	main.free()
 
 

@@ -39,7 +39,15 @@ const TreeGenScript := preload("res://scripts/tree_gen.gd")
 
 var model: GridModel
 var catalog: BuildingCatalog
-var economy: Economy = null      ## is_working() for the Woodcutters
+## is_working() for the Woodcutters; giving it an economy also hands that
+## economy this layer's tree hooks (tree_at / remove_tree), so Demolish
+## (economy.try_remove) clears a tree or a sapling on its own tile.
+var economy: Economy = null:
+	set(v):
+		economy = v
+		if v != null:
+			v.tree_at = Callable(self, "tree_at")
+			v.tree_remove = Callable(self, "remove_tree")
 var jobs = null                  ## jobs.gd: filled(id) -> who really works
 var army = null                  ## army.gd: update_cells() so soldiers path around trees
 var town = null                  ## town.gd (tree_gen's cave/camp/raid keep-out), may be null
@@ -624,6 +632,21 @@ func fell_at(tile: Vector2i) -> bool:
 	return true
 
 
+## Demolish tool (economy.try_remove calls this through its tree hooks): the
+## tree on `tile` - grown, young or sapling - is gone at once and its tile is
+## open ground again, the same end state a Woodcutter's last chop leaves
+## (soldiers, walkers, the minimap and builders see it; a Woodcutter that had
+## it as its last source goes inactive through `revision`). Not a chop: no
+## `chopped` signal, no rest, no planting timer touched. True when a tree stood
+## there.
+func remove_tree(tile: Vector2i) -> bool:
+	var tr: Dictionary = tree_at(tile)
+	if tr.is_empty():
+		return false
+	_fell(tr)
+	return true
+
+
 ## A felled tree vanishes: its tile is free grass again (one terrain batch, so
 ## soldiers, walkers, the minimap and builders see it) and the tree indexes go.
 func _fell(t: Dictionary) -> void:
@@ -737,12 +760,37 @@ func load_state(list: Array) -> void:
 
 
 ## The sprite for a tree: its stage, or the white hit-flash frame of a grown one.
+## Dusk C-ground S4: a grown tree's shape comes from a hash of its tile (round,
+## twisted or bare; snow-heavy pines on Glacier Teeth). Look only: placement is
+## tree_gen.gd's and never changes.
 func _art(t: Dictionary) -> String:
 	if t.state == "sapling":
 		return "tree_sapling.png"
 	if t.state == "young":
 		return "tree_young.png"
-	return "tree_standing_w.png" if t.flash > 0.0 else "tree_standing.png"
+	var v := variant_for(t.tile, map_id)
+	if t.flash > 0.0:
+		return v + "_w.png"
+	return v + ".png"
+
+
+## S4: the grown-tree sprite base name for `tile` on map `map` (by tile hash).
+static func variant_for(tile: Vector2i, map: String) -> String:
+	var h := absi(hash(tile))
+	if map == "glacier_teeth":
+		return ["tree_pine_snow", "tree_pine_snow", "tree_pine_snow", "tree_twisted",
+			"tree_bare", "tree_pine_snow"][h % 6]
+	return ["tree_standing", "tree_standing", "tree_twisted", "tree_bare",
+		"tree_twisted", "tree_bare"][h % 6]
+
+
+## The grown-tree sprite standing on `tile` ("" when no grown tree is there):
+## the still shore reflections of terrain_view.gd (P7) read it.
+func art_for_tile(tile: Vector2i) -> String:
+	var t: Dictionary = _by_tile.get(tile, {})
+	if t.is_empty() or t.state != "grown":
+		return ""
+	return _art(t)
 
 
 static func chunk_key(c: Vector2i) -> Vector2i:
@@ -812,6 +860,6 @@ func draw_chunk(ch: CanvasItem) -> void:
 		if tex != null:
 			ch.draw_texture(tex, at)
 		else:
-			var c := Color("7bbf6a") if t.state != "grown" else Color("2c5534")
+			var c := DuskColours.GREEN4 if t.state != "grown" else DuskColours.GREEN1
 			var sz := Vector2(6, 6) if t.state == "sapling" else (Vector2(9, 9) if t.state == "young" else Vector2(10, 10))
 			ch.draw_rect(Rect2(at + (Vector2(16, 16) - sz) / 2.0, sz), c)

@@ -201,8 +201,8 @@ func _test_panel() -> void:
 	check(r.position.y >= main.stock_label.get_global_rect().end.y, "panel under the stock bar")
 	check(not r.intersects(main.hud.get_global_rect()), "panel doesn't cover the minimap/HUD")
 	check(main.towns[0].view.ui_blockers.has(p), "panel blocks map clicks")
-	click_control(p)
-	check(p.collapsed and not p._body.visible, "a click folds the panel")
+	click_control(p.header)   # Dusk B-uiclear: the header row is the collapse button
+	check(p.collapsed and not p._body.visible, "a click on the header row folds the panel")
 	check(p.header.text == "12/%d" % main.village.quests.chain.size(), "folded: just 12/n")
 	key(KEY_J)
 	check(not p.collapsed and p._body.visible, "J unfolds it")

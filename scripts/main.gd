@@ -55,9 +55,15 @@ const PhoneCanvasScript := preload("res://scripts/phone_canvas.gd")
 const PhoneLayoutScript := preload("res://scripts/phone_layout.gd")
 const PhoneDeckScript := preload("res://scripts/phone_deck.gd")
 const StartScreenScript := preload("res://scripts/start_screen.gd")
+const TransitionScript := preload("res://scripts/transition.gd")
+const SaveIconScript := preload("res://scripts/save_icon.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
+const LifeFxScript := preload("res://scripts/life_fx.gd")
+const TapRingScript := preload("res://scripts/tap_ring.gd")
+const RuinsScript := preload("res://scripts/ruins.gd")
+const TorchesScript := preload("res://scripts/torches.gd")
 
 const MESSAGE_SECONDS := 2.0  ## how long a "Need 5W" style message stays
 const NO_ORIGIN := Vector2i(-1000000, 0)  ## "no free origin" from _free_origin_near
@@ -111,6 +117,14 @@ var _stock_alert_left := 0.0   ## seconds until the low-Food colour is checked a
 var peek_site := 0
 var settings: SettingsStore
 var menu: Control                ## pause_menu.gd
+## Dusk A-ui: the screen transitions (transition.gd) and the save badge
+## (save_icon.gd); built in _ready right after the pause menu.
+var transition: CanvasLayer
+var save_icon: CanvasLayer
+## exit_game closes the window through this; a suite replaces it (a suite must
+## never quit itself).
+var quit_now: Callable = func(): get_tree().quit()
+var _exiting := false
 ## Full screen stage 4: the one place a window mode changes (window_switch.gd).
 var window_switch: Node
 var window_scale := 1            ## 1-4: window = 256 x window_scale pixels
@@ -140,6 +154,13 @@ var town: RefCounted                  ## town.gd
 ## village.gd (shop, quests, hints, achievements, camps); null when village
 ## mode is off (every old test suite and sim), so they run as before.
 var village: Node
+## ruins.gd (Dusk C-ruins): 2 gothic ruins per map with 3 skeleton guards
+## each, placed from a saved seed; null when Ruins.on() is false (every -s
+## script unless forced = 1) so old suites and sims run as before.
+var ruins: Node2D
+## torches.gd (Dusk C-torches): random torches, camp braziers and the editor's
+## torches; null when Torches.on() is false (every -s script unless forced = 1).
+var torches: Node2D
 var applying_save := false            ## true while apply_save() runs
 var growth: Node                      ## map_growth.gd: the home map grows when its caves are cleared
 ## day_night.gd (stage D1): the 10-minute look; `layer` is null while it is off.
@@ -150,6 +171,11 @@ var ambience: Node
 ## idle_fx.gd (polish D1): chimney smoke, roof pennants and water glints, one
 ## node with one _draw(); the same forced / on() rule as the ambience.
 var idle_fx: Node
+## life_fx.gd (Dusk C-life): villager torches and smokers, crows, pond life,
+## leaves, moths (one world node and one overlay node); off in -s scripts.
+var life_fx: Node2D
+## tap_ring.gd (Dusk C-life U4): the tiny ring a tap answers with (layer 2).
+var tap_ring: Node2D
 var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
@@ -169,6 +195,11 @@ var toolbar_shown := true
 
 
 func _ready() -> void:
+	# Dusk C-editor: `CornerKingdoms.exe -- --editor` (Map Editor.bat) opens the
+	# map editor straight away; the editor scene does every change itself.
+	if OS.get_cmdline_user_args().has("--editor"):
+		get_tree().change_scene_to_file.call_deferred("res://scenes/map_editor.tscn")
+		return
 	settings = SettingsStore.new()
 	settings.load_file()
 	Look.apply(settings)   # Settings > Graphics, read by every drawing script
@@ -199,6 +230,29 @@ func _ready() -> void:
 	home.build(self, self, 0, map_id, catalog, difficulty_scale())
 	towns = [home]
 	_bind_town(home)
+	# Dusk A-select: the click inspector and its info panel (scripts/inspect.gd,
+	# scripts/inspect_panel.gd), wired right after the army is created.
+	var ck_inspect: Node2D = preload("res://scripts/inspect.gd").new()
+	ck_inspect.setup(self)
+	view.add_child(ck_inspect)
+	view.inspect = ck_inspect
+	view.opens_on_click = func(id: int) -> bool:
+		var t := str(model.get_building(id).type)
+		if town.wolf != null and t == str(town.wolf.cfg.get("den", "wolf_den")):
+			return true
+		if research != null and t == str(research.building_type):
+			return true
+		return catalog.get_type(t).has("trains")
+	var ck_layer := CanvasLayer.new()
+	ck_layer.name = "InspectLayer"
+	ck_layer.layer = UI_LAYER
+	add_child(ck_layer)
+	var ck_panel: PanelContainer = preload("res://scripts/inspect_panel.gd").new()
+	ck_layer.add_child(ck_panel)
+	ck_panel.build(ck_inspect)
+	ck_inspect.panel = ck_panel
+	ck_panel.place(Vector2i(256, 256))
+	canvas_changed.connect(func(s: Vector2i): ck_panel.place(s))
 	map_id = home.map_id
 	map_data = home.map_data
 	biome = home.biome
@@ -268,7 +322,7 @@ func _ready() -> void:
 	toolbar.add_grip_button(window_drag.begin)
 	toolbar.add_pin_button(func(): set_on_top(not settings.on_top))
 	toolbar.show_pin(settings.on_top)
-	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_open instead
+	toolbar.add_menu_button(open_menu).set_meta("sfx_click", false)   # plays menu_throw instead
 
 	# Minimap + army buttons, top-right under the stock bar.
 	hud = HudScript.new()
@@ -292,11 +346,16 @@ func _ready() -> void:
 	vfx = VfxScript.new()
 	add_child(vfx)
 	vfx.setup(self)
+	_bind_vfx_view()   # Dusk C-life D4: the walkers' and carriers' footstep dust and prints
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
+	# Dusk B-uiclear: they also step aside (35%, clicks through) for a selected /
+	# inspected unit, the armed tool's hover cell or an active drag; the HUD
+	# column catches clicks only while it is full (hovered / touched).
 	hud_fade = HudFadeScript.new()
 	add_child(hud_fade)
-	hud_fade.add(stock_label)   # top bar across the map's first rows
-	hud_fade.add(hud)           # minimap + army / People / view buttons
+	hud_fade.add(stock_label, func(on): if village != null and village.meter != null: village.meter.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE)   # top bar across the map's first rows
+	hud_fade.add(hud, func(on): hud.set_catching(on), true)           # minimap + army / People / view buttons
+	hud_fade.avoid_provider = _hud_avoid_rects
 	research = ResearchScript.new()
 	add_child(research)
 	research.setup(self)
@@ -319,9 +378,27 @@ func _ready() -> void:
 		add_child(village)
 		village.setup(self)
 		canvas_changed.connect(func(s: Vector2i): village.people_panel.place(s))   # full screen stage 2: centred
-		hud_fade.add(village.quest_panel)          # top-left overlay
+		hud_fade.add(village.quest_panel, func(on): village.quest_panel.set_catching(on))   # top-left overlay (its header row catches)
 		hud_fade.add(village.tutorial.banner)      # hint above the toolbar
-	_on_soldiers_changed(0)
+		# The hint banner hides at once while Research or the Den panel opens.
+		research_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		den_panel.on_visibility = func(): if village.tutorial != null: village.tutorial.check()
+		_on_soldiers_changed(0)
+
+	# Dusk C-ruins: the map's 2 random ruins (scripts/ruins.gd), built next to
+	# the camps (village.setup placed those above). Off in every -s script
+	# unless Ruins.forced = 1; a load fills them in from apply_save().
+	if RuinsScript.on():
+		ruins = RuinsScript.new()
+		ruins.setup(self, home)
+		view.add_child(ruins)
+	# Dusk C-torches (K4): random torches, camp braziers and the map's editor
+	# torches, built after the ruins (their seed mixes in). Off in every -s
+	# script unless Torches.forced = 1; a load syncs them after apply_save().
+	if TorchesScript.on():
+		torches = TorchesScript.new()
+		view.add_child(torches)
+		torches.setup(self, home)
 
 	# Pause menu on its own layer above everything. It keeps running while the
 	# rest of the game is paused.
@@ -347,6 +424,23 @@ func _ready() -> void:
 	menu.current_map = map_id
 	menu.build(settings)
 
+	# Dusk A-ui: the screen transitions (layer 20, above every UI layer), the
+	# save badge (layer 11) and the menu's throw-up hooks. A New game / Load
+	# that asked for an opening iris gets it from the first frame.
+	transition = TransitionScript.new()
+	transition.name = "Transition"
+	transition.sfx = sfx
+	add_child(transition)
+	save_icon = SaveIconScript.new()
+	save_icon.name = "SaveIcon"
+	save_icon.sfx = sfx
+	save_icon.main = self
+	add_child(save_icon)
+	menu.transition = transition
+	menu.sfx = sfx
+	if TransitionScript.pending_in.get("kind", "") != "":
+		transition.resume_pending(self)
+
 	# Full screen stage 4: the window mode switch. It owns every mode change
 	# (Corner / Window / Full screen, F11, the Settings Window row) and asks
 	# apply_canvas for the canvas WindowMode.plan gives.
@@ -368,8 +462,7 @@ func _ready() -> void:
 		village.setup_late()   # pages in the pause menu
 		hud_fade.add(village.achievements.toast)   # achievement toast (built here)
 	menu.resume_button.set_meta("sfx_click", false)   # plays menu_close instead
-	menu.opened.connect(func(): sfx.play("menu_open"))
-	menu.closed.connect(func(): sfx.play("menu_close"))
+	menu.closed.connect(func(): sfx.play("menu_close"))   # (opened: the menu's own menu_throw, Dusk A-ui; old menu_open dropped by B-uiclear)
 	menu.slider_moved.connect(func(_which): sfx.play("slider_tick"))
 	sfx.watch_tree(self)
 
@@ -384,6 +477,13 @@ func _ready() -> void:
 	day_night = DayNightScript.new()
 	add_child(day_night)
 	day_night.setup(self)
+	# Dusk A-weather: the weather rules (scripts/weather.gd); off (no layer, no
+	# icon) in every -s script. Built before apply_save() so a load can put its
+	# game-time clock back.
+	var weather := Weather.new()
+	weather.name = "Weather"
+	add_child(weather)
+	weather.setup(self)
 	ambience = AmbienceScript.new()
 	add_child(ambience)
 	ambience.setup(self)
@@ -392,6 +492,24 @@ func _ready() -> void:
 	idle_fx = IdleFxScript.new()
 	add_child(idle_fx)
 	idle_fx.setup(self)
+	# Dusk C-life (K19 + step 15): the town's small living details.
+	life_fx = LifeFxScript.new()
+	add_child(life_fx)
+	life_fx.setup(self)
+	# Dusk C-life U4: the tap ripple. It lives on day_night's overlay layer (2:
+	# over the world and the palette pass, under the UI layer 3; the layer
+	# follows the camera, so the ring draws in world pixels). Never takes input.
+	if day_night != null and day_night.get("overlay_layer") != null and day_night.overlay_layer != null:
+		tap_ring = TapRingScript.new()
+		tap_ring.name = "TapRing"
+		day_night.overlay_layer.add_child(tap_ring)
+	else:
+		tap_ring = TapRingScript.new()
+		tap_ring.name = "TapRing"
+		add_child(tap_ring)
+	if touch != null:
+		touch.ring = tap_ring
+	_apply_cursor()
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -412,6 +530,20 @@ func _ready() -> void:
 	# after the first frame, once every UI piece exists.
 	if settings.mode != "corner":
 		_boot_mode.call_deferred()
+
+
+## Dusk C-life (U4): a small palette cursor on the desktop only (never on a
+## touch device, never headless, never with Effects off).
+var cursor_set := false
+
+
+func _apply_cursor() -> void:
+	if DisplayServer.get_name() == "headless" or touch_mode or not LifeFxScript.on() or not Look.effects:
+		return
+	var tex: Texture2D = LifeFxScript.cursor_texture()
+	if tex != null:
+		Input.set_custom_mouse_cursor(tex, Input.CURSOR_ARROW, Vector2(0, 0))
+		cursor_set = true
 
 
 ## The very first start (Jamie, 2026-12-14): no tutorial record in settings.cfg
@@ -445,11 +577,13 @@ func show_start_screen() -> void:
 	start_screen = StartScreenScript.new()
 	start_screen.name = "StartScreen"
 	start_screen.menu = menu
+	start_screen.transition = transition
 	start_screen.on_new_game = new_game
 	start_screen.on_load = func(slot): return load_game(slot)
 	start_screen.has_save = SaveGame.exists
 	start_screen.on_exit = exit_game
 	start_screen.on_settings = open_menu_settings
+	start_screen.on_editor = func(): get_tree().change_scene_to_file("res://scenes/map_editor.tscn")
 	start_screen.phone_plan = phone_plan
 	layer.add_child(start_screen)
 	start_screen.build()
@@ -501,9 +635,21 @@ func _bind_town(t: RefCounted) -> void:
 	barracks = t.barracks
 	view = t.view
 	_bind_world_fx()
+	_bind_vfx_view()
 	impacts = t.impacts
 	dungeons = t.dungeons
 	raids = t.raids
+
+
+## Dusk C-life (D4): the action-effects layer on the town on screen, so its
+## walkers and carriers kick footstep dust and leave prints (vfx.gd).
+func _bind_vfx_view() -> void:
+	if vfx == null or view == null:
+		return
+	if view.get("walkers") != null:
+		view.walkers.vfx = vfx
+	if view.get("carriers") != null:
+		view.carriers.vfx = vfx
 
 
 ## Signals of city `t` that main reacts to.
@@ -552,7 +698,10 @@ func _on_trained(_id: int, units: Array, i: int) -> void:
 
 
 func _on_town_selection(i: int) -> void:
-	if _town_at(i) == town:
+	var t: RefCounted = _town_at(i)
+	if t == town:
+		if view.inspect != null and t.armies != null and int(t.armies.selected_id) != 0:
+			view.inspect.clear()   # a flag selection replaces any inspection
 		_show_selection_status()
 
 
@@ -563,6 +712,11 @@ func _on_wolf_selection(i: int) -> void:
 	if t.wolf.selected:
 		t.armies.clear_selection()
 		den_panel.close()
+	if t == town and view.inspect != null:
+		if t.wolf.selected:
+			view.inspect.set_wolf(t.wolf)   # the picked wolf is the inspected one
+		elif str(view.inspect.kind) == "wolf":
+			view.inspect.clear()
 	if t == town:
 		_message_left = 0.0
 		_message_urgent = false
@@ -589,10 +743,13 @@ func _process(delta: float) -> void:
 		if _autosave_left <= 0.0:
 			_autosave_left = SaveGame.AUTOSAVE_SECONDS
 			var why := save_game(SaveGame.AUTO)
-			if why != "" or _message_left <= 0.0:
-				show_message(why if why != "" else "Autosaved", 1.0 if why == "" else MESSAGE_SECONDS)
+			# Dusk A-ui: a good autosave shows the save badge (and its chime),
+			# no "Autosaved" text; a failed one still says why.
+			if why != "":
+				show_message(why, MESSAGE_SECONDS)
 	for t in towns:
 		t.tick(delta)
+	$Weather.tick(delta)   # Dusk A-weather: the weather clock (game time, like the towns)
 	if research_panel.is_open() and dungeons.viewing != "":
 		research_panel.close()
 	if den_panel.is_open() and dungeons.viewing != "":
@@ -718,15 +875,27 @@ func _on_keep_fell(_i = -1) -> void:
 
 
 ## New game on map `id` ("" = the map being played): the scene reloads and
-## the new Main starts on that map with a fresh town.
+## the new Main starts on that map with a fresh town. Dusk A-ui: a closing
+## dissolve first (unless the start screen already closed the screen), then the
+## reloaded game opens with an iris on its Keep / camera centre.
 func new_game(id := "") -> void:
-	MapCatalog.pending_new = id if id != "" else map_id
-	StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
-	settings.bot = Bots.current()              # the level picked on the start screen sticks
-	settings.save()
-	sfx.stop_all()
-	get_tree().paused = false
-	get_tree().reload_current_scene.call_deferred()
+	var finish := func():
+		MapCatalog.pending_new = id if id != "" else map_id
+		RuinsScript.set_next_seed(randi())      # Dusk C-ruins: a new game draws ruin_seed
+		StartScreenScript.started_session = true   # a New game (menu or start screen): never the launch page
+		settings.bot = Bots.current()              # the level picked on the start screen sticks
+		settings.save()
+		if transition != null and TransitionScript.on():
+			TransitionScript.pending_in = {"kind": "iris", "seconds": TransitionScript.IRIS_SECONDS}
+		if start_screen != null:
+			start_screen.visible = false
+		sfx.stop_all()
+		get_tree().paused = false
+		get_tree().reload_current_scene.call_deferred()
+	if transition != null and TransitionScript.on() and not transition.is_covering():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.DISSOLVE_SECONDS, finish)
+		return
+	finish.call()
 
 
 ## Before the keep: only the Keep button. After: every button but the keeps.
@@ -787,6 +956,64 @@ func _over_ui_for_zoom(p: Vector2) -> bool:
 		var w = dungeons.worlds.get(dungeons.viewing)
 		return w != null and w.view.over_ui(p)
 	return view != null and view.over_ui(p)
+
+
+## Dusk B-uiclear: the screen rects the map wants to keep clear of the HUD panels:
+## every selected / inspected unit, the armed building tool's hover cell, and the
+## pointer of an active drag (flag drag, tool drag, pan). HudFade steps a panel
+## aside (35%, clicks through) while one of these is under or within 12 px of it.
+func _hud_avoid_rects() -> Array:
+	var out: Array = []
+	if view == null or camera == null or army == null:
+		return out
+	var z: float = camera.zoom_factor()
+	var cam_px := Vector2(camera.cam)
+	var unit_rect := func(world_center: Vector2) -> Rect2:
+		var s: Vector2 = (world_center - cam_px) * z
+		return Rect2(s - Vector2(8, 8) * z, Vector2(16, 16) * z)
+	for u in army.selected_units():
+		if u.has("pos"):
+			out.append(unit_rect.call(u.pos))
+	if town != null and town.get("wolf") != null and town.wolf.selected:
+		var wu: Dictionary = town.wolf.unit()
+		if not wu.is_empty() and wu.has("pos"):
+			out.append(unit_rect.call(wu.pos))
+	var ins = view.inspect
+	if ins != null and ins.is_active():
+		match str(ins.kind):
+			"unit", "wolf":
+				var iu: Dictionary = army.get_unit(int(ins.uid))
+				if not iu.is_empty() and iu.has("pos"):
+					out.append(unit_rect.call(iu.pos))
+			"villager":
+				var wk = ins.get("_walker")
+				if wk is Dictionary and wk.has("pos"):
+					out.append(unit_rect.call(wk.pos))
+				var car = ins.get("_carrier")
+				if car is Dictionary and car.has("pos"):
+					out.append(unit_rect.call(car.pos))
+	# the armed building tool's hover cell (a demolish box, a building ghost)
+	if view.has_tool() and view.hover_cell != GridModel.NO_TILE:
+		var sz := Vector2i(1, 1)
+		if not view.selected_type.is_empty():
+			var s = view.selected_type.get("size", Vector2i(1, 1))
+			if s is Vector2i:
+				sz = s
+		var a: Vector2 = (Vector2(view.hover_cell * 16) - cam_px) * z
+		out.append(Rect2(a, Vector2(sz * 16) * z))
+	# an active drag: its pointer (flag drag, tool drag, pan; mouse or two fingers)
+	var dragging: bool = view.active_drag() or camera.is_dragging() or (touch != null and touch.is_panning())
+	if dragging:
+		var mp: Vector2 = Vector2.INF
+		if touch != null and touch.is_panning():
+			mp = touch._centroid() if touch.has_method("_centroid") else Vector2.INF
+		if mp == Vector2.INF and hud_fade != null:
+			mp = hud_fade.event_mouse()
+			if mp == Vector2.INF:
+				mp = hud_fade.mouse_pos()
+		if mp != Vector2.INF:
+			out.append(Rect2(mp, Vector2.ONE))
+	return out
 
 
 ## The camera zoomed (wheel / pinch): it is a view setting, so it goes in
@@ -1196,16 +1423,27 @@ func open_menu() -> void:
 	menu.open()
 
 
-## Menu Exit: save, stop every sound, give the audio thread a moment to let go
-## of them (keeps the log clean), then quit.
+## Menu Exit: a closing dissolve (and its exit_close tone), then save the
+## settings and the save-on-quit badge, stop every sound, give the audio thread
+## a moment to let go of them (keeps the log clean), then quit.
 func exit_game() -> void:
-	if window_switch != null:
-		window_switch.before_quit()   # Window mode keeps where the player left it
-	settings.save()
-	sfx.stop_all()
-	# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
-	await get_tree().create_timer(0.15 * Engine.time_scale).timeout
-	get_tree().quit()
+	if _exiting:
+		return
+	_exiting = true
+	var finish := func():
+		if window_switch != null:
+			window_switch.before_quit()   # Window mode keeps where the player left it
+		settings.save()
+		sfx.stop_all()
+		if save_icon != null:
+			save_icon.show_saved()   # the save on quit: badge + save_chime as the window closes
+		# The timer's seconds are multiplied by the game speed too: ask for 0.15 real.
+		await get_tree().create_timer(0.15 * Engine.time_scale).timeout
+		quit_now.call()
+	if transition != null and TransitionScript.on():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.EXIT_SECONDS, finish, "exit_close")
+		return
+	finish.call()
 
 
 # --- Difficulty -----------------------------------------------------------------
@@ -1285,6 +1523,13 @@ func collect_state() -> Dictionary:
 		s["quests"] = village.quests.save_state()
 	if day_night != null and day_night.enabled:
 		s["day_time"] = day_night.time   # stage D1: seconds into the cycle (optional key)
+	var weather := get_node_or_null("Weather")
+	if weather != null and weather.enabled:
+		s["game_time"] = weather.time   # Dusk A-weather, save version 22: game seconds since the game began (optional key)
+	if ruins != null:   # Dusk C-ruins, save version 23: the seed and each ruin's guards left
+		var rs: Dictionary = ruins.save_state()
+		s["ruin_seed"] = int(rs.seed)
+		s["ruin_guards"] = rs.guards
 	return s
 
 
@@ -1411,6 +1656,9 @@ func apply_save(s: Dictionary) -> void:
 	play_time = float(s.get("play_time", 0.0))
 	if day_night != null:
 		day_night.load_time(s.get("day_time", 0.0))   # stage D1: a save without it starts at the day's beginning
+	var weather := get_node_or_null("Weather")
+	if weather != null:
+		weather.load_time(s.get("game_time", 0.0))   # Dusk A-weather, save version 22: a save without it starts at 0
 	_autosave_left = SaveGame.AUTOSAVE_SECONDS
 	toolbar.deselect()
 	_update_keep_buttons()
@@ -1426,6 +1674,10 @@ func apply_save(s: Dictionary) -> void:
 	_show_selection_status()
 	if village:
 		village.after_load(s)
+	if ruins != null:   # Dusk C-ruins, save version 23: after the camps' base map and the trees are back
+		ruins.load_state(s.get("ruin_seed", null), s.get("ruin_guards", []))
+	if torches != null:   # Dusk C-torches: after the ruin seed and the buildings are back
+		torches.sync(true)
 	# Settlements are gone (save version 8): an older save's are not loaded.
 	var gone: int = s.get("settlements", []).size() if s.get("settlements", []) is Array else 0
 	growth.after_load("Settlements are gone." if gone > 0 else "")   # grows now if every cave is cleared
@@ -1435,25 +1687,40 @@ func apply_save(s: Dictionary) -> void:
 
 
 ## Save to slot MANUAL or AUTO. Returns "" on success, else the reason.
+## Dusk A-ui: every successful save shows the save badge and plays save_chime.
 func save_game(slot: String) -> String:
-	return SaveGame.write(SaveGame.path_for(slot), collect_state(), play_time)
+	var why := SaveGame.write(SaveGame.path_for(slot), collect_state(), play_time)
+	if why == "" and save_icon != null:
+		save_icon.show_saved()
+	return why
 
 
 ## Load slot MANUAL or AUTO: the file is checked first (a bad file leaves this
 ## game untouched and returns the reason); then the scene reloads and the new
 ## Main applies it. Returns "" when the load is under way.
+## Dusk A-ui: a good save plays a closing dissolve first, then the reloaded
+## game opens with an iris on its Keep (or the camera centre).
 func load_game(slot: String) -> String:
 	var r: Dictionary = SaveGame.read(SaveGame.path_for(slot))
 	if not r.ok:
 		return r.error
 	if get_tree().current_scene != self:
 		return "Can't load here"
-	StartScreenScript.started_session = true   # a Load never shows the launch page
-	SaveGame.pending = {"state": r.state, "scale": window_scale,
-		"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
-	sfx.stop_all()
-	get_tree().paused = false
-	get_tree().reload_current_scene.call_deferred()
+	var finish := func():
+		StartScreenScript.started_session = true   # a Load never shows the launch page
+		SaveGame.pending = {"state": r.state, "scale": window_scale,
+			"label": "Loaded %s (%s)" % ["autosave" if slot == SaveGame.AUTO else "save", _short_time(r.saved_at)]}
+		if transition != null and TransitionScript.on():
+			TransitionScript.pending_in = {"kind": "iris", "seconds": TransitionScript.IRIS_SECONDS}
+		if start_screen != null:
+			start_screen.visible = false
+		sfx.stop_all()
+		get_tree().paused = false
+		get_tree().reload_current_scene.call_deferred()
+	if transition != null and TransitionScript.on() and not transition.is_covering():
+		transition.close_then("dissolve", TransitionScript.NO_AT, TransitionScript.DISSOLVE_SECONDS, finish)
+		return ""
+	finish.call()
 	return ""
 
 

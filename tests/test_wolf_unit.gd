@@ -1353,7 +1353,7 @@ func _test_save() -> void:
 
 func _test_save_v19() -> void:
 	print("save version 19: job, spirit, form, power timers and watered Farms; a version 18 save loads as a Grey Elder on Free")
-	check(SaveGame.VERSION == 21, "save version is 21 (19: the wolf's job, spirit, form and powers; 20 its orders; 21 its levels)")
+	check(SaveGame.VERSION == 23, "save version is 23 (19: the wolf's job, spirit, form and powers; 20 its orders; 21 its levels; 22 the weather's game_time, 23 the ruins)")
 	var u := _home()
 	var farm_at := DEN + Vector2i(-6, 4)
 	check(m.economy.try_place(m.catalog.get_type("farm"), farm_at) == "", "(a Farm)")
@@ -1376,7 +1376,7 @@ func _test_save_v19() -> void:
 	var state: Dictionary = m.collect_state()
 	check(SaveGame.write(FILE, state) == "", "written")
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == 21, "reads back as version 21 (%d)" % int(read.get("version", 0)))
+	check(read.ok and int(read.version) == 23, "reads back as version 23 (%d)" % int(read.get("version", 0)))
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false

@@ -226,7 +226,7 @@ func _test_data() -> void:
 	check(float(o.get("guard_seconds", 0.0)) == 30.0, "orders.guard_seconds 30 (Jamie: guard a while, ~30 s) (%s)" % o.get("guard_seconds"))
 	check(float(o.get("pause_seconds", -1.0)) >= 0.0, "orders.pause_seconds: the breather between ordered loads (%s)" % o.get("pause_seconds"))
 	check(int(wolf.cfg.get("roam_beyond_land", 0)) == 10, "roam_beyond_land 10 (Jamie: about 10 past the influence ring)")
-	check(SaveGame.VERSION == 21, "save version 21 (20 the wolf's order, 21 its levels) (%d)" % SaveGame.VERSION)
+	check(SaveGame.VERSION == 23, "save version 23 (20 the wolf's order, 21 its levels, 22 the weather's game_time, 23 the ruins) (%d)" % SaveGame.VERSION)
 
 
 # --- 2. select ---------------------------------------------------------------------------
@@ -239,6 +239,10 @@ func _test_select() -> void:
 	check(not wolf.selected, "not selected at first")
 	await click_wolf()
 	check(wolf.selected, "a left click on the wolf selects it")
+	check(m.view.inspect != null and m.view.inspect.kind == "wolf" and int(m.view.inspect.uid) == int(w().uid),
+		"the clicked wolf is the inspected one (%s)" % str(m.view.inspect.kind if m.view.inspect != null else "-"))
+	check(m.view.inspect != null and str(m.view.inspect.info().get("line", "")).contains(wolf.form_name()),
+		"its info panel line names its job and form (%s)" % str(m.view.inspect.info().get("line", "") if m.view.inspect != null else ""))
 	check(m.army.selected_units().is_empty(), "it is not a soldier: army.selected_units() stays empty")
 	check(not m.den_panel.is_open(), "no panel opens")
 	m._show_selection_status()
@@ -495,7 +499,7 @@ func _test_save() -> void:
 	check(kind() == "gather", "(gathering)")
 	check(SaveGame.write(FILE, m.collect_state()) == "", "saved mid-order")
 	var doc = JSON.parse_string(FileAccess.get_file_as_string(FILE))
-	check(doc is Dictionary and int(doc.get("version", 0)) == 21, "as version 21 (20 the order, 21 its levels)")
+	check(doc is Dictionary and int(doc.get("version", 0)) == 23, "as version 23 (20 the order, 21 its levels, 22 the weather's game_time, 23 the ruins)")
 	var m2: Node = await glacier_main()
 	m2.set_process(false)
 	m2.army.animate = false

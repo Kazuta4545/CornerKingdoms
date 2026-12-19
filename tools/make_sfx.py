@@ -705,6 +705,146 @@ def tok():
 SITE_SOUNDS = [tok]
 
 
+# --------------------------------------------------------------------------
+# Dusk UI sounds (A-ui: transitions, the Esc menu's throw, exit, the save
+# badge). Its own list: DUSK_SOUNDS, so the older WAVs stay byte-identical.
+# All quiet: no louder than menu_open (-10 dBFS peak).
+# --------------------------------------------------------------------------
+def transition_whoosh():
+    """Screen transition: a soft, low breath of air (0.3 s)."""
+    r = rng_for("transition_whoosh")
+    dur = 0.30
+    out = buf(dur)
+    air = sweep_filt(noise(r, dur), "bp", 620, 240, 1.4)
+    mix(out, env_exp(air, 0.09, attack=0.06), 0.0, 1.0)
+    mix(out, tone_sweep(dur, 190, 110, 0.12, 0.11, attack=0.05), 0.0, 0.45)
+    return fade(filt(out, "lp", 1600), 0.01, 0.06), -14.0
+
+
+def menu_throw():
+    """The Esc menu throwing up: a short rising fwip."""
+    r = rng_for("menu_throw")
+    dur = 0.18
+    out = buf(dur)
+    mix(out, env_exp(sweep_filt(noise(r, dur), "bp", 650, 2600, 1.6), 0.05, attack=0.012), 0.0, 0.9)
+    mix(out, tone_sweep(dur, 420, 760, 0.09, 0.06, attack=0.01), 0.0, 0.35)
+    return fade(filt(out, "lp", 4200), 0.003, 0.03), -13.0
+
+
+def exit_close():
+    """Leaving the game: a soft falling tone."""
+    r = rng_for("exit_close")
+    dur = 0.34
+    out = buf(dur)
+    mix(out, tone_sweep(dur, 440, 165, 0.10, 0.13, attack=0.012), 0.0, 0.8)
+    mix(out, env_exp(filt(noise(r, dur), "lp", 520, passes=2), 0.10, attack=0.02), 0.0, 0.35)
+    return fade(filt(out, "lp", 2200), 0.004, 0.07), -13.0
+
+
+def save_chime():
+    """A save: two quiet notes, a fifth up, soft bell modes."""
+    r = rng_for("save_chime")
+    dur = 0.48
+    out = buf(dur)
+    mix(out, modal(0.22, 660, [1, 2.0, 3.0], [1, 0.22, 0.08], [0.11, 0.06, 0.04], r), 0.0, 0.8)
+    mix(out, modal(0.30, 990, [1, 2.0, 3.0], [1, 0.22, 0.08], [0.14, 0.07, 0.04], r), 0.11, 0.75)
+    return fade(filt(out, "lp", 3000), 0.004, 0.08), -13.0
+
+
+DUSK_SOUNDS = [transition_whoosh, menu_throw, exit_close, save_chime]
+
+
+# --------------------------------------------------------------------------
+# Dusk C-torches: the quiet flame crackle near the camera at night. Its own
+# list (TORCH_SOUNDS), quieter than menu_open: peak -19 dBFS against -10.
+# --------------------------------------------------------------------------
+def crackle():
+    """A torch crackle: a few tiny dry pops over a soft low bed (0.4 s)."""
+    r = rng_for("crackle")
+    dur = 0.40
+    out = buf(dur)
+    # a soft low bed under the pops
+    mix(out, env_exp(filt(noise(r, dur), "bp", 1500, 0.8), 0.15, attack=0.03), 0.0, 0.22)
+    # dry 3-5 ms pops at seeded times (band-passed noise bursts)
+    for _k in range(7):
+        at = 0.015 + r.random() * 0.32
+        ln = 0.004 + r.random() * 0.007
+        burst = env_exp(filt(noise(r, ln), "bp", 2300 + r.random() * 2200, 1.5), 0.004, attack=0.0005)
+        mix(out, burst, at, 0.45 + r.random() * 0.55)
+    return fade(filt(out, "hp", 260), 0.004, 0.05), -19.0
+
+
+TORCH_SOUNDS = [crackle]
+
+
+# --------------------------------------------------------------------------
+# Dusk C-weather-fx: the weather loops (rain, wind) and thunder. Their own
+# list (WEATHER_SOUNDS), so the older WAVs stay byte-identical. Quiet: the
+# loops are seamless (their ends meet, no fade) and peak at -18 / -19 dBFS,
+# thunder at -9.
+# --------------------------------------------------------------------------
+def _loop_wrap(x: list[float], n: int, fade_s: float) -> list[float]:
+    """Make `x` (n + m samples) loop over its first n samples: the extra tail
+    (m = n_of(fade_s)) is crossfaded over the head, so the end meets the start."""
+    m = len(x) - n
+    out = x[:n]
+    for i in range(m):
+        w = i / max(m, 1)
+        out[i] = x[i] * w + x[n + i] * (1.0 - w)
+    return out
+
+
+def rain():
+    """A steady rain loop (3 s, seamless): soft low patter under a light high
+    hiss, breathing a little."""
+    r = rng_for("rain")
+    dur, fade_s = 3.0, 0.4
+    secs = dur + fade_s
+    low = filt(noise(r, secs), "bp", 420, 0.6)
+    mid = filt(noise(r, secs), "bp", 1500, 0.5)
+    hiss = filt(noise(r, secs), "bp", 5200, 0.7)
+    swell = smooth_noise(r, secs, 0.6)
+    x = [l * 0.35 * (0.7 + 0.3 * s) + m * 0.55 + h * 0.40 * (0.75 + 0.25 * s)
+         for l, m, h, s in zip(low, mid, hiss, swell)]
+    return _loop_wrap(x, n_of(dur), fade_s), -18.0
+
+
+def wind():
+    """A slow wind loop (4 s, seamless): a low hollow whoosh that swells and
+    falls with a breath of air on top."""
+    r = rng_for("wind")
+    dur, fade_s = 4.0, 0.6
+    secs = dur + fade_s
+    low = filt(noise(r, secs), "bp", 320, 0.8, passes=2)
+    air = filt(noise(r, secs), "bp", 820, 1.4)
+    swell = smooth_noise(r, secs, 0.35)
+    x = [l * (0.3 + 0.7 * s) + a * 0.35 * (0.2 + 0.8 * s) * s
+         for l, a, s in zip(low, air, swell)]
+    return _loop_wrap(x, n_of(dur), fade_s), -19.0
+
+
+def thunder():
+    """Thunder rolling in: a small crack then a low rumble that rolls away (2 s)."""
+    r = rng_for("thunder")
+    dur = 2.0
+    out = buf(dur)
+    roll = smooth_noise(r, dur, 2.2)
+    body = filt(noise(r, dur), "lp", 240, passes=2)
+    sub = filt(noise(r, dur), "lp", 90, passes=2)
+    n = len(out)
+    for i in range(n):
+        t = i / RATE
+        env = math.exp(-t / 0.85) * (0.55 + 0.45 * roll[i])
+        out[i] = body[i] * env + sub[i] * env * 0.9
+    crack = env_exp(filt(noise(r, 0.5), "bp", 900, 0.8), 0.08, attack=0.004)
+    mix(out, crack, 0.02, 0.35)
+    return fade(filt(out, "lp", 1400), 0.004, 0.25), -9.0
+
+
+WEATHER_SOUNDS = [rain, wind, thunder]
+WEATHER_LOOPS = (rain, wind)
+
+
 def to_pcm(samples: list[float], peak_db: float) -> bytes:
     peak = max(abs(s) for s in samples) or 1.0
     gain = 10 ** (peak_db / 20) / peak
@@ -724,9 +864,13 @@ def main(argv) -> int:
     gap = b"\x00\x00" * n_of(0.5)
     preview = []
     total = 0.0
-    for fn in SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS:
+    all_fns = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS + WEATHER_SOUNDS
+    for fn in all_fns:
         samples, peak_db = fn()
-        samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
+        if fn in WEATHER_LOOPS:
+            samples = filt(samples, "hp", 25)   # a loop's ends already meet: no outer fade
+        else:
+            samples = fade(filt(samples, "hp", 25), 0.001, 0.005)   # remove any DC drift
         pcm = to_pcm(samples, peak_db)
         write_wav(OUT / f"{fn.__name__}.wav", pcm)
         secs = len(samples) / RATE
@@ -734,7 +878,8 @@ def main(argv) -> int:
         preview += [pcm, gap]
         print(f"  {fn.__name__ + '.wav':20s} {secs:5.2f} s  peak {peak_db:+.0f} dBFS")
     write_wav(PREVIEW, b"".join(preview))
-    print(f"wrote {len(SOUNDS) + len(DUNGEON_SOUNDS) + len(RAID_SOUNDS) + len(WOLF_SOUNDS) + len(SITE_SOUNDS)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
+    all_sounds = SOUNDS + DUNGEON_SOUNDS + RAID_SOUNDS + WOLF_SOUNDS + SITE_SOUNDS + DUSK_SOUNDS + TORCH_SOUNDS + WEATHER_SOUNDS
+    print(f"wrote {len(all_sounds)} sounds to assets/sfx/ and build/sfx_preview.wav ({total:.1f} s)")
     return 0
 
 

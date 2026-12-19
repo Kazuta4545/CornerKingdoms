@@ -35,10 +35,11 @@ const WINDOW_SIZE := Vector2i(MapDoc.W * 16 + 200 + PANEL_WIDTH, MapDoc.H * 16 +
 ## Stage 6: the window can be dragged smaller and bigger, never under this.
 const MIN_SIZE := Vector2i(960, 720)
 ## The palette's tools in order (1 / 2 / 3 / - / = stay the stage 2 zoom keys).
-const TOOLS := ["water", "rock", "erase", "cave", "object", "start"]
+const TOOLS := ["water", "rock", "erase", "cave", "object", "start", "torch"]
 const TOOL_TEXT := {
 	"water": "Water (W)", "rock": "Rock (R)", "erase": "Erase (E)",
 	"cave": "Cave (C)", "object": "Object (O)", "start": "Start (S)",
+	"torch": "Torch (T)",
 }
 
 var save_dir := MapDoc.DIR
@@ -90,9 +91,15 @@ var _asked := {}
 
 func _ready() -> void:
 	_size_window()
-	doc = MapDoc.open(MapCatalog.DEFAULT_ID)
+	# Dusk C-editor: an exported build saves into user://maps/ (res:// is packed
+	# and read-only); run from the repo the editor keeps saving data/maps/.
+	save_dir = MapDoc.default_dir()
+	print("map editor: ready, saving to %s" % save_dir)
+	var src := save_dir if FileAccess.file_exists(save_dir + MapCatalog.DEFAULT_ID + ".json") else MapDoc.DIR
+	doc = MapDoc.open(MapCatalog.DEFAULT_ID, src)
 	if doc == null:
 		doc = MapDoc.blank()
+	doc.dir = save_dir
 	_build_view()
 	_build_bar()
 	_bind_doc()
@@ -210,7 +217,7 @@ func _build_bar() -> void:
 	strip.name = "Strip"
 	bar.add_child(strip)
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("1a1420")
+	style.bg_color = DuskColours.OUTLINE
 	style.set_content_margin_all(BAR_PAD)
 	style.border_width_bottom = 2
 	style.border_color = Color(0, 0, 0, 0.6)
@@ -236,6 +243,9 @@ func _build_bar() -> void:
 	play_button.pressed.connect(_on_play)
 	add_list_button = _bar_button("Add to New game list")
 	add_list_button.pressed.connect(_on_add_to_list)
+	# Dusk C-editor: in an export the player's maps are listed from
+	# user://maps/ already, so there is no separate list to add them to.
+	add_list_button.visible = not MapDoc.user_saves
 
 	status = Label.new()
 	status.name = "Status"
@@ -291,6 +301,7 @@ func _build_palette() -> void:
 		b.name = str(t).capitalize()
 		b.text = str(TOOL_TEXT.get(t, str(t)))
 		b.toggle_mode = true
+		b.add_theme_font_size_override("font_size", 10)   # 7 tools + the type row fit a 256 px window
 		_fit(b)
 		b.pressed.connect(_on_tool_button.bind(str(t)))
 		palette.add_child(b)
@@ -458,6 +469,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			select_tool("object")
 		KEY_S:
 			select_tool("start")
+		KEY_T:
+			select_tool("torch")
 
 
 # --- the edits (MapDoc is the only writer) -----------------------------------
@@ -624,6 +637,15 @@ func _on_place_requested(tool_id: String, t: Vector2i) -> void:
 				_notice = _why_not_start(t)
 			else:
 				done = true
+		"torch":
+			var had := doc.torch_at(t) >= 0
+			if had:
+				doc.remove_torch(t)
+				done = true
+			elif doc.toggle_torch(t):
+				done = true
+			else:
+				_notice = _why_not_torch(t)
 	if done:
 		_after_change()
 	refresh_status()
@@ -668,12 +690,27 @@ func _why_not_start(t: Vector2i) -> String:
 	return "the start was refused"
 
 
+## Why a torch cannot stand at `t` (Dusk C-torches).
+func _why_not_torch(t: Vector2i) -> String:
+	if not doc.inside(t):
+		return "a torch needs a tile inside the map"
+	if doc.is_water(t) or doc.is_obstacle(t):
+		return "tile %d,%d is %s: a torch needs land" % [t.x, t.y,
+			"water" if doc.is_water(t) else "rock"]
+	if doc.cave_at(t) >= 0:
+		return "tile %d,%d has a cave on it" % [t.x, t.y]
+	if doc.object_at(t) >= 0:
+		return "tile %d,%d has an object on it" % [t.x, t.y]
+	return "the torch was refused"
 
-## One Open entry per file in data/maps/, except the maps.json index, sorted.
+
+
+## One Open entry per map file (data/maps/ and the user's own user://maps/),
+## except the maps.json index, sorted.
 func _refresh_open_menu() -> void:
 	var popup := open_menu.get_popup()
 	popup.clear()
-	for id in map_ids():
+	for id in open_ids():
 		popup.add_item(str(id))
 
 
@@ -687,6 +724,15 @@ static func map_ids() -> Array:
 		if f.ends_with(".json") and f != "maps.json":
 			out.append(f.trim_suffix(".json"))
 	out.sort()
+	return out
+
+
+## Every map the editor can open: the built-in files and the good user maps.
+static func open_ids() -> Array:
+	var out := map_ids()
+	for uid in MapCatalog.user_ids():
+		if not out.has(uid):
+			out.append(uid)
 	return out
 
 
@@ -709,12 +755,28 @@ func _bind_doc() -> void:
 
 # --- the bar ----------------------------------------------------------------
 
-## Open <dir><id>.json (data/maps unless a suite points it at a user:// folder).
-## False when the file is missing or not a map.
-func open_map(id: String, from_dir := MapDoc.DIR) -> bool:
-	var d := MapDoc.open(id, from_dir)
+## Open <dir><id>.json. No `from_dir`: the user's own copy when the editor saves
+## to user://maps/ (or the map only exists there), else the built-in data/maps/.
+## False when the file is missing or not a map. The document saves into
+## `save_dir` afterwards.
+func open_map(id: String, from_dir := "") -> bool:
+	var src := from_dir
+	if src == "":
+		# The user's own copy when the editor saves to user://maps/ (or the map
+		# only exists there); a built-in map opens from data/maps/ in the repo.
+		var order: Array = [MapDoc.DIR, save_dir, MapCatalog.user_dir]
+		if MapDoc.user_saves:
+			order = [save_dir, MapCatalog.user_dir, MapDoc.DIR]
+		for d in order:
+			if FileAccess.file_exists(str(d) + id + ".json"):
+				src = str(d)
+				break
+		if src == "":
+			src = MapDoc.DIR
+	var d := MapDoc.open(id, src)
 	if d == null:
 		return false
+	d.dir = src
 	doc = d
 	_bind_doc()
 	return true
@@ -729,6 +791,7 @@ func _on_new() -> void:
 
 func _new_now() -> void:
 	doc = MapDoc.blank()
+	doc.dir = save_dir
 	_bind_doc()
 
 
@@ -779,6 +842,8 @@ func _save_into(to_dir: String, as_id := "") -> void:
 ## The write itself (Save, Save as, or the OK on the shipped-map prompt).
 func _write_now(to_dir: String, as_id: String) -> void:
 	var err := doc.save(to_dir) if as_id == "" else doc.save_as(as_id, to_dir)
+	if err == "" and (MapDoc.user_saves or to_dir == MapDoc.USER_DIR):
+		MapCatalog.register_user_map(doc.id())   # so a later missing-map load says which map
 	_notice = "" if err == "" else err
 	refresh_status()
 	_refresh_ship_buttons()
@@ -799,6 +864,8 @@ func prompt_pending() -> String:
 func is_shipped(id: String) -> bool:
 	if str(id) == "":
 		return false
+	if MapDoc.user_saves:
+		return false      # an export saves only into the user's own folder
 	return map_ids().has(str(id)) or MapDoc.list_ids(MapDoc.DIR + "maps.json").has(str(id))
 
 
@@ -860,7 +927,7 @@ func ship_refusal() -> String:
 		return "fix %d problem%s first" % [n, "" if n == 1 else "s"]
 	if doc.dirty:
 		return "save first"
-	if not FileAccess.file_exists(MapCatalog.dir + doc.id() + ".json"):
+	if not FileAccess.file_exists(save_dir + doc.id() + ".json"):
 		return "save it in the map folder first"
 	return ""
 

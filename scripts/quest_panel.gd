@@ -1,16 +1,20 @@
 extends PanelContainer
-## Quest panel (village mode, 140 px wide): top-left, under the stock bar. Shows the
-## current quest of the chain (quests.gd), its progress and reward. A click
-## on it (or J) collapses it to a small scroll icon + "2/13", and back.
+## Quest panel (village mode, at most 140 px wide): top-left, under the stock
+## bar. Shows the current quest of the chain (quests.gd), its progress and
+## reward. A click on the header row (or J) collapses it to a small scroll icon
+## + "2/13", and back; the rest of the box lets clicks through to the map
+## (Dusk B-uiclear: the box sizes to its widest row, two 12 px rows, the short
+## reward on the header row).
 ## It hides while the Research panel is open (they share the top of the map).
 
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UI_DIR := "res://assets/sprites/ui/"
-const WIDTH := 140
-const GOLD := Color("f6e49a")
+const WIDTH := 140           ## widest the box may be (it sizes to its content)
+const GOLD := DuskColours.GOLD3
 
 var quests: Node                 ## quests.gd
 var collapsed := false
+var head: HBoxContainer          ## the header row: the only part that catches clicks
 var header: Label
 var title: Label
 var reward: Label
@@ -22,43 +26,46 @@ var _left := 0.0
 func build(p_quests: Node, top: float) -> void:
 	quests = p_quests
 	name = "QuestPanel"
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_filter = Control.MOUSE_FILTER_IGNORE   # the background lets clicks through to the map
 	if ResourceLoader.exists(UI_DIR + "bar.png"):
 		add_theme_stylebox_override("panel", UiKit.tex_box("bar.png", 2, 3, 2))
 	var v := VBoxContainer.new()
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 0)
 	add_child(v)
-	var h := HBoxContainer.new()
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 2)
-	v.add_child(h)
+	head = HBoxContainer.new()
+	head.mouse_filter = Control.MOUSE_FILTER_STOP   # the header row is the collapse button
+	head.add_theme_constant_override("separation", 3)
+	v.add_child(head)
 	icon = TextureRect.new()
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	icon.custom_minimum_size = Vector2(8, 8)
 	if ResourceLoader.exists(UI_DIR + "quest.png"):
 		icon.texture = load(UI_DIR + "quest.png")
-	h.add_child(icon)
+	head.add_child(icon)
 	header = UiKit.label("")
 	header.add_theme_color_override("font_color", GOLD)
-	h.add_child(header)
+	head.add_child(header)
+	reward = UiKit.label("")
+	reward.add_theme_color_override("font_color", GOLD)
+	head.add_child(reward)
 	_body = VBoxContainer.new()
 	_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_body.add_theme_constant_override("separation", 0)
 	v.add_child(_body)
 	title = UiKit.label("")
-	title.clip_text = true
-	title.custom_minimum_size.x = WIDTH - 6
 	_body.add_child(title)
-	reward = UiKit.label("")
-	reward.clip_text = true
-	reward.custom_minimum_size.x = WIDTH - 6
-	reward.add_theme_color_override("font_color", GOLD)
-	_body.add_child(reward)
+	head.gui_input.connect(_on_input)
 	position = Vector2(1, top)
-	gui_input.connect(_on_input)
 	refresh()
+
+
+## Catch clicks on the header row or let them through (HudFade steps the panel
+## aside while a selected unit / the armed tool / a drag is near it).
+func set_catching(on: bool) -> void:
+	if head != null:
+		head.mouse_filter = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
 
 
 func _on_input(e: InputEvent) -> void:
@@ -92,6 +99,6 @@ func refresh() -> void:
 		title.text = str(q.get("title", q.id)) + ("  " + p if p != "" else "")
 		reward.text = quests.reward_text(q)
 	_body.visible = not collapsed
-	reward.visible = reward.text != ""
+	reward.visible = reward.text != "" and not collapsed
 	reset_size()
 	size = get_combined_minimum_size()

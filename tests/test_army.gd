@@ -338,21 +338,28 @@ func test_hp_text(main: Node) -> void:
 			whole = false
 	check(whole, "every unit has a small whole-number HP (6-20) and whole damage")
 	check(army.text_width("10/10") == 19, "\"10/10\" is 19 px wide in the 3x5 digit font")
-	# Text only on selected, hovered or hurt units; the bar is on everyone.
+	# U5 (Dusk A-select): the bar is on everyone, the "cur/max" digits only on
+	# the inspected or selected unit (selected soldiers count as selected).
 	var full: Dictionary = army.spawn("melee", army.free_tiles_near(Vector2i(30, 46), 1)[0])
 	army.clear_selection()
 	army.hover_uid = 0
+	army.inspect_uid = 0
 	check(not army.shows_hp_text(full), "a healthy, unselected unit shows only its bar")
 	full.hp -= 1
-	check(army.shows_hp_text(full), "a hurt unit shows \"%s\"" % army.hp_text(full))
+	check(not army.shows_hp_text(full), "a hurt unit that is neither inspected nor selected shows only its bar")
 	full.hp = full.max_hp
 	army._select([full], false)
 	check(army.shows_hp_text(full), "a selected unit shows its text")
 	army.clear_selection()
 	motion(scr(full.pos))
-	check(army.hover_uid == full.uid and army.shows_hp_text(full), "the unit under the mouse shows its text")
+	check(army.hover_uid == full.uid and not army.shows_hp_text(full), "the unit under the mouse keeps its digits off the screen")
 	motion(scr(full.pos + Vector2(64, 0)))
 	check(army.hover_uid != full.uid and not army.shows_hp_text(full), "and hides it when the mouse leaves")
+	army.hover_uid = 0
+	army.inspect_uid = full.uid
+	check(army.shows_hp_text(full), "the inspected unit shows its text")
+	army.inspect_uid = 0
+	check(not army.shows_hp_text(full), "and hides it when the inspection clears")
 	army.kill(full)
 	# Heals 1 HP at a time when out of combat.
 	army.time += 100.0

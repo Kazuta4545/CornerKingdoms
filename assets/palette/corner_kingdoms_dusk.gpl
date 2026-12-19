@@ -1,0 +1,68 @@
+GIMP Palette
+Name: Corner Kingdoms Dusk
+Columns: 8
+# Candidate D  Cold Hollow: blue-grey, forest greens, meaning reds + ice/curse/ash/carpet
+ 26  20  32	outline
+ 29  30  37	shadow
+ 21  35  29	green0
+ 34  57  44	green1
+ 49  80  60	green2
+ 71 106  78	green3
+101 135  99	green4
+143 173 130	green5
+ 41  31  37	brown0
+ 55  37  44	brown1
+ 87  60  64	brown2
+124  88  86	brown3
+147 141 105	brown4
+188 179 149	brown5
+ 65   9  22	red0
+106  20  26	red1
+147  47  33	red2
+184  89  52	red3
+ 35  38  44	grey0
+ 75  78  84	grey1
+103 105 109	grey2
+149 149 150	grey3
+192 192 187	grey4
+ 94  65   0	gold0
+156 114   2	gold1
+204 168  43	gold2
+224 208 138	gold3
+ 25  39  58	blue0
+ 57  78 106	blue1
+117 140 159	blue2
+222 220 214	white
+ 61  53  81	purple
+ 93  36  14	ember0
+149  66   0	ember1
+198 108   0	ember2
+228 158  45	ember3
+240 213 146	ember4
+ 21  35  47	cold0
+ 40  58  73	cold1
+ 64  86 100	cold2
+ 96 117 128	cold3
+  7  38  24	forest0
+ 21  60  37	forest1
+ 41  86  52	forest2
+ 69 111  70	forest3
+146 156 162	fog0
+173 182 187	fog1
+211 216 220	fog2
+  3   7  17	night0
+  9  20  35	night1
+ 28  46  66	night2
+ 51 150 160	ice0
+ 70 198 205	ice1
+166 237 239	ice2
+  0  91  80	curse0
+  0 143 125	curse1
+ 64 195 168	curse2
+ 78  70  61	ash0
+115 106  94	ash1
+157 148 132	ash2
+201 192 171	ash3
+ 72  16  21	carpet0
+116  29  34	carpet1
+155  51  48	carpet2

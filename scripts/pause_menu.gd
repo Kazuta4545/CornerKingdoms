@@ -30,11 +30,12 @@ signal slider_moved(which: String)
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
+const TransitionScript := preload("res://scripts/transition.gd")
 const FONT_SIZE := UiKit.FONT_SIZE
-const TEXT_COLOR := Color("f4efe2")   # palette white
-const DIM_TEXT := Color("81838c")     # palette grey2 (disabled)
-const TITLE_COLOR := Color("e6bf3e")  # palette gold2
-const DIM := Color(0.06, 0.04, 0.08, 0.55)
+const TEXT_COLOR := DuskColours.WHITE   # palette white
+const DIM_TEXT := DuskColours.GREY2     # palette grey2 (disabled)
+const TITLE_COLOR := DuskColours.GOLD2  # palette gold2
+const DIM := Color(DuskColours.OUTLINE, 0.55)
 ## 84 holds the widest button text in Pixelify Sans 10 ("Click to confirm" 78 px plus
 ## the 2 px margins); it was 72 for the old 8 px font. The start screen matches it.
 const BUTTON_W := 84
@@ -157,6 +158,11 @@ var fallen := false
 var _pages: VBoxContainer
 ## Pages added by add_page() (village mode: Achievements). None in old games.
 var extra_pages: Array[Control] = []
+## Dusk A-ui: main's screen transition and sound player (set in main._ready).
+var transition: CanvasLayer
+var sfx: Node
+var _closing := false            ## the panel is dropping away (close already took effect)
+var _ignored: Array = []         ## [control, its mouse_filter] while it drops away
 
 
 func build(p_settings: SettingsStore) -> void:
@@ -305,7 +311,7 @@ func build(p_settings: SettingsStore) -> void:
 	graphics_page = _page("Graphics")
 	graphics_page.visible = false
 	pages.add_child(graphics_page)
-	lights_button = _toggle_row("Lights", press_look.bind("lights"), graphics_page)
+	lights_button = _toggle_row("Lights", press_lights, graphics_page)
 	shadows_button = _toggle_row("Shadows", press_look.bind("shadows"), graphics_page)
 	effects_button = _toggle_row("Effects", press_look.bind("effects"), graphics_page)
 	reduce_motion_button = _toggle_row("Reduce motion", press_look.bind("reduce_motion"), graphics_page)
@@ -374,28 +380,80 @@ func build(p_settings: SettingsStore) -> void:
 
 
 func is_open() -> bool:
-	return visible
+	return visible and not _closing
 
 
 func open() -> void:
+	if _closing:
+		_finish_close()   # opening again during the drop-away: take it back at once
 	if visible:
 		return
 	UiAnim.open_panel(self)   # D3: the whole menu fades in
 	get_tree().paused = true
 	set_message("")
 	show_main()
+	# Dusk A-ui (U1): the panel throws up from below with a 2 px overshoot.
+	# Esc still pauses on this very frame (above); the throw is looks only,
+	# and a click on a button during it lands on that button.
+	if transition != null and TransitionScript.on():
+		if Look.motion():
+			UiAnim.throw_up(panel)
+		if sfx != null:
+			sfx.play("menu_throw")
 	opened.emit()
 
 
 func close() -> void:
-	if not visible or fallen:
+	if not visible or _closing or fallen:
 		return
 	start_back = Callable()
 	size_picker.get_popup().hide()
-	visible = false
+	_armed = ""
 	get_tree().paused = false
 	settings.save()
+	# Dusk A-ui: the panel drops away over DROP_SECONDS while the game runs
+	# again at once; the menu stops taking clicks on its buttons meanwhile.
+	if panel != null and transition != null and TransitionScript.on() and Look.motion():
+		_closing = true
+		_block_input()
+		closed.emit()
+		UiAnim.throw_down(panel)
+		return
+	visible = false
 	closed.emit()
+
+
+## While the panel drops away its buttons must not be clicked: the menu itself
+## keeps eating clicks (nothing reaches the world), the page ignores them.
+func _block_input() -> void:
+	_restore_input()
+	_ignored.clear()
+	_collect_ignore(panel)
+
+
+func _collect_ignore(n: Node) -> void:
+	if n is Control and n != panel:
+		_ignored.append([n, (n as Control).mouse_filter])
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for ch in n.get_children():
+		_collect_ignore(ch)
+
+
+func _restore_input() -> void:
+	for pair in _ignored:
+		var c = pair[0]
+		if c != null and is_instance_valid(c):
+			c.mouse_filter = pair[1]
+	_ignored.clear()
+
+
+## The drop-away finished: the menu is gone, ready for the next open.
+func _finish_close() -> void:
+	_restore_input()
+	if panel != null:
+		UiAnim.stop_throw(panel)
+	_closing = false
+	visible = false
 
 
 func toggle() -> void:
@@ -405,14 +463,20 @@ func toggle() -> void:
 		open()
 
 
-## The open fade (D3). The menu keeps running while the game is paused, and the
-## fade keeps real seconds whatever the game speed.
+## The open fade (D3) and the throw-up. The menu keeps running while the game
+## is paused, and the animations keep real seconds whatever the game speed.
 func _process(delta: float) -> void:
+	var real := GameSpeed.real_delta(delta)
 	if UiAnim.animating(self):
-		UiAnim.step(self, GameSpeed.real_delta(delta))
+		UiAnim.step(self, real)
+	if panel != null and UiAnim.animating(panel):
+		UiAnim.step(panel, real)
+	if _closing and panel != null and not UiAnim.animating(panel):
+		_finish_close()
 
 
 func show_main() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	_hide_extra()
 	main_page.visible = true
 	settings_page.visible = false
@@ -464,6 +528,7 @@ func press_load(slot: String) -> void:
 
 
 func show_settings() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	_hide_extra()
 	main_page.visible = false
 	settings_page.visible = true
@@ -478,6 +543,7 @@ func show_settings() -> void:
 ## running. Back (or Esc) goes to `start_back` instead of the menu page, and the
 ## game stays paused. main.open_menu_settings() sets start_back and calls this.
 func open_settings_from_start() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	visible = true
 	get_tree().paused = true
 	set_message("")
@@ -508,6 +574,7 @@ func _settings_back() -> void:
 ## The Keep fell: pause and show only the fallen page (it can't be closed;
 ## the way on is Load or New game).
 func show_fallen() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	fallen = true
 	visible = true
 	get_tree().paused = true
@@ -532,7 +599,9 @@ var current_map := MapCatalog.DEFAULT_ID
 
 
 func show_new_game() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	_hide_extra()
+	MapCatalog.forget()        # a user map saved while playing shows up in the picker
 	main_page.visible = false
 	settings_page.visible = false
 	fallen_page.visible = false
@@ -781,6 +850,7 @@ func _show_ambience() -> void:
 
 ## Settings > Graphics: the polish pass's four look switches on their own page.
 func show_graphics() -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	_hide_extra()
 	main_page.visible = false
 	settings_page.visible = false
@@ -802,8 +872,21 @@ func press_look(key: String) -> void:
 		on_look_changed.call(key)
 
 
+## Lights row (Dusk B-lights K15): Auto -> Full -> Simple -> Off -> Auto. A
+## level picked by hand turns Auto off (the setting is no longer "auto").
+func press_lights() -> void:
+	var order := Look.LEVELS
+	var i := order.find(settings.lights_level)
+	settings.lights_level = order[(i + 1) % order.size()] if i >= 0 else "auto"
+	settings.save()
+	Look.apply(settings)
+	_show_look()
+	if on_look_changed.is_valid():
+		on_look_changed.call("lights")
+
+
 func _show_look() -> void:
-	lights_button.text = "On" if settings.lights else "Off"
+	lights_button.text = Look.level_name(settings.lights_level)
 	shadows_button.text = "On" if settings.shadows else "Off"
 	effects_button.text = "On" if settings.effects else "Off"
 	reduce_motion_button.text = "On" if settings.reduce_motion else "Off"
@@ -952,6 +1035,7 @@ func make_button(text: String, action: Callable) -> Button:
 
 
 func _show_extra(page: Control, on_show: Callable) -> void:
+	UiAnim.stop_throw(panel)   # a page change cancels a running throw-up
 	main_page.visible = false
 	settings_page.visible = false
 	fallen_page.visible = false

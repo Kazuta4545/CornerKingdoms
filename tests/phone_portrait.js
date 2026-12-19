@@ -28,6 +28,13 @@ const FIXTURE = fixtureArg;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const SIZES = {};
 for (const b of JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'buildings.json'), 'utf8')).buildings) SIZES[b.id] = b.size;
+// The deck's frame colour: palette gold2 (scripts/phone_deck.gd GOLD = DuskColours.GOLD2),
+// read from the palette file so a palette change moves it here too.
+const GOLD2 = (() => {
+  const row = fs.readFileSync(path.join(__dirname, '..', 'assets', 'palette', 'corner_kingdoms.gpl'), 'utf8')
+    .split(/\r?\n/).find((l) => /\sgold2\s*$/.test(l));
+  return row.trim().split(/\s+/).slice(0, 3).map(Number);
+})();
 
 // Page size (css px), canvas height (game px), device px per game px, button
 // size and columns: tests/test_phone_layout.gd pins the same numbers.
@@ -164,7 +171,10 @@ async function checkPhone(browser, ph) {
     return key ? new TextDecoder().decode((await req(os.get(key))).contents) : null;
   });
   let lastSave = null;
+  let booted = false;
   const openGame = async () => {
+    const first = !booted;   // a fresh browser: nothing saved, no tutorial record
+    booted = true;
     mark();
     await p.goto(ORIGIN + '/index.html?phone_debug=1');   // the deck's console dump is opt-in
     const t0 = Date.now();
@@ -173,11 +183,28 @@ async function checkPhone(browser, ph) {
     const t1 = Date.now();
     while (Date.now() - t1 < 15000 && !lastOf(/^phone_deck: layout /)) await p.waitForTimeout(250);
     await p.waitForTimeout(700);
-    await enterGame();
+    await enterGame(first);
   };
   // The start screen comes up first (before any map is played): tap Start game
   // (a new game on a random map), then wait for the map's own deck.
-  const enterGame = async () => {
+  const enterGame = async (first = false) => {
+    if (first) {
+      // The very first start skips the start screen (main.gd first_run /
+      // start_first_run, 2026-12-14): it starts a New game on the meadow with the
+      // tutorial, so the scene loads, reloads into the meadow, and the deck shows
+      // the tutorial's first step. Every later start in this run still has to
+      // offer Start game (below).
+      const t0 = Date.now();
+      const reloaded = () => since().filter((s) => /^map: /.test(s)).length >= 2;
+      while (Date.now() - t0 < 20000 && !reloaded()) await p.waitForTimeout(250);
+      await p.waitForTimeout(1500);
+      const maps = since().filter((s) => /^map: /.test(s));
+      const ok = reloaded() && !uiByText('Start game')
+        && maps.every((s) => s.startsWith('map: Green Meadow'))
+        && since().some((s) => /^phone_deck: status Place your Keep/.test(s));
+      check(ok, `${label}: the first start skips the start screen and opens the meadow tutorial (${maps.join(' / ')})`);
+      return ok;
+    }
     let start = null;
     const t0 = Date.now();
     while (Date.now() - t0 < 15000 && !start) {
@@ -366,12 +393,12 @@ async function checkPhone(browser, ph) {
         out.runs.push({ kind, f, bad, n, spots: spots.slice(0, 6) });
       }
     }
-    // the deck's gold frame at the map's bottom edge is exactly `scale` device px thick
+    // the deck's gold2 frame at the map's bottom edge is exactly `scale` device px thick
     for (const x of [Math.floor(256 * expect.scale * 0.3), Math.floor(256 * expect.scale * 0.7)]) {
       let best = 0, run = 0;
       for (let i = -3; i < 3 * expect.scale; i++) {
         const q = px(x0 + x, y0 + 256 * expect.scale + i);
-        if (q[0] === 230 && q[1] === 191 && q[2] === 62) { run++; best = Math.max(best, run); } else run = 0;
+        if (q[0] === expect.gold[0] && q[1] === expect.gold[1] && q[2] === expect.gold[2]) { run++; best = Math.max(best, run); } else run = 0;
       }
       out.frame.push({ x, thick: best });
     }
@@ -380,7 +407,7 @@ async function checkPhone(browser, ph) {
     out.bandWidth = x0;
     return out;
   }, [shot.toString('base64'), {
-    scale: st.scale, canvas: st.canvas[1],
+    scale: st.scale, canvas: st.canvas[1], gold: GOLD2,
     wholeX: Number.isInteger(ph.page[0] * bdpr), wholeY: Number.isInteger(ph.page[1] * bdpr),
   }]);
   const badRuns = crisp.runs.filter((r) => r.bad > 0);

@@ -7,6 +7,7 @@ extends "res://tests/test_base.gd"
 ## once one is within DEFEND tiles of the Keep, like a player would. Runs 700 s from the Keep and prints every raid. PASS = every
 ## building survived and at least 4 raids were sent.
 ##   godot --headless --path . -s res://tests/north_raid_sim.gd [-- --soldiers=0] [--orders]
+## --weather=off|natural|rain|fog|storm|snow (Dusk A-weather; off = today)
 
 const DT := 0.1
 const LIMIT := 760.0   ## first 4 raids (300, 450, 600, 750 s after the Keep); 6 never-replaced soldiers lose the Keep around 900 s
@@ -14,6 +15,7 @@ const DEFEND := 14.0
 
 var main: Node
 var t := 0.0
+var weather_mode := "off"   ## --weather=off|natural|rain|fog|storm|snow (Dusk A-weather)
 
 
 func tick() -> void:
@@ -23,6 +25,7 @@ func tick() -> void:
 	main.raids.tick(DT)
 	main.army.step(DT)
 	main.building_hp.tick(DT)
+	_weather_tick(DT)
 	t += DT
 
 
@@ -32,12 +35,6 @@ func note(s: String) -> void:
 
 func _initialize() -> void:
 	SettingsStore.default_path = "user://test_settings.cfg"
-	main = await new_main()
-	main.set_process(false)
-	main.army.animate = false
-	main.caves.set_process(false)
-	main.raids.set_process(false)
-	main.dungeons.set_process(false)
 	var n_soldiers := 6
 	var defend := false
 	for a in OS.get_cmdline_user_args():
@@ -45,6 +42,15 @@ func _initialize() -> void:
 			n_soldiers = int(a.substr(11))
 		if a == "--orders":
 			defend = true
+		if a.begins_with("--weather="):
+			weather_mode = a.substr(10)
+	_apply_weather()
+	main = await new_main()
+	main.set_process(false)
+	main.army.animate = false
+	main.caves.set_process(false)
+	main.raids.set_process(false)
+	main.dungeons.set_process(false)
 	var e: Economy = main.economy
 	var cat: BuildingCatalog = main.catalog
 	for r in ["food", "wood", "stone", "gold"]:
@@ -90,4 +96,30 @@ func _initialize() -> void:
 		sent, lost[1], lost[0], n_soldiers, n_buildings, left, keep_low])
 	var ok := left == n_buildings and sent >= 4
 	print("north raid sim: %s" % ("PASS" if ok else "FAIL"))
+	Weather.reset()
 	quit(0 if ok else 1)
+
+
+## Dusk A-weather: the --weather= switch. off = today's behaviour, natural = the
+## real schedule on the game clock, rain / fog / storm / snow = that kind held
+## for the whole run.
+func _apply_weather() -> void:
+	Weather.pinned = ""
+	Weather.forced = -1
+	if weather_mode == "natural":
+		Weather.forced = 1
+	elif ["rain", "fog", "storm", "snow"].has(weather_mode):
+		Weather.forced = 1
+		Weather.pinned = weather_mode
+	elif weather_mode != "off":
+		push_error("unknown --weather=%s" % weather_mode)
+	print("weather: %s" % weather_mode)
+
+
+## The game clock's weather step for --weather=natural (off and a pinned kind
+## need none: the statics read the pinned kind).
+func _weather_tick(dt: float) -> void:
+	if weather_mode == "natural" and main != null:
+		var wn = main.get_node_or_null("Weather")
+		if wn != null:
+			wn.tick(dt)

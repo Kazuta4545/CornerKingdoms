@@ -36,6 +36,11 @@ var foreign: Array = []
 
 var _cells: Dictionary = {}   ## Vector2i -> true, cached
 var _dirty := true
+## Dusk C-life ("The town is the refuge"): building id -> true when its centre
+## is inside the influence of the OTHER buildings (it stands inside the town's
+## walls, not only inside its own ring). Cached until a building changes.
+var _inside_others: Dictionary = {}
+var _others_cached := false
 
 
 func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
@@ -48,25 +53,30 @@ func _init(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 
 func _on_grown(_old: Rect2i, _new: Rect2i) -> void:
 	_dirty = true   # map growth: rings reach the new land
+	_others_cached = false
 
 
 func _on_change(_id: int) -> void:
 	_dirty = true
+	_others_cached = false
 
 
 func _on_removed(_id: int, _info: Dictionary) -> void:
 	_dirty = true
+	_others_cached = false
 
 
 func set_radius_bonus(tiles: float) -> void:
 	radius_bonus = tiles
 	_dirty = true
+	_others_cached = false
 
 
 func set_impress_bonus(tiles: float) -> void:
 	if impress_bonus != tiles:
 		impress_bonus = tiles
 		_dirty = true
+		_others_cached = false
 
 
 func keep_type() -> Dictionary:
@@ -139,6 +149,46 @@ func cells() -> Dictionary:
 
 func is_inside(cell: Vector2i) -> bool:
 	return cells().has(cell)
+
+
+## Dusk C-life ("The town is the refuge"): true when building `id` stands
+## inside the influence of the OTHER buildings (the town's walls), not merely
+## inside its own ring (a building placed out in the wild alone is outside).
+## Cached until a building changes; rebuilt when `_dirty` was set (a test that
+## moves `bonus` directly sets `_dirty`).
+func inside_of_others(id: int) -> bool:
+	if _dirty:
+		cells()   # refresh and clear _dirty (the cells cache is rebuilt too)
+	if not _others_cached:
+		_build_inside_others()
+		_others_cached = true
+	return bool(_inside_others.get(id, false))
+
+
+func _build_inside_others() -> void:
+	_inside_others.clear()
+	var all := model.buildings_view()
+	var src: Array = []   # [id, centre, radius]
+	for id in all:
+		var b: Dictionary = all[id]
+		var r := radius_of(catalog.get_type(b.type))
+		if r <= 0.0:
+			continue
+		var centre: Vector2 = Vector2(b.origin) + Vector2(b.size) / 2.0
+		if is_foreign(Vector2i(floori(centre.x), floori(centre.y))):
+			continue
+		src.append([id, centre, r + bonus + radius_bonus + impress_bonus])
+	for id in all:
+		var b: Dictionary = all[id]
+		var mid: Vector2 = Vector2(b.origin) + Vector2(b.size) / 2.0
+		var ok := false
+		for s in src:
+			if int(s[0]) == id:
+				continue
+			if mid.distance_to(s[1]) <= float(s[2]):
+				ok = true
+				break
+		_inside_others[id] = ok
 
 
 ## "" when `type` may go at `origin` as far as Keep/influence rules go.

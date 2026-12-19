@@ -6,6 +6,8 @@ extends Node2D
 ##   melee hit        melee_hit   + hit flash, spark, 1 px knockback
 ##   arrow hit        arrow_hit   + hit flash, dust, 1 px knockback
 ##   unit died        soldier_death / enemy_death + death puff, 1 px shake (on screen)
+##                    Dusk C-gothic: a fallen enemy also leaves a dark stain and
+##                    its body for a moment, gone within 3 s (see "Death mark")
 ##   wave appears     wave_start
 ##   cave cleared     cave_cleared (+ coins if a reward was paid) + longer 1 px shake
 ##   building placed  build       + dust along its base
@@ -32,10 +34,68 @@ const EFFECTS := {
 }
 const FLASH_FRAMES := 2      ## target drawn white for this many frames
 const KICK_TIME := 0.1       ## 1 px knockback lasts this long
-const SHAKE_DEATH := 0.1     ## seconds
-const SHAKE_CLEAR := 0.3
+## Dusk C-life (D2) trauma-decay shake: `trauma` 0..1, hits add to it (unit
+## death 0.25, cave cleared 0.4, building fall 0.6) and it drains steadily
+## (TRAUMA_DRAIN a second). The shake is trauma^2 * TRAUMA_PX whole pixels
+## (a small hit a single 1 px nudge), picked every SHAKE_STEP from the pattern.
+const TRAUMA_DEATH := 0.25
+const TRAUMA_CLEAR := 0.4
+const TRAUMA_FALL := 0.6
+const TRAUMA_DRAIN := 2.0    ## per second
+const TRAUMA_PX := 3.0
 const SHAKE_STEP := 1.0 / 30.0
 const SHAKE_PATTERN: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
+## Dusk C-gothic: death leaves a mark. A fallen enemy keeps its own sprite as a
+## body for BODY_TIME s and leaves a dark stain that fades through STAIN_FRAMES
+## frames (fx/stain_0..2.png) over STAIN_TIME s. Reduce motion: no fade pass,
+## the stain shows frame 0 and goes. Never on the player's own soldiers, off
+## with Effects off and with the stain switch (forced: -1 real rule, 0 off,
+## 1 on; off in every -s script unless a suite turns it on).
+const STAIN_TIME := 2.6
+const STAIN_FRAMES := 3
+const BODY_TIME := 0.6
+## Dusk C-units P3: the fallen body vanishes pixel by pixel (fixed 4 x 4 Bayer
+## order) over its last 0.3 s of BODY_TIME; with Reduce motion it is removed
+## plainly (no dissolve). The player's own units, which leave no stain body, get
+## the same dissolve from army.gd's draw-only corpse list.
+const DISSOLVE_TIME := 0.3
+const UNIT_DIR := "res://assets/sprites/units/"
+
+## -1 = automatic (on in the real game), 0 = off, 1 = on (tests, sims).
+static var forced := -1
+
+var stains: Array[Dictionary] = []   ## {at (Vector2i), age, body (res path), face}
+
+
+## The death mark's own switch (the on() pattern of day_night.gd).
+static func stain_on() -> bool:
+	if forced >= 0:
+		return forced == 1
+	var loop := Engine.get_main_loop()
+	return loop == null or loop.get_script() == null
+
+
+## Fade frame of stain `s`: 0..STAIN_FRAMES-1; always 0 with Reduce motion.
+static func stain_frame(s: Dictionary) -> int:
+	if not Look.motion():
+		return 0
+	var f := floori(float(s.age) / STAIN_TIME * STAIN_FRAMES)
+	return clampi(f, 0, STAIN_FRAMES - 1)
+
+
+## True while the fallen body still shows (for a moment after the death).
+static func stain_shows_body(s: Dictionary) -> bool:
+	return float(s.age) < BODY_TIME
+
+
+## P3: the dissolve phase of the fallen body at the end of its moment: 0 while
+## whole, 0..1 over the last DISSOLVE_TIME s of BODY_TIME (1 when gone). With
+## Reduce motion the body does not dissolve: plain removal.
+static func body_dissolve(s: Dictionary) -> float:
+	if not Look.motion():
+		return 0.0
+	var start := BODY_TIME - DISSOLVE_TIME
+	return clampf((float(s.age) - start) / DISSOLVE_TIME, 0.0, 1.0)
 
 var sfx: Node              ## sfx.gd
 var army: Node2D           ## army.gd
@@ -50,7 +110,7 @@ var muted := false
 ## true while a save game is being loaded: rebuilt buildings make no build
 ## sound or dust.
 var loading := false
-var shake_left := 0.0
+var trauma := 0.0            ## D2: 0..1, drained steadily
 var _shake_age := 0.0
 
 
@@ -99,9 +159,20 @@ func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> v
 	if not muted:
 		_play(key, t.pos)
 	var n := dir.normalized()
+	var hit_dmg := 1
+	if army != null and army.has_method("damage_of") and not src.is_empty():
+		hit_dmg = maxi(1, int(army.damage_of(src)))
 	t.flash = FLASH_FRAMES
 	t.kick = Vector2i(roundi(n.x), roundi(n.y))
 	t.kick_t = KICK_TIME
+	# Dusk C-units A4/A5: picture-only hit-stop on the attacker and the target,
+	# scaled by the damage and capped; the struck unit squashes for a tick.
+	# Never a rule, a timer, a position, a cooldown or damage (army.gd holds only
+	# the drawn pose of these two units, counted down on real time).
+	if army != null and army.has_method("begin_hitstop"):
+		army.begin_hitstop(t, hit_dmg, -1.0, true)
+		if not src.is_empty():
+			army.begin_hitstop(src, hit_dmg)
 	spawn("hitdust" if ranged else "spark", t.pos + Vector2(0, -3) - n * 2.0)
 
 
@@ -109,8 +180,20 @@ func _on_unit_died(u: Dictionary) -> void:
 	if not muted:
 		_play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
 	spawn("puff", u.pos + Vector2(0, -2))
+	if str(u.get("side", "")) == "player":
+		# Dusk C-units P3: no stain body for the player's own: a draw-only
+		# corpse that dissolves pixel by pixel in army.gd (never in `units`).
+		if Look.effects and army != null and army.has_method("add_corpse"):
+			army.add_corpse(u)
+	elif Look.effects and stain_on():
+		var spr := ""
+		if army != null and army.has_method("sprite_of"):
+			spr = str(army.sprite_of(u))
+		stains.append({"at": Vector2i((u.pos + Vector2(0, 4)).round()), "age": 0.0,
+			"body": (UNIT_DIR + spr + "_0.png") if spr != "" else "", "face": int(u.get("face", 1))})
+		queue_redraw()
 	if not muted and sfx.offscreen_distance(u.pos) <= 0.0:
-		shake(SHAKE_DEATH)
+		add_trauma(TRAUMA_DEATH)
 
 
 func _on_wave_started(c: Dictionary, _wave: int) -> void:
@@ -125,7 +208,7 @@ func _on_cave_cleared(c: Dictionary, paid: Dictionary) -> void:
 		got += int(paid[r])
 	if got > 0:
 		_play("coins")
-	shake(SHAKE_CLEAR)
+	add_trauma(TRAUMA_CLEAR)
 	spawn("builddust", cave_center(c) + Vector2(0, 10))
 
 
@@ -142,7 +225,7 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 	var r := footprint_rect(info)
 	if info.get("destroyed", false):
 		_play("building_collapse", r.get_center())
-		shake(SHAKE_CLEAR)
+		add_trauma(TRAUMA_FALL)
 	else:
 		_play("demolish", r.get_center())
 	for x in _dust_columns(r):
@@ -184,17 +267,33 @@ func _play(key: String, at: Vector2 = Vector2.INF) -> void:
 	sfx.play(key, at)
 
 
-## 1 px shake for `seconds` (no-op when turned off in Settings, while Reduce
-## motion is on, paused or frozen).
-func shake(seconds: float) -> void:
+## D2: add `amount` trauma (0..1). No-op when turned off in Settings, while
+## Reduce motion is on, paused or frozen.
+func add_trauma(amount: float) -> void:
 	if camera == null or not animating() or Look.reduce_motion or (settings and not settings.screen_shake):
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
-	if shake_left <= 0.0:
+	if trauma <= 0.0:
 		_shake_age = 0.0
-	shake_left = maxf(shake_left, seconds)
-	camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+	camera.offset = Vector2(_shake_offset(trauma))
+
+
+## The old seconds-based shake (dungeon.gd, older suites): mapped to trauma.
+func shake(seconds: float) -> void:
+	add_trauma(clampf(seconds * 2.0, 0.0, 1.0))
+
+
+## The whole-pixel offset for `t` trauma: round(t^2 * TRAUMA_PX), at least
+## 1 px while any trauma is left ("a single 1 px nudge").
+func _shake_offset(t: float) -> Vector2i:
+	if t <= 0.0:
+		return Vector2i.ZERO
+	var amp := roundi(t * t * TRAUMA_PX)
+	if amp < 1:
+		amp = 1
+	return SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()] * amp
 
 
 func frame_of(e: Dictionary) -> int:
@@ -217,15 +316,21 @@ func step(delta: float) -> void:
 			if frame_of(e) >= int(EFFECTS[e.name].frames):
 				effects.erase(e)
 		queue_redraw()
-	if shake_left > 0.0:
-		shake_left -= delta
+	if not stains.is_empty():
+		for s in stains.duplicate():
+			s.age += delta
+			if float(s.age) >= STAIN_TIME:
+				stains.erase(s)
+		queue_redraw()
+	if trauma > 0.0:
+		trauma = maxf(trauma - delta * TRAUMA_DRAIN, 0.0)
 		_shake_age += delta
-		if shake_left <= 0.0 or (settings and not settings.screen_shake):
-			shake_left = 0.0
+		if trauma <= 0.0 or (settings and not settings.screen_shake):
+			trauma = 0.0
 			if camera:
 				camera.offset = Vector2.ZERO
 		elif camera:
-			camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
+			camera.offset = Vector2(_shake_offset(trauma))
 
 
 func _draw() -> void:
@@ -233,6 +338,27 @@ func _draw() -> void:
 		var tex := Tex.tex(FX_DIR + "%s_%d.png" % [e.name, mini(frame_of(e), int(EFFECTS[e.name].frames) - 1)])
 		if tex:
 			draw_texture(tex, Vector2(e.at) - Vector2(floori(tex.get_width() / 2.0), floori(tex.get_height() / 2.0)))
+	# Dusk C-gothic: the stain lies on the ground, the fallen body over it for a
+	# moment. Both are drawn in this one _draw() from the shared sprite cache,
+	# so every stain of the same frame batches into one draw call.
+	for s in stains:
+		var st := Tex.tex(FX_DIR + "stain_%d.png" % stain_frame(s))
+		var base := Vector2(s.at)
+		if st:
+			draw_texture(st, base - Vector2(floori(st.get_width() / 2.0), floori(st.get_height() / 2.0)))
+		if stain_shows_body(s) and str(s.body) != "":
+			var bt := Tex.tex(str(s.body))
+			if bt:
+				var w := bt.get_width()
+				var h := bt.get_height()
+				var tl := base + Vector2(-floori(w / 2.0), 5 - h)
+				# Dusk C-units P3: the body dissolves over its last 0.3 s.
+				if army != null and army.has_method("draw_sprite_dissolve"):
+					army.draw_sprite_dissolve(self, bt, str(s.body), tl, body_dissolve(s), int(s.face))
+				elif int(s.face) < 0:
+					draw_texture_rect(bt, Rect2(tl.x, tl.y, -w, h), false)
+				else:
+					draw_texture(bt, tl)
 
 
 # --- Helpers ----------------------------------------------------------------------

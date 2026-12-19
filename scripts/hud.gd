@@ -10,7 +10,7 @@ const MinimapScript := preload("res://scripts/minimap.gd")
 const UI_DIR := "res://assets/sprites/ui/"
 const UiKit := preload("res://scripts/ui_kit.gd")
 const UiAnim := preload("res://scripts/ui_anim.gd")
-const TEXT_COLOR := Color("f4efe2")
+const TEXT_COLOR := DuskColours.WHITE
 
 var minimap: Control
 ## One button per army flag: [{button, id}], made as armies appear.
@@ -26,6 +26,10 @@ var view_button: Button
 ## Portrait phone layout: the army and People buttons are in the deck's action row, so
 ## their rows are hidden here (the minimap and the Dungeon / Town button stay).
 var phone := false
+## Dusk B-uiclear: the minimap and the buttons catch clicks only while the
+## HudFade column is full (hovered / touched); faded, the column lets clicks
+## through to the map.
+var catching := true
 
 
 func build(top: float, p_on_flag: Callable) -> void:
@@ -128,7 +132,7 @@ func refresh_flags() -> void:
 		for k in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
 			b.add_theme_color_override(k, c)
 		b.tooltip_text = "%s (%d)" % [armies.label(str(f.kind)), flag_count(f)]
-		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else Color(0.82, 0.82, 0.82)
+		b.modulate = Color(1, 1, 1) if armies.selected_id == int(f.id) else DuskColours.GREY4
 	flag_row.visible = shown.size() > 0
 	_place()
 
@@ -201,7 +205,7 @@ func set_people_button(text: String, alert: bool, bad := false) -> void:
 		text = "! " + text
 	if people_button.text != text:
 		people_button.text = text
-	var c := Color("ff8a6a") if bad else (Color("f6e49a") if alert else Color.WHITE)
+	var c := DuskColours.RED3 if bad else (DuskColours.GOLD3 if alert else Color.WHITE)
 	if people_button.modulate != c:
 		people_button.modulate = c
 
@@ -214,6 +218,23 @@ func blockers() -> Array[Control]:
 	if people_button:
 		out.append(people_button)
 	return out
+
+
+## Catch clicks (HUD column full) or let them through to the map (faded /
+## stepped aside). HudFade calls it through main.
+func set_catching(on: bool) -> void:
+	catching = on
+	var f: int = Control.MOUSE_FILTER_STOP if on else Control.MOUSE_FILTER_IGNORE
+	if minimap != null:
+		minimap.mouse_filter = f
+	for entry in flag_buttons:
+		var b: Button = entry.button
+		if b != null:
+			b.mouse_filter = f
+	if people_button != null:
+		people_button.mouse_filter = f
+	if view_button != null:
+		view_button.mouse_filter = f
 
 
 func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
@@ -232,6 +253,7 @@ func _army_button(icon: String, on_press: Callable, row: Container) -> Button:
 		b.add_theme_stylebox_override("pressed", UiKit.tex_box("button_pressed.png", 3, 3, 1))
 	b.pressed.connect(on_press)
 	UiAnim.wire(b)   # D3: a 2 px press-down on every button
+	b.mouse_filter = Control.MOUSE_FILTER_STOP if catching else Control.MOUSE_FILTER_IGNORE
 	row.add_child(b)
 	return b
 

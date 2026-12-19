@@ -16,11 +16,11 @@ const TILE := 16
 const MOTES := 6
 const TURN_SECONDS := 4.0          ## one turn of the motes
 const DROP_SECONDS := 1.6          ## one drop's fall
-const MOTE := Color("6a3f74")      ## palette: purple
-const DROP := Color("78a8d0")      ## palette: blue2
-const AURA_GREY := Color("e6bf3e")  ## palette: gold2
-const AURA_FROST := Color("b8dcf0") ## pale blue-white
-const AURA_NIGHT := Color("6a3f74")
+const MOTE := DuskColours.PURPLE      ## palette: purple
+const DROP := DuskColours.BLUE2      ## palette: blue2
+const AURA_GREY := DuskColours.GOLD2  ## palette: gold2
+const AURA_FROST := DuskColours.FOG1 ## pale blue-white
+const AURA_NIGHT := DuskColours.PURPLE
 
 ## -1 = automatic (on only in the real game: the main loop has no script), 0 = off, 1 = on.
 static var forced := -1

@@ -22,9 +22,11 @@ extends Node2D
 
 const DATA_PATH := "res://data/idle_fx.json"
 const TILE := 16
-const COL_POLE := Color("2a2130")
-const COL_GOLD := Color("e6bf3e")
-const COL_OUTLINE := Color("1a1420")
+## Dusk C-weather-fx: the puff's lean downwind while the weather wind blows.
+const WeatherFxScript := preload("res://scripts/weather_fx.gd")
+const COL_POLE := DuskColours.OUTLINE
+const COL_GOLD := DuskColours.GOLD2
+const COL_OUTLINE := DuskColours.OUTLINE
 ## The cloth's last column, frame by frame: straight, one pixel up, one down.
 const WAVE := [0, -1, 1]
 
@@ -46,6 +48,8 @@ var time := 0.0      ## seconds the idle looks have run (puffs, pennants, glints
 var _water: Array[Vector2i] = []   ## the map's water tiles (the glints' floor)
 var _drawn_rev := -1
 var _was_live := false
+## Dusk C-life ("The town is the refuge"): data/life.json "refuge".
+var _refuge: Dictionary = {}
 
 
 ## Made by main._ready() right after the ambience.
@@ -57,6 +61,7 @@ func setup(p_main: Node) -> void:
 		push_error("idle_fx: could not read %s" % DATA_PATH)
 		return
 	cfg = d
+	_load_refuge()
 	enabled = on()
 	if not enabled:
 		return   # a -s script: off, nothing is listed
@@ -119,6 +124,40 @@ func loop_smokes(type_id: String) -> bool:
 	return str(amb.cfg.get("loops", {}).get(art, {}).get("art", "")) == "smoke"
 
 
+## Dusk C-life, "The town is the refuge": the extra chimney smoke inside the
+## player's walls at night (data/life.json "refuge").
+func _load_refuge() -> void:
+	_refuge = {}
+	if not FileAccess.file_exists("res://data/life.json"):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/life.json"))
+	if d is Dictionary and d.get("refuge") is Dictionary:
+		_refuge = d.refuge
+
+
+## The day/night glow now (0 by day .. 1 at night); 0 while day and night is off.
+func night_glow() -> float:
+	if main == null:
+		return 0.0
+	var dn = main.get("day_night")
+	if dn == null or not bool(dn.get("enabled")) or not dn.has_method("values_at"):
+		return 0.0
+	return clampf(float(dn.values_at(dn.time).get("glow", 0.0)), 0.0, 1.0)
+
+
+## Dusk C-life, "The town is the refuge": the puffs a chimney on `cell` smokes
+## with the building inside the player's walls (true) or outside (false): the
+## data's `puffs` outside (and by day), that plus `smoke_puffs_extra` inside at
+## night. With Effects off it is the plain base count.
+func smoke_weight(_cell: Vector2i, is_inside: bool) -> int:
+	var base := maxi(int(cfg.get("smoke", {}).get("puffs", 3)), 1)
+	var extra := int(_refuge.get("smoke_puffs_extra", 0))
+	var night := night_glow() >= float(_refuge.get("smoke_night_glow", 0.5))
+	if is_inside and Look.effects and night:
+		return base + extra
+	return base
+
+
 ## The grey puffs in the air now: [{at: Vector2, col: Color}], whole pixels, at
 ## most `cap`; [] while off or with Reduce motion.
 func smoke_now() -> Array:
@@ -132,9 +171,10 @@ func smoke_now() -> Array:
 	var life := maxf(float(s.get("life_s", 3.0)), 0.2)
 	var rise := float(s.get("rise_px", 8))
 	var drift := float(s.get("drift_px", 2))
-	var cols: Array = s.get("colours", ["cfcfcf"])
+	var cols: Array = s.get("colours", ["adb6bb"])
 	var view := view_rect()
 	var all: Dictionary = main.model.buildings_view()
+	var terr = main.get("territory") if main != null else null
 	for id in all:
 		var info: Dictionary = all[id]
 		var type := str(info.type)
@@ -143,14 +183,19 @@ func smoke_now() -> Array:
 		var rect := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
 		if not view.intersects(rect):
 			continue   # off the screen
+		var mid := Vector2i(int(info.origin.x) + int(info.size.x) / 2, int(info.origin.y) + int(info.size.y) / 2)
+		var inside: bool = terr != null and terr.inside_of_others(int(id))
+		var n_puffs: int = smoke_weight(mid, inside)
 		for c in at[type]:
 			var chimney: Vector2 = rect.position + Vector2(int(c[0]), int(c[1]))
-			for k in puffs:
+			for k in n_puffs:
 				var age := fposmod(time + _phase(id, k) * life + float(k) * life / float(puffs), life)
 				var f := age / life
 				var col := Color(str(cols[mini(int(f * float(cols.size())), cols.size() - 1)]))
 				col.a = 0.85 * (1.0 - f)
-				out.append({"at": chimney + Vector2(roundf(drift * f), -roundf(rise * f)), "col": col})
+				# D5: the wind leans a puff downwind as it ages (position only).
+				var lean := WeatherFxScript.wind_lean_px(f)
+				out.append({"at": chimney + Vector2(roundf(drift * f) + roundf(lean), -roundf(rise * f)), "col": col})
 				if out.size() >= cap:
 					return out
 	return out
@@ -207,7 +252,7 @@ func pennants_now() -> Array:
 
 
 func _draw_pennants() -> void:
-	var col := Color(str(cfg.get("pennants", {}).get("colour", "c2493a")))
+	var col := Color(str(cfg.get("pennants", {}).get("colour", "932f21")))
 	for p in pennants_now():
 		var at: Vector2 = p.at
 		var w: int = maxi(int(p.w), 2)
@@ -260,7 +305,7 @@ func glints_now() -> Array:
 	var every := maxf(float(g.get("every_s", 2.8)), 0.2)
 	var life := clampf(float(g.get("life_s", 0.4)), 0.05, every * 0.5)
 	var cap := int(g.get("cap", 20))
-	var cols: Array = g.get("colours", ["e8f6ff"])
+	var cols: Array = g.get("colours", ["d3d8dc"])
 	var pxs: Array = g.get("px", [1, 2])
 	var view := view_rect()
 	for c in _water:

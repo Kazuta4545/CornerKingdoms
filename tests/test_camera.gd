@@ -193,12 +193,15 @@ func test_minimap(main: Node, cam: Camera2D) -> void:
 	check(mm.tile_color(Vector2i(25, 41)) == mm.C_KEEP, "minimap shows the Keep")
 	check(mm.tile_color(Vector2i(24, 44)) == mm.C_INSIDE and mm.tile_color(Vector2i(2, 2)) == mm.C_GRASS,
 		"minimap shows the influence area lighter")
-	# Camera rectangle.
+	# Camera rectangle (44 x 36 box, 1 px border: Dusk B-uiclear; 48 x 64 map ->
+	# 1.7778 tiles per pixel, picture 27 x 36 at img_off (8, 0), view 9 x 7 px).
 	cam.set_cam(Vector2i(160, 96))
-	check(mm.view_rect() == Rect2i(Vector2i(2, 2) + Vector2i(9, 0) + Vector2i(6, 3), Vector2i(10, 8)),
+	check(mm.view_rect() == Rect2i(14, 4, 9, 7),
 		"minimap view rectangle follows the camera (%s)" % mm.view_rect())
-	# Click jumps there (centred on the clicked tile, then clamped).
-	click(MOUSE_BUTTON_LEFT, o + Vector2(b + 30, b + 20) + Vector2(0.5, 0.5))
+	# Click jumps there (centred on the clicked tile, then clamped). The pixel of
+	# tile (34, 32) is its mark on the minimap (_mark_at), tested through the real
+	# local_to_world mapping rather than a fixed screen point.
+	click(MOUSE_BUTTON_LEFT, o + mm._mark_at(Vector2i(34, 32)) + Vector2(0.5, 0.5))
 	cam.ease_tick(1.0)   # D3: the click eases the camera over 0.25 s; let it land
 	var want := Vector2i(34 * 16 + 8 - 128, 32 * 16 + 8 - 104)
 	check(cam.cam == want, "minimap click on tile (34, 32) moves the camera to %s (got %s)" % [want, cam.cam])
@@ -213,7 +216,8 @@ func test_minimap(main: Node, cam: Camera2D) -> void:
 	e.button_mask = MOUSE_BUTTON_MASK_LEFT
 	root.push_input(e)
 	button(MOUSE_BUTTON_LEFT, e.position, false)
-	check(cam.cam == Vector2i(512, 48 * 16 + 8 - 104), "dragging on the minimap follows the mouse (%s)" % cam.cam)
+	var want_drag: Vector2i = cam.jump_target(mm.local_to_world(Vector2(b + 40.5, b + 30.5)))
+	check(cam.cam == want_drag, "dragging on the minimap follows the mouse (%s, want %s)" % [cam.cam, want_drag])
 	# Toggle.
 	key(KEY_M)
 	check(not main.hud.visible, "M hides the minimap")

@@ -104,7 +104,17 @@ const MapGrowthScript := preload("res://scripts/map_growth.gd")
 ## Version 20 (wolf orders, Jamie 2026-12-14): the "wolf" key adds "order" (a click
 ## steered the wolf: gather / attack / wreck / build / move, wolf.gd). A version 19
 ## save loads with no order.
-const VERSION := 21
+## Version 22 (Dusk A-weather, scripts/weather.gd): the optional top-level
+## "game_time" (seconds of game time since the game began, the weather clock:
+## it follows the game speed and stops while paused, unlike play_time). The
+## weather schedule is a pure function of the map id and that clock, so nothing
+## else is saved. A version 21 save loads with game_time = play_time.
+## Version 23 (Dusk C-ruins, scripts/ruins.gd): the optional top-level
+## "ruin_seed" (the int the 2 ruins' positions are hashed from) and
+## "ruin_guards" ([guards left per ruin]). A version 22 save gets
+## ruin_seed = hash(map_id) and full guards ([3, 3]) in _upgrade, so it loads
+## with the same two ruins a new game at that seed would roll.
+const VERSION := 23
 const AUTOSAVE_SECONDS := 120.0
 const MANUAL := "manual"
 const AUTO := "auto"
@@ -239,6 +249,16 @@ static func _upgrade(state: Dictionary, from_version: int) -> Dictionary:
 	# Version 11: the tree stages. A version 9 or 10 "stump" is read as a sapling at
 	# growth 0 and "standing" as grown (trees.gd load_state), so nothing needs
 	# re-shaping here; "tree_plant" is simply missing and starts at zero.
+	if from_version < 22:
+		# Dusk A-weather: a version 21 (and older) save has no game-time clock;
+		# it gets game_time = play_time.
+		var pt = state.get("play_time", 0.0)
+		state["game_time"] = float(pt) if _num(pt) else 0.0
+	if from_version < 23:
+		# Dusk C-ruins: a version 22 save has no ruin seed or guard counts. It
+		# gets the fixed seed hash(map_id) and full guards for its 2 ruins.
+		state["ruin_seed"] = hash(str(state.get("map", "")))
+		state["ruin_guards"] = [3, 3]
 	return state
 
 
@@ -278,6 +298,16 @@ static func check_state(state: Dictionary) -> String:
 	# at the beginning of the day.
 	if state.has("day_time") and not _num(state.day_time):
 		return "Save file is broken"
+	# Dusk A-weather (version 22): the game-time clock, optional (a save without
+	# it starts at 0); the schedule is not saved.
+	if state.has("game_time") and not _num(state.game_time):
+		return "Save file is broken"
+	# Dusk C-ruins (version 23): the ruins' seed and per-ruin guard counts,
+	# optional (a save without them keeps the seed from a v22 upgrade).
+	if state.has("ruin_seed") and not _num(state.ruin_seed):
+		return "Save file is broken"
+	if state.has("ruin_guards") and not _ruin_guards_ok(state.ruin_guards):
+		return "Save file is broken"
 	return ""
 
 
@@ -292,7 +322,7 @@ static func _town_check(state: Dictionary) -> String:
 		if not state.has(k) or typeof(state[k]) != need[k]:
 			return "Save file is broken"
 	if not MapCatalog.exists(state.map):
-		return "Save is for an unknown map"
+		return MapCatalog.missing_reason(state.map)
 	for b in state.buildings:
 		if not (b is Dictionary and b.get("type") is String and b.get("origin") is Vector2i and b.get("id") is int):
 			return "Save file is broken"
@@ -429,6 +459,11 @@ static func _builder_ok(d) -> bool:
 	var at = d.get("site", null)
 	return at is Array and at.size() == 2 and _num(at[0]) and _num(at[1]) \
 		and d.get("res") is String and _num(d.get("load"))
+
+
+## Version 23 (Dusk C-ruins): [guards left per ruin, 0..3].
+static func _ruin_guards_ok(list) -> bool:
+	return list is Array and list.all(func(v): return _num(v) and float(v) >= 0.0)
 
 
 ## Checks one level deeper than the keys above: every value apply_save() reads

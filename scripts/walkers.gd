@@ -24,9 +24,13 @@ const WALK_SPEED := 12.0     ## px per second on grass
 const WORK_SECONDS := 3.0
 const HOME_SECONDS := 2.0
 const MAX_WALKERS := 16
+## Dusk C-life (D4): one footstep (a dust puff or a print) per this many px.
+const STEP_EVERY_PX := 5.0
 const FX_DIR := "res://assets/sprites/fx/"
 const Tex := preload("res://scripts/tex_cache.gd")
 const VARIANTS := 3
+## Dusk C-units (A1): four walk frames per villager (was two).
+const WALK_FRAMES := 4
 ## door_of() found no walkable tile ((-1, -1) is real land once the map grew).
 const NO_DOOR := GridModel.NO_TILE
 var _cheapest := 1.0   ## the cheapest walk_cost (every tile weight is scaled by it)
@@ -35,6 +39,9 @@ var model: GridModel
 var catalog: BuildingCatalog
 var animate := true          ## false = freeze (screenshots / pixel tests)
 var time := 0.0              ## the idle clock (polish D1): a villager's fidgeting
+## Dusk C-life (D4): the action-effects layer (vfx.gd) for footstep dust and
+## prints (null in sims / bare rigs: nothing is emitted).
+var vfx: Node2D = null
 var walkers: Array[Dictionary] = []
 var _old: Dictionary = {}   ## during _plan(): the villagers of the last plan, by Vector2i(home, work)
 var jobs: Jobs = null        ## village mode: villagers = filled job slots
@@ -47,7 +54,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	catalog = p_catalog
 	for v in VARIANTS:
 		var pair: Array[Texture2D] = []
-		for f in 2:
+		for f in WALK_FRAMES:
 			var path := FX_DIR + "villager_%d_%d.png" % [v, f]
 			pair.append(load(path) if ResourceLoader.exists(path) else null)
 		_frames.append(pair)
@@ -334,6 +341,7 @@ func step(w: Dictionary, delta: float) -> void:
 	if w.wait > 0.0:
 		w.wait -= delta
 		return
+	var walked0: float = float(w.get("walked", 0.0))
 	var path: Array[Vector2i] = w.path
 	var budget := delta
 	while budget > 0.0:
@@ -344,6 +352,7 @@ func step(w: Dictionary, delta: float) -> void:
 			path.reverse()
 			w.idx = 0
 			w.pos = _foot(path[0])
+			_footsteps(w, walked0)
 			return
 		var cur := Vector2i((w.pos / TILE).floor())
 		var speed := WALK_SPEED * speed_at(cur)
@@ -359,10 +368,38 @@ func step(w: Dictionary, delta: float) -> void:
 			w.pos += (target - w.pos).normalized() * can
 			w.walked += can
 			budget = 0.0
+	_footsteps(w, walked0)
+
+
+## Dusk C-life (D4): every STEP_EVERY_PX walked: a 2 x 1 px print of the
+## ground's colour, and every other step a 2 px dust puff (vfx.gd). Never in
+## sims (vfx is null), with Effects off or with Reduce motion.
+func _footsteps(w: Dictionary, walked0: float) -> void:
+	if vfx == null or not Look.effects or not Look.motion():
+		return
+	var s0 := int(walked0 / STEP_EVERY_PX)
+	var s1 := int(float(w.walked) / STEP_EVERY_PX)
+	if s1 <= s0:
+		return
+	var col: Color = vfx.ground_col()
+	var foot: Vector2 = Vector2(w.pos).round() + Vector2(0, 1)
+	for s in range(s0, s1):
+		vfx.emit_print(Vector2(foot.x - 1.0, foot.y), col)
+		if s % 2 == 0:
+			vfx.emit_step(foot + Vector2(0, -1), col)
 
 
 func is_outside(w: Dictionary) -> bool:
 	return w.wait <= 0.0
+
+
+## The villager whose body covers world point `p` ({} = none). Read-only lookup
+## for the click inspector (Dusk A-select, scripts/inspect.gd).
+func walker_at(p: Vector2) -> Dictionary:
+	for w in walkers:
+		if Rect2(w.pos - Vector2(4, 9), Vector2(8, 11)).has_point(p):
+			return w
+	return {}
 
 
 ## The idle pose of a villager standing at its door (polish D1): it looks about
@@ -404,9 +441,9 @@ func _draw() -> void:
 		var standing := not is_outside(w)
 		if not standing and not live:
 			continue
-		var frame := 0 if standing else int(w.walked / 3.0) % 2
+		var frame := 0 if standing else int(w.walked / 3.0) % WALK_FRAMES
 		var off: Vector2 = idle_pose(w, i) if standing else Vector2.ZERO
-		shown.append([w, int(w.variant) * 2 + frame, off, standing])
+		shown.append([w, int(w.variant) * WALK_FRAMES + frame, off, standing])
 	# By sprite, so neighbours sharing a sprite go in one draw batch (polish D1
 	# draws more villagers: the ones waiting at a door).
 	shown.sort_custom(func(a, b): return a[1] < b[1])
@@ -416,9 +453,9 @@ func _draw() -> void:
 	for s in shown:
 		var w: Dictionary = s[0]
 		var key: int = s[1]
-		var tex: Texture2D = _frames[key / 2][key % 2]
+		var tex: Texture2D = _frames[key / WALK_FRAMES][key % WALK_FRAMES]
 		var p: Vector2 = w.pos.round() + (s[2] as Vector2)
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
 		else:
-			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), Color.WHITE)
+			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), DuskColours.WHITE)

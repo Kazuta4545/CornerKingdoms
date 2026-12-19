@@ -922,7 +922,7 @@ func test_click_auto() -> void:
 	check(j.count("farmer") == 1 and j.count("miner") == 2 and j.idle() == 0, "one click: Farmer first, then the Miners (%s)" % str(j.assigned))
 	check(main.toolbar._status.text == "Auto: 1 Farmer, 2 Miner", "message line: '%s'" % main.toolbar._status.text)
 	check(panel.info.text == "Auto: 1 Farmer, 2 Miner" or panel.info.text.begins_with("Auto: "), "panel info line shows it too: '%s'" % panel.info.text)
-	check(panel.rows["farmer"].name.text == "Farmer  1/1" and panel.rows["idle"].name.text == "Idle  0", "rows follow: %s / %s" % [panel.rows["farmer"].name.text, panel.rows["idle"].name.text])
+	check(panel.rows["farmer"].name.text == "Farmer  1/1" and panel.status.text.find("Idle 0") >= 0, "rows follow: %s / %s" % [panel.rows["farmer"].name.text, panel.status.text])
 	click_control(panel.auto_button)
 	await frames(2)
 	check(main.toolbar._status.text == "Nobody idle", "nobody idle: '%s'" % main.toolbar._status.text)
@@ -949,7 +949,7 @@ func test_latch_button() -> void:
 	await frames(2)
 	check(j.auto.latch and panel.latch_button.text == "Always ON" and panel.latch_button.button_pressed, "click: ON ('%s')" % panel.latch_button.text)
 	var off_col: Color = panel.latch_button.get_theme_color("font_color")
-	check(off_col != Color("f4efe2") or panel.latch_button.button_pressed, "the ON state looks different (pressed + colour)")
+	check(off_col != Color("dedcd6") or panel.latch_button.button_pressed, "the ON state looks different (pressed + colour)")
 	var jobs_before := j.assigned.duplicate()
 	# A newcomer while ON gets a job by itself, with the news line, nobody removed.
 	j.pool = j.employed() + 1

@@ -9,18 +9,34 @@ extends RefCounted
 ## Map file keys: id, name, biome, info, start_camera_tile [x, y],
 ## water [[x, y, w, h], ...], obstacles [[x, y, w, h], ...],
 ## caves [{id, name, tile, waves, spawn_radius, leash_radius, reward,
-##         dungeon, dungeon_name}], objects [{type, tile}].
+##         dungeon, dungeon_name}], objects [{type, tile}],
+## torches [[x, y], ...] (Dusk C-torches: optional, hand-placed torches).
 ## Every map is 48 x 64 tiles (the growing map adds land at run time).
 
 const W := 48
 const H := 64
 const DIR := "res://data/maps/"
+## Dusk C-editor: where an exported build saves maps (and where New game reads
+## the player's own maps from). res:// is read-only in an export, so the editor
+## writes here instead of data/maps/.
+const USER_DIR := "user://maps/"
 const BIOMES := "res://data/biomes.json"
 const DUNGEONS := "res://data/dungeons.json"
 const OBJECTS := "res://data/objects.json"
 const REWARDS := ["food", "wood", "stone", "gold"]
 const KEEP_SIDE := 3
 const HISTORY := 60
+
+## Dusk C-editor: the ONE switch that decides where the editor saves. True in
+## an exported build (a template: no editor binary around, res:// is packed and
+## read-only) -> user://maps/<id>.json; false when the editor is run from the
+## repo (tools/edit_maps.*, the Godot editor binary) -> data/maps/<id>.json as
+## before. A suite flips it to test both sides.
+static var user_saves: bool = OS.has_feature("template")
+
+## The folder the editor saves into under the current switch.
+static func default_dir() -> String:
+	return USER_DIR if user_saves else DIR
 
 ## The whole map file as a Dictionary (the document itself).
 var data: Dictionary = {}
@@ -174,6 +190,26 @@ func objects() -> Array:
 	return data.get("objects", [])
 
 
+## The hand-placed torches ("torches": [[x, y], ...], optional key; old maps
+## without it have none).
+func torches() -> Array:
+	var out: Array = []
+	for p in data.get("torches", []):
+		if p is Array and p.size() >= 2:
+			out.append(Vector2i(int(p[0]), int(p[1])))
+	return out
+
+
+## Index of the torch on tile `t` in "torches", or -1.
+func torch_at(t: Vector2i) -> int:
+	var list: Array = data.get("torches", [])
+	for i in list.size():
+		var p = list[i]
+		if p is Array and p.size() >= 2 and int(p[0]) == t.x and int(p[1]) == t.y:
+			return i
+	return -1
+
+
 func cave_at(t: Vector2i) -> int:
 	var list: Array = data.get("caves", [])
 	for i in list.size():
@@ -295,15 +331,24 @@ func erase_rect(rect: Rect2i) -> bool:
 	for o in data.get("objects", []):
 		if not _in_rect(r, _tile_of(o)):
 			objects_left.append(o)
+	var torches_left: Array = []
+	var torches_gone := false
+	for p in data.get("torches", []):
+		if p is Array and p.size() >= 2 and _in_rect(r, Vector2i(int(p[0]), int(p[1]))):
+			torches_gone = true
+		else:
+			torches_left.append(p)
 	if water == data.get("water", []) and rock == data.get("obstacles", []) \
 			and caves_left.size() == data.get("caves", []).size() \
-			and objects_left.size() == data.get("objects", []).size():
+			and objects_left.size() == data.get("objects", []).size() and not torches_gone:
 		return false
 	_snap()
 	data["water"] = water
 	data["obstacles"] = rock
 	data["caves"] = caves_left
 	data["objects"] = objects_left
+	if torches_gone and data.has("torches"):
+		data["torches"] = torches_left
 	return true
 
 
@@ -414,6 +459,39 @@ func remove_object_at(t: Vector2i) -> bool:
 	_snap()
 	data["objects"].remove_at(i)
 	return true
+
+
+## Place a hand torch on free land tile `t` (Dusk C-torches). False when the
+## tile is outside the map, solid, a cave or already has a torch.
+func add_torch(t: Vector2i) -> bool:
+	if not inside(t) or is_solid(t) or cave_at(t) >= 0:
+		return false
+	if torch_at(t) >= 0:
+		return false
+	_snap()
+	if not data.has("torches"):
+		data["torches"] = []
+	data["torches"].append([t.x, t.y])
+	return true
+
+
+## Remove the hand torch on tile `t`. False when there is none.
+func remove_torch(t: Vector2i) -> bool:
+	var i := torch_at(t)
+	if i < 0:
+		return false
+	_snap()
+	data["torches"].remove_at(i)
+	return true
+
+
+## The Torch tool: place one on a free tile, remove one already there.
+## Returns true when a torch now stands on `t`.
+func toggle_torch(t: Vector2i) -> bool:
+	if torch_at(t) >= 0:
+		remove_torch(t)
+		return false
+	return add_torch(t)
 
 
 func undo() -> bool:
@@ -633,7 +711,9 @@ func _snap() -> void:
 	dirty = true
 
 
-## The document as the file's key order.
+## The document as the file's key order. Dusk C-torches: the optional
+## "torches" key is written only when the document has one (a map opened
+## without it stays key-free; old maps keep loading).
 func _out() -> Dictionary:
 	var o := {
 		"id": str(data.get("id", "")),
@@ -648,6 +728,8 @@ func _out() -> Dictionary:
 	o["obstacles"] = _rect_list(data.get("obstacles", []))
 	o["caves"] = caves().duplicate(true)
 	o["objects"] = objects().duplicate(true)
+	if data.has("torches"):
+		o["torches"] = _torch_list(data.get("torches", []))
 	return o
 
 
@@ -663,7 +745,19 @@ func _normalise(src: Dictionary) -> Dictionary:
 	o["obstacles"] = _rect_list(src.get("obstacles", []))
 	o["caves"] = _cave_list(src.get("caves", []))
 	o["objects"] = _object_list(src.get("objects", []))
+	if src.has("torches"):
+		o["torches"] = _torch_list(src.get("torches", []))
 	return o
+
+
+func _torch_list(src) -> Array:
+	var out: Array = []
+	if not src is Array:
+		return out
+	for p in src:
+		if p is Array and p.size() >= 2:
+			out.append([int(p[0]), int(p[1])])
+	return out
 
 
 func _rect_list(src) -> Array:

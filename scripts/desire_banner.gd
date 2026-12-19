@@ -27,8 +27,8 @@ const FX_DIR := "res://assets/sprites/fx/"
 const UI_DIR := "res://assets/sprites/ui/"
 const TILE := 16
 const CONTENT := "content"
-const COL_TITLE := Color("e6bf3e")
-const COL_DIM := Color("81838c")
+const COL_TITLE := DuskColours.GOLD2
+const COL_DIM := DuskColours.GREY2
 
 var main: Node
 var town: RefCounted             ## the city whose Keep and Desires this shows
@@ -260,16 +260,20 @@ func _build_panel() -> void:
 	panel = PanelContainer.new()
 	panel.name = "DesireBannerPanel"
 	panel.visible = false
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	# Dusk B-uiclear: it catches no clicks (only buttons/text that is a button do)
+	# and is drawn below the People / Research / Den popups (z -1), not over them.
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.z_index = -1
 	panel.add_theme_stylebox_override("panel", UiKit.tex_box("frame.png", 4, 4, 3))
-	panel.custom_minimum_size = Vector2(int(cfg.panel.width), 0)
 	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 2)
 	panel.add_child(v)
 	title = UiKit.label("")
 	title.add_theme_color_override("font_color", COL_TITLE)
 	v.add_child(title)
 	list = VBoxContainer.new()
+	list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	list.add_theme_constant_override("separation", 2)
 	v.add_child(list)
 	main.stock_label.get_parent().add_child(panel)
@@ -304,9 +308,15 @@ func _fill_panel() -> void:
 		c.queue_free()
 	_rows_ui.clear()
 	var ds: Desires = town.desires
-	var tw := float(cfg.panel.text_width)
 	var txt: Dictionary = cfg.text
 	title.text = str(txt.title_content if is_content() else txt.title_wants)
+	var font: Font = title.get_theme_font("font")
+	var fs: int = title.get_theme_font_size("font_size")
+	# Pass 1: the words of every row and the widest natural line. The panel is
+	# sized to its text (Dusk B-uiclear: ~110 px for "Villagers are content",
+	# capped at the old 224 px / text_width 202 when a want is long).
+	var data: Array = []
+	var natural := 0.0
 	for i in shown.size():
 		var id := str(shown[i])
 		var line := ""
@@ -319,11 +329,20 @@ func _fill_panel() -> void:
 			for g in rows[i].groups:
 				names.append(str(cfg.group_names.get(g, str(g).capitalize())))
 			groups = ", ".join(names)
+		data.append({"id": id, "line": line, "groups": groups})
+		natural = maxf(natural, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+		if groups != "":
+			natural = maxf(natural, font.get_string_size(groups, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var tw := minf(float(cfg.panel.text_width), maxf(natural, 1.0))
+	for entry in data:
+		var r_id: String = str(entry.id)
+		var line2: String = str(entry.line)
+		var groups2: String = str(entry.groups)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 3)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var icon := TextureRect.new()
-		icon.texture = _icon_tex(id)
+		icon.texture = _icon_tex(r_id)
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		icon.custom_minimum_size = Vector2(int(cfg.icon_size), int(cfg.icon_size))
 		icon.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -333,16 +352,17 @@ func _fill_panel() -> void:
 		col.add_theme_constant_override("separation", 0)
 		col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var l1 := UiKit.label("")
-		l1.text = _wrap(l1, line, tw)
+		l1.text = _wrap(l1, line2, tw)
+		l1.custom_minimum_size.x = roundi(tw)
 		col.add_child(l1)
-		if groups != "":
+		if groups2 != "":
 			var l2 := UiKit.label("")
 			l2.add_theme_color_override("font_color", COL_DIM)
-			l2.text = _wrap(l2, groups, tw)
+			l2.text = _wrap(l2, groups2, tw)
 			col.add_child(l2)
 		row.add_child(col)
 		list.add_child(row)
-		_rows_ui.append({"id": id, "text": line, "groups": groups, "icon": icon.texture})
+		_rows_ui.append({"id": r_id, "text": line2, "groups": groups2, "icon": icon.texture})
 	panel.reset_size()
 
 
@@ -353,11 +373,23 @@ func open() -> void:
 	_fill_panel()
 	panel.visible = true
 	_place_panel()
+	_hint_check()
 
 
 func close() -> void:
 	if panel and panel.visible:
 		panel.visible = false
+		_hint_check()
+
+
+## The tutorial banner sits above the toolbar: let it hide / return at once
+## while this panel is open (the tutorial polls too, this is immediate).
+func _hint_check() -> void:
+	if main == null:
+		return
+	var v = main.get("village")
+	if v != null and v.get("tutorial") != null:
+		v.tutorial.check()
 
 
 func toggle() -> void:
@@ -429,9 +461,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
-	if is_open():   # the banner again or any other map tap closes it, and does nothing else
+	if is_open():   # the banner again closes it and eats the click; any other tap closes it and still reaches the map
 		close()
-		get_viewport().set_input_as_handled()
+		if _over(event):
+			get_viewport().set_input_as_handled()
 	elif _over(event) and not get_parent().has_tool():
 		open()
 		get_viewport().set_input_as_handled()

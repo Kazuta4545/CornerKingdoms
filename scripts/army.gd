@@ -117,17 +117,19 @@ const BAR_W := 10
 const GLYPH_W := 3
 const GLYPH_STEP := 4
 const GLYPH_H := 5
-const COL_TEXT_BG := Color("1a1420")
-const COL_BAR_BG := Color("1a1420")
-const COL_BAR_EMPTY := Color("5c1f2a")
-const COL_HP_PLAYER := Color("7fa645")
-const COL_HP_ENEMY := Color("d9714a")
-const COL_CHEVRON := Color("d8d6cc")       ## rank pips, palette grey4
-const COL_CHEVRON_GOLD := Color("e6bf3e")  ## Champion's pips, palette gold2
-const COL_BOX := Color("f4efe2")
+const COL_TEXT_BG := DuskColours.OUTLINE
+const COL_BAR_BG := DuskColours.OUTLINE
+const COL_BAR_EMPTY := DuskColours.RED0
+const COL_HP_PLAYER := DuskColours.GREEN4
+const COL_HP_ENEMY := DuskColours.RED3
+const COL_CHEVRON := DuskColours.GREY4       ## rank pips, palette grey4
+const COL_CHEVRON_GOLD := DuskColours.GOLD2  ## Champion's pips, palette gold2
+const COL_BOX := DuskColours.WHITE
+const GHOST_SECONDS := 0.4         ## U5: how long the lost part of a bar lingers
+const GHOST_LIGHT := 0.35          ## ... and how much lighter it is than the fill
 ## The wolf's tail flick (polish D1): palette grey4 fur, palette outline above.
-const COL_WOLF_TAIL := Color("d8d6cc")
-const COL_WOLF_OUTLINE := Color("1a1420")
+const COL_WOLF_TAIL := DuskColours.GREY4
+const COL_WOLF_OUTLINE := DuskColours.OUTLINE
 
 var model: GridModel
 var catalog: BuildingCatalog
@@ -148,6 +150,15 @@ var show_hp_text := true
 ## (the dungeon draws them above its darkness).
 var bars_in_draw := true
 var hover_uid := 0                 ## unit under the mouse (set by grid_view.gd)
+## Dusk A-select (U5): the inspected unit (scripts/inspect.gd sets it). The
+## 3 x 5 "cur/max" digits show only on it and on selected units; the HP bar
+## stays on everyone as before.
+var inspect_uid := 0
+## uid -> {"frac": old fill fraction, "age": real seconds}. Draw-only ghost
+## chip of the HP a unit with digits just lost (never saved); dropped when the
+## unit stops showing digits or dies.
+var ghosts := {}
+var _ghost_prev := {}              ## uid -> fill fraction at the last cosmetic tick
 var wolf_brain = null              ## wolf.gd: think(u, delta) for the unit with "wolf" (ALIVE stage 7)
 ## The action-effects layer (vfx.gd): set by its setup(), one line is emitted
 ## when a soldier ranks up. null in a test that never bound it.
@@ -1176,9 +1187,10 @@ func xp_value(u: Dictionary) -> float:
 
 
 ## Enemy units that are worth XP: raiders, cave/dungeon enemies, bosses and the
-## guards of a HOSTILE camp. Doors/rocks (static) and neutral objects are not.
+## guards of a HOSTILE camp. Doors/rocks (static), neutral objects and Dusk
+## C-ruins' skeleton guards (killing a ruin's guards gives nothing) are not.
 func _xp_worthy(u: Dictionary) -> bool:
-	if u.get("static", false):
+	if u.get("static", false) or u.has("ruin"):
 		return false
 	if str(u.get("side", "")) == "enemy":
 		return true
@@ -1389,8 +1401,15 @@ func hp_text(u: Dictionary) -> String:
 
 
 ## True when the "cur/max" text is drawn above `u` (the bar always is).
+## U5 (Dusk A-select): only the inspected unit or a selected one; selected
+## soldiers (a flag selection) count as selected.
 func shows_hp_text(u: Dictionary) -> bool:
-	return show_hp_text and (u.selected or u.uid == hover_uid or u.hp < u.max_hp)
+	return show_hp_text and (u.selected or int(u.uid) == inspect_uid)
+
+
+## The ghost chip of unit `uid` ({} = none): {"frac": old fill, "age": seconds}.
+func ghost_of(uid: int) -> Dictionary:
+	return ghosts.get(uid, {})
 
 
 ## Reason ("" = fine) for building on `cells`: no building on top of a unit.
@@ -1755,6 +1774,29 @@ func _fx_tick(delta: float) -> void:
 			u.flash -= 1
 		if u.get("kick_t", 0.0) > 0.0:
 			u.kick_t = maxf(0.0, u.kick_t - delta)
+	# U5 ghost chip (cosmetic, never read by the rules): a unit showing HP
+	# digits that loses HP keeps the lost part of its bar, lighter, for
+	# GHOST_SECONDS. Reduce motion: no chip, the bar just drops.
+	var prev := {}
+	for u in units:
+		if not shows_hp_text(u):
+			continue
+		var frac := float(u.hp) / maxf(float(u.max_hp), 1.0)
+		var was = _ghost_prev.get(int(u.uid), -1.0)
+		if was >= 0.0 and frac < float(was) - 0.0001 and u.hp > 0:
+			if Look.motion():
+				ghosts[int(u.uid)] = {"frac": float(was), "age": 0.0}
+			else:
+				ghosts.erase(int(u.uid))
+		prev[int(u.uid)] = frac
+	_ghost_prev = prev
+	for id in ghosts.keys():
+		if not prev.has(id):
+			ghosts.erase(id)
+			continue
+		ghosts[id]["age"] = float(ghosts[id].get("age", 0.0)) + delta
+		if float(ghosts[id]["age"]) >= GHOST_SECONDS:
+			ghosts.erase(id)
 
 
 ## Draw offset of the 1 px knockback (zero when none).
@@ -1836,6 +1878,8 @@ func _tick_towers(delta: float) -> void:
 			continue
 		var from := Vector2(info.origin * TILE) + Vector2(info.size * TILE) / 2.0
 		var reach := float(tw.get("range", 5)) * TILE
+		if walls_enabled:
+			reach = Weather.shrink_ranged_range(reach, float(defs.get("melee", {}).get("range", 1.5)) * TILE)   # Dusk A-weather: fog
 		var best := {}
 		var best_d := reach
 		for o in units:
@@ -2638,7 +2682,10 @@ func attack_range(u: Dictionary, t: Dictionary) -> float:
 	var bonus: float = range_bonus.get(u.kind, 0.0) if not range_bonus.is_empty() else 0.0
 	if u.get("elevated", false) and u.kind == "ranged":
 		bonus += WALL_RANGE_BONUS
-	return (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
+	var reach: float = (float(def_of(u).get("range", 1.5)) + bonus + float(t.get("body", 0))) * TILE
+	if walls_enabled and def_of(u).has("projectile"):
+		reach = Weather.shrink_ranged_range(reach, float(defs.get("melee", {}).get("range", 1.5)) * TILE)   # Dusk A-weather: fog
+	return reach
 
 
 func _attack(u: Dictionary, t: Dictionary) -> void:
@@ -2746,6 +2793,8 @@ func _step_projectiles(delta: float) -> void:
 
 func _move(u: Dictionary, delta: float) -> void:
 	var speed := float(def_of(u).get("speed", 20))
+	if walls_enabled:
+		speed *= Weather.speed_mult()   # Dusk A-weather: rain / storm / snow slow the surface map's units
 	var budget := speed * delta
 	var start: Vector2 = u.pos
 	while budget > 0.0:
@@ -2850,7 +2899,7 @@ func _draw_text(s: String, top_left: Vector2, ci: CanvasItem = null) -> void:
 			ci.draw_texture_rect_region(font, Rect2(at, Vector2(GLYPH_W, GLYPH_H)),
 				Rect2(idx * GLYPH_STEP, 0, GLYPH_W, GLYPH_H))
 		else:
-			ci.draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), Color.WHITE)
+			ci.draw_rect(Rect2(at, Vector2(GLYPH_W, GLYPH_H)), DuskColours.WHITE)
 
 
 ## HP bars + "cur/max" text, drawn on canvas item `ci` (call it from that
@@ -2871,9 +2920,17 @@ func draw_bars(ci: CanvasItem, show: Callable = Callable(), sorted: Array = []) 
 		ci.draw_rect(bar.grow(1), COL_BAR_BG)
 		ci.draw_rect(bar, COL_BAR_EMPTY)
 		var fill := roundi(float(bw) * u.hp / maxf(u.max_hp, 1))
+		var fill_col: Color = COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY
 		if fill > 0:
-			ci.draw_rect(Rect2(bar.position, Vector2(fill, 2)),
-				COL_HP_PLAYER if u.side == "player" else COL_HP_ENEMY)
+			ci.draw_rect(Rect2(bar.position, Vector2(fill, 2)), fill_col)
+		# U5: the lost part of the bar of a unit with digits lingers, lighter.
+		if Look.motion() and ghosts.has(int(u.uid)) and shows_hp_text(u):
+			var g: Dictionary = ghosts[int(u.uid)]
+			var f0 := roundi(float(bw) * float(g.get("frac", 0.0)))
+			if f0 > fill:
+				var gc: Color = fill_col.lightened(GHOST_LIGHT)
+				gc.a = clampf(1.0 - float(g.get("age", GHOST_SECONDS)) / GHOST_SECONDS, 0.0, 1.0)
+				ci.draw_rect(Rect2(bar.position + Vector2(fill, 0), Vector2(f0 - fill, 2)), gc)
 		if shows_hp_text(u):
 			var s := hp_text(u)
 			var lift := 4.0 if (u.side == "player" and rank_chevrons(u) > 0) else 0.0
@@ -2954,6 +3011,387 @@ func wolf_flick_at(u: Dictionary, t: float) -> bool:
 	return fposmod(t + ph, 4.2) < 0.3
 
 
+# --- Dusk C-units: picture-only animation (draw-only, never saved) ----------------
+# A1 four-frame walk, A2 wind-up, A3 smear, A4 picture-only hit-stop, A5 squash,
+# A6 follow-through, A7 breathing idle, D3 afterimages on fast movers, P3 pixel
+# dissolve. None of it is read by the rules: the transient state lives in the
+# dictionaries below (keyed by unit uid), never in a unit dictionary (save_state
+# duplicates every unit dictionary) and never in `units`. The simulation numbers
+# are identical with the whole set on or off (tests/test_dusk_units.gd).
+const EXTENDED_SPRITES: Array[String] = ["melee", "archer", "enemy", "orc", "orc_archer",
+	"zombie", "camp_melee", "camp_ranged"]
+## The extended sprite frame roles (tools/sprites/units.py, 10 frames).
+const F_WALK := 4          ## walk frames 0 .. 3
+const F_ATTACK := 4
+const F_WINDUP := 5
+const F_SMEAR := 6
+const F_SQUASH := 7
+const F_FOLLOW := 8
+const F_BREATH := 9
+const WALK_STEP_PX := 4.0  ## walked px per walk frame (A1)
+const ATTACK_HOLD := 0.25  ## the strike pose holds this long after each hit
+const WINDUP_TIME := 0.15  ## A2: the wind-up shows in the last 0.15 s before the blow
+const SMEAR_TIME := 0.05   ## A3: the smear frame is the last tick before a melee blow
+const FOLLOW_TIME := 0.08  ## A6: the follow-through settle after the strike pose
+const SQUASH_TIME := 0.08  ## A5: the 1 px squash after being struck
+const BREATH_PERIOD := 3.7 ## A7: seconds between idle breaths
+const BREATH_TIME := 0.6   ## A7: how long a breath shows
+const HITSTOP_FRAME := 1.0 / 60.0  ## A4: one frame at 60 fps
+const HITSTOP_PER_DMG := 0.004     ## A4: seconds of hit-stop per point of damage
+const HITSTOP_MIN_FRAMES := 2.0
+const HITSTOP_MAX_FRAMES := 4.0
+const AFTERIMAGE_TIME := 0.1       ## D3: an afterimage is gone in about 0.1 s
+const AFTERIMAGE_MAX := 24         ## D3: cap of live afterimage copies
+const AFTERIMAGE_SPEED := 28.0     ## D3: px/s that counts as a fast mover (the wolf is 30)
+const DISSOLVE_TIME := 0.3         ## P3: a dying unit dissolves over about 0.3 s
+const CORPSE_MAX := 16             ## P3: cap of draw-only dissolving corpses
+## P3: the fixed 4 x 4 Bayer order (low values vanish first).
+const BAYER4 := [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+var holds: Dictionary = {}          ## uid -> {until, pose} (A4 hit-stop)
+var squash_until: Dictionary = {}   ## uid -> real time the squash ends (A5)
+var afterimages: Array[Dictionary] = []   ## D3 {uid, sprite, frame, pos, face, t0, alpha}
+var _trail_prev: Dictionary = {}    ## D3 uid -> {pos, t}
+var corpses: Array[Dictionary] = [] ## P3 {sprite, pos, face, elevated, t0}
+static var _opaque_cache: Dictionary = {}   ## P3 sprite path -> Array[Vector2i]
+var _draw_sprite_ids: Dictionary = {}       ## Dusk C-units: sprite name -> draw group id
+
+
+## Real seconds (A4, A5, D3 and P3 are counted on real time, never the game clock).
+static func now_s() -> float:
+	return float(Time.get_ticks_msec()) / 1000.0
+
+
+## A4: seconds of picture-only hit-stop for `dmg` damage: 2 to 4 frames at 60 fps,
+## longer for bigger hits and capped. Off with Reduce motion or Effects off.
+static func hitstop_for(dmg: int) -> float:
+	if not Look.motion() or not Look.effects:
+		return 0.0
+	var f := clampf(float(dmg) * HITSTOP_PER_DMG / HITSTOP_FRAME, HITSTOP_MIN_FRAMES, HITSTOP_MAX_FRAMES)
+	return f * HITSTOP_FRAME
+
+
+## A1: the walk frame (0 .. 3) for `walked` px walked.
+static func walk_frame(walked: float) -> int:
+	return int(walked / WALK_STEP_PX) % F_WALK
+
+
+## True for the sprite sets with the Dusk C-units frame layout.
+static func is_extended(sprite: String) -> bool:
+	return EXTENDED_SPRITES.has(sprite)
+
+
+## A4: start (or extend) the picture-only hit-stop on `u`; `squashed` also starts
+## the A5 squash tick (the struck unit). Never touches a rule, timer or delta.
+func begin_hitstop(u: Dictionary, dmg: int, now: float = -1.0, squashed := false) -> void:
+	var dur := hitstop_for(dmg)
+	if dur <= 0.0 or u.is_empty() or u.get("static", false):
+		return
+	var t := now_s() if now < 0.0 else now
+	var uid := int(u.get("uid", 0))
+	var entry = holds.get(uid)
+	if entry != null and float(entry.until) >= t and is_same(entry.get("u"), u):
+		entry.until = maxf(float(entry.until), t + dur)
+	else:
+		holds[uid] = {"until": t + dur, "pose": {}, "u": u}
+	if squashed:
+		squash_until[uid] = {"until": t + SQUASH_TIME, "u": u}
+
+
+## The real-time deadline of `uid`'s hit-stop (0 when none).
+func hold_until(uid: int) -> float:
+	return float(holds[uid].until) if holds.has(uid) else 0.0
+
+
+## A5: true while `u` is in its squash tick.
+func squash_at(u: Dictionary, now: float = -1.0) -> bool:
+	var uid := int(u.get("uid", 0))
+	if not squash_until.has(uid) or not Look.motion() or not Look.effects:
+		return false
+	var e: Dictionary = squash_until[uid]
+	if not is_same(e.get("u"), u):
+		squash_until.erase(uid)   # a loaded game's unit reusing the uid is not this unit
+		return false
+	var t := now_s() if now < 0.0 else now
+	return t < float(e.until)
+
+
+## A7: true while `u` is breathing at idle time `t`: a 1 px chest breath every
+## BREATH_PERIOD s, phase from its uid so no two breathe together. Standing
+## only, off with Reduce motion / Effects off.
+func breath_at(u: Dictionary, t: float) -> bool:
+	if not Look.motion() or not Look.effects or u.get("static", false) or is_moving(u):
+		return false
+	if not is_extended(sprite_of(u)):
+		return false
+	var ph := float(absi(int(u.get("uid", 0)) * 29 + 5) % 113) / 113.0 * BREATH_PERIOD
+	return fposmod(t + ph, BREATH_PERIOD) < BREATH_TIME
+
+
+## A7: player soldiers breathe with the baked sub-pixel chest frame (frame 9:
+## the chest mid-tone slides one row, no silhouette move); every other unit
+## breathes with the same 1 px rise as an offset, so a busy night scene keeps
+## its draw calls (the baked frame is one more texture per sprite).
+static func has_breath_frame(sprite: String) -> bool:
+	return sprite == "melee" or sprite == "archer"
+
+
+## The A7 1 px breath offset for `u` at idle time `t` (zero when it is not
+## breathing or when it draws the baked breath frame instead).
+func breath_shift(u: Dictionary, t: float) -> Vector2:
+	if not breath_at(u, t) or has_breath_frame(sprite_of(u)):
+		return Vector2.ZERO
+	return Vector2(0, -1)
+
+
+## True while `u` has a living target inside its reach and its cooldown is
+## running down to the next blow (a read-only look at the rules' own fields).
+func _about_to_strike(u: Dictionary) -> bool:
+	if u.get("static", false) or float(u.get("cooldown", 0.0)) <= 0.0:
+		return false
+	var t := get_unit(int(u.get("target", 0)))
+	if t.is_empty() or not is_alive(int(t.uid)):
+		return false
+	return elevated_pos(u).distance_to(elevated_pos(t)) <= attack_range(u, t)
+
+
+## The sprite frame `u` is drawn with right now (without the A4 hold): the
+## extended sets use 0-3 walk, 4 attack, 5 wind-up, 6 smear, 7 squash,
+## 8 follow-through, 9 breathing; every other sprite keeps the old layout
+## (0/1 walk, 2 attack, 3 wind-up).
+func live_frame(u: Dictionary, now: float = -1.0) -> int:
+	var sprite := sprite_of(u)
+	var ext := is_extended(sprite)
+	var fx := Look.motion() and Look.effects
+	var cd := float(u.get("cooldown", 0.0))
+	var max_cd := float(def_of(u).get("cooldown", 1.0))
+	if float(u.get("windup", 0.0)) > 0.0:
+		return F_WINDUP if ext else 3
+	if not ext:
+		if cd > max_cd - ATTACK_HOLD:
+			return 2
+		if is_moving(u):
+			return int(u.walked / 4.0) % 2
+		return 0
+	if fx and squash_at(u, now):
+		return F_SQUASH
+	var after := max_cd - cd
+	if cd > max_cd - ATTACK_HOLD:
+		return F_ATTACK   # the strike pose holds after each hit
+	if fx and after > ATTACK_HOLD and after <= ATTACK_HOLD + FOLLOW_TIME:
+		return F_FOLLOW   # A6: the weapon settles a frame late
+	if is_moving(u):
+		return walk_frame(float(u.walked))
+	if fx and _about_to_strike(u):
+		if cd <= SMEAR_TIME and not def_of(u).has("projectile"):
+			return F_SMEAR   # A3: the last tick before a melee blow
+		if cd <= WINDUP_TIME:
+			return F_WINDUP  # A2: the wind-up before a swing or shot
+	if fx and breath_at(u, time) and has_breath_frame(sprite):
+		return F_BREATH
+	return 0
+
+
+## The drawn pose of `u` at real time `now`: frame, sprite, position, knockback,
+## idle shift, face, flash and whether it is held by the A4 hit-stop. While a
+## hit-stop runs the first pose seen is kept and redrawn unchanged until its
+## deadline (never a rule, timer, position or cooldown is touched).
+func pose_of(u: Dictionary, now: float = -1.0) -> Dictionary:
+	var t := now_s() if now < 0.0 else now
+	var uid := int(u.get("uid", 0))
+	if holds.has(uid):
+		var h: Dictionary = holds[uid]
+		if not is_same(h.get("u"), u):
+			holds.erase(uid)   # a loaded game's unit reusing the uid: never hold a stranger
+		elif t < float(h.until):
+			if (h.pose as Dictionary).is_empty():
+				h.pose = _live_pose(u, t)
+			var held: Dictionary = (h.pose as Dictionary).duplicate()
+			held["held"] = true
+			return held
+		else:
+			holds.erase(uid)
+	var live := _live_pose(u, t)
+	live["held"] = false
+	return live
+
+
+func _live_pose(u: Dictionary, now: float) -> Dictionary:
+	return {"frame": live_frame(u, now), "sprite": sprite_of(u),
+		"pos": elevated_pos(u).round(), "kick": kick_offset(u),
+		"shift": idle_shift(u) + breath_shift(u, time),
+		"face": int(u.get("face", 1)),
+		"flash": u.get("flash", 0) > 0 or u.get("rank_flash", 0.0) > 0.0,
+		"elevated": bool(u.get("elevated", false))}
+
+
+## The unit sprite texture for `sprite` frame `f`, with its baked flash copy
+## when `flash` is on (the plain frame when there is no flash copy).
+func _unit_tex(sprite: String, f: int, flash: bool) -> Texture2D:
+	var tex: Texture2D = null
+	if flash:
+		tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit / rank-up flash
+	if tex == null:
+		tex = Tex.tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
+	if tex == null:
+		tex = Tex.tex(UNIT_DIR + "%s_0.png" % sprite)
+	return tex
+
+
+## D3: record a fast mover's drawn position and leave a fading copy a step
+## behind (at most two per unit, AFTERIMAGE_MAX in all, gone in
+## AFTERIMAGE_TIME). A unit at rest leaves none; off with Reduce motion or
+## Effects off.
+func track_afterimage(u: Dictionary, pos: Vector2, sprite: String, frame: int, face: int, now: float) -> void:
+	if not Look.motion() or not Look.effects or u.get("static", false):
+		return
+	var uid := int(u.get("uid", 0))
+	var prev = _trail_prev.get(uid)
+	_trail_prev[uid] = {"pos": pos, "t": now}
+	if prev == null:
+		return
+	var dt := now - float(prev.t)
+	if dt <= 0.0:
+		return
+	if pos.distance_to(prev.pos) / dt < AFTERIMAGE_SPEED:
+		return
+	var idxs: Array[int] = []
+	for i in afterimages.size():
+		if int(afterimages[i].uid) == uid:
+			idxs.append(i)
+	if idxs.size() >= 2:
+		afterimages.remove_at(idxs[0])
+	elif idxs.size() == 1:
+		afterimages[idxs[0]]["alpha"] = 0.18
+	afterimages.append({"uid": uid, "sprite": sprite, "frame": frame, "pos": pos,
+		"face": face, "t0": now, "alpha": 0.35})
+	while afterimages.size() > AFTERIMAGE_MAX:
+		afterimages.remove_at(0)
+
+
+func prune_afterimages(now: float) -> void:
+	for i in range(afterimages.size() - 1, -1, -1):
+		if now - float(afterimages[i].t0) >= AFTERIMAGE_TIME:
+			afterimages.remove_at(i)
+
+
+## P3: start the draw-only pixel dissolve of a fallen unit's body (the units
+## whose death leaves no stain body: the player's own). Never in `units`, never
+## saved; off with Reduce motion / Effects off (plain removal).
+func add_corpse(u: Dictionary) -> void:
+	if not Look.motion() or not Look.effects or u.is_empty() or u.get("static", false):
+		return
+	var sprite := sprite_of(u)
+	if Tex.tex(UNIT_DIR + "%s_0.png" % sprite) == null:
+		return
+	corpses.append({"sprite": sprite, "pos": elevated_pos(u).round(),
+		"face": int(u.get("face", 1)), "elevated": bool(u.get("elevated", false)),
+		"t0": now_s()})
+	while corpses.size() > CORPSE_MAX:
+		corpses.remove_at(0)
+
+
+## P3: the dissolve phase of a corpse at real time `now`: 0 whole .. 1 gone.
+func corpse_phase(c: Dictionary, now: float) -> float:
+	return clampf((now - float(c.t0)) / DISSOLVE_TIME, 0.0, 1.0)
+
+
+func prune_corpses(now: float) -> void:
+	for i in range(corpses.size() - 1, -1, -1):
+		if now - float(corpses[i].t0) >= DISSOLVE_TIME:
+			corpses.remove_at(i)
+
+
+## P3: forget every transient drawing state (tests; a loaded game).
+func clears_dusk_draw_state() -> void:
+	holds.clear()
+	squash_until.clear()
+	afterimages.clear()
+	_trail_prev.clear()
+	corpses.clear()
+
+
+## P3: the fixed 4 x 4 Bayer value at (x, y).
+static func bayer4(x: int, y: int) -> int:
+	return int(BAYER4[posmod(y, 4)][posmod(x, 4)])
+
+
+## P3: true when pixel (x, y) of the sprite is still shown at dissolve `phase`.
+static func dissolve_visible(x: int, y: int, phase: float) -> bool:
+	if phase <= 0.0:
+		return true
+	if phase >= 1.0:
+		return false
+	return float(bayer4(x, y)) / 16.0 >= phase
+
+
+## P3: the opaque texels of the sprite at `path`, cached (read from the plain
+## sprite texture, not the night CanvasTexture).
+static func opaque_pixels(path: String) -> Array:
+	if _opaque_cache.has(path):
+		return _opaque_cache[path]
+	var out: Array = []
+	if ResourceLoader.exists(path):
+		var t: Texture2D = load(path)
+		var img: Image = t.get_image() if t != null else null
+		if img != null:
+			for y in img.get_height():
+				for x in img.get_width():
+					if img.get_pixel(x, y).a > 0.5:
+						out.append(Vector2i(x, y))
+	_opaque_cache[path] = out
+	return out
+
+
+## P3: draw `tex` (the sprite at `path`) at `tl` with its pixels vanishing in
+## the fixed 4 x 4 Bayer order at dissolve `phase` (0 = whole sprite, 1 = gone).
+func draw_sprite_dissolve(ci: CanvasItem, tex: Texture2D, path: String, tl: Vector2, phase: float, face: int = 1) -> void:
+	if tex == null:
+		return
+	var w := tex.get_width()
+	var h := tex.get_height()
+	if phase <= 0.0:
+		if face < 0:
+			ci.draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
+		else:
+			ci.draw_texture(tex, tl)
+		return
+	if phase >= 1.0:
+		return
+	var px: Array = opaque_pixels(path)
+	if px.is_empty():
+		return   # nothing readable: gone (plain removal)
+	for p in px:
+		if not dissolve_visible(p.x, p.y, phase):
+			continue
+		var dx: float = tl.x + (float(p.x) if face >= 0 else float(w - 1 - p.x))
+		ci.draw_texture_rect_region(tex, Rect2(dx, tl.y + p.y, 1, 1), Rect2(p.x, p.y, 1, 1))
+
+
+func _draw_corpse(c: Dictionary, now: float) -> void:
+	var phase := corpse_phase(c, now)
+	if phase >= 1.0:
+		return
+	var sprite := str(c.sprite)
+	var path := UNIT_DIR + "%s_0.png" % sprite
+	var tex := Tex.tex(path)
+	if tex == null:
+		return
+	var w := tex.get_width()
+	var h := tex.get_height()
+	var foot := 1 if bool(c.get("elevated", false)) else 5
+	var tl: Vector2 = (c.pos as Vector2) + Vector2(-floori(w / 2.0), foot - h)
+	draw_sprite_dissolve(self, tex, path, tl, phase, int(c.face))
+
+
+## Dusk C-units: the draw group key of one unit sprite (sprite, frame, flash,
+## face): sprites are drawn in this order so every copy of one texture batches.
+func _draw_group_key(sprite: String, f: int, flash: bool, face: int) -> int:
+	if not _draw_sprite_ids.has(sprite):
+		_draw_sprite_ids[sprite] = _draw_sprite_ids.size()
+	return (((int(_draw_sprite_ids[sprite]) * 16 + f) * 2 + (1 if flash else 0)) * 2 + (0 if face >= 0 else 1))
+
+
 func _draw() -> void:
 	var sorted := units.duplicate()
 	sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
@@ -2964,74 +3402,116 @@ func _draw() -> void:
 	var wolf_on: bool = wolf_brain != null and wolf_brain.selected   # the wolf picked by a click (wolf.gd)
 	if wolf_on and str(wolf_brain.order.get("kind", "")) == "attack":
 		marked[int(wolf_brain.order.uid)] = true
+	var now := now_s()
+	# Forget transient drawing state of units that are gone (a loaded game, a
+	# killed unit): it is keyed by uid and never saved.
+	for k in holds.keys():
+		if not _by_uid.has(k):
+			holds.erase(k)
+	for k in squash_until.keys():
+		if not _by_uid.has(k):
+			squash_until.erase(k)
 	# Contact shadows first, so one never falls across the unit standing behind.
 	# They follow Settings > Graphics > Shadows (Look.shadows), the wolf's too.
 	for u in sorted:
 		for r in unit_shadow(u):
 			draw_rect(r, Tex.SHADOW_COLOR)
+	# Dusk C-units: afterimages (D3) and dissolving corpses (P3) under the units.
+	prune_afterimages(now)
+	for g in afterimages:
+		var gtex := _unit_tex(str(g.sprite), int(g.frame), false)
+		if gtex != null:
+			var gw := gtex.get_width()
+			var gh := gtex.get_height()
+			var gtl: Vector2 = (g.pos as Vector2) + Vector2(-floori(gw / 2.0), 5 - gh)
+			var gc := Color(1, 1, 1, float(g.alpha))
+			if int(g.face) < 0:
+				draw_texture_rect(gtex, Rect2(gtl.x, gtl.y, -gw, gh), false, gc)
+			else:
+				draw_texture(gtex, gtl, gc)
+	prune_corpses(now)
+	for c in corpses:
+		_draw_corpse(c, now)
+	# The selection / target rings under the units, drawn together (one ring
+	# texture batches once instead of splitting every unit sprite batch).
 	for u in sorted:
-		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):
 			continue   # the dungeon draws its door itself
-		var sel: bool = u.selected or (wolf_on and u.has("wolf"))
-		if sel or marked.has(u.uid):
-			var m := Tex.tex(FX_DIR + ("select.png" if sel else "target.png"))
+		var rp: Vector2 = elevated_pos(u).round()
+		var sel0: bool = u.selected or (wolf_on and u.has("wolf"))
+		if sel0 or marked.has(u.uid):
+			var m := Tex.tex(FX_DIR + ("select.png" if sel0 else "target.png"))
 			if m:
-				draw_texture(m, p + Vector2(-6, 2))
-		var sprite := sprite_of(u)
-		var f := (int(u.walked / 4.0) % 2) if is_moving(u) else 0
-		if u.cooldown > float(def_of(u).get("cooldown", 1.0)) - 0.25:
-			f = 2   # attack pose for a moment after each hit
-		if u.get("windup", 0.0) > 0.0:
-			f = 3   # big swing raised
-		var tex: Texture2D = null
-		if u.get("flash", 0) > 0 or u.get("rank_flash", 0.0) > 0.0:
-			tex = Tex.tex(UNIT_DIR + "%s_%d_w.png" % [sprite, f])   # hit / rank-up flash
-		if tex == null:
-			tex = Tex.tex(UNIT_DIR + "%s_%d.png" % [sprite, f])
-		if tex == null:
-			tex = Tex.tex(UNIT_DIR + "%s_0.png" % sprite)
-		p += kick_offset(u)
-		p += idle_shift(u)   # polish D1: a standing unit breathes / shifts its weight
-		if tex:
-			var w := tex.get_width()
-			var h := tex.get_height()
-			# On a wall the feet sit on the section's top cap (4 px higher than the
-			# ground offset): on a vertical run the palisade posts stacked above and
-			# below otherwise read as the archer standing inside the wall.
-			var foot := 1 if u.get("elevated", false) else 5
-			var tl := p + Vector2(-floori(w / 2.0), foot - h)
-			if u.face < 0:
-				# Godot 4: a negative width mirrors the sprite in place (the rect
-				# keeps its position). `tl.x + w` here drew every left-facing unit
-				# one sprite-width right of where it stands.
-				draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
+				draw_texture(m, rp + Vector2(-6, 2))
+	# Dusk C-units: every unit's pose is worked out first, then the sprites are
+	# drawn grouped by texture (same sprite frame in a row) so one CanvasItem
+	# batches every copy (the draw-call budget: 4 walk frames a kind). Units
+	# stand on their own tiles (no stacking), so grouping breaks no depth.
+	var groups := {}
+	for u in sorted:
+		if u.get("static", false):
+			continue   # the dungeon draws its door itself
+		var pose := pose_of(u, now)
+		var sprite := str(pose.sprite)
+		var f := int(pose.frame)
+		var face := int(pose.face)
+		var tex := _unit_tex(sprite, f, bool(pose.flash))
+		var p: Vector2 = (pose.pos as Vector2) + (pose.kick as Vector2) + (pose.shift as Vector2)
+		var gk := _draw_group_key(sprite, f, bool(pose.flash), face)
+		if not groups.has(gk):
+			groups[gk] = []
+		(groups[gk] as Array).append([u, pose, p, tex, face, f, sprite])
+	var gorder: Array = groups.keys()
+	gorder.sort()
+	for gk in gorder:
+		for it in groups[gk]:
+			var u: Dictionary = it[0]
+			var pose2: Dictionary = it[1]
+			var p: Vector2 = it[2]
+			var tex: Texture2D = it[3]
+			var face := int(it[4])
+			var f := int(it[5])
+			var sprite := str(it[6])
+			if tex:
+				var w := tex.get_width()
+				var h := tex.get_height()
+				# On a wall the feet sit on the section's top cap (4 px higher than the
+				# ground offset): on a vertical run the palisade posts stacked above and
+				# below otherwise read as the archer standing inside the wall.
+				var foot := 1 if bool(pose2.elevated) else 5
+				var tl := p + Vector2(-floori(w / 2.0), foot - h)
+				if face < 0:
+					# Godot 4: a negative width mirrors the sprite in place (the rect
+					# keeps its position). `tl.x + w` here drew every left-facing unit
+					# one sprite-width right of where it stands.
+					draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
+				else:
+					draw_texture(tex, tl)
+				track_afterimage(u, p, sprite, f, face, now)
+				if u.has("wolf") and wolf_flick_at(u, time):
+					# The wolf's tail tips up now and then (polish D1): a 2 px nub of
+					# fur one row above the sprite's own tail, outlined like the art.
+					var rear := tl.x if face >= 0 else tl.x + w - 2
+					draw_rect(Rect2(rear, tl.y + 6, 2, 2), COL_WOLF_OUTLINE)
+					draw_rect(Rect2(rear, tl.y + 7, 2, 1), COL_WOLF_TAIL)
+				if int(u.get("carry_n", 0)) > 0:
+					# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
+					# under the tip of the snout (x = the sprite's front edge, 3 rows
+					# below the snout) so the grey stone reads against grass, not fur.
+					var item := Tex.tex(FX_DIR + "carry_%s.png" % ("log" if str(u.get("carry", "")) == "wood" else "stone"))
+					if item:
+						var jaw := p + Vector2(face * floori(w / 2.0), foot - h + 8)
+						draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
 			else:
-				draw_texture(tex, tl)
-			if u.has("wolf") and wolf_flick_at(u, time):
-				# The wolf's tail tips up now and then (polish D1): a 2 px nub of
-				# fur one row above the sprite's own tail, outlined like the art.
-				var rear := tl.x if u.face >= 0 else tl.x + w - 2
-				draw_rect(Rect2(rear, tl.y + 6, 2, 2), COL_WOLF_OUTLINE)
-				draw_rect(Rect2(rear, tl.y + 7, 2, 1), COL_WOLF_TAIL)
-			if int(u.get("carry_n", 0)) > 0:
-				# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
-				# under the tip of the snout (x = the sprite's front edge, 3 rows
-				# below the snout) so the grey stone reads against grass, not fur.
-				var item := Tex.tex(FX_DIR + "carry_%s.png" % ("log" if str(u.get("carry", "")) == "wood" else "stone"))
-				if item:
-					var jaw := p + Vector2(u.face * floori(w / 2.0), foot - h + 8)
-					draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
-		else:
-			draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
-				Color("78a8d0") if u.side == "player" else Color("b54838"))
+				draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
+					DuskColours.BLUE2 if u.side == "player" else DuskColours.RED2)
 	for p in projectiles:
 		var at: Vector2 = p.pos.round()
 		var a := Tex.tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])
 		if a:
 			draw_texture(a, at - Vector2(3, 3))
 		else:
-			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), Color.WHITE)
+			draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), DuskColours.WHITE)
 	# HP bars + "cur/max" on top of everything.
 	if bars_in_draw:
 		draw_bars(self, _bar_shown, sorted)

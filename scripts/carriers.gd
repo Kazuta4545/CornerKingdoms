@@ -47,6 +47,10 @@ var economy: Economy = null:
 			economy.hauler = self
 var animate := true              ## false = not drawn moving (screenshots); the logic never stops
 var carriers: Array[Dictionary] = []
+## Dusk C-life (D4): the action-effects layer (vfx.gd) for footstep dust and
+## prints (null in sims: nothing is emitted).
+var vfx: Node2D = null
+const STEP_EVERY_PX := 5.0
 var _items := {}                 ## item name -> Texture2D
 var _no_route := {}              ## producer id -> true: its worker has no walkable way to a depot
 
@@ -317,6 +321,7 @@ func step(c: Dictionary, delta: float) -> void:
 		if _deliver(c):
 			_turn_around(c)
 		return
+	var walked0: float = float(c.get("walked", 0.0))
 	var path: Array[Vector2i] = c.path
 	var budget := delta
 	while budget > 0.0:
@@ -347,6 +352,16 @@ func step(c: Dictionary, delta: float) -> void:
 			c.pos += (target - c.pos).normalized() * can
 			c.walked += can
 			budget = 0.0
+	if vfx != null and Look.effects and Look.motion():
+		var s0 := int(walked0 / STEP_EVERY_PX)
+		var s1 := int(float(c.walked) / STEP_EVERY_PX)
+		if s1 > s0:
+			var col: Color = vfx.ground_col()
+			var foot: Vector2 = Vector2(c.pos).round() + Vector2(0, 1)
+			for s in range(s0, mini(s1, s0 + 4)):
+				vfx.emit_print(Vector2(foot.x - 1.0, foot.y), col)
+				if s % 2 == 0:
+					vfx.emit_step(foot + Vector2(0, -1), col)
 
 
 func is_outside(c: Dictionary) -> bool:
@@ -455,12 +470,12 @@ func _draw() -> void:
 	for c in carriers:
 		if not is_outside(c):
 			continue
-		var tex: Texture2D = walkers._frames[c.variant][int(c.walked / 3.0) % 2]
+		var tex: Texture2D = walkers._frames[c.variant][int(c.walked / 3.0) % walkers.WALK_FRAMES]
 		var p: Vector2 = c.pos.round()
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
 		else:
-			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), Color.WHITE)
+			draw_rect(Rect2(p - Vector2(1, 4), Vector2(3, 5)), DuskColours.WHITE)
 		if has_item(c):
 			var item: Texture2D = _items.get(c.item)
 			if item:

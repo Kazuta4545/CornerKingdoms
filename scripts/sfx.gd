@@ -78,9 +78,36 @@ const WOLF_SOUNDS := {
 const SITE_SOUNDS := {
 	"tok":               {"db": -8.0, "limit": 2, "pitch": 0.10, "gap": 330},
 }
+## Dusk UI sounds (A-ui): screen transitions, the Esc menu's throw, exit and
+## the save badge. Their own list too, so SOUNDS stays the original 17.
+## All quiet (their WAVs peak at -13 / -14 dBFS, under menu_open's -10).
+const DUSK_SOUNDS := {
+	"transition_whoosh": {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"menu_throw":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"exit_close":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+	"save_chime":        {"db": 0.0, "limit": 1, "pitch": 0.0, "ui": true},
+}
+## Dusk C-torches: the quiet flame crackle played near the camera at night.
+## Its WAV peaks at -19 dBFS, under menu_open's -10.
+const TORCH_SOUNDS := {
+	"crackle": {"db": -4.0, "limit": 1, "pitch": 0.12, "gap": 700},
+}
+## Dusk C-weather-fx: the weather loops and thunder, its own list too, so the
+## older lists keep their pins. "rain" and "wind" are loops ("loop": true),
+## driven by set_loop(key, level) with the weather's intensity; "thunder" is a
+## one-shot played by play("thunder") with the lightning. All quiet (their
+## WAVs peak at -18 / -19 / -9 dBFS, under menu_open's -10) and on the SFX
+## bus, behind the Sound settings.
+const WEATHER_SOUNDS := {
+	"rain":    {"db": -6.0,  "limit": 1, "pitch": 0.0, "loop": true},
+	"wind":    {"db": -6.0,  "limit": 1, "pitch": 0.0, "loop": true},
+	"thunder": {"db": -4.0,  "limit": 1, "pitch": 0.05},
+}
 
 var streams: Dictionary = {}           ## key -> AudioStream (null if the file is missing)
 var voices: Array[AudioStreamPlayer] = []
+var loop_players: Dictionary = {}       ## key -> the looping weather AudioStreamPlayer
+var loop_levels: Dictionary = {}        ## key -> its level 0..1 now (tests)
 var requests: Array[String] = []        ## every play() call, in order
 var played: Array[String] = []          ## the ones that really started
 var camera: Camera2D                    ## camera_rig.gd; optional (positions ignored without it)
@@ -94,7 +121,7 @@ func _init() -> void:
 	name = "Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 4545
-	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys() + SITE_SOUNDS.keys():
+	for key in SOUNDS.keys() + EXTRA_SOUNDS.keys() + RAID_SOUNDS.keys() + WOLF_SOUNDS.keys() + SITE_SOUNDS.keys() + DUSK_SOUNDS.keys() + TORCH_SOUNDS.keys() + WEATHER_SOUNDS.keys():
 		var path: String = DIR + key + ".wav"
 		streams[key] = load(path) if ResourceLoader.exists(path) else null
 	for i in WORLD_VOICES + UI_VOICES:
@@ -122,13 +149,17 @@ func stop_all() -> void:
 	for p in voices:
 		p.stop()
 		p.stream = null
+	for key in loop_players:
+		var lp: AudioStreamPlayer = loop_players[key]
+		lp.stop()
+		loop_levels[key] = 0.0
 
 
 ## Ask for sound `key`. `at` = world position (map events) or Vector2.INF (UI).
 ## Returns true if it started.
 func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	requests.append(key)
-	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, SITE_SOUNDS.get(key, {})))))
+	var spec: Dictionary = SOUNDS.get(key, EXTRA_SOUNDS.get(key, RAID_SOUNDS.get(key, WOLF_SOUNDS.get(key, SITE_SOUNDS.get(key, DUSK_SOUNDS.get(key, TORCH_SOUNDS.get(key, WEATHER_SOUNDS.get(key, {}))))))))
 	if spec.is_empty() or not is_inside_tree():
 		return false
 	var ui := bool(spec.get("ui", false))
@@ -167,6 +198,49 @@ func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 	p.play()
 	played.append(key)
 	return true
+
+
+## Dusk C-weather-fx: the level (0..1) of the looping weather sound `key`
+## ("rain" / "wind"). 0 stops it. Each loop has its own player outside the 16
+## one-shot voices, on the same SFX bus (so the Sound settings control it),
+## playing the WAV looped. The first call makes the player. A loop is a world
+## sound: it pauses with the game (the pause menu) and picks up on resume.
+func set_loop(key: String, level: float) -> void:
+	var spec: Dictionary = WEATHER_SOUNDS.get(key, {})
+	if spec.is_empty() or not is_inside_tree():
+		return
+	var lv := clampf(level, 0.0, 1.0)
+	loop_levels[key] = lv
+	var p: AudioStreamPlayer = loop_players.get(key, null)
+	if lv <= 0.0:
+		if p != null and p.playing:
+			p.stop()
+		return
+	if p == null:
+		p = AudioStreamPlayer.new()
+		p.name = "Loop_" + key
+		p.bus = BUS
+		p.process_mode = Node.PROCESS_MODE_PAUSABLE   # not Sfx's ALWAYS: silent while paused
+		add_child(p)
+		var s = streams.get(key)
+		if s is AudioStreamWAV:
+			var c: AudioStreamWAV = s.duplicate()
+			c.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			c.loop_begin = 0
+			c.loop_end = int(round(c.get_length() * float(c.mix_rate)))
+			p.stream = c
+		loop_players[key] = p
+	if p.stream == null:
+		return
+	p.volume_db = float(spec.get("db", 0.0)) + linear_to_db(maxf(lv, 0.001))
+	if not p.playing:
+		p.play()
+
+
+## True while the looping weather sound `key` is playing.
+func loop_playing(key: String) -> bool:
+	var p = loop_players.get(key, null)
+	return p != null and p is AudioStreamPlayer and p.playing
 
 
 ## How many voices are playing `key` right now ("" = all of them).

@@ -275,7 +275,7 @@ func test_view_toggle(main: Node) -> void:
 	check(main.camera.map_size == w.map_size_px(), "camera limits = dungeon size %s" % main.camera.map_size)
 	check(main.camera.max_cam() == Vector2i(24 * TILE - 256, 20 * TILE - 208), "dungeon scroll range %s" % main.camera.max_cam())
 	check(main.hud.minimap.model == w.model and main.hud.minimap.px_per_tile == 2, "minimap shows the dungeon at 2 px per tile")
-	check(main.hud.minimap.custom_minimum_size == Vector2(52, 44), "minimap keeps its size")
+	check(main.hud.minimap.custom_minimum_size == Vector2(46, 38), "minimap keeps its size (44 x 36 + 1 px border, Dusk B-uiclear)")
 	check(main.hud.view_button.is_visible_in_tree() and main.hud.view_button.text == "Town", "HUD button says Town")
 	check(main.toolbar.train_open(), "toolbar shows the dungeon buttons")
 	check(not main.view.is_processing_unhandled_input() and w.view.is_processing_unhandled_input(), "clicks go to the dungeon view")
@@ -470,7 +470,8 @@ func test_door(main: Node) -> void:
 	var hp0: int = door.hp
 	await_sim(main, 3.0)
 	check(door.hp < hp0, "soldiers damage the door (%d -> %d)" % [hp0, door.hp])
-	check(w.army.shows_hp_text(door), "the hurt door shows 'cur/max'")
+	check(not w.army.shows_hp_text(door) and w.army.hp_text(door) == "%d/%d" % [door.hp, door.max_hp],
+		"the hurt door has its HP text but shows only its bar (U5: digits only on the selected / inspected unit)")
 	await_sim(main, 30.0, func(): return w.door_open)
 	check(w.door_open and not w.army.is_alive(door.uid), "the door breaks at 0 HP")
 	var p2: Array = g.get_id_path(w.stair, w.boss_tile)

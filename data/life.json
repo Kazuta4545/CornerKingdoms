@@ -1,0 +1,69 @@
+{
+  "info": "Dusk C-life (K19 + step 15): villager hand torches and the 1-in-20 smoker, crows, pond life, falling leaves, moths near torches, and the town as the refuge (denser window glow and chimney smoke inside the walls at night). Looks only: nothing here is saved or read by a rule. Every number lives here; colours are Dusk palette names/hexes.",
+  "torch": {
+    "radius": 9,
+    "glow_alpha": 0.34,
+    "frames": 3,
+    "frame_s": 0.12,
+    "hand": [3, -4],
+    "mouth": [2, -5],
+    "real_cap": 2
+  },
+  "smoker": {
+    "one_in": 20,
+    "ember_period_s": 3.0,
+    "ember_bright_s": 0.65,
+    "ember_dim": 0.35,
+    "puff_life_s": 1.1,
+    "puff_rise_px": 7,
+    "colours": ["grey2", "grey1"]
+  },
+  "crows": {
+    "every_s": [25, 45],
+    "flock": [3, 5],
+    "span_s": 7.0,
+    "lane": [0.16, 0.5],
+    "step_px": 5,
+    "colours": ["outline", "grey1", "grey2", "grey3"]
+  },
+  "pond": {
+    "every_s": 3.2,
+    "life_s": 0.9,
+    "colours": ["blue1", "blue2", "white", "grey1"]
+  },
+  "leaves": {
+    "every_s": [8, 20],
+    "fall_s": 2.2,
+    "fall_px": 13,
+    "cap": 6,
+    "snow": "fog2",
+    "colours": {
+      "meadow": "green4",
+      "forest": "green3",
+      "autumn": "brown4",
+      "desert": "brown4",
+      "badlands": "brown4",
+      "heath": "brown4",
+      "coast": "green4",
+      "mountain": "grey3",
+      "volcanic": "ash2",
+      "swamp": "forest2",
+      "saltflat": "fog1",
+      "default": "green4"
+    }
+  },
+  "moths": {
+    "per_source": 2,
+    "cap": 12,
+    "radius_px": [3, 5],
+    "speed": 2.6,
+    "night_glow": 0.5,
+    "colours": ["fog2", "white", "ash3"]
+  },
+  "refuge": {
+    "window_grow_extra": 1,
+    "window_alpha_extra": 0.35,
+    "smoke_puffs_extra": 2,
+    "smoke_night_glow": 0.5
+  }
+}

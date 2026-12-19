@@ -9787,6 +9787,820 @@ Gate before any change (main `f8251a8`, `ck-qa/logs/night-1218-0804`, Jamie's re
   deployed. The two red sims (`north_raid_sim`, `wolf_sim --job=gather`) are Jamie's
   call: numbers reported, nothing retuned.
 
+---
+
+## Dusk split (2026-12-18, Hermes)
+
+Pure refactor of the sprite maker: `tools/make_sprites.py` (4,466 lines) is now a
+140-line entry point plus `tools/sprites/` - core 427, ground 785, buildings 813,
+walls 157, sites 145, units 516, trees 221, fx 601, ui 541, dungeon 463 (+
+`__init__.py`, `README.md` with the "Where each sprite is drawn" table). Same
+command line, call order and printed report; every `make_*` still reachable as
+`M.<name>` (`tools/make_storehouse_sizes.py` tested by import only).
+
+- Moved as whole AST-cut source chunks; code-object comparison against the old
+  file: all 121 functions / `Canvas` methods identical, `main` source identical.
+  Only move-forced edits: `core.py` recomputes `ROOT`/`HAND_EDITED`/`HASHES`
+  via `TOOLS = Path(__file__).resolve().parent.parent`; `N, E, S, W`, `_halve`,
+  `_blob`, `rows_to` live in core; `make_unit_flash` in units.py; dungeon units
+  in dungeon.py; walls/sites split out of buildings.py to stay under 900 lines.
+- New `tools/check_sprites_identical.py` + `tools/sprite_hashes_before.txt`
+  (1,579 files: assets/sprites, assets/palette, sprite_hashes.json). Runs the
+  maker into the real folders and prints `IDENTICAL`; seen failing first (one
+  colour changed in `make_selection_marker` -> `CHANGED assets/sprites/fx/select.png`
+  and `sprite_hashes.json`, then reverted). Every refactor commit ran it green.
+  Output diff of `make_sprites.py` matches `before.txt`, `palette check: PASS`.
+- Godot: import x2 clean; test_ambience 69/0, test_building_loops 71/0,
+  test_trees 117/0, test_look 31/0, test_day_night 131/0; full gate **115 suites,
+  9,112 passed, 0 failed**, `SCRIPT_ERROR=0` on all.
+- Perf skipped (no game code). No screenshots (no picture changes). Note: this
+  PC's Pillow 13 re-encodes the same pixels to different PNG bytes and writes
+  CRLF text, so a plain maker run dirties those files in git; all 70 PNGs were
+  pixel-identical to HEAD and the regenerated files were not committed (restored).
+  Not pushed, not merged, not deployed.
+
+## Dusk A-ui (2026-12-18, Hermes): screen transitions, the Esc menu throw-up, the save badge, grid only while placing
+
+Branch `dusk-ui` (cut from `dusk` b1a64ba), look only: every button, key, tap and save behaves as before, save format untouched.
+- **Transition** (`scripts/transition.gd`, U2): a CanvasLayer (layer 20, above every UI layer) with one full-canvas ColorRect drawn by a tiny canvas_item shader (no textures, palette near-black `outline` 26,20,32): a 4 x 4 ordered-dither dissolve in 16 whole-pixel steps over 0.35 s, and an iris at 1 px radius steps over 0.35 s. It takes the mouse while it animates or is held covered, and hides / MOUSE_FILTER_IGNORE the moment it ends (`catches_input()` false, a click lands where it would have); `cut_short()` hides it at once and drops a waiting swap. `pending_in` (static, like `StartScreenScript.started_session`) carries the opening iris into the reloaded Main: the new Transition holds itself covered from its first frame and opens on the Keep when it is on screen (else the middle of the map). Start screen Start / Load / Exit and the pause menu's Load / New game / Exit play a closing dissolve first; Exit (menu and start screen) plays exit_close + a 0.3 s dissolve before the existing quit work (settings.save, sound stop, 0.15 s wait, quit through `quit_now`, a test seam). Start screen Load that fails uncovers at once.
+- **Esc menu throw-up** (`scripts/ui_anim.gd`, `scripts/pause_menu.gd`, U1): `throw_up` / `throw_down` / `stop_throw`; the panel starts 14 px below its container rest place (computed as `throw_rest`, so the CenterContainer's deferred layout never undoes it) and 0.94 small, rises with a 2 px overshoot at 0.62 of 0.18 s, back to rest within 0.25 s; closing unpauses at once and drops the panel away over 0.12 s with the page's controls ignoring the mouse while the menu still eats the click. Esc still flips `get_tree().paused` on the same frame; a click on a menu button during the throw still lands; a page switch cancels a running throw. The D3 fade on the menu stays (test_ui_anim checks it).
+- **Save badge** (`scripts/save_icon.gd`, layer 11): a code-drawn 9 x 9 ledger (palette chars map) with a 14 x 3 bar (0.7 s), a green5 tick (0.35 s), then a 0.25 s fade, bottom-right of the map area (3 px in, above `main.map_bottom()` = 208 desktop / 256 portrait), MOUSE_FILTER_IGNORE. Shown by `save_game()` on success (manual save, autosave) and by `exit_game` for the save on quit, with `save_chime`. The autosave no longer shows "Autosaved" text; a failed save keeps its error text (`show_message(why, ...)` / the menu's message) and no badge/tick/chime. `SaveIconScript.forced` (-1 / 0 / 1) like the other systems.
+- **Sounds** (`tools/make_sfx.py` DUSK_SOUNDS, `scripts/sfx.gd` DUSK_SOUNDS): transition_whoosh 0.30 s (-14 dBFS), menu_throw 0.18 s, exit_close 0.34 s, save_chime 0.48 s (all -13), under menu_open's -10; the older WAVs stay byte-identical; SOUNDS stays 17. UI sounds (play while paused).
+- **Grid only while placing** (`scripts/terrain_view.gd`, S3 first step): the baked `COLOR_GRID_LINE` rects are gone from `draw_chunk` / `draw_water`; a separate `GridLayer` Node2D sits right after the terrain view in its parent (behind the parent's own paint = under the buildings, above the ground; not a child of terrain, so `test_ambience`'s chunk loops and the material pulse are untouched). Visible exactly while `parent.has_tool()` in the game; the map editor (no `has_tool`) keeps it as the baked lines were and its own `draw_grid` overlay is unchanged. Toggling never rebuilds a chunk (checked by instance ids).
+- **Reduce motion**: with `Look.motion()` false every transition is a cut (no cover, no frames; close_then swaps on the same frame), the menu opens/closes at rest with no throw or slide, and the sounds still play; the badge shows without the fade for the same 1.3 s.
+- **Tests** (`tests/test_transitions.gd`, 192 checks): sounds (files, lengths, UI flag, peak <= menu_open), the dissolve/iris timing + input catching + click landing after the end + cut short, close_then, the Esc menu (same-frame pause, throw curve, click during the throw, drop-away, click during it does nothing), the grid layer (separate node, visible == has_tool, no chunk rebuild, hidden after placing/cancelling, demolish counts, editor still has draw_grid), the save badge (manual/autosave/failed, phases, chime, no "Autosaved" text), Exit (dissolve, exit_close, badge + chime, quit after), badge placement desktop + iPhone 13 portrait, start-screen hand-over + pending opening iris + focus point, and Reduce motion. Seen failing on the old scripts (the suite cannot even compile against them: no DUSK_SOUNDS, no throw constants, no grid layer). `test_save.gd`'s "status line says Autosaved" check was updated to the new spec (no "Autosaved" text, badge showing, save_chime) - same strength, new behaviour.
+- **Screenshots** (`tests/dusk_ui_shot.gd`, real window): 14 PNGs in `C:/Users/jamie/prompts/ck-dusk/shots/ui/` (desktop day/night, iPhone 13 portrait day/night: no-grid vs grid, dissolve mid, iris mid closing/opening, menu mid throw, badge bar/tick). Its pixel check: ground chunks no grid columns on a 16 px rhythm without a tool (0), grid layer 18 lines on the rhythm with a tool armed -> PASS.
+- Targeted suites: test_ui_anim 52/0, test_hud_fade 25/0, test_menu 76/0, test_save 62/0, test_sfx 160/0, test_start_screen 151/0, test_first_start 28/0, test_look 31/0, test_settings 48/0, test_window_switch 61/0, test_map_editor_ui 637/0, test_map_editor_play 100/0, test_big_map 126/0, test_ambience 69/0, test_transitions 192/0.
+- Gate (background, `ck-qa/logs/dusk-ui/gate`): 116 suites, **114 green, 2 red**: `test_army_group_route` (26/1) and `test_army_route` (34/1) - both wall-clock timing checks ("under 60 ms", "no single step over 20 ms") while other jobs' Godot processes were running; both re-run standalone: 27/0 and 35/0. SCRIPT_ERROR=0 on all 116.
+- Perf (real window, night, PC busy with other jobs): probe A (meadow, levels=1): frame mean 1.40 -> 1.40 ms, draw calls 56 -> 53; probe B (glacier_teeth zoom 0): 3.61 -> 2.89 ms, 195 -> 194 draw calls. Within budget (+6 calls / +0.3 ms).
+- Not verified: the web build, a real phone, a long play, the opening iris against a real run's Keep off-screen clamp beyond the suite's checks.
+
+
+## Dusk A-weather: weather days, the rules (2026-12-18, Hermes)
+
+`data/weather.json`, `scripts/weather.gd` (`class_name Weather`, a Node added by main) and
+`scripts/weather_hud.gd`. Rain, Fog and Thunderstorm come and go every 2-6 day/night cycles and
+last half a cycle; Snow replaces rain on a biome in `snow_biomes` (the ice map's tundra), never
+elsewhere. The schedule is a pure function of the map id (`hash("<map_id>:weather:<k>")`, gap
+drawn first then kind) and a game-time clock, so nothing about it is saved except the clock.
+Effects (all in the JSON, full for the whole spell): rain / storm unit speed x0.90, snow x0.85,
+fog -32 px watchtower and ranged reach, never below melee reach + 1 tile. army.gd reads them at
+three points only (attack_range, the tower's reach line, the _move speed line) and only when
+`walls_enabled`: the surface army, both sides alike (soldiers, raiders, the wolf, camp guards);
+villagers, carriers and dungeon fights never read Weather. Heads-up toast half a cycle before
+through `main.show_message` (one of `lines[kind]`, seeded) and an end line from `end_lines[kind]`
+when it ends; signals `warned` / `started` / `ended`; `seconds_to_next()`. Placeholder look: a
+full-canvas ColorRect on its own CanvasLayer (the UI layer's number, moved just below
+`main.ui_layer` in the tree) faded with `intensity()` (10% ramps), gone with `Look.effects` off
+(rules still run) and in a dungeon view; HUD icon 14 x 14 drawn with `_draw()` at the left edge
+under the stock bar (under the village quest panel when it is there), hidden while clear.
+`Weather.forced` -1 real rule (on only in the real game) / 0 off / 1 on; `Weather.pinned` holds
+one kind (the sims).
+- Save version 22 (`scripts/save_game.gd`): optional `game_time` (seconds of game time since the
+  game began). `main._process` ticks the Weather node right after the towns with the game-speed
+  delta, so it follows Settings > Game speed and stops while paused. No existing saved
+  game-speed clock was found. Upgrade: any older save gets `game_time = play_time`. The
+  SaveGame.VERSION == 21 pin in 11 suites moved to 22 (message text only).
+- New `tests/test_weather.gd` 238/0 (seen failing first on 3328742: `Identifier "Weather" not
+  declared`, rc 1): the schedule over 100 cycles on the 4 map files; snow only on tundra and
+  never rain there; the clock at x1/x2 and paused; heads-up, start and end signals and lines
+  (seeded repeat); intensity ramp; Shieldman and Orc Warrior speed; Archer / Orc Archer /
+  Watchtower reach with fog and its floor; carriers and villagers walk the same; a dungeon
+  unit's walk and Archer reach unchanged; forced 0; Look.effects off; tint layer order; icon
+  layout on 256 x 256 and iPhone 13 portrait (village mode); a save mid-spell loaded twice; a
+  real version-21 save (`tests/fixtures/v21/weather.json`, meadow, village mode, play_time
+  2550.25 inside the first rain spell) upgraded to game_time = play_time and loading in rain
+  twice.
+- Sims get `--weather=off|natural|rain|fog|storm|snow` (balance_sim plain and --village,
+  map_sim, impress_sim, raid_sim, north_raid_sim, wolf_sim default and --job=gather). `off`
+  matches the baseline numbers; `natural` equals `off` in every sim (the first spell starts
+  2-6 cycles = 20-60 min in, beyond every sim: meadow's first gap is 40 min, wolf_sim 30 min);
+  every forced kind keeps its off PASS/FAIL - nothing retuned (north_raid_sim FAIL 10 -> 7,
+  wolf_sim --job=gather FAIL "never Frost Warden" before and after). Full table in JOB_REPORT.md.
+- Shots (tests/dusk_weather_shot.gd, real window): C:/Users/jamie/prompts/ck-dusk/shots/weather/
+  `weather_{256,phone}_{rain,fog,storm,snow}_{day,night}.png`.
+- Perf (real window, --night; weather off in the probe): before 1.62 ms / 56 draw calls and
+  3.77 ms / 194; after (re-runs after a noisy first pair taken while other jobs' Godot ran)
+  1.59-1.67 ms / 51 and 3.77-3.96 ms / 194-196.
+- Gate: **116 suites, 9,351 passed, 0 failed**, `SCRIPT_ERROR=0` on all 116, rc 0.
+- Not verified: the web build, a real phone, Firefox, a long real play across several cycles,
+  the tint in motion. Not pushed, not merged, not deployed.
+
+## Dusk A-select (2026-12-18, Hermes/DeepSeek, branch `dusk-select`)
+
+- Dusk Wave A job A-select (U5, `docs/LOOK_RESEARCH.md`): click / tap anything on
+  the town map to inspect it; HP digits only on the inspected / selected thing.
+- Precedence (`grid_view.gd` `_open_building_at`): everything that does something
+  on a click today keeps doing exactly that (flags, the wolf's select, the Wolf
+  Den / Research panels, the Barracks / Archery Range roof flag, tools, demolish,
+  right click / long press, caves on right click, the dungeon view); else a unit
+  under the point (an army unit of any side, a villager or carrier, the wolf);
+  else a building that does nothing today, a camp hall or a cave; else open
+  ground clears the inspection like a ground click today. Inspected things are
+  never selected and never obey a right click; only the player's own soldiers
+  (a flag selection) take orders. `click_select` / `box_select` (long dead in the
+  game) are left as they were.
+- New `scripts/inspect.gd` (state, 1 px dotted ring drawn with `_draw()` in
+  palette colours: gold2 own, red3 enemies / camps / caves, no sprite, no pulse;
+  panel text, closing rules) and `scripts/inspect_panel.gd` (UI kit frame + game
+  font: name from the data JSON, `HP n/m`, one line: units idle / walking /
+  fighting / carrying X / raiding; buildings `Workers n/m` + `+N Res/min`;
+  camps "N guards left"; caves "Wave k of n" / "Cleared"; the wolf "<job> - <form>").
+  The panel sits bottom-left of the map area (above the desktop toolbar and its
+  18 px hint strip, above the phone deck), never covers the stock bar, minimap or
+  deck, ignores the mouse, updates every frame and closes on death / demolition /
+  open ground / Esc menu / dungeon view. `walkers.walker_at` and
+  `camps.camp_hall_at` are read-only lookup helpers.
+- U5 digits: `army.shows_hp_text(u)` = `show_hp_text and (u.selected or u.uid ==
+  army.inspect_uid)` (flag-selected soldiers count as selected); a building's
+  digits sit above its HP bar row via `army._draw_text` for `digit_building()`.
+  Ghost chip: the lost part of a unit's bar lingers lighter for 0.4 s (tracked in
+  the cosmetic `_fx_tick`, drawn in `draw_bars`) and the same for a building from
+  `building_hp.damaged`; `Look.reduce_motion` drops the chip (no fade).
+- Tests: new `tests/test_inspect.gd` (98 checks; written first, seen 2 passed /
+  13 failed on the old code), new checks in `test_army`, `test_phone_touch_taps`,
+  `test_neutral_camps`, `test_wolf_orders`; two pre-U5 assertions updated to the
+  new rule (test_army hurt/hovered digits, test_dungeon hurt door: HP text kept,
+  bar only). Full gate: **116 suites, 9,228 passed, 0 failed**, SCRIPT_ERROR=0 on
+  all 116, rc 0 (a first gate run had `test_army_route`'s wall-clock "no single
+  step over 20 ms" fail once at worst 29.81 ms under load; re-run 35/0 twice
+  standalone and green in the second gate). Perf at night, both probes: meadow
+  LEVEL 1 2.16 -> 1.30 ms / 56 -> 53 draw calls, glacier zoom 0 3.22 -> 3.16 ms /
+  195 -> 195 draw calls. Screenshots in `C:/Users/jamie/prompts/ck-dusk/shots/select/`
+  (desktop day enemy + ghost chip + Farm, desktop night, iPhone 13 portrait day
+  and night). Decisions: a ground click with the Den / Research panel open clears
+  the ring while the panel stays (today's behaviour).
+- Not verified: the web build, a real phone, Firefox / Safari, a long play (no
+  save field changed). Not pushed, not merged.
+
+## Dusk B-fixes (2026-12-18, Hermes): Demolish clears trees; a living camp's wall says why
+
+Job B-fixes (K18), branch `dusk-fixes`, commit `fca37a5`. Bug (Jamie, 2026-12-18): "Demolish not
+working on trees or preexisting walls." Step 0 (probe on the four played maps, village mode +
+trees on, camps stepped on their clock): at tile 0 there are 0 buildings and no wall on any map;
+the only walls are the neutral camp's built pieces (6 walls then farm, woodcutter, quarry); map
+objects are rock/crate/barrel/door, obstacles are rock terrain, so the "walls that came with the
+map" are the camp's pieces.
+
+- `scripts/economy.gd`: `check_remove` / `try_remove` learn trees and camp walls through three
+  optional hooks (`tree_at`, `tree_remove`, set by `trees.gd` when town.gd gives it the economy;
+  `camp_wall`, wired by `camps.setup()` to `wall_at`) plus `has_tree()`. A tree or sapling tile
+  is removable (`tree_remove` runs, no refund, no Impress change); a living camp's piece returns
+  `Win the camp first` (was `The camp's wall`); a won camp's wall and every player building are
+  unchanged (50% refund).
+- `scripts/trees.gd`: `remove_tree(tile)` (grown, young or sapling) reuses `_fell`: one terrain
+  batch so soldiers, walkers, the minimap and builders see the open tile, `revision` moves so a
+  Woodcutter that lost its last tree goes inactive; not a chop (no `chopped` signal, no rest, no
+  planting timer). `grid_view.gd` not changed; no save key added (stays 22).
+- New suite `tests/test_demolish_world.gd` (204 checks): per played map grown tree + sapling, no
+  resource / Impress change, Woodcutter inactive, drag over 3 trees, living camp wall refused
+  with the reason on screen and removed after the win, camp hall / Camp Hall / caves / rock /
+  water / map objects refused, player wall keeps its refund, save + load twice, phone tap.
+  On the old code (log `ck-qa/logs/dusk-fixes/test_demolish_world_old.log`): 162 passed, 42
+  failed, rc 1, only the tree and camp-wall checks red. No existing suite changed.
+- Related suites alone, all green: test_economy 81/0, test_trees 117/0, test_construction 159/0,
+  test_neutral_camps 102/0, test_village_walking 27/0, test_villager_fixes 38/0, test_save 62/0,
+  test_phone_touch_taps 25/0, test_map_editor_play 100/0, test_settlement_build 80/0.
+- Gate: **119 suites, 9,867 passed, 0 failed**, `SCRIPT_ERROR=0` on all 119, rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night` and `--map=glacier_teeth --zoom=0 --night`):
+  before 1.25 ms / 52 draw calls and 2.51 ms / 50; after 1.24 ms / 52 and 2.46 ms / 50.
+- Shots: `C:/Users/jamie/prompts/ck-dusk/shots/fixes/` (16: desktop_day/night + phone_day/night
+  × tree_before, tree_after, wall_refused, wall_removed).
+- Open question for Jamie: a won camp's wall still refunds like a player wall (pinned by
+  test_neutral_camps); the job rule said "no refund". A tree under the Demolish hover still draws
+  the red cell (grid_view `_draw`, outside this job's files).
+- Not verified: the web build, a real phone, Firefox, a long real play, multi-city switching.
+
+## Dusk B-palette (2026-12-18, Hermes, branch `dusk-palette`): palette D "Cold Hollow" on every sprite, dim day, dark night
+
+- **The palette is the game's palette.** `tools/sprites/core.py` `PALETTE` is the 64-colour
+  Dusk palette (32 old names re-valued + ember, cold, forest, fog, night, ice, curse, ash,
+  carpet ramps; the new ramps are in `RAMPS` after the old ones so old sprites light the same).
+  `assets/palette/corner_kingdoms.gpl` is Dusk; the old 32 is `corner_kingdoms_old.gpl`;
+  `write_palette` writes the gpl (LF) and an 8 x 8 swatch. `tools/palette_candidates.py`
+  `CURRENT` now reads the old gpl so `Mapper.day` / `build(CANDIDATES["D"])` still mean old ->
+  Dusk. `tests/test_finish_walls.gd` palette-size read 32 -> 64.
+- **Every sprite regenerated**: `python tools/make_sprites.py` (no `--force`), no hand-edited
+  sprites listed, no SKIPPED; 775 of 787 PNGs changed, `sprite_hashes.json` rewritten. (Run
+  it twice: `icons/monument.png` is made from `buildings/monument.png` before `make_monument()`
+  redraws the big sprite — pre-existing order in the maker.) The 3 PNGs not written by the
+  maker (`buildings/storehouse_{1x1,2x2,3x3}.png`) are mapped by the new
+  `tools/remap_to_dusk.py` (dry run, then `--write`, same `Mapper.day`).
+- **New checks**: `tools/check_palette.py` + `tests/test_palette.gd` (15 checks: 64-colour
+  gpl/old gpl/core PALETTE/swatch, every sprite pixel one of the 64 colours). Both seen
+  failing on the old tree first (5 passed, 10 failed). `tools/check_readability.py` +
+  `tests/test_readability.gd` (7 checks): same rule as `palette_candidates.readability`:
+  48 (unit, biome) pairs, day min 0.137, night min 0.062, 0 under (K16 numbers), plus the
+  S5/P5 lookup tables. Seen failing first (0 passed, 4 failed).
+- **S5/P5 in the screen pass**: `data/day_night.json` has a `palette_pass` block (dim day
+  L x 0.88 chroma x 0.78; warm dim dusk/dawn; night = Mapper.night; night_dark; 3 pool
+  bands; a grade per biome of data/biomes.json, kept in day_night.json not biomes.json).
+  `tools/make_day_night_luts.py` writes eight 256 x 128 32-step LUT PNGs to
+  `assets/palette/dusk_lut_*.png` (no two palette colours share a cell; every output is a
+  Dusk colour; day == Mapper.dim, night == Mapper.night). The shader
+  `assets/shaders/day_night.gdshader` looks pixels up in the tables, Bayer-blends two phase
+  tables, draws 3 stepped warm pools with Bayer-dithered edges, grades per biome, and
+  dithers the night corners one palette step darker. `scripts/day_night.gd` loads the tables
+  and grades, `values_at()` also returns `phase_a/phase_b/mix` (phase middles unchanged).
+  No lights added; no `scripts/*.gd` besides `day_night.gd` touched (step 6 code colours
+  left for B-codecolours). Snow stays bright by day, blue-grey shadows, dim at night.
+- **Tests**: gate **121 suites, 9,901 passed, 0 failed**, `SCRIPT_ERROR=0` on all 121, rc 0
+  (`ck-qa/logs/dusk-palette/gate`). `test_day_night` 134/0, `test_look` 31/0,
+  `test_finish_walls` 16/0, `test_palette` 15/0, `test_readability` 7/0.
+- **Perf** (real window, night): meadow 1.40 -> 1.33 ms, 56 -> 53 draw calls;
+  glacier_teeth 2.97 -> 2.89 ms, 194 -> 194 calls (budget Off: +0.2 ms, +3 calls).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/b-palette/` (24: 4 maps x desktop 256x256
+  and iPhone 13 portrait 256x497 x day off / dim day / night), by `tests/dusk_b_palette_shot.gd`.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play.
+- **Open**: P5 grades stay in `data/day_night.json` (not `data/biomes.json`) to keep this
+  job's file ownership; day/night LUTs are PNGs under `assets/palette/` (32,768 cells).
+
+## Dusk C-editor (2026-12-18, Hermes): make and play your own maps from the Windows download
+
+Job C-editor (K20), branch `dusk-editor`, commits `2308290`, `fbb862f`, `01d3329` (+ docs). The
+exported game opens the map editor, saves maps to `user://maps/`, and New game lists and plays them.
+
+- **Opening the editor**: `start_screen.gd` gets a "Map editor" button, desktop only
+  (`WindowSizer.is_web()` = `OS.has_feature("web")`), wired in `main.show_start_screen` to
+  `get_tree().change_scene_to_file("res://scenes/map_editor.tscn")` (the scene `tools/edit_maps.*`
+  opens). `main._ready` has one `--editor` check on `OS.get_cmdline_user_args()` that changes to the
+  editor and returns before the world is built (`Map Editor.bat` runs `CornerKingdoms.exe -- --editor`).
+- **The one save switch**: `MapDoc.user_saves = OS.has_feature("template")` with
+  `MapDoc.default_dir()`: exported build -> `user://maps/<id>.json`; repo editor -> `data/maps/` as
+  before. `editor_app.gd` reads `save_dir` from it, prints `map editor: ready, saving to <dir>`, hides
+  "Add to New game list" in the export, skips the shipped-map overwrite prompt there, lists built-in +
+  user maps in Open, and records each user save in `user://maps/maps.json`.
+- **New game lists them**: `MapCatalog.ids()` = built-in ids then the good maps from `user://maps/`
+  (validated with `MapDoc.problems()`); `user_skipped()` has a one-line reason per broken file and the
+  start screen shows `Skipped <file>: <why> (+N more)` under the Map button. `load_map` prefers a valid
+  user file, falls back to `data/maps/`; a save on a user map reloads by its saved map id; a missing
+  user map is refused with "Save needs your map '<id>', which is missing from your maps folder"
+  (unknown ids keep "Save is for an unknown map"). No save field change (still version 23).
+  `MapCatalog.forget()` in `start_screen.open()` / `pause_menu.show_new_game()` refreshes the list.
+- **Torches hook**: a comment in `MapDoc._out()` marks where a "torches" map key goes (user maps are
+  the same JSON); no torch system on this branch and user maps play without it.
+- **The zip**: `tools/make_release.py` exports the Windows Desktop preset (`embed_pck=false`) and
+  writes `build/release/CornerKingdoms-v0.10.0-windows.zip` (40,701,346 B, sha256
+  `143ade8765238ef7...`) + `.sha256`: `CornerKingdoms.exe`, `CornerKingdoms.pck`, `Map Editor.bat`,
+  `README.txt`. Never uploads. Extracted and run with this job's APPDATA: `--editor` printed
+  `map editor: ready, saving to user://maps/`; the game booted with 0 `SCRIPT ERROR`.
+- **Tests first**: new `tests/test_user_maps.gd` (88 checks) seen red first (failed to parse on the old
+  code: no `user_saves` / `USER_DIR` / `user_dir` / `user_skipped`): the switch both ways, export save,
+  repo save, listing order, three broken files skipped with reasons, start screen picker and Start
+  game on a user map (caves, tundra biome, trees, weather id/biome, Keep placeable), save/load on a
+  user map, deleted user map reason, web hides the button, button opens the editor, `--editor`
+  subprocess. Full gate: **120 suites, 9,979 passed, 0 failed**, SCRIPT_ERROR=0 on all, rc 0
+  (`ck-qa/logs/dusk-editor/gate`).
+- **Perf** (night): meadow --levels=1 before 1.26 ms / 56 draw calls, after 1.35 ms / 53; glacier
+  --zoom=0 before 2.76 ms / 195, after 2.78 ms / 195 (within Wave C budget).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/editor/` (start desktop, skipped note, portrait,
+  user map day and night, editor window; all looked at).
+- **Not verified**: the web build, a real phone, Firefox; clicking Save/Play inside the exported exe
+  by hand (the export switch is covered by the suite and the exported `--editor` line); no upload,
+  no GitHub Release (waits for Jamie's own yes).
+
+## Dusk B-uiclear (2026-12-18, Hermes/DeepSeek, branch `dusk-uiclear`): the UI never blocks the map, and gets slimmer (K21)
+
+- Job `prompts/ck-dusk/jobs/B-uiclear.md`; report `JOB_REPORT.md` (worktree root, not committed).
+  Commits `120379d`, `d669f60`, `b59620f` and this one.
+- Rule 1 (every map tile reachable): no camera change. New `tests/test_ui_clear.gd` (253 checks)
+  extends `tests/ui_audit.gd` (its town, state, layout, rect walk and camera-clamp arithmetic) and
+  really clicks every tile of meadow, glacier_teeth and ashfall_caldera (desktop zoom 1 / 0.5 / 2
+  and the 4 phone layouts, 7 popup states, ~451k clicks) at a camera inside `min_cam()..max_cam()`
+  where the tile is clear of every catching rect; each click must set `grid_view.hover_cell`.
+  A tile under the desire banner sprite is reached at a corner pixel.
+- Rule 2 (empty parts let clicks through): quest box root IGNORE (only the 12 px header row catches,
+  folds the box); HUD column (minimap + flag + People + Dungeon/Town buttons) catches only while
+  HudFade has it full (faded = clicks through; `HudFade._input` re-evaluates on mouse motion so it
+  catches the moment the cursor is over it); stock bar stays IGNORE with the meter its only catch;
+  desire panel and its children IGNORE, and a tap outside the banner no longer eats the map click;
+  the 3 big popups (People / Research / Den) stay modal-ish: an empty-background click closes and is
+  eaten, a row click keeps them open, buttons as before (`hud_fade.add(c, catch_fn, full_only)`,
+  `quest_panel.set_catching`, `hud.set_catching`).
+- Rule 3 (step aside, refined): `HudFade` ASIDE 0.35, NEAR 12 px, back in 0.15 s, reduce motion snaps
+  to the same states; `main._hud_avoid_rects()` feeds every selected / inspected unit, the armed
+  building tool's hover cell and the pointer of an active drag (`grid_view.active_drag()`,
+  `camera.is_dragging()`, `touch.is_panning()`). Cursor over a panel = full and catching.
+- Rule 4 (slimmer): quest box 140x40 -> 95x28 (sized to its widest row, reward "+10W" on the header
+  row, third row gone; longest quest 132 px; collapsed 36x16); People 212x189 -> 212x137 (no Idle
+  row - the status line says "Idle N"; one 16 px line per job; the rate line shows only while the
+  pointer is on the row's text, never on its -/+ buttons, so hit areas stay 16x16 and still);
+  Research 236x188 -> 133 / 99 / 82 px (one line per tech: name + cost side by side; status and the
+  tech's hover line share one 12 px row; a locked row shows cost + Locked and its prerequisites on
+  the hover line); Den job buttons 47 -> 40 px; desire panel sized to its text (224 -> 113 px;
+  z_index -1, never drawn over People / Research / Den); hint banner hides while any of those four
+  panels is open (at once via `on_visibility` / `_hint_check`); stock number min width 22 -> 18;
+  minimap 48x40 + 2 px border -> 44x36 + 1 px (52x44 -> 46x38, HUD column 52x74 -> 46x68); Esc menu
+  plays only `menu_throw` (old `menu_open` connection dropped in main.gd).
+- Tests: test_ui_clear written first, red on the old code (126 FAIL lines in
+  `ck-qa/logs/dusk-uiclear/ui_clear_old.log`). Existing suites moved to the new spec where it changed
+  them (no check removed): test_hud_fade (quest header click), test_people_panel, test_desires,
+  test_auto_jobs, test_tutorial_quests, test_tech_tree (hover line), test_sfx (menu_throw),
+  test_camera / test_camera_zoom / test_map_grow / test_dungeon / test_big_map (minimap geometry).
+  Full gate (`ck-qa/logs/dusk-uiclear/gate2/`): **120 suites, 10,133 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all 120, rc 0. test_ui_clear runs in 91 s.
+- Perf (`perf_probe.gd`, real window, night, levels=1): meadow 1.32 ms / 56 calls -> 1.41 ms / 54;
+  glacier_teeth zoom 0 2.83 ms / 194 -> 2.88 ms / 193 (+0.09 and +0.05 ms frame mean, -2 and -1
+  draw calls; PC busy).
+- Shots: `C:/Users/jamie/prompts/ck-dusk/shots/uiclear/` (24 before + 24 after, desktop 256x256 and
+  iPhone 13 portrait 256x497, day and night, states normal / people / research / den / desire /
+  busy, from `tests/dusk_uiclear_shot.gd -- --tag=before|after`).
+- Not verified: web build, real phone / touch, Firefox, a long play, 2x-4x window scales, the
+  dungeon view, the Esc menu pages. Open questions in JOB_REPORT.md section 7 (row click vs padding
+  click on the popups; locked Research rows show cost + Locked; the desire panel tap reaches the
+  map).
+
+
+## Dusk B-codecolours (2026-12-18, Hermes, branch `dusk-codecolours`): every colour written in code is a Dusk palette colour
+
+- **One place for code colours**: `scripts/dusk_colours.gd` (`class_name DuskColours`) holds the 64
+  Dusk palette colours by palette name (constant = upper-case name, e.g. `DuskColours.GOLD2`). 51
+  scripts under `scripts/` now write `DuskColours.NAME` instead of `Color("hex")` / `Color8` /
+  `Color(r,g,b)` / `Color.WHITE` / hex strings (flag colours, minimap/editor defaults,
+  `save_icon`'s table, `ui_kit`, bars, rings, panels, the transition ink). Old palette values went
+  old hex -> old name -> Dusk value of that name; off-palette ones through
+  `palette_candidates.Mapper.day` with meaning-keeping overrides (shop gold -> gold2, alert red ->
+  red3, frost -> fog1/fog2, sapling -> green4, valid build -> green5, firefly -> gold3/green5, raid
+  cave tint -> red3 / red2, terrain tiles -> green2/green1, the 8 army flag colours -> red2, blue1,
+  forest3, gold2, ice0, carpet2, blue2, green5; dark scrims -> outline, disabled greys -> grey2/1/4).
+  Visible pure whites/blacks -> palette white/outline; modulate/mask whites stay pure white.
+  `data/biomes.json` minimap colours (48) mapped the same way (off-palette 1e3b2c -> green0,
+  3a2318 -> brown0, 263a66 -> blue0). Colour values only; no layout, text, sprite or palette change.
+- **New check**: `tools/check_code_colours.py` + `tests/test_code_colours.gd` (9 checks: the tool
+  passes, lists every literal with file:line, lists files owned elsewhere, and every DuskColours
+  constant matches the Dusk .gpl). It scans `scripts/**/*.gd` literals and the 48 biome minimap
+  colours; alpha is free. Allowed outside the palette: translucent pure white/black
+  (`Color(1,1,1,a)`, `Color(0,0,0,a)`), opaque pure white only as modulate/mask (6 allow-list
+  entries with reasons), and files owned by other jobs: `scripts/lights.gd`, `scripts/look.gd`,
+  `scripts/day_night.gd`, `scripts/dungeon_light.gd` -> B-lights (8 literals, left for the
+  orchestrator), `scripts/ruins*.gd` -> C-ruins (none yet). Seen failing first on the old tree
+  (300 literals, 237 off-palette; test 2 passed, 4 failed).
+- **Tests**: test_code_colours 9/0, test_palette 15/0, test_readability 7/0, test_look 31/0,
+  test_ui_clear 253/0. Tests pinning an old hex updated to the new palette value: test_auto_jobs,
+  test_inspect, test_map_editor_ui, test_phone_deck_states, test_qol, test_trees. Full gate
+  (`ck-qa/logs/dusk-codecolours/gate2`): **124 suites, 10,264 passed, 0 failed**, SCRIPT_ERROR=0,
+  rc 0. (The first gate had test_camera 42/2 "minimap shows lakes / influence area lighter" from
+  data/biomes.json still old; mapped it, test_camera 44/0.)
+- **Perf** (real window, night, levels=1; fresh pair): meadow 1.92 -> 2.02 ms, 51 -> 49 calls;
+  glacier_teeth zoom 0 3.35 -> 3.28 ms, 194 -> 193 calls (+0.10 / -0.07 ms, -3 calls over both;
+  budget Off +0.2 ms, +3 calls). Platform busy: first before/after was 1.38/1.39 and 2.83/3.10.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/codecolours/` (20 after shots, desktop 256x256
+  and iPhone 13 portrait 256x497, day and night, normal/people/research/den/busy with the quest
+  box open, `tests/dusk_codecolours_shot.gd`; plus 4 compare_*.png side-by-side strips with
+  `shots/uiclear/after_*`; looked at all four: layout/text unchanged, Dusk colours, readable).
+- **Not verified**: web build, real phone, Firefox, a long play. Open: `data/buildings.json` icon
+  colours and `data/idle_fx.json` colours are still old data values (outside the scripts scope;
+  JOB_REPORT.md questions).
+
+## Dusk C-ruins (2026-12-18, Hermes): deep red carpet ruins with 3 skeleton guards, 2 per map, no reward
+
+Job C-ruins (K17), branch `dusk-ruins`, commits `9c4bab4`, `8cf6161` (+ docs). Two gothic ruins per
+played map, placed at random per new game from the saved seed, 3 skeleton guards each, no reward.
+
+- **Placement** (`scripts/ruins.gd`, `Ruins.forced` -1 / 0 / 1 like `TreesScript`): a new game draws
+  `ruin_seed` (`main.new_game` -> `Ruins.set_next_seed(randi())`) and places `RUINS_PER_MAP = 2` ruins;
+  positions are a seeded Fisher-Yates pick over the valid 3 x 3 origins with
+  `hash("%s:ruins:%d:%d" % [map_id, ruin_seed, k])`, so a load rebuilds the same ruins. Rules read the
+  BASE map only (water/obstacle/object/cave rects from the map JSON, base-map camps' 2x2 halls, the
+  48 x 64 base grid): 3 x 3 open ground, above the build band (all footprint tiles y < 36 and the whole
+  7-tile guard leash above it too), > 17 tiles from the start, >= 6 tiles from every cave (and the
+  raid source), camp, camp hall, other ruin, water tile and the map edge. Trees under the footprint
+  are felled (`trees.remove_tree`); no rock or map object is ever under one. `build_band_y()` reads an
+  optional map key `"build_band_y"` (none today) else `grid_h * 36/64` (= 36). If fewer than 2 fit it
+  places what fits and prints why; all 3 played maps get 2 (pinned in the suite).
+- **Guards**: 3 `"skeleton@1"` defs registered from `data/dungeons.json` level-1 stats (hp 7,
+  damage 2, range 1.5, cooldown 1.0, speed 26; aggro 4.0; the same id `raids.kind_for` registers) on
+  the 3 carpet tiles of the middle column, side `enemy`, `cave` = `"ruin:<id>"` (leash radius 7 tiles
+  around the ruin centre), field `ruin`. The existing enemy brain does the rest: aggro at 4 tiles,
+  clamped to the leash, walks home and heals there. No `camp` / `raid` fields (a building near a ruin
+  can never turn guards into raiders: `raids.on_building_placed` skips `ruin` units); no reward
+  (`army._xp_worthy` skips `ruin` units -> no XP, no resources, no Camp Hall, no Impress event) and
+  not needed to win (caves only).
+- **Save version 23** (`scripts/save_game.gd`): optional `"ruin_seed"` (int) and `"ruin_guards"`
+  ([guards left per ruin]) in `collect_state` / `apply_save` (after `village.after_load`);
+  `check_state` refuses bad shapes; `_upgrade` from < 23 sets `ruin_seed = hash(map_id)` and
+  `ruin_guards = [3, 3]`. A saved army's ruin guards are dropped on load and re-spawned from the
+  counts on the carpet. `main.gd` touched only for the seed, the build wiring next to the camps, and
+  those two save keys. `tests/fixtures/v22/meadow.json` is a real v22 save written at `61963b0`
+  (version pins in 12 suites updated 22 -> 23).
+- **Look**: new sprite module `tools/sprites/ruins.py` -> `assets/sprites/ruins/ruin_a.png`,
+  `ruin_b.png` (48 x 48: broken grey stone walls, pointed gothic arch with keystone, ash/bone rubble,
+  deep red carpet `carpet0-2` down the middle) and `ruin_glow.png` (64 x 64 stepped, dithered
+  `curse0-2` disc); palette check PASS, every other sprite byte-identical
+  (`tools/sprite_hashes_before.txt` was stale by 777 files at HEAD from the Dusk palette, so it was
+  refreshed to the pre-change tree and extended by the 3 PNGs + 3 `.import` files only;
+  `check_sprites_identical.py` now prints `IDENTICAL (1603 files)`). The ruins draw from one `_draw()`
+  with `Tex.draw_shadow`; the night glow is the new inner `Glow` node on `day_night.overlay_layer`
+  (additive, alpha = phase glow x 0.42, off with `Look.lights` / Day and night off, pulse held by
+  `Look.reduce_motion`); B-lights hook: comment + `glow_points()`. No edit to `lights.gd`,
+  `day_night.gd` or `look.gd`.
+- **Inspect**: `scripts/inspect.gd` kind `"ruin"` (ring on the 3 x 3 footprint, title `Ruin`, line
+  `N guards left`); its skeletons inspect as enemy units (`Skeleton`, red ring). Map editor untouched.
+- **Tests**: new `tests/test_ruins.gd` **88 passed, 0 failed** (placement rules + pinned 2 per played
+  map, same seed = same ruins / other seed differs, tree removal, guard stats/aggro/leash/heal/no
+  build area, kill all 3 = nothing + caves still clear, inspect, save/load twice, the real v22
+  fixture upgrade, broken keys refused, glow day/night/Look, forced 0 and -1). First in-tree run was
+  red (84/4) and fixed; not run on the pre-feature tree (no `ruins.gd`). Gate: **123 suites,
+  10,089 passed, 0 failed**, SCRIPT_ERROR=0 on all, rc 0 (`ck-qa/logs/dusk-ruins/gate`).
+  Sims unchanged and PASS: `balance_sim` (plain and `--village`), `map_sim`, `raid_sim`,
+  `impress_sim` (`ck-qa/logs/dusk-ruins/sims`).
+- **Perf** (real window, `--night`, `--levels=1`; ruins off in the probe as in every -s script):
+  meadow 1.32 -> 1.37 ms, 56 -> 56 draw calls; glacier_teeth `--zoom=0` 2.88 -> 2.72 ms,
+  196 -> 196 calls (budget +0.3 ms / +4 calls; ruins on cost at most 2 sprite draws + 1 glow draw).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ruins/` (`dusk_ruins_desktop_day.png`,
+  `_desktop_day_inspect.png`, `_desktop_night.png`, `_phone_day.png`, `_phone_night.png`;
+  `tests/dusk_ruins_shot.gd`), all looked at.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; no real-light
+  hand-off with B-lights yet.
+
+## Dusk B-lights (2026-12-18, Hermes)
+
+K15: real 2D lights with Auto / Full / Simple / Off, an Auto fallback and normal maps.
+
+- **Settings**: Settings > Graphics > Lights cycles Auto -> Full -> Simple -> Off (`pause_menu.gd`
+  `press_lights`, `Look.LEVELS`); settings.cfg `[look] lights` = auto/full/simple/off and
+  `[look] lights_cap` (what Auto stepped down to). Old `[display] lights = true/false` reads as
+  Auto / Off. `Look.apply` resolves `lights_now` (Auto: Full on a desktop / non-touch web, Simple
+  on touch, or the saved cap; `Look.touch_override` for tests); `Look.step_down()` Full -> Simple ->
+  Off, never back up. `Look.lights` stays the master switch of the S5 light look (pools, glows,
+  windows, motes: on in every level, Off included).
+- **Lights** (`scripts/lights.gd`, new `scripts/night_lights.gd`): every source tagged with a kind
+  and a Dusk ramp colour (`data/day_night.json` `lights_pass`: ember fire/window/lava, ice, curse);
+  new sources: the wolf forms (Frost Warden ice glow, Night Pelt curse glow, radius 24);
+  `choose_real` picks the nearest to the camera centre (Full 16, Simple 6, Off 0), shadows on the
+  nearest 4 fires at Full only (never windows). night_lights.gd: a pool of 16 PointLight2D (smooth
+  radial disc), up to 96 pooled LightOccluder2D (buildings, grown trees, rocks near the view),
+  CanvasModulate on main (data `modulate` per phase; it must be a child of main, nested under a
+  Node2D it is ignored), RIM: `assets/shaders/unit_rim.gdshader` (1 px cold fog2 rim on the units'
+  top-left edges, boosted x2 so it reads after the night, plus the stepped `light()`) on army /
+  walkers / carriers, STEP: `assets/shaders/stepped_light.gdshader` (the probe's 4-band light()) on
+  world CanvasItems with no material of their own (the ambience's tree/terrain chunks keep theirs).
+  Lit fire flicker [1.0, 0.86, 0.72] at 7 Hz, stopped by Reduce motion.
+- **Night hand-off** (`scripts/day_night.gd`): real modes turn the screen shader's own pools off,
+  swap the night phase to the new `night_lit` table (phase_table lum 0.92, chroma 0.86, cold tint -
+  a palette map, not the dark night lean), darken the world with the CanvasModulate and redraw when
+  the normal maps switch. Off = the unchanged S5 look (pixel-identical to ec2344e, checked).
+  `_auto_tick`: 8 s warm-up, 4 s mean frame time > 25 ms -> step down (at most once per 10 s),
+  saves the cap, one message line "Lights: Simple, to keep the game smooth".
+- **Normal maps** (`scripts/tex_cache.gd`, `tools/sprites/normals.py`): 240 `*_n.png` under
+  `assets/sprites_n/` (bevel from alpha + gable roof hint on buildings), not under
+  `assets/sprites/` (palette check stays palette-only); `Tex.tex` wraps them in CanvasTexture at
+  Full only. `python tools/make_sprites.py normals` (also last in "all").
+- **Tests**: `test_lights` 166/0 (data, every light-giving kind, caps with 100 sources, shadows on
+  the nearest 4 fires only, Full/Simple/Off counters, normal maps + rim, Auto on a fake clock, never
+  up, Reduce motion), `test_look` 61/0 (four-way row, upgrade, caps, step_down), `test_day_night`
+  134/0, `test_night_ambience` 37/0, `test_ambience` 69/0, `test_trees` 117/0. Gate
+  (`ck-qa/logs/dusk-lights/gate`): 121 suites, 10,043 passed, 1 failed (test_ambience: step_mat on
+  the ambience's chunks; fixed in 9173507, rerun 69/0). `tests/dusk_lights_shot.gd`: day Full ==
+  Simple == Off, Off == pre-B-lights reference (day, dusk, night; 0 px), Full/Simple differ at
+  night, counters.
+- **Perf** (real window, night): meadow 1.44 -> Full 1.54 (+0.10 ms) / Simple 1.40 / Off 1.42;
+  draw calls 56 -> 53 in all three (baseline run had 54 more primitives: HUD text). glacier_teeth
+  2.98 -> Full 3.00 / Simple 2.74 / Off 3.01; calls 194 -> 195. Budgets met.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/lights/` (3 maps x Full/Simple/Off at night,
+  meadow day + dusk, a soldier and a raider at night + crops, iPhone 13 portrait day/night, and
+  `ref/det_*.png`).
+- **Not verified**: web export/Chrome row (see JOB_REPORT), a real phone, Firefox, a long play.
+- **Open**: no forge/brazier building kind exists yet; any new kind is a row in `data/day_night.json`
+  `lights` ({"radius","down","fire","kind"}).
+
+## Dusk C-torches (2026-12-18, Hermes): random torches with rich flames, camp braziers, editor torches
+
+- **Torches** (`scripts/torches.gd`, `data/torches.json`): one node built next to the ruins when
+  `TorchesScript.on()` (-1 real rule: on in the real game only; 0 off; 1 on; every -s suite/sim runs
+  without them). Seeded from `hash("<map_id>:torches:<ruin_seed>")` (C-ruins' saved seed, no new save
+  key) from the BASE MAP only (map data, base caves, base camps on the base map, ruins, the start
+  Keep's 3x3, and the seeded base forest `TreeGen.base_tiles` reproduced on a scratch grid so a load
+  or a grown map rebuilds the very same list): 1 torch at every cave mouth (1.5..5 tiles), 2 near
+  every base camp (when the camp has ground above the build band; meadow's camp at y=50 sits inside
+  the build band where torches never stand), and up to 24 along forest edges (8-adjacent to a tree,
+  2-tile spacing). Never in the build band (y < 36), never on water/rock/objects/caves/camp land/
+  trees/ruins/Keep/building. 2 braziers per enemy camp on its ring land (`brazier_offsets` around the
+  2x2 hall; gone once the camp is won or overrun). A building placed over a torch hides it (the live
+  list is the seeded list minus tiles any building covers), so save/load keeps it gone with no new
+  key.
+- **Map editor**: `MapDoc` has `torches()`, `torch_at(t)`, `add_torch`, `remove_torch`,
+  `toggle_torch`; the optional `"torches": [[x, y], ...]` key is in `_out()` / `_normalise` (old
+  maps without it round-trip key-free), erased by `erase_rect` too; the app has a Torch tool (T, a
+  palette button, font 10 so 7 tools + the type row still fit the 256 px window) and the view draws
+  a small torch marker; editor torches load with the game (`MapCatalog` user maps) and are added to
+  the seeded ones.
+- **Flames** (`scripts/torches.gd` code-drawn at setup into one atlas, no PNGs, no sprite maker
+  run): 8 frames (6-8) of torch and brazier, palette cycling the Dusk ember ramp (S6: band + frame
+  mod 5), rising 1 px embers gold3 -> gold2 -> red3 -> red1 capped at 64 (D8), a thin grey2 smoke
+  wisp (D5), heat haze close up (P6: 3 warm 1 px rows shifting one whole pixel when the fire is
+  within 44 px of the view centre), lights' fire flicker [1.0, 0.86, 0.72] (3-level). One
+  CanvasItem on its own follow-viewport CanvasLayer layer 2 (above the day/night screen pass so the
+  flames stay warm at night, under the HUD; hidden in a dungeon view), every flame/ember/wisp a
+  region of the one atlas texture, culled to the view. Reduce motion holds frame 0 and drops
+  embers, smoke and haze.
+- **Light**: rows `"torch"` (radius 12, fire) and `"brazier"` (radius 16, fire) in
+  `data/day_night.json`; `lights.gd` adds every active torch and brazier near the view as fire
+  sources (kind fire, ember colour), so B-lights' pool picks the nearest as real PointLight2D (Full
+  16 / Simple 6 / Off 0, shadows on the nearest 4 fires at Full) and draws the rest as glow
+  sprites; the glow/jump atlas has the 12 and 16 radii. By day the flame shows and the light is off
+  (glow 0); Lights = Off: flames still show, no Light2D.
+- **Crackle**: new quiet sound `crackle` in `tools/make_sfx.py` (peak -19 dBFS, under menu_open's
+  -10) and `Sfx.TORCH_SOUNDS` (`assets/sfx/crackle.wav`); `torches.gd` asks for it every 2.5-5.5 s
+  only at night (day_night glow >= 0.7) when a torch stands within 64 px of the camera view, through
+  `sfx.play("crackle", pos)`.
+- **Tests**: `tests/test_torches.gd` 91/0 (seen red first on the old code: `scripts/torches.gd`
+  missing, 0 passed 1 failed): data (frames 6-8, ember ramp palette names, day_night torch/brazier
+  rows, crackle WAV quieter than menu_open, TORCH_SOUNDS), off/-1/0/1, every placement rule on every
+  played map (counts 27/28/30 on meadow/glacier/ashfall), cave mouth, camp torches and 2 braziers,
+  forest edges, same map+seed same torches / other seed other, editor MapDoc add/remove/undo,
+  editor tool place/remove/refuse, editor torches in a user map JSON load into the game plus the
+  random ones, old maps without the key, building over a torch removes it and stays gone after
+  save/load with no torch save key, torch/brazier light sources and caps (16/6/0, 4 shadows) with
+  every source on screen, day light off + flame, Lights Off flames and 0 Light2D, 6-8 frames in the
+  ember ramp, Reduce motion holds frame 0 and no embers, crackle day/night near/far. Related suites
+  green: test_lights 166/0, test_map_doc 298/0, test_map_editor_ui 637/0, test_map_editor_play
+  100/0, test_ruins 88/0, test_day_night 134/0, test_sfx 160/0, test_look 61/0, test_palette 15/0.
+  Full gate (`ck-qa/logs/dusk-torches/gate`): **125 suites, 10,578 passed, 0 failed**,
+  SCRIPT_ERROR=0 on all, rc 0.
+- **Perf** (real window, night; `perf_probe.gd` now forces Torches on; before = commit 26b59dd):
+  meadow --levels=1 --night frame mean 1.39 -> 1.49 ms (+0.10), draw calls 55 -> 57 (+2); glacier
+  --map=glacier_teeth --zoom=0 --night 3.20 -> 3.03 ms (-0.17), calls 194 -> 198 (+4). After at the
+  other levels (meadow): Simple 1.43 ms / 54 calls, Off 1.41 ms / 53 calls. Within the Full
+  +1.0 ms / +12 calls budget.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/torches/` DT_desktop_{day,dusk,night}.png (+_2x),
+  DT_camp_{day,night}.png (two braziers at the meadow camp), DT_phone_{day,night}.png (iPhone 13
+  portrait). Script `tests/dusk_torches_shot.gd`.
+- **Not verified**: web build / headless Chrome Simple row (no web check in the job file), a real
+  phone, an iPhone browser, a long play.
+- **Open (for the orchestrator)**: (1) meadow's camp sits at y=50 inside the build band, so its two
+  torches are skipped (never in the build area) while its two braziers stand on camp land; (2) no
+  base map has roads, so "along roads" is only the building-over-torch rule (a Road placed on a
+  torch removes it), no road-side torches are spawned; (3) hand-placed editor torches may be placed
+  in the build band (only the seeded ones obey the band).
+
+## Dusk C-gothic (2026-12-18, Hermes)
+
+Branch `dusk-gothic` (from `dusk` `e61f911`), commits `8c85886`, `a1f162c`, `25f7de1`, `75f31a0`,
+`f41aa9a`, `7aae4e6`, then this section. **Rule 5 (warm town window glow / chimney smoke) skipped by
+the orchestrator** (needs B-lights' glow sprites; moved to a later job).
+
+- **Death leaves a mark** (`scripts/impacts.gd`, `tools/sprites/fx.py`): a fallen enemy keeps its
+  own `_0` sprite as a body for 0.6 s and leaves a dark stain (`fx/stain_0..2.png`, 13 x 7, three
+  fade frames) gone within 2.6 s (< 3 s), added to the existing death puff, drawn in the one
+  impacts `_draw()` from `Tex.tex` (batches). Reduce motion: frame 0 all its life, no fade pass.
+  Never on the player's own soldiers; off with `Look.effects` off. Switch `ImpactsScript.forced`
+  (-1 real rule, 0 off, 1 on; off in -s scripts unless turned on). Picture only, no save field.
+- **Gothic enemy places** (`ground.py` `make_caves`, `buildings.py` `_camp_hall_gothic`, `ui.py`
+  `make_village`): `camp_hall_camp.png` (the living enemy camp; the player's `camp_hall.png`
+  untouched) is now a stone crypt-hall behind a blackened iron spear fence, slate pointed roof,
+  pointed-arch crypt door with iron bands, curse-lit lancet windows, leaning grave markers;
+  `cave.png` / `cave_cleared.png` keep 32 x 32 and get a pointed ash stone arch, iron gate bars
+  (broken stubs when cleared) and leaning grave markers. Footprints unchanged (camp_hall [2, 2]).
+- **Grit** (`core.py` `grit`): fine 4 x 4 ordered dither one ramp step darker + hairline cracks on
+  every grass and biome ground tile (`ground.py`), dungeon floors (`dungeon.py`), stone walls
+  (`walls.py`), storehouse / watchtower / quarry / keep / research / monument / gothic camp hall
+  (`buildings.py`). No flat fills; readability still PASS (day min 0.125, night 0.062).
+- **Heavy silhouettes** (`core.py` `_weigh`, `_weigh_unit`, `_contact`): buildings drop one ramp step
+  on the bottom 2 opaque pixels of each column and get a 1 px baked contact shadow row under the base
+  where the canvas has a free row; units drop to outline every non-main-colour pixel in the bottom 3
+  opaque pixels of each column (the three main colours `check_readability.py` measures stay exact) and
+  a contact shadow under the feet where a free row exists. Sprite maker only, no view draw code.
+- **UI stone and iron, same sizes** (`ui.py`): `frame.png` (16 x 16, same 4 px 9-slice border and dark
+  fill) worn stone / blackened iron with ash2 tiny rivets and no gold; `bar.png` 6 x 6 and
+  `minimap_frame.png` 6 x 6 dark iron; `button*.png` 8 x 8 iron plates with corner rivets;
+  `knob.png` iron; `shop_frame.png` stays gold (swap map updated). Health / danger reds stay in code
+  (army.gd, B-codecolours owns the values).
+- Tests: `tests/test_dusk_gothic.gd` (68 checks), every group RUN red on the old code first (rule 1
+  parse errors on missing impacts members; rule 2 old camp 5 iron / 0 ash px and cave mouth width 6;
+  rule 3 old grass_1 0.79 dominant, 3-colour flat tiles, floors 0.75-0.77; rule 4 old contact rows 0
+  px and 5 units with light detail tones; rule 6 old frame 0 iron px, 4 gold rivets). Existing suites
+  used: test_sfx 160/0, test_readability 7/0, test_palette PASS, UI size suites all 0 failed. Full gate
+  (`ck-qa/logs/dusk-gothic/gate/`): **124 suites, 10,323 passed, 0 failed**, SCRIPT_ERROR=0 on all,
+  rc 0.
+- Perf (`perf_probe.gd -- --levels=1 --night`, real window): meadow 1.49 ms / 54 calls -> 1.51 ms /
+  51 calls (+0.02 ms, -3 calls); glacier_teeth `--zoom=0` 2.90 ms / 192 -> 2.99 ms / 193 (+0.09 ms,
+  +1 call). Budget +0.3 ms / +4 calls.
+- Shots (`tests/dusk_gothic_shot.gd`, `prompts/ck-dusk/shots/gothic/`, 14): desktop 256 x 256 and
+  iPhone 13 portrait 256 x 497, day and night: camp hall, cave mouth, fallen enemy stain in the town,
+  People panel.
+- Not verified: web build, real phone, Firefox, a long play, a live dungeon shot (dungeon floor and
+  unit sprites changed through the shared maker functions; gate's test_dungeon and test_palette cover
+  them). No questions.
+
+## Dusk C-life (2026-12-18, Hermes)
+
+K19 villager hand torches and the 1-in-20 smoker, the passover step 15 (W1 crows, W3 pond life,
+W9 falling leaves, moths near torches, D1 impact stack, D2 trauma shake, D4 footstep dust and
+prints, U3 readable floats, U4 tap ripple and corner brackets, U6 count-up stock numbers) and
+"The town is the refuge". All picture only; every colour is Dusk palette; no sprite added.
+
+- **`data/life.json`** (new) holds every number (torch radius/frames, smoker timing, crows, pond,
+  leaves, moths, refuge extras). **`scripts/life_fx.gd`** (new, `LifeFx.forced` -1/0/1, off in
+  `-s` scripts unless forced = 1) is the one world Node2D (smoker ember + puffs, crows, pond life,
+  leaves) plus an `Overlay` CanvasItem on day_night's overlay layer (torch flames, moths). Hand
+  torches: walking villagers and carriers only, flame = 3-frame ember rects, strength = the phase
+  glow (0 day, dusk 0.55, night 1, dawn 0.3), off with Lights = Off / Effects off / Lights master
+  off; the cheap additive glow rides lights.gd's atlas (`hand_r` 9); at Lights = Full
+  `lights._sync_hand` adds the 2 holders nearest the camera centre as real-light candidates inside
+  B-lights' pool (never shadow, never at Simple/Off). Smoker: `is_smoker(id) =
+  absi(hash(hash(id))) % 20 == 0` (49-51 per 1000 ids; walker id = hash(home, work, variant),
+  carrier id = hash("carrier:<src>")), 1 px ember + 2 px rising puff, Reduce motion keeps the ember
+  only. Nothing saved (`collect_state()` unchanged).
+- **Step 15**: W1 crows every 25-45 s by day only (never night/rain/snow); W3 pond life one water
+  tile per 3.2 s (ripple ring or fish back, never on an ice map); W9 one 2 x 2 leaf per grown tree
+  every 8-20 s (snow on tundra, cap 6); moths up to 12 near torches/fires at night. D1 `vfx.gd`:
+  `delay` + `ring` fields, melee 4 sparks + 3 dust (0.05 s) + 3 falling debris (0.1 s, none with
+  Reduce motion), 1 px tail past 60 px/s, destroyed building 16 px stalling ring. D2 `impacts.gd`:
+  `trauma` (death 0.25, cave 0.4, fall 0.6, drains 2/s), offset = pattern x max(1, round(t^2 * 3))
+  whole px per 1/30 s, `shake(seconds)` kept as a wrapper. D4 walkers/carriers emit a 2 x 1 print
+  every 5 px (4 s fade, cap 48) and a dust puff every other step in the biome colour (only when the
+  vfx layer is bound in main; sims never emit). U3 outline + arc + 5 px stack; U4 `tap_ring.gd` on
+  the overlay layer (5 -> 9 px ring, no input), corner brackets on the hover tile, desktop palette
+  cursor; U6 `stock_bar.gd` rolls the shown number 10 steps / 0.18 s real time (`text` and the real
+  value at once).
+- **The town is the refuge**: `Territory.inside_of_others(id)` (cached per building change) says
+  whether a building is covered by the influence of the OTHER buildings; at night its window panes
+  get a warmer/wider glow (glow sprites only, still never a real light) and its chimney smokes 5
+  puffs instead of 3 (`day_night.gd` Overlay, `idle_fx.gd` `smoke_weight`). Day and outside: as
+  before; Look.effects / Look.motion gate the extras.
+- **Tests**: new `tests/test_dusk_life.gd` 95/0 (each check seen red before its code: 0/1, 30/6,
+  62/4, refuge red first), `tests/test_vfx.gd` 84/0 updated for D1/D2. Gate
+  (`ck-qa/logs/dusk-life/gate`): 125 suites, 10,593 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+  `balance_sim` PASS, `raid_sim` PASS.
+- **Perf** (real window, `--night`, `--levels=1`; before 26b59dd): meadow LEVEL 1 1.59 -> 1.34 ms,
+  55 -> 55 draw calls; glacier_teeth `--zoom=0` 4.28 -> 2.94 ms, 194 -> 193 calls (within +4 calls /
+  +0.3 ms; the after runs came out faster on the shared PC). `--people=60` after: 1.33 ms, 52 calls.
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/life/` (`life_256_day/dusk/night/night_off.png`
+  + 3x, `life_phone_day/night.png` + 3x; `tests/dusk_life_shot.gd`), all looked at.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; the custom
+  cursor on the web.
+- **Note**: `is_smoker` double-hashes because `hash(id)` alone gives 58/1000 over 0..999 (outside
+  the 45-55 check); "inside the walls" = inside the influence of the other buildings (every player
+  building is otherwise always inside its own ring).
+
+
+## Dusk C-weather-fx (2026-12-19, Hermes)
+
+Passover step 14: the real picture and sound of each weather kind on top of A-weather's rules.
+A-weather's rules are untouched (schedule, kinds, effects on speed and range, save key `game_time`,
+toasts, HUD icon, tint); no rule, timer or saved number reads any of this.
+
+- **`data/weather.json` `"fx"`** (new section; A-weather's keys and numbers unchanged): rain (pool
+  counts and cap, far/near length, speed, alpha, margin, splash count/life/period, ground_darken),
+  fog (banks, cap, radius, alpha, drift/sway, thin_radius_px, thin_floor), storm (min/max gap,
+  flash_s, light_radius/light_height/light_energy, screen_alpha, thunder_delay_s), snow (flakes,
+  cap, fall, sway, wind, alpha, margin, cap_fade_s, cap_alpha, cap_margin_px, cap_max_buildings,
+  cap_rects), wind (streaks, specks, cap, streak_len, speed, alpha, margin_px, lean_px).
+- **`scripts/weather_fx.gd`** (new; made by `Weather._build()` when the weather is on, `weather.fx`;
+  `scripts/weather.gd` only gained the preload, the `fx` var and those four lines in `_build`). One
+  `View` CanvasItem on its own follow-viewport CanvasLayer (layer 3, under the tint and the HUD,
+  over the day/night screen pass), drawn in world pixels: plain rects over one white texture plus
+  one small radial fog texture (the storm adds ~1 draw call). Rain (D6): far 1 x 3 px and near
+  1 x 4 px streaks from a fixed pool wrapping round the camera, 3-frame splashes, wind streaks and
+  specks (W6). Fog: soft drifting banks that thin to `thin_floor` within 48 px of a torch or light
+  (positions READ from torches.active, night_lights.pool and lights.gd sources). Storm: rain plus
+  lightning every 4-9 s for 0.14 s: a short-lived PointLight2D (its own, high and flat so it lights
+  the whole view) at Lights = Full/Simple, a full-screen rect flash at Lights = Off, none at Reduce
+  motion or Effects off; thunder sounds `thunder_delay_s` after; `night_lights.set_lightning` (one
+  small function plus one `if` in `apply`) frees one real-light slot while the flash shows so the
+  Full 16 / Simple 6 caps hold. Snow on a biome in snow_biomes only: drifting flakes (D7) and 1 px
+  roof caps drawn from each building sprite's own skyline (`_top_runs`, cached per type; no new
+  sprite). Ground: `terrain.modulate` darkened by `ground_darken` while rain/storm, the old value
+  put back after (terrain_view.gd untouched). Reduce motion: the same overlays, frozen (the clock
+  does not advance), no flash, no thunder. Effects off: nothing drawn, no ground darkening, no
+  smoke lean (A-weather's tint stays). A dungeon on screen hides it all, like the tint.
+- **Sounds**: `tools/make_sfx.py` new `WEATHER_SOUNDS` list (older WAVs byte-identical): `rain`
+  (3 s seamless loop, -18 dBFS), `wind` (4 s seamless loop, -19), `thunder` (2 s roll, -9).
+  `scripts/sfx.gd`: `WEATHER_SOUNDS` (rain / wind loops, thunder one-shot; SOUNDS stays 17),
+  `Sfx.set_loop(key, level)` / `loop_playing(key)` with one player per loop on the SFX bus, outside
+  the 16 one-shot voices. weather_fx.gd drives the loops from the kind and intensity and plays
+  thunder with the lightning.
+- **Leaning smoke (D5, puff position only)**: `WeatherFxScript.wind_lean_px(f)` added to the puff x
+  in `idle_fx.gd` (`smoke_now`), `torches.gd` (`smoke_now`) and `life_fx.gd` (`_smoker_of`); 0
+  unless the wind blows (rain, storm, snow) and Effects is on.
+- **Tests**: new `tests/test_dusk_weatherfx.gd` 177/0 (seen failing first on the old code: no
+  weather_fx.gd, no WEATHER_SOUNDS; then 172/5 -> 176/1 -> 177/0 while building). `test_weather`
+  238/0, `test_sfx` 160/0, `test_idle_fx` 112/0, `test_torches` 91/0, `test_dusk_life` 95/0,
+  `test_lights` 166/0, `test_day_night` 134/0; `check_code_colours.py` PASS; `balance_sim` PASS.
+  Gate (`ck-qa/logs/dusk-weatherfx/gate`): 129 suites, 10,939 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (`perf_probe.gd -- --levels=1 --night --lights=full --weather=storm`; the probe gained
+  `--weather=<kind>`; real window, storm pinned). Fresh A/B pair (`ab_before` = starting commit
+  034b2a7, `ab_after` = this branch, back to back on the busy PC): meadow LEVEL 1 1.63 ms / 55 draw
+  calls -> 1.82 ms / 56 (+0.19 ms, +1 call); glacier_teeth `--zoom=0` 3.45 ms / 200 -> 3.55 ms / 199
+  (+0.10 ms, -1 call). Budget +0.5 ms, +4 calls. (Earlier same-session runs: before 1.51/58 and
+  3.22/199; after 1.95/56, 3.57/201, 1.93/56, 3.96/200; machine noise from parallel jobs.)
+- **Shots** (`tests/dusk_weatherfx_shot.gd`, `prompts/ck-dusk/shots/weatherfx/`, 27 PNGs): desktop
+  256 x 256 (with 2x copies) and iPhone 13 portrait, day and night: rain, fog, storm with the flash
+  caught, snow on glacier_teeth (flakes and roof caps), plus the Lights = Off screen flash at night.
+  All looked at. Not verified: web build / headless Chrome, a real phone, Firefox, a long play; the
+  lightning light at day seen in the desktop shots only.
+
+## Dusk C-ground (2026-12-19, Hermes)
+
+Passover step 12 (job `C:/Users/jamie/prompts/ck-dusk/jobs/C-ground.md`), branch `dusk-ground` from `faa6c15`.
+- **S3 quiet ground** (`tools/sprites/ground.py`): softer grass mottle, lighter dither, light/dark marks as 3-5 px
+  clusters one ramp step nearer the base; biome speckles as wrapped blobs instead of per-pixel noise.
+- **W8 clumped scatter** (`scripts/terrain_view.gd` `decor_at`): 8 x 8 regions pick a density (calm 3/8, sparse 3/8,
+  thick 2/8) and a theme (tufts, stones, gloom mushrooms/moss); decor ~9-10% of ground tiles (was 1 in 9 on biome
+  maps, none on meadow); meadow gets `terrain/decor_1..6.png`; variance/mean > 3x even noise on all 4 played maps.
+- **W4 / W5 seams** (`ground.py` `_band`, `make_biome_edges`, `make_meadow_extras`): per biome `dither_1..14.png`
+  (3 px Bayer band into rock) and `seam_1..14.png` (3 px band into water) drawn in the ground chunk from the same
+  atlas (no extra draw call); meadow's rock dither is `terrain/mountain/dither_*`.
+- **Gloom props**: moss + pale mushrooms (decor theme 2), `hollow_1..2.png` static ordered-dither fog in a few
+  regions (`hollow_at`), `terrain/volcanic/bones_1..2.png` (rib cage, long bone + skull, ash ramp) in clumps on
+  volcanic only (`bones_at`).
+- **S2 grounded buildings**: `terrain_view.gd` `ContactRing` sibling canvas: 1 px `SHADOW` 0.35 alpha ring outside
+  each footprint (left, right, bottom; top open, never doubled with C-gothic's baked contact shadow), off with
+  `Look.shadows` and the ground look switch.
+- **S1 selective outlines**: `core.py` `SELOUT` in `Canvas.outline(lit=True)`: lit top/left outline pixels take the
+  dark shade of the fill they touch (green1, brown1, grey1, red1, gold -> brown1, ...), bottom/right stay outline;
+  buildings, trees, objects, ruins (units unchanged).
+- **S4 tree and rock variety**: `trees.py` `tree_twisted`, `tree_bare`, `tree_pine_snow` (+ `_w`), same 16 x 16;
+  `trees.gd` `variant_for(tile, map)` picks by `absi(hash(tile)) % 6` (2 standing, 2 twisted, 2 bare; Glacier Teeth:
+  4 snow-heavy pines + twisted + bare); placement untouched (`tree_gen.gd`, `tiles_per_tree` 90; cells equal
+  tree_gen's, 34 trees per played map); `rock_1..3` per biome.
+- **S7 biome recolours**: `ground.py` `BIOMES` on each biome's own Dusk ramp; the 12 grades in `day_night.json`
+  untouched. `check_palette` PASS (1198 sprites), `check_readability` PASS, `check_code_colours` PASS.
+- **P1 shore foam**: `terrain_view.gd` `foam_pixels` / `draw_foam`: 1 px dashed foam line on the water side of every
+  shore edge, stepping 1 px out in patches, 4 steps at 1.5/s on the water layer redraw; Reduce motion / Effects off
+  hold it (Look.revision redraws).
+- **P7 reflections**: `_reflections_of` / `_draw_reflection`: [water cell, tree sprite] for water tiles next to a
+  grown tree, cached on the water layer, flipped copy in `BLUE1` 0.55 alpha, nudged with the foam only with motion
+  on; trees only (a multi-tile building would spill past the water tile).
+- **Switch**: `scripts/ground_look.gd` `GroundLook.forced` (-1 real rule / 0 off / 1 on): off = no scatter, seams,
+  hollow fog, bones, foam, reflections or ring. `tests/perf_probe.gd` turns it on with Torches.
+- **Tests**: new `tests/test_dusk_ground.gd` 182/0 (seen failing on the starting commit as parse/script errors for
+  the missing API, rc 1; first cut 142/11). Suites re-run green: trees 117, maps 42, palette 15, readability 7,
+  code_colours 9, dusk_gothic 68, ambience 69, lights 166, big_map 126, transitions 192, scene 38, growth 41,
+  weather 238, torches 91, save_v2 42, map_editor_ui 637, map_editor_play 100, new_land 36, look 61. Gate
+  (`ck-qa/logs/dusk-ground/gate`): 129 suites, 10,944 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (real window, `--night`, `--levels=1`; before `faa6c15`): meadow LEVEL 1 1.51 -> 1.55 ms, 57 -> 54 draw
+  calls; glacier_teeth `--zoom=0` 3.34 -> 3.46 ms, 199 -> 200 calls (+0.12 ms, +1 call; within +4 calls / +0.3 ms).
+- **Shots**: `C:/Users/jamie/prompts/ck-dusk/shots/ground/` (`tests/dusk_ground_shot.gd`: pond/foam/reflection,
+  seams, town ring on desktop 256 x 256 and iPhone 13 256 x 497, day and night; pines on Glacier Teeth and bones on
+  Ashfall Caldera), all looked at. Report: `ck-qa/logs/dusk-ground/JOB_REPORT.md`.
+- **Not verified**: web build / headless Chrome, Firefox, a real phone, a long play, the Windows export.
+
+## Dusk C-units (2026-12-19, Hermes)
+
+The units' animation pass, passover step 13: A1 four-frame walk, A2 wind-up, A3 smear, A4 picture-only
+hit-stop, A5 squash, A6 follow-through, A7 breathing idle, D3 afterimages, P3 pixel dissolve. The
+picture changes, the simulation does not: `balance_sim` (both ways) and `raid_sim` identical to the
+second; nothing saved (no new unit-dictionary keys, no new army state in `save_state`). P2 (palette
+sprite shader) skipped: `unit_rim.gdshader` is only attached by B-lights while real lights are on, so
+it would vanish with Lights = Off and with Effects off ("plain look"); baked flash frames stay.
+
+- **Sprites** (`tools/sprites/units.py`): every `UNIT_ROWS` kind (melee, archer, enemy, orc,
+  orc_archer, zombie, and the camp sets) is 10 frames on the same 11 x 12 canvas: 0-3 walk (contact,
+  passing, contact, passing; body drops 1 px on the passing frames, a 1 px tunic trail on them),
+  4 attack, 5 wind-up (row set `windup`, body leans back 1 px, weapon/bow raised), 6 smear (3-band
+  white/grey4/gold3 arc for melee kinds; ranged: attack copy), 7 squash (drop a torso row, double a
+  belly column), 8 follow-through (weapon/bow drops 1 row), 9 breathing (torso mid-tone pixel swaps
+  up one row). Flash copies for all 10 frames (made by the maker; no `ui.py` edit). Villagers
+  `fx/villager_<v>_0..3.png` four frames. Normal maps regenerated by `make_sprites.py`;
+  `sprite_hashes.json` updated; `check_palette` PASS, `check_readability` PASS. Wolf, boss and
+  dungeon sprites keep the old layout.
+- **Frame choice**: `scripts/army.gd` `live_frame` uses the extended
+  layout for the 8 sprites in `EXTENDED_SPRITES`, the old 0/1 walk, 2 attack, 3 wind-up for the rest.
+  `walk_frame(walked) = int(walked / 4) % 4`; `walkers.gd` `WALK_FRAMES = 4`, `carriers.gd` uses it
+  (frame choice only; C-life footsteps/torches untouched).
+- **A2/A3/A6/A7 timing** (draw-only reads of `cooldown`, `target`, `walked`, `uid`, `time`):
+  wind-up in the last 0.15 s of cooldown while a living target is inside `attack_range`; smear the
+  last 0.05 s before a melee blow; follow-through 0.08 s after the 0.25 s strike hold; breathing
+  0.6 s every 3.7 s, phase from uid: player soldiers (`melee`, `archer`) draw frame 9, every other
+  extended unit rises 1 px as a draw offset (`breath_shift`; a baked frame per guard kind cost +5
+  draw calls in the night probe). Off with Reduce motion / Effects off; the 4-frame walk keeps
+  cycling as the 2-frame walk always did.
+- **A4/A5** (`impacts.gd _on_struck` → `army.begin_hitstop`): hold `clamp(dmg * 0.004 s, 2..4
+  frames at 60 fps)` on attacker and target, the posed drawn until a real-time deadline
+  (`Time.get_ticks_msec`; never delta, timers, positions, damage); the struck unit's squash tick
+  is 0.08 s. `holds`/`squash_until` are keyed by uid with the unit reference (a loaded game reusing
+  a uid is never held). Test: same fight twice, hit-stop on vs Reduce motion, every unit's position,
+  HP and cooldown equal after 90 steps. Off with Reduce motion / Effects off.
+- **D3** (`army.gd`): drawn speed >= 28 px/s (the wolf is 30) leaves two fading copies (alpha
+  0.35 and 0.18), at most 24 in all, gone in 0.1 s real time, under the units; none at rest.
+- **P3**: fixed 4 x 4 Bayer order (low values first), 0.3 s, draw-only with 1 x 1
+  `draw_texture_rect_region` from the sprite's cached opaque texels (no shader). Player units: a
+  draw-only `corpses` list (cap 16, never in `units`, never saved; unit count drops at once).
+  Enemy/neutral bodies: the C-gothic stain body dissolves over the last 0.3 s of its 0.6 s.
+  Reduce motion or Effects off: plain removal.
+- **Batching** (`army.gd _draw`): selection/target rings in one pass under the units, then unit
+  sprites grouped by (sprite, frame, flash, face) (`_draw_group_key`) so one CanvasItem batches
+  every copy (units never stack); afterimages and corpses under the units; HP bars unchanged.
+- **Tests**: new `tests/test_dusk_units.gd` 226/0 (seen red first: parse errors then 213/8 on the
+  stubbed API); new `tests/dusk_units_shot.gd`. Related suites green (test_army 79, test_armies 73,
+  test_vfx 84, test_dusk_gothic 68, test_dusk_life 95, test_lights 166, test_palette 15,
+  test_readability 7, test_phone_touch_taps 25, test_idle_fx 112, test_walkers 14, test_carriers
+  166, test_wolf_unit 339, test_enemies 148, test_code_colours 9). Gate
+  (`ck-qa/logs/dusk-units/gate`): 129 suites, 10,988 passed, 0 failed, SCRIPT_ERROR=0. Sims
+  `balance_sim` both ways and `raid_sim`: identical to the second (`sims_before.txt` == `sims_after.txt`).
+- **Perf** (real window, night, back-to-back old `scripts/army.gd` = `faa6c15` vs new, same PC):
+  meadow `--levels=1` 1.65/1.74 ms 54 calls -> 1.81/1.82 ms 58 calls (+0.12..0.16 ms, +4 calls);
+  glacier_teeth `--zoom=0` 3.35 ms 199 -> 3.64 ms 202 (+0.29 ms, +3 calls). Budget +0.3 ms / +4.
+- **Shots** (`prompts/ck-dusk/shots/units/`, looked at): `units_day_fight.png` (walk frames, villagers,
+  orc smear + shieldman wind-up + archer drawn bow, wolf afterimages), `units_day_dissolve.png`
+  (shieldman and burrowling mid-dissolve), `units_night_fight.png`, `units_phone_day.png`,
+  `units_phone_night.png`.
+- **Not verified**: web build / headless Chrome, a real phone, Firefox, a long play; hit-stop and
+  afterimages not watched in real-time play (stills + tests only). **Questions**: P2 skipped (above);
+  A7 baked frame drawn for the player's soldiers only (offset for the rest, for the draw-call budget).
+
 
 ## Night shift 2026-12-19 08:21 (Hermes): the last three suites that boot main.tscn never read or write the player's settings
 

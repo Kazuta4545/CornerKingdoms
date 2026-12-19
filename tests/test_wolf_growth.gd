@@ -230,7 +230,7 @@ func _test_levels_xp() -> void:
 		"the save carries level %d and %.1f XP" % [saved_level, saved_xp])
 	check(SaveGame.write(FILE, state) == "", "written")
 	var read := SaveGame.read(FILE)
-	check(read.ok and int(read.version) == SaveGame.VERSION and SaveGame.VERSION == 21,
+	check(read.ok and int(read.version) == SaveGame.VERSION and SaveGame.VERSION == 23,
 		"reads back as version %d (21: the wolf's levels)" % int(read.get("version", 0)))
 	m.queue_free()
 	await frames(2)

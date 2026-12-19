@@ -48,25 +48,30 @@ const CarriersScript := preload("res://scripts/carriers.gd")
 const BuildersScript := preload("res://scripts/builders.gd")
 const TerrainScript := preload("res://scripts/terrain_view.gd")
 const WallAnchor := preload("res://scripts/wall_anchor.gd")
-const COLOR_ANCHOR := Color(0.902, 0.749, 0.243, 0.7)   ## palette gold2, faint: anchor marks
+const COLOR_ANCHOR := Color(DuskColours.GOLD2, 0.7)   ## palette gold2, faint: anchor marks
 
-const COLOR_VALID := Color(0.2, 1.0, 0.3, 0.45)
-const COLOR_INVALID := Color(1.0, 0.15, 0.15, 0.45)
+const COLOR_VALID := Color(DuskColours.GREEN5, 0.45)
+const COLOR_INVALID := Color(DuskColours.RED3, 0.45)
 const COLOR_HOVER_EMPTY := Color(1, 1, 1, 0.18)
-const COLOR_REMOVE := Color(1.0, 0.15, 0.15, 0.9)
-const COLOR_RING := Color("f4efe2")       ## palette white: ring while building
-const COLOR_RING_IDLE := Color("b98c26")  ## palette gold1: ring otherwise
-const COLOR_RING_SHADE := Color("1a1420") ## palette outline: 1 px outside the ring
-const COLOR_BAR_BG := Color("1a1420")     ## building HP bar: frame
-const COLOR_BAR_EMPTY := Color("5c1f2a")  ## lost HP
-const COLOR_BAR_FILL := Color("7fa645")   ## HP left (same green as soldiers)
+const COLOR_REMOVE := Color(DuskColours.RED3, 0.9)
+## Dusk C-life (U4): the hovered tile is marked by four 2 px corner brackets
+## that blink (palette white / gold2), never a filled square.
+const COLOR_BRACKET := DuskColours.WHITE
+const COLOR_BRACKET_GOLD := DuskColours.GOLD2
+const BRACKET_LEN := 2.0
+const COLOR_RING := DuskColours.WHITE       ## palette white: ring while building
+const COLOR_RING_IDLE := DuskColours.GOLD1  ## palette gold1: ring otherwise
+const COLOR_RING_SHADE := DuskColours.OUTLINE ## palette outline: 1 px outside the ring
+const COLOR_BAR_BG := DuskColours.OUTLINE     ## building HP bar: frame
+const COLOR_BAR_EMPTY := DuskColours.RED0  ## lost HP
+const COLOR_BAR_FILL := DuskColours.GREEN4   ## HP left (same green as soldiers)
 ## A building site (stage C1), palette colours only until C4's sprites: the
 ## ground pad, its frame, the corner posts and the build-progress bar.
-const COLOR_SITE_DIRT := Color("7e522d")     ## palette brown2
-const COLOR_SITE_FRAME := Color("5b3822")    ## palette brown1
-const COLOR_SITE_POST := Color("a5703c")     ## palette brown3
-const COLOR_SITE_BAR := Color("e6bf3e")      ## palette gold2
-const COLOR_SITE_BAR_BG := Color("1a1420")   ## palette outline
+const COLOR_SITE_DIRT := DuskColours.BROWN2     ## palette brown2
+const COLOR_SITE_FRAME := DuskColours.BROWN1    ## palette brown1
+const COLOR_SITE_POST := DuskColours.BROWN3     ## palette brown3
+const COLOR_SITE_BAR := DuskColours.GOLD2      ## palette gold2
+const COLOR_SITE_BAR_BG := DuskColours.OUTLINE   ## palette outline
 
 enum Drag { NONE, PLACE, REMOVE, FLAG_PULL, FLAG_MOVE }
 
@@ -126,6 +131,14 @@ var map_bottom := INF
 var yard_shares: Callable = Callable()
 
 var hover_cell: Vector2i = NO_CELL
+## Dusk A-select: scripts/inspect.gd — what a plain click inspects (ring, panel,
+## HP digits). null = no inspection (bare test rigs).
+var inspect = null
+## Optional: func(building id) -> bool, true for a building that opens a panel
+## or arms its roof flag on a click today (main sets it: Den, Research,
+## Barracks / Archery Range). Such a building keeps its own click; a unit under
+## the point only wins over a building that does nothing on a click today.
+var opens_on_click: Callable = Callable()
 var terrain: Node2D                 ## terrain_view.gd
 var walkers: Node2D                 ## walkers.gd, drawn above the buildings
 var carriers: Node2D                ## carriers.gd (village mode only: items to the Storehouse)
@@ -291,6 +304,11 @@ func has_tool() -> bool:
 	return demolish or not selected_type.is_empty()
 
 
+## True while a left-button drag is in hand (a tool drag, a flag drag / pull).
+func active_drag() -> bool:
+	return _drag != Drag.NONE
+
+
 ## "" when the selected building may go at the hovered spot, else the reason.
 func hover_reason() -> String:
 	if hover_cell == NO_CELL or selected_type.is_empty():
@@ -453,6 +471,8 @@ func _press_begin(world: Vector2, event: InputEvent) -> void:
 		# on the release (see _finish_left).
 		_flag_jump = int(f.id) == armies.selected_id and flag_pressed.is_valid()
 		armies.select(int(f.id))
+		if inspect != null:
+			inspect.clear()   # a flag selection replaces any inspection
 		return
 	var cell := _cell_at(world)
 	if cell != NO_CELL and armies:
@@ -613,18 +633,42 @@ func _finish_flag_drag(world: Vector2, dragged: bool) -> void:
 		action_done.emit("Drop the flag on %s to disband it" % armies.trained_at(str(f.kind)))
 
 
-## A click on a building opens it (main decides what), anywhere else is ground.
+## A click with no tool in hand, after flags and the wolf: a building that
+## opens a panel / arms its roof flag keeps doing that; else a unit under the
+## point is inspected (red ring for enemies, gold for own: soldiers, villagers,
+## the wolf — units win over a building that does nothing on a click today);
+## else a building that does nothing today, a camp or a cave is inspected; else
+## open ground clears the inspection and does the ground click of today.
 func _open_building_at(world: Vector2) -> void:
 	if wolf != null:
 		wolf.select(false)
 	var cell := _cell_at(world)
 	var id := model.building_at(cell) if cell != NO_CELL else GridModel.NO_BUILDING
-	if id != GridModel.NO_BUILDING:
+	if id != GridModel.NO_BUILDING and opens_on_click.is_valid() and bool(opens_on_click.call(id)):
+		if inspect != null:
+			inspect.pick_building(id, true)   # opened one: ring + HP digits while up
 		building_clicked.emit(id)
-	else:
+		return
+	if inspect != null and inspect.pick_unit(world):
 		if armies:
 			armies.clear_selection()
 		ground_clicked.emit()
+		return
+	if id != GridModel.NO_BUILDING:
+		if inspect != null:
+			inspect.pick_building(id, false)
+		building_clicked.emit(id)
+		return
+	if inspect != null and inspect.pick_place(world, cell):
+		if armies:
+			armies.clear_selection()
+		ground_clicked.emit()
+		return
+	if inspect != null:
+		inspect.clear()
+	if armies:
+		armies.clear_selection()
+	ground_clicked.emit()
 
 
 func _try_place() -> void:
@@ -689,6 +733,19 @@ func _try_remove() -> void:
 		model.remove_at(hover_cell)
 
 
+## What the Demolish hover box marks under hover_cell: "building", "tree" (Dusk
+## B-fixes: trees can be demolished) or "none" (the red "nothing here" square).
+## "none" too while Demolish is off or the hover is off the map.
+func demolish_hover() -> String:
+	if not demolish or hover_cell == NO_CELL:
+		return "none"
+	if model.building_at(hover_cell) != GridModel.NO_BUILDING:
+		return "building"
+	if economy != null and economy.has_tree(hover_cell):
+		return "tree"
+	return "none"
+
+
 func over_ui(screen_pos: Vector2) -> bool:
 	return UiKit.over_any(ui_blockers, screen_pos)
 
@@ -705,6 +762,27 @@ func _set_hover(cell: Vector2i) -> void:
 
 
 # --- Drawing ----------------------------------------------------------------
+
+## Dusk C-life (U4): the eight 2 px bars of the four corner brackets around `r`
+## (two per corner: one 2 x 1, one 1 x 2).
+func bracket_rects(r: Rect2) -> Array:
+	var l := BRACKET_LEN
+	var x0 := roundf(r.position.x)
+	var y0 := roundf(r.position.y)
+	var x1 := roundf(r.end.x)
+	var y1 := roundf(r.end.y)
+	return [
+		Rect2(x0, y0, l, 1), Rect2(x0, y0, 1, l),
+		Rect2(x1 - l, y0, l, 1), Rect2(x1 - 1, y0, 1, l),
+		Rect2(x0, y1 - 1, l, 1), Rect2(x0, y1 - l, 1, l),
+		Rect2(x1 - l, y1 - 1, l, 1), Rect2(x1 - 1, y1 - l, 1, l),
+	]
+
+
+func _draw_brackets(r: Rect2, col: Color) -> void:
+	for b in bracket_rects(r):
+		draw_rect(b, col)
+
 
 func _draw() -> void:
 	if model == null:
@@ -749,14 +827,21 @@ func _draw() -> void:
 		return
 	if selected_type.is_empty():
 		var under := model.building_at(hover_cell)
-		if demolish and under != GridModel.NO_BUILDING:
+		var kind := demolish_hover()
+		if kind == "building":
 			var info := model.get_building(under)
 			var r := Rect2(Vector2(info.origin * TILE), Vector2(info.size * TILE))
 			draw_rect(r.grow(-0.5), COLOR_REMOVE, false, 1.0)
+		elif kind == "tree":   # Dusk B-fixes: a tree can be demolished, so it gets the remove outline
+			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)).grow(-0.5), COLOR_REMOVE, false, 1.0)
 		elif demolish:
 			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_INVALID)
 		elif under == GridModel.NO_BUILDING:
-			draw_rect(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), COLOR_HOVER_EMPTY)
+			# U4: four 2 px corner brackets that blink instead of a filled square.
+			var bc := COLOR_BRACKET
+			if Look.motion() and animate:
+				bc.a = 0.6 + 0.4 * (0.5 + 0.5 * sin(anim_time * TAU * 1.6))
+			_draw_brackets(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), bc)
 		return
 	var base_tint := COLOR_VALID if hover_is_valid() else COLOR_INVALID
 	# D3: the fill breathes at the redraw clock above (8 a second) so the spot
@@ -771,6 +856,11 @@ func _draw() -> void:
 	var outline := Rect2(Vector2(hover_cell * TILE), Vector2(selected_type.size * TILE))
 	outline = outline.intersection(Rect2(Vector2(model.origin * TILE), Vector2(model.width, model.height) * TILE))
 	draw_rect(outline.grow(-0.5), Color(base_tint, 1.0), false, 1.0)
+	# U4: corner brackets on the hovered tile (gold when it may go there, red when not).
+	var bcol := COLOR_BRACKET_GOLD if hover_is_valid() else COLOR_REMOVE
+	if Look.motion() and animate:
+		bcol.a = (0.6 + 0.4 * (0.5 + 0.5 * sin(anim_time * TAU * 1.6))) * (1.0 if hover_is_valid() else 0.9)
+	_draw_brackets(Rect2(Vector2(hover_cell * TILE), Vector2(TILE, TILE)), bcol)
 
 
 ## A piece that lies on the ground (road, pond: autotiled, not a wall; a
@@ -823,7 +913,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		_draw_wall_section(info)
 		_add_loop(id, info, rect)
 		if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-			draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+			draw_rect(rect.grow(-1), DuskColours.WHITE, false, 1.0)
 		return
 	var working: bool = economy == null or economy.is_working(id)
 	if type.has("underlay"):
@@ -843,7 +933,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 		draw_texture_rect(tex, rect, false)
 		_add_loop(id, info, rect)
 	else:
-		var color: Color = type.get("color", Color.MAGENTA)
+		var color: Color = type.get("color", DuskColours.PURPLE)
 		draw_rect(rect.grow(-1), color)
 		draw_rect(rect.grow(-1.5), color.darkened(0.55), false, 1.0)
 		_draw_label(rect, str(type.get("name", info.type)), color)
@@ -855,7 +945,7 @@ func _draw_building(id: int, info: Dictionary, overlays: Array) -> void:
 				avail = mini(barracks.accept_cap(id, roof), Armies.MAX_ARMY)
 			_draw_roof_flag(rect, roof, id == armed_building, avail)
 	if economy and not working and (type.has("produces") or int(type.get("workers", 0)) > 0):
-		var dot := Color.RED if not economy.is_active(id) else Color("e6bf3e")
+		var dot := DuskColours.RED3 if not economy.is_active(id) else DuskColours.GOLD2
 		draw_rect(Rect2(rect.position + Vector2(rect.size.x - 5, 2), Vector2(3, 3)), dot)
 
 
@@ -878,9 +968,9 @@ func _draw_roof_flag(rect: Rect2, kind: String, armed := false, avail := 0) -> v
 	var base := rect.position + Vector2(rect.size.x - 14, 10)
 	if armed:
 		base += Vector2(0, -3)
-	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), Color("f4efe2"))
-	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), Color("1a1420"))
-	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), Color("1a1420"))
+	draw_rect(Rect2(base + Vector2(0, -9), Vector2(1, 10)), DuskColours.WHITE)
+	draw_rect(Rect2(base + Vector2(1, -9), Vector2(1, 10)), DuskColours.OUTLINE)
+	draw_rect(Rect2(base + Vector2(2, -9), Vector2(7, 6)), DuskColours.OUTLINE)
 	draw_rect(Rect2(base + Vector2(3, -8), Vector2(5, 4)), Color(Armies.kind_colour(kind)))
 	if armed:
 		draw_rect(Rect2(base + Vector2(-2, 0), Vector2(5, 1)), Color(1, 1, 1, 0.9))
@@ -1022,7 +1112,7 @@ func _draw_wall_section(info: Dictionary) -> void:
 	if tex:
 		draw_texture(tex, at)
 	else:
-		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), Color("a5703c"))
+		draw_rect(Rect2(at + Vector2(3, 3), Vector2(10, 11)), DuskColours.BROWN3)
 
 
 ## A building site built in chunks (Jamie, 2026-12-14; ALIVE stage 3 revealed
@@ -1072,7 +1162,7 @@ func _draw_site(id: int, rect: Rect2) -> void:
 	if fill > 0:
 		draw_rect(Rect2(bar.position, Vector2(fill, 2)), COLOR_SITE_BAR)
 	if building_hp and building_hp.state.has(id) and building_hp.state[id].flash > 0:
-		draw_rect(rect.grow(-1), Color.WHITE, false, 1.0)
+		draw_rect(rect.grow(-1), DuskColours.WHITE, false, 1.0)
 
 
 ## The scaffold over a site's unbuilt blocks: the target's own, else its size's.
@@ -1261,7 +1351,7 @@ func _draw_label(rect: Rect2, text: String, bg: Color) -> void:
 	var font_size := UiKit.FONT_SIZE
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > rect.size.x - 4:
 		text = text.substr(0, 1)
-	var fg := Color.BLACK if bg.get_luminance() > 0.5 else Color.WHITE
+	var fg := DuskColours.OUTLINE if bg.get_luminance() > 0.5 else DuskColours.WHITE
 	var baseline := rect.position.y + rect.size.y * 0.5 + font_size * 0.35
 	draw_string(font, Vector2(rect.position.x, baseline), text,
 		HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, font_size, fg)

@@ -25,9 +25,9 @@ const TILE := 16
 const CHECK_EVERY := 0.25
 const BUILDING_DIR := "res://assets/sprites/buildings/"
 const Tex := preload("res://scripts/tex_cache.gd")
-const COL_RING := Color("cc9b5a")      ## palette brown4: camp land edge
-const COL_RING_HOT := Color("d9714a")  ## palette orange: hostile camp
-const COL_SHADE := Color("1a1420")
+const COL_RING := DuskColours.BROWN4      ## palette brown4: camp land edge
+const COL_RING_HOT := DuskColours.RED3  ## palette orange: hostile camp
+const COL_SHADE := DuskColours.OUTLINE
 const NO_CELL := Vector2i(-9999, -9999)   ## "no cell fits" return of _free_land_cell
 const PLAN_PATH := "res://data/settlements_build.json"
 const DEFAULT_PLAN := {"walls": 6, "order": ["farm", "woodcutter", "quarry"], "cycle": true}
@@ -54,6 +54,8 @@ func setup(t: RefCounted, p_cfg: Dictionary, avoid_buildings := false, place := 
 		town.army.defs[str(id)] = d
 	town.army.camp_hostile = is_hostile
 	town.army.camp_owns_cell = wall_at
+	if town.economy != null:   # a living camp's wall says why Demolish is refused (economy.check_remove)
+		town.economy.camp_wall = wall_at
 	town.army.camp_hit.connect(_on_camp_hit)
 	town.army.unit_died.connect(_on_unit_died)
 	if place:
@@ -320,6 +322,17 @@ func camp_of_cell(cell: Vector2i) -> Dictionary:
 		for p in c.get("built", []):
 			if Vector2i(p.get("cell", NO_CELL)) == cell:
 				return c
+	return {}
+
+
+## The living camp whose hall (its 2 x 2 origin block) covers `cell` ({} = none).
+## Read-only lookup for the click inspector (Dusk A-select, scripts/inspect.gd).
+func camp_hall_at(cell: Vector2i) -> Dictionary:
+	for c in camps:
+		if c.won or c.get("lost", false):
+			continue
+		if Rect2i(Vector2i(c.origin), Vector2i(2, 2)).has_point(cell):
+			return c
 	return {}
 
 
@@ -690,7 +703,7 @@ func _draw() -> void:
 			Tex.draw_shadow(self, _tex, hall)
 			draw_texture(_tex, hall.position)
 		else:
-			draw_rect(Rect2(at, Vector2(32, 32)), Color("7e522d"))
+			draw_rect(Rect2(at, Vector2(32, 32)), DuskColours.BROWN2)
 		_draw_ring(c)
 
 
