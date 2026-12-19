@@ -10652,4 +10652,4 @@ Jamie: "Yes, allow it" (his earlier word in the Dusk pass was to keep "Win the c
 - Gate `cec8d3e`: 131 suites, 11,388 passed, 0 failed, rc 0. Sims: all 8 x 6 weathers match
   the 12-18 baseline. Web export pck 2,946,260 B (sha256 `cbaee0f0...`); `phone_portrait.js`
   696 passed, 0 failed. Pushed; site `d0f6db6`; SERVED pck size and sha256 = export (12:45).
-- Not done: no new Windows release (v0.10.0 still has the old rule).
+- Release v0.10.1 (Jamie: "Yes, release v0.10.1"): `make_release.py` VERSION bumped (`bb43e15`), zip 40,069,111 B, sha256 `a470beca4333eea4fa73703890e688f80a8f45f5a9118d837e86a3d6f8aab348`, exe and `-- --editor` boot clean, packed pck the same size as the live web pck (2,946,260 B); https://github.com/Kazuta4545/CornerKingdoms/releases/tag/v0.10.1 (Latest), asset downloaded back: hash matches.

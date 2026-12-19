@@ -13,7 +13,10 @@ Read this first; it is the state of the world, not a log. The long history is PR
   12-18 baseline; phone run 696 / 0.
 - **Live:** game `main` `cec8d3e` pushed; site `main` `d0f6db6`; served pck **2,946,260 B,
   sha256 `cbaee0f007fcd0fbbfebb1746ffc4b1590c5e7d9180427daf4923a4836069640`** = export.
-  The v0.10.0 Windows zip still has the old rule (no new release made).
+- **Release v0.10.1** (Jamie's yes): https://github.com/Kazuta4545/CornerKingdoms/releases/tag/v0.10.1
+  (Latest), built by `tools/make_release.py` (VERSION v0.10.1, `bb43e15`): zip 40,069,111 B,
+  sha256 `a470beca4333eea4fa73703890e688f80a8f45f5a9118d837e86a3d6f8aab348` (downloaded back,
+  matches); exe and `-- --editor` boot headless clean.
 
 ## The Dusk pass is live (2026-12-19, Claude; `PROGRESS-DUSK.md`, `docs/LOOK_RESEARCH.md`)
 
