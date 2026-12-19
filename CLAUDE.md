@@ -60,7 +60,7 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
 - **The Dusk pass is live** (2026-12-19): GitHub Release **v0.10.0** with the map editor.
   Save version 23. Since then: Demolish takes down a living camp's walls with no refund
   (Jamie: "allow it"); live site `d0f6db6` (served pck 2,946,260 B, sha256 `cbaee0f0...`);
-  GitHub Release **v0.10.1** (Latest) carries it. `tools/make_release.py` VERSION is v0.10.1. Jamie's open calls: Meadow's camp in the build band gets braziers
+  GitHub Release **v0.10.1** (Latest) carries it. `tools/make_release.py` VERSION is v0.10.1. Playtest 2026-12-19 (`docs/playtests/`): open call, a new player's town starves because the tutorial never asks for a Storehouse (Farms deliver only there), and an empty town cannot recover. Jamie's open calls: Meadow's camp in the build band gets braziers
   only; editor torches may stand in the build band. The Dusk mood references stay in the
   private brief: never name them in the repo or the game.
 - Red on purpose: `north_raid_sim` and `wolf_sim --job=gather` (balance calls for Jamie).

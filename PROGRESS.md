@@ -10653,3 +10653,27 @@ Jamie: "Yes, allow it" (his earlier word in the Dusk pass was to keep "Win the c
   the 12-18 baseline. Web export pck 2,946,260 B (sha256 `cbaee0f0...`); `phone_portrait.js`
   696 passed, 0 failed. Pushed; site `d0f6db6`; SERVED pck size and sha256 = export (12:45).
 - Release v0.10.1 (Jamie: "Yes, release v0.10.1"): `make_release.py` VERSION bumped (`bb43e15`), zip 40,069,111 B, sha256 `a470beca4333eea4fa73703890e688f80a8f45f5a9118d837e86a3d6f8aab348`, exe and `-- --editor` boot clean, packed pck the same size as the live web pck (2,946,260 B); https://github.com/Kazuta4545/CornerKingdoms/releases/tag/v0.10.1 (Latest), asset downloaded back: hash matches.
+
+## Playtest 2026-12-19: first-time player, Claude and DeepSeek (Claude)
+
+Jamie asked for a first-time-player run at x3 for 30 real minutes (90 game minutes) by two AIs at
+once. His answers: both on Green Meadow at the default level, the real web build in a headless
+browser, testers may report and fix small bugs on their own branch.
+- Claude tester (Claude Code session, desktop 1280 x 800, screenshots): three games, ~71 game
+  minutes in the longest; report `docs/playtests/2026-12-19-claude.md`.
+- DeepSeek tester (Hermes game-dev, deepseek-flash; phone 412 x 915 with `?phone_debug=1`, reading
+  the deck's text): three games, ~54 game minutes in the longest; report
+  `docs/playtests/2026-12-19-deepseek.md`. No code changes.
+- Both found the same blocker on their own: following the tutorial (Keep, House, Farm) starves the
+  town in about 10 game minutes, because Farms deliver only to a Storehouse and no quest asks for
+  one before quest 4 ("Chop and store wood"); at Pop 0 a town never recovers (a newcomer needs Food
+  income) and nothing says so; the banner even says "Villagers are content". Not changed: Jamie's
+  call. Other reported items: unlabelled deck icons, long status lines cut off, "Need 10S" without
+  the building's name, no on-map sign of a Farm that cannot reach a Storehouse, no clear way to
+  attack a cave, little to aim for once stock is capped (~37 game minutes).
+- Fixed by the Claude tester, tests first: `main.gd _on_trained` says "1 soldier ready" for one
+  recruit (`test_qol` seen failing 76/1, now 77/0); `hud.gd` People button `h_separation` 1 so the
+  word fits (it read "Peopl"; `test_people_panel` seen failing 66/1, now 67/0).
+- Merged both branches; gate on the code (`20b8f4b`): 131 suites, 11,390 passed, 0 failed, rc 0.
+  The DeepSeek merge after it added only its report.
+
