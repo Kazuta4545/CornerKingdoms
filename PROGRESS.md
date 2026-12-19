@@ -10632,3 +10632,24 @@ on all 115, rc 0.
   (+2 +2 +3).
 - Not verified: a real window or the web build (test-only change). Not pushed, not
   deployed. No sims rerun tonight (no game code changed; the 12-18 numbers stand).
+
+## Demolish takes down a living camp's walls (2026-12-19, Claude)
+
+Jamie: "Yes, allow it" (his earlier word in the Dusk pass was to keep "Win the camp first").
+- `economy.check_remove` no longer refuses a living neutral camp's piece; `village.gd` no
+  longer sets the `remove_guard` that refused it ("The camp's wall"), so nothing sets that
+  hook now.
+- `economy.try_remove` removes such a piece with **no refund** (it is not the player's, and
+  the camp builds it again on its own clock, so a refund would pay for every rebuild) and
+  calls the new `camp_forget` hook: `camps.gd forget_piece` drops it from the camp's `built`
+  list at once, so a save before the camp's next tick does not keep the gone piece.
+- Unchanged: a won camp's pieces demolish with the normal wall refund; the living camp's
+  hall is refused; building on camp land is refused (`territory.gd`).
+- Tests first: `test_demolish_world`'s living-camp checks assert the new rule on all 4 maps,
+  on the phone and through two save/loads (new `test_living_save_load`); seen failing first
+  220 passed / 27 failed, now 247/0. `test_settlement_build`'s D2 block asserts the new rule
+  (its set-up loop builds the walls back from what is left): 80/0.
+- Gate `cec8d3e`: 131 suites, 11,388 passed, 0 failed, rc 0. Sims: all 8 x 6 weathers match
+  the 12-18 baseline. Web export pck 2,946,260 B (sha256 `cbaee0f0...`); `phone_portrait.js`
+  696 passed, 0 failed. Pushed; site `d0f6db6`; SERVED pck size and sha256 = export (12:45).
+- Not done: no new Windows release (v0.10.0 still has the old rule).

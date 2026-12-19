@@ -2,6 +2,19 @@
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
 
+## Demolish on a living camp's walls (2026-12-19 12:45, Claude; PROGRESS "Demolish takes down a living camp's walls")
+
+- Jamie: "Yes, allow it" (replaces his earlier "Keep 'Win the camp first'"). Demolish now
+  removes a living neutral camp's pieces with **no refund** (not the player's, and the camp
+  builds them again: a refund would pay for every rebuild); the camp forgets the piece at
+  once (`camps.gd forget_piece`). A won camp's pieces keep the normal refund; the living
+  camp's hall and building on camp land are still refused. `cec8d3e`.
+- Gate **131 suites, 11,388 passed, 0 failed**, rc 0; all 8 sims x 6 weathers match the
+  12-18 baseline; phone run 696 / 0.
+- **Live:** game `main` `cec8d3e` pushed; site `main` `d0f6db6`; served pck **2,946,260 B,
+  sha256 `cbaee0f007fcd0fbbfebb1746ffc4b1590c5e7d9180427daf4923a4836069640`** = export.
+  The v0.10.0 Windows zip still has the old rule (no new release made).
+
 ## The Dusk pass is live (2026-12-19, Claude; `PROGRESS-DUSK.md`, `docs/LOOK_RESEARCH.md`)
 
 - **Live:** game `main` `82e9ca9` (merge `320fcda` of `dusk`), pushed. Site `main` `79f7fc2`
@@ -35,8 +48,8 @@ Read this first; it is the state of the world, not a log. The long history is PR
 - **Red on purpose (unchanged):** `north_raid_sim` FAIL; `wolf_sim --job=gather` FAIL
   ("never Frost Warden"). Both Jamie's balance calls.
 - **Open for Jamie:** Meadow's camp is in the build band, so it gets braziers but no random
-  torches; torches placed in the map editor may stand in the build band; should Demolish
-  remove a *living* camp's walls (today: "Win the camp first")? Plus the older calls below
+  torches; torches placed in the map editor may stand in the build band. (Demolish on a
+  living camp's walls: decided, see the section above.) Plus the older calls below
   (pacing/balance, settlements stage 6, camp supply, the wolf look, per-map camp pinning).
 - **Not verified:** a real phone, Firefox, a long hand play, the Vercel preview URL (behind
   Vercel's login).
