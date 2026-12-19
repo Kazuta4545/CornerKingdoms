@@ -115,6 +115,13 @@ func _test_pool_and_button() -> void:
 	check(b != null and b.is_visible_in_tree() and win.encloses(b.get_global_rect()), "People button inside the window %s" % str(b.get_global_rect()))
 	check(b.get_global_rect().end.y <= main.toolbar.get_global_rect().position.y, "People button above the toolbar")
 	check(main.hud.get_global_rect().end.y <= main.toolbar.get_global_rect().position.y, "the whole HUD column still ends above the toolbar")
+	# Playtest 2026-12-19: the desktop button read "Peopl" (clip_text cut the word).
+	var font: Font = b.get_theme_font("font")
+	var need: float = font.get_string_size("People", HORIZONTAL_ALIGNMENT_LEFT, -1, b.get_theme_font_size("font_size")).x
+	var sb: StyleBox = b.get_theme_stylebox("normal")
+	var room: float = b.size.x - sb.get_margin(SIDE_LEFT) - sb.get_margin(SIDE_RIGHT) \
+		- (float(b.icon.get_width()) + b.get_theme_constant("h_separation") if b.icon else 0.0)
+	check(need <= room, "the word 'People' fits the button (needs %.1f px, room %.1f px)" % [need, room])
 	place("farm", Vector2i(26, 35))
 	place("quarry", Vector2i(18, 41))
 	await frames(3)
