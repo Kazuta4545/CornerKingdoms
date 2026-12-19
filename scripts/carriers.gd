@@ -470,7 +470,7 @@ func _draw() -> void:
 	for c in carriers:
 		if not is_outside(c):
 			continue
-		var tex: Texture2D = walkers._frames[c.variant][int(c.walked / 3.0) % 2]
+		var tex: Texture2D = walkers._frames[c.variant][int(c.walked / 3.0) % walkers.WALK_FRAMES]
 		var p: Vector2 = c.pos.round()
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
