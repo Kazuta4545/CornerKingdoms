@@ -1330,10 +1330,10 @@ Every link in sections 1-6, in the order first used, as printed by
 
 Given after reading section 6. Where an answer differs from a recommendation, the answer wins.
 
-1. **Palette: expand it**, darker and gloomy, not eye candy. Mood reference: the Duskwood zone in
-   World of Warcraft (a cursed forest that never fully brightens; cold blue-grey and moss shadows,
-   purple-black nights, fog, warm torch light as almost the only warm colour). Original art only:
-   no copying or colour-sampling from that game.
+1. **Palette: expand it**, darker and gloomy, not eye candy. Mood, in our own words (the named
+   reference stays in the private brief): a cursed forest that never fully brightens; cold
+   blue-grey and moss shadows, purple-black nights, fog, warm torch light as almost the only warm
+   colour. Original art only: no copying or colour-sampling from any game.
 2. **Grid lines only while placing a building: yes.**
 3. **Weather days: yes.** A spell every 2 to 6 day/night cycles, lasting half a cycle. Rain, Fog,
    Thunderstorm, and Snow on the ice map only. **Small gameplay effects** (not looks only), tuned
