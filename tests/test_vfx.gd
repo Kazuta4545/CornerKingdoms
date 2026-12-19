@@ -191,13 +191,36 @@ func _test_hit(m: Node) -> void:
 	check(not a.is_empty() and not b.is_empty(), "a soldier and a raider stand")
 	m.vfx.clear()
 	# Through the army's own signal: vfx.gd listens to it (nothing else emits).
+	# Dusk C-life D1: layered stack: 4 sparks at 0 s, 3 dust at 0.05 s (flat
+	# ring), 3 falling debris at 0.1 s; only the 4 sparks show on frame 0.
 	m.army.struck.emit(b, a, false, Vector2.RIGHT)
 	m.vfx.step(0.0)
-	check(m.vfx.live == 4, "an army melee hit makes 4 sparks (got %d)" % m.vfx.live)
+	check(m.vfx.live == 10, "an army melee hit layers 4 sparks + 3 dust + 3 debris (got %d)" % m.vfx.live)
+	var sparks := 0
+	var dust := 0
+	var debris := 0
+	for p in m.vfx.parts:
+		if float(p.life) <= 0.0:
+			continue
+		if float(p.delay) <= 0.0:
+			sparks += 1
+		elif float(p.delay) < 0.08:
+			dust += 1
+		else:
+			debris += 1
+	check(sparks == 4 and dust == 3 and debris == 3,
+		"the stack is layered: %d sparks, %d dust (0.05 s), %d debris (0.1 s)" % [sparks, dust, debris])
+	check(m.vfx.visible_count() == 4, "frame 0 draws only the 4 sparks (%d)" % m.vfx.visible_count())
+	var fast: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and m.vfx.has_tail(p))
+	check(fast.size() > 0, "speed-stretched sparks get a bold 1 px tail (%d)" % fast.size())
+	m.vfx.step(0.06)
+	check(m.vfx.visible_count() == 7, "0.06 s later the dust joins the stack (%d)" % m.vfx.visible_count())
+	m.vfx.step(0.06)
+	check(m.vfx.visible_count() == 10, "0.12 s later the falling debris joins (%d)" % m.vfx.visible_count())
 	m.vfx.clear()
 	m.army.struck.emit(b, a, true, Vector2.RIGHT)
 	m.vfx.step(0.0)
-	check(m.vfx.live == 2, "an arrow hit makes 2 dust pixels (got %d)" % m.vfx.live)
+	check(m.vfx.live == 2, "an arrow hit keeps its 2 dust pixels (got %d)" % m.vfx.live)
 	m.vfx.clear()
 	Look.effects = false
 	m.vfx.emit_hit(m.vfx.camera_rect().get_center(), Vector2.RIGHT)
@@ -233,13 +256,25 @@ func _test_debris(m: Node) -> void:
 	m.vfx.clear()
 	check(m.building_hp.damage(id, 999), "the house is destroyed")
 	m.vfx.step(0.0)
-	check(m.vfx.live == 16, "a destroyed building makes 8 chunks + 8 dust pixels (got %d)" % m.vfx.live)
+	check(m.vfx.live == 17, "a destroyed building makes 8 chunks + 8 dust + 1 wide ring (got %d)" % m.vfx.live)
 	var chunks: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and bool(p.chunk))
 	check(chunks.size() == 8, "and 8 of them are debris chunks (got %d)" % chunks.size())
 	check(chunks.all(func(p): return Vector2(p.box).y <= 4.0 and Vector2(p.box).y >= 2.0),
 		"the chunks are 2-4 px, not a full tile")
 	check(has_part(VfxScript.C_DUST), "a dust cloud rises from the footprint")
+	var rings: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and bool(p.get("ring", false)))
+	check(rings.size() == 1, "a falling building adds a wide dust ring (%d)" % rings.size())
 	m.vfx.clear()
+	# Reduce motion: no dust ring and no falling debris layer.
+	Look.reduce_motion = true
+	m.vfx.emit_debris(Rect2(200, 400, 32, 32), "house")
+	var reduced_rings: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and bool(p.get("ring", false)))
+	check(reduced_rings.is_empty(), "Reduce motion: no falling-building ring")
+	m.vfx.emit_hit(Vector2(200, 400), Vector2.RIGHT)
+	var reduced_debris: Array = m.vfx.parts.filter(func(p): return float(p.life) > 0.0 and float(p.get("delay", 0.0)) >= 0.1)
+	check(reduced_debris.is_empty(), "Reduce motion: no debris layer on a hit")
+	m.vfx.clear()
+	Look.reset()
 	Look.effects = false
 	m.vfx.emit_debris(Rect2(200, 400, 32, 32), "house")
 	check(m.vfx.live == 0, "Effects off: a falling building makes no debris")
@@ -381,9 +416,19 @@ func _test_shake(m: Node) -> void:
 	check(m.camera.offset != Vector2.ZERO, "a shake moves the camera 1 px")
 	m.impacts.step(1.0)
 	m.camera.offset = Vector2.ZERO
+	# Dusk C-life D2: the trauma decay (t^2 * 3 px, drains steadily).
+	m.impacts.add_trauma(0.25)
+	check(m.camera.offset != Vector2.ZERO and absf(m.camera.offset.x) <= 1.0 and absf(m.camera.offset.y) <= 1.0,
+		"a small hit is a single 1 px nudge (%s)" % str(m.camera.offset))
+	m.impacts.step(0.6)
+	check(m.camera.offset == Vector2.ZERO, "its trauma drains out cleanly")
+	m.impacts.add_trauma(1.0)
+	check(maxf(absf(m.camera.offset.x), absf(m.camera.offset.y)) <= 3.0,
+		"full trauma stays within 3 px (%s)" % str(m.camera.offset))
+	m.impacts.step(1.0)
 	Look.reduce_motion = true
-	m.impacts.shake(0.2)
-	check(m.camera.offset == Vector2.ZERO, "Reduce motion: no screen shake")
+	m.impacts.add_trauma(1.0)
+	check(m.camera.offset == Vector2.ZERO, "Reduce motion: no trauma shake")
 	Look.reduce_motion = false
 	m.settings.screen_shake = false
 	m.impacts.shake(0.2)

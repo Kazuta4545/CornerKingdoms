@@ -60,6 +60,8 @@ const SaveIconScript := preload("res://scripts/save_icon.gd")
 const DayNightScript := preload("res://scripts/day_night.gd")
 const AmbienceScript := preload("res://scripts/ambience.gd")
 const IdleFxScript := preload("res://scripts/idle_fx.gd")
+const LifeFxScript := preload("res://scripts/life_fx.gd")
+const TapRingScript := preload("res://scripts/tap_ring.gd")
 const RuinsScript := preload("res://scripts/ruins.gd")
 const TorchesScript := preload("res://scripts/torches.gd")
 
@@ -169,6 +171,11 @@ var ambience: Node
 ## idle_fx.gd (polish D1): chimney smoke, roof pennants and water glints, one
 ## node with one _draw(); the same forced / on() rule as the ambience.
 var idle_fx: Node
+## life_fx.gd (Dusk C-life): villager torches and smokers, crows, pond life,
+## leaves, moths (one world node and one overlay node); off in -s scripts.
+var life_fx: Node2D
+## tap_ring.gd (Dusk C-life U4): the tiny ring a tap answers with (layer 2).
+var tap_ring: Node2D
 var ui_layer: CanvasLayer             ## every UI Control (UI_LAYER): never tinted
 ## Canvas rows under the map: STRIP (the toolbar) normally, the deck in the portrait phone layout.
 ## The map is the rest of the canvas: 256 x 208 on a desktop, 256 x 256 in portrait.
@@ -339,6 +346,7 @@ func _ready() -> void:
 	vfx = VfxScript.new()
 	add_child(vfx)
 	vfx.setup(self)
+	_bind_vfx_view()   # Dusk C-life D4: the walkers' and carriers' footstep dust and prints
 	# Fade the panels that sit over the map (menus/popups/toolbar are not added).
 	# Dusk B-uiclear: they also step aside (35%, clicks through) for a selected /
 	# inspected unit, the armed tool's hover cell or an active drag; the HUD
@@ -484,6 +492,24 @@ func _ready() -> void:
 	idle_fx = IdleFxScript.new()
 	add_child(idle_fx)
 	idle_fx.setup(self)
+	# Dusk C-life (K19 + step 15): the town's small living details.
+	life_fx = LifeFxScript.new()
+	add_child(life_fx)
+	life_fx.setup(self)
+	# Dusk C-life U4: the tap ripple. It lives on day_night's overlay layer (2:
+	# over the world and the palette pass, under the UI layer 3; the layer
+	# follows the camera, so the ring draws in world pixels). Never takes input.
+	if day_night != null and day_night.get("overlay_layer") != null and day_night.overlay_layer != null:
+		tap_ring = TapRingScript.new()
+		tap_ring.name = "TapRing"
+		day_night.overlay_layer.add_child(tap_ring)
+	else:
+		tap_ring = TapRingScript.new()
+		tap_ring.name = "TapRing"
+		add_child(tap_ring)
+	if touch != null:
+		touch.ring = tap_ring
+	_apply_cursor()
 
 	if loading:
 		var p: Dictionary = SaveGame.pending
@@ -504,6 +530,20 @@ func _ready() -> void:
 	# after the first frame, once every UI piece exists.
 	if settings.mode != "corner":
 		_boot_mode.call_deferred()
+
+
+## Dusk C-life (U4): a small palette cursor on the desktop only (never on a
+## touch device, never headless, never with Effects off).
+var cursor_set := false
+
+
+func _apply_cursor() -> void:
+	if DisplayServer.get_name() == "headless" or touch_mode or not LifeFxScript.on() or not Look.effects:
+		return
+	var tex: Texture2D = LifeFxScript.cursor_texture()
+	if tex != null:
+		Input.set_custom_mouse_cursor(tex, Input.CURSOR_ARROW, Vector2(0, 0))
+		cursor_set = true
 
 
 ## The very first start (Jamie, 2026-12-14): no tutorial record in settings.cfg
@@ -595,9 +635,21 @@ func _bind_town(t: RefCounted) -> void:
 	barracks = t.barracks
 	view = t.view
 	_bind_world_fx()
+	_bind_vfx_view()
 	impacts = t.impacts
 	dungeons = t.dungeons
 	raids = t.raids
+
+
+## Dusk C-life (D4): the action-effects layer on the town on screen, so its
+## walkers and carriers kick footstep dust and leave prints (vfx.gd).
+func _bind_vfx_view() -> void:
+	if vfx == null or view == null:
+		return
+	if view.get("walkers") != null:
+		view.walkers.vfx = vfx
+	if view.get("carriers") != null:
+		view.carriers.vfx = vfx
 
 
 ## Signals of city `t` that main reacts to.

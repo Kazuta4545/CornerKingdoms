@@ -24,6 +24,8 @@ const WALK_SPEED := 12.0     ## px per second on grass
 const WORK_SECONDS := 3.0
 const HOME_SECONDS := 2.0
 const MAX_WALKERS := 16
+## Dusk C-life (D4): one footstep (a dust puff or a print) per this many px.
+const STEP_EVERY_PX := 5.0
 const FX_DIR := "res://assets/sprites/fx/"
 const Tex := preload("res://scripts/tex_cache.gd")
 const VARIANTS := 3
@@ -35,6 +37,9 @@ var model: GridModel
 var catalog: BuildingCatalog
 var animate := true          ## false = freeze (screenshots / pixel tests)
 var time := 0.0              ## the idle clock (polish D1): a villager's fidgeting
+## Dusk C-life (D4): the action-effects layer (vfx.gd) for footstep dust and
+## prints (null in sims / bare rigs: nothing is emitted).
+var vfx: Node2D = null
 var walkers: Array[Dictionary] = []
 var _old: Dictionary = {}   ## during _plan(): the villagers of the last plan, by Vector2i(home, work)
 var jobs: Jobs = null        ## village mode: villagers = filled job slots
@@ -334,6 +339,7 @@ func step(w: Dictionary, delta: float) -> void:
 	if w.wait > 0.0:
 		w.wait -= delta
 		return
+	var walked0: float = float(w.get("walked", 0.0))
 	var path: Array[Vector2i] = w.path
 	var budget := delta
 	while budget > 0.0:
@@ -344,6 +350,7 @@ func step(w: Dictionary, delta: float) -> void:
 			path.reverse()
 			w.idx = 0
 			w.pos = _foot(path[0])
+			_footsteps(w, walked0)
 			return
 		var cur := Vector2i((w.pos / TILE).floor())
 		var speed := WALK_SPEED * speed_at(cur)
@@ -359,6 +366,25 @@ func step(w: Dictionary, delta: float) -> void:
 			w.pos += (target - w.pos).normalized() * can
 			w.walked += can
 			budget = 0.0
+	_footsteps(w, walked0)
+
+
+## Dusk C-life (D4): every STEP_EVERY_PX walked: a 2 x 1 px print of the
+## ground's colour, and every other step a 2 px dust puff (vfx.gd). Never in
+## sims (vfx is null), with Effects off or with Reduce motion.
+func _footsteps(w: Dictionary, walked0: float) -> void:
+	if vfx == null or not Look.effects or not Look.motion():
+		return
+	var s0 := int(walked0 / STEP_EVERY_PX)
+	var s1 := int(float(w.walked) / STEP_EVERY_PX)
+	if s1 <= s0:
+		return
+	var col: Color = vfx.ground_col()
+	var foot: Vector2 = Vector2(w.pos).round() + Vector2(0, 1)
+	for s in range(s0, s1):
+		vfx.emit_print(Vector2(foot.x - 1.0, foot.y), col)
+		if s % 2 == 0:
+			vfx.emit_step(foot + Vector2(0, -1), col)
 
 
 func is_outside(w: Dictionary) -> bool:

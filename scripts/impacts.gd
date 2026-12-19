@@ -34,8 +34,15 @@ const EFFECTS := {
 }
 const FLASH_FRAMES := 2      ## target drawn white for this many frames
 const KICK_TIME := 0.1       ## 1 px knockback lasts this long
-const SHAKE_DEATH := 0.1     ## seconds
-const SHAKE_CLEAR := 0.3
+## Dusk C-life (D2) trauma-decay shake: `trauma` 0..1, hits add to it (unit
+## death 0.25, cave cleared 0.4, building fall 0.6) and it drains steadily
+## (TRAUMA_DRAIN a second). The shake is trauma^2 * TRAUMA_PX whole pixels
+## (a small hit a single 1 px nudge), picked every SHAKE_STEP from the pattern.
+const TRAUMA_DEATH := 0.25
+const TRAUMA_CLEAR := 0.4
+const TRAUMA_FALL := 0.6
+const TRAUMA_DRAIN := 2.0    ## per second
+const TRAUMA_PX := 3.0
 const SHAKE_STEP := 1.0 / 30.0
 const SHAKE_PATTERN: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]
 ## Dusk C-gothic: death leaves a mark. A fallen enemy keeps its own sprite as a
@@ -88,7 +95,7 @@ var muted := false
 ## true while a save game is being loaded: rebuilt buildings make no build
 ## sound or dust.
 var loading := false
-var shake_left := 0.0
+var trauma := 0.0            ## D2: 0..1, drained steadily
 var _shake_age := 0.0
 
 
@@ -155,7 +162,7 @@ func _on_unit_died(u: Dictionary) -> void:
 			"body": (UNIT_DIR + spr + "_0.png") if spr != "" else "", "face": int(u.get("face", 1))})
 		queue_redraw()
 	if not muted and sfx.offscreen_distance(u.pos) <= 0.0:
-		shake(SHAKE_DEATH)
+		add_trauma(TRAUMA_DEATH)
 
 
 func _on_wave_started(c: Dictionary, _wave: int) -> void:
@@ -170,7 +177,7 @@ func _on_cave_cleared(c: Dictionary, paid: Dictionary) -> void:
 		got += int(paid[r])
 	if got > 0:
 		_play("coins")
-	shake(SHAKE_CLEAR)
+	add_trauma(TRAUMA_CLEAR)
 	spawn("builddust", cave_center(c) + Vector2(0, 10))
 
 
@@ -187,7 +194,7 @@ func _on_building_removed(_id: int, info: Dictionary) -> void:
 	var r := footprint_rect(info)
 	if info.get("destroyed", false):
 		_play("building_collapse", r.get_center())
-		shake(SHAKE_CLEAR)
+		add_trauma(TRAUMA_FALL)
 	else:
 		_play("demolish", r.get_center())
 	for x in _dust_columns(r):
@@ -229,17 +236,33 @@ func _play(key: String, at: Vector2 = Vector2.INF) -> void:
 	sfx.play(key, at)
 
 
-## 1 px shake for `seconds` (no-op when turned off in Settings, while Reduce
-## motion is on, paused or frozen).
-func shake(seconds: float) -> void:
+## D2: add `amount` trauma (0..1). No-op when turned off in Settings, while
+## Reduce motion is on, paused or frozen.
+func add_trauma(amount: float) -> void:
 	if camera == null or not animating() or Look.reduce_motion or (settings and not settings.screen_shake):
 		return
 	if is_inside_tree() and get_tree().paused:
 		return
-	if shake_left <= 0.0:
+	if trauma <= 0.0:
 		_shake_age = 0.0
-	shake_left = maxf(shake_left, seconds)
-	camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+	camera.offset = Vector2(_shake_offset(trauma))
+
+
+## The old seconds-based shake (dungeon.gd, older suites): mapped to trauma.
+func shake(seconds: float) -> void:
+	add_trauma(clampf(seconds * 2.0, 0.0, 1.0))
+
+
+## The whole-pixel offset for `t` trauma: round(t^2 * TRAUMA_PX), at least
+## 1 px while any trauma is left ("a single 1 px nudge").
+func _shake_offset(t: float) -> Vector2i:
+	if t <= 0.0:
+		return Vector2i.ZERO
+	var amp := roundi(t * t * TRAUMA_PX)
+	if amp < 1:
+		amp = 1
+	return SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()] * amp
 
 
 func frame_of(e: Dictionary) -> int:
@@ -268,15 +291,15 @@ func step(delta: float) -> void:
 			if float(s.age) >= STAIN_TIME:
 				stains.erase(s)
 		queue_redraw()
-	if shake_left > 0.0:
-		shake_left -= delta
+	if trauma > 0.0:
+		trauma = maxf(trauma - delta * TRAUMA_DRAIN, 0.0)
 		_shake_age += delta
-		if shake_left <= 0.0 or (settings and not settings.screen_shake):
-			shake_left = 0.0
+		if trauma <= 0.0 or (settings and not settings.screen_shake):
+			trauma = 0.0
 			if camera:
 				camera.offset = Vector2.ZERO
 		elif camera:
-			camera.offset = Vector2(SHAKE_PATTERN[int(_shake_age / SHAKE_STEP) % SHAKE_PATTERN.size()])
+			camera.offset = Vector2(_shake_offset(trauma))
 
 
 func _draw() -> void:

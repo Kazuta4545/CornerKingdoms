@@ -86,17 +86,27 @@ static func on() -> bool:
 ## camera.
 class Overlay extends Node2D:
 	var spots: Array = []      ## [Rect2] window panes in world pixels
+	var inside: Array = []     ## parallel to spots: the pane is inside the player's walls
+	var refuge_extra := 0.0    ## Dusk C-life: extra window glow inside the walls (data/life.json "refuge")
 	var strength := 0.0        ## phase glow (0 = day)
 	var army: Node2D = null    ## the town's army.gd
 	var bars := false          ## draw its HP bars (above the darkness)
 
 	func _draw() -> void:
 		if strength > 0.0:
-			for s in spots:
-				var r: Rect2 = s
-				draw_rect(r.grow(2), Color(DuskColours.EMBER3, 0.12 * strength))
-				draw_rect(r.grow(1), Color(DuskColours.EMBER3, 0.22 * strength))
-				draw_rect(r, Color(DuskColours.EMBER4, 0.85 * strength))
+			var boost_ok := Look.effects and refuge_extra > 0.0
+			for i in spots.size():
+				var r: Rect2 = spots[i]
+				# Dusk C-life, "The town is the refuge": windows inside the
+				# player's walls glow warmer and wider at night (glow sprites
+				# only, never real lights); outside stays as it was.
+				var warm := 1.0
+				if boost_ok and i < inside.size() and bool(inside[i]):
+					warm = 1.0 + refuge_extra
+					draw_rect(r.grow(3), Color(DuskColours.EMBER3, 0.10 * strength * refuge_extra / 0.35))
+				draw_rect(r.grow(2), Color(DuskColours.EMBER3, 0.12 * strength * warm))
+				draw_rect(r.grow(1), Color(DuskColours.EMBER3, 0.22 * strength * warm))
+				draw_rect(r, Color(DuskColours.EMBER4, minf(0.85 * strength * warm, 0.96)))
 		if bars and army != null and is_instance_valid(army):
 			army.draw_bars(self, which_bars)
 
@@ -130,6 +140,8 @@ var luts: Dictionary = {}
 var pool_luts: Array = []
 var dark_lut: Texture2D = null
 var grade := Vector3(1.0, 1.0, 1.0)
+## Dusk C-life ("The town is the refuge"): data/life.json "refuge".
+var _refuge: Dictionary = {}
 
 
 ## Made by main._ready() once the town, the army and the HUD exist.
@@ -218,6 +230,8 @@ func _build() -> void:
 	overlay.name = "Glow"
 	var army_node = main.get("army")
 	overlay.army = army_node if army_node is Node2D else null
+	_load_refuge()
+	overlay.refuge_extra = float(_refuge.get("window_alpha_extra", 0.0))
 	overlay_layer.add_child(overlay)
 	# Dusk B-lights: the real lights in the world canvas (a plain Node2D child
 	# of this node: day_night sits under main, so it is in the world's canvas,
@@ -400,6 +414,44 @@ func lights_on_screen(ct: Transform2D, screen: Rect2, buildings: Dictionary = {}
 	return out
 
 
+## Dusk C-life, "The town is the refuge": data/life.json "refuge" (the extra
+## window glow and chimney smoke inside the player's walls at night).
+func _load_refuge() -> void:
+	_refuge = {}
+	if not FileAccess.file_exists("res://data/life.json"):
+		return
+	var d = JSON.parse_string(FileAccess.get_file_as_string("res://data/life.json"))
+	if d is Dictionary and d.get("refuge") is Dictionary:
+		_refuge = d.refuge
+
+
+## The window glow factor for a pane inside the walls (true) or outside (false):
+## 1 outside, 1 + window_alpha_extra inside (more warm glow at night).
+func refuge_glow_boost(is_inside: bool) -> float:
+	return 1.0 + float(_refuge.get("window_alpha_extra", 0.0)) if is_inside else 1.0
+
+
+## Dusk C-life, "The town is the refuge": parallel to windows_of(), true for
+## each pane whose building stands inside the player's walls (territory.cells).
+func windows_inside(buildings: Dictionary = {}) -> Array:
+	var out: Array = []
+	var defs: Dictionary = cfg.get("windows", {})
+	var all: Dictionary = buildings
+	if all.is_empty() and main != null and "model" in main:
+		all = main.model.buildings_view()
+	var terr = main.get("territory") if main != null else null
+	for id in all:
+		var b: Dictionary = all[id]
+		var panes = defs.get(str(b.get("type", "")))
+		if not (panes is Array):
+			continue
+		var cell := Vector2i(int(b.origin.x) + int(b.size.x) / 2, int(b.origin.y) + int(b.size.y) / 2)
+		var ins: bool = terr != null and terr.inside_of_others(int(id))
+		for p in panes:
+			out.append(ins)
+	return out
+
+
 ## The house window panes in world pixels (data/day_night.json "windows").
 func windows_of(buildings: Dictionary = {}) -> Array:
 	var out: Array = []
@@ -482,6 +534,7 @@ func _update_look() -> void:
 	mat.set_shader_parameter("light_count", n_lights)
 	overlay.strength = v.glow
 	overlay.spots = windows_of() if v.glow > 0.0 and lit else []
+	overlay.inside = windows_inside() if overlay.spots.size() > 0 else []
 	overlay.queue_redraw()   # the HP bars move every frame
 	var world := world_view()
 	var plan := {}

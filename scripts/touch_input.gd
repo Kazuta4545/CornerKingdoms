@@ -32,6 +32,8 @@ var _two_press_pos := Vector2.ZERO
 var _two_moved := false
 var _pinch_base := 0.0             ## finger distance at the last pinch step (0 = none)
 var long_presses := 0              ## for tests
+## Dusk C-life U4: tap_ring.gd, the ring a tap answers with (null = none).
+var ring = null
 
 
 func setup(p_view: Node2D, p_camera: Camera2D) -> void:
@@ -96,6 +98,15 @@ func _input(event: InputEvent) -> void:
 				_press_time = -1.0 if view.over_ui(event.position) else 0.0
 				_press_pos = event.position
 				_panning = false
+				# U4: a tap on the map always answers with a tiny ring, even
+				# when it hits nothing (never over a panel). The ring draws on
+				# the camera-following overlay layer: hand it world pixels.
+				if ring != null and _press_time >= 0.0:
+					var vp = view.get_viewport()
+					var wp: Vector2 = event.position
+					if vp != null:
+						wp = vp.get_canvas_transform().affine_inverse() * event.position
+					ring.tap(wp)
 			else:
 				# Second finger: a stationary hold queues a waypoint; a drag pans.
 				_press_time = -1.0

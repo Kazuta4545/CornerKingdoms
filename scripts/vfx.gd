@@ -46,6 +46,23 @@ const C_BLOOD := DuskColours.RED1       ## red1 (a few dark pixels, never gore)
 const C_WOOD := DuskColours.BROWN3        ## brown3
 const C_STONE := DuskColours.GREY3       ## grey3
 const C_FOOD := DuskColours.GOLD2        ## gold2: grain
+## Dusk C-life (D1) layered impact stack: the dust and falling debris arrive
+## DELAY s after the sparks; a particle faster than TAIL_SPEED px/s draws a
+## 1 px tail one step back; a falling building adds one 16 px dust ring that
+## stalls (r = RING_PX * (1 - e^(-age * RING_RATE))).
+const HIT_DUST_DELAY := 0.05
+const HIT_DEBRIS_DELAY := 0.1
+const DEBRIS_RING_DELAY := 0.05
+const DEBRIS_RING_LIFE := 0.55
+const RING_PX := 16.0
+const RING_RATE := 4.5
+const TAIL_SPEED := 60.0
+## Dusk C-life (D4): footstep dust and prints. Walkers kick a 2 px puff of the
+## ground's colour and leave a 2 x 1 px print that fades in PRINT_LIFE s (at
+## most PRINT_CAP at once, drawn under the particles). Memory only, never saved.
+const PRINT_CAP := 48
+const PRINT_LIFE := 4.0
+const STEP_EVERY_PX := 5.0
 
 var main: Node
 var model: GridModel
@@ -61,6 +78,8 @@ var head := 0                    ## the slot the next particle takes
 var live := 0                    ## slots with age < life
 ## Particles the last _draw() put on screen (tests: the cull).
 var drawn := 0
+## Dusk C-life (D4): the fading footprints under the particles ([{pos, col, age}]).
+var prints: Array[Dictionary] = []
 var _harvest_t := 0.0
 var _harvest_i := 0
 var _rng := RandomNumberGenerator.new()
@@ -95,13 +114,17 @@ func setup(p_main: Node) -> void:
 
 func _blank() -> Dictionary:
 	return {"age": 0.0, "life": 0.0, "pos": Vector2.ZERO, "vel": Vector2.ZERO,
-		"grav": 0.0, "box": Vector2.ONE, "col": DuskColours.WHITE, "chunk": false}
+		"grav": 0.0, "box": Vector2.ONE, "col": DuskColours.WHITE, "chunk": false,
+		"delay": 0.0, "ring": false}
 
 
 # --- Emitters -------------------------------------------------------------------
 
-## A melee hit (army.struck): four 1-2 px sparks thrown along `dir`, the brightest
-## first. Bigger than impacts.gd's 3-frame spark sprite on purpose (D2).
+## A melee hit (army.struck): the layered impact stack (D1). Frame 0: four
+## 1-2 px sparks thrown along `dir`, the brightest first. Then a flat dust ring
+## (HIT_DUST_DELAY s: 3 dust pixels spreading on the ground) and 2-3 debris
+## pixels that fall (HIT_DEBRIS_DELAY s; none with Reduce motion). An arrow hit
+## keeps its 2 dust pixels.
 func emit_hit(at: Vector2, dir: Vector2, ranged := false) -> void:
 	if not Look.effects:
 		return
@@ -112,9 +135,22 @@ func emit_hit(at: Vector2, dir: Vector2, ranged := false) -> void:
 				40.0, Vector2.ONE, C_DUST, 0.28)
 		return
 	for i in 4:
-		var v := (n * _rng.randf_range(20.0, 46.0)).rotated(_rng.randf_range(-0.7, 0.7))
+		# The first two are the fast ones (D1: a 1 px tail past 60 px/s).
+		var sp := _rng.randf_range(66.0, 104.0) if i < 2 else _rng.randf_range(28.0, 52.0)
+		var v := (n * sp).rotated(_rng.randf_range(-0.7, 0.7))
 		var box := Vector2.ONE if i % 2 == 1 else Vector2(2, 2)
 		_spawn(at, v, 60.0, box, C_SPARK_HOT if i == 0 else C_SPARK, _rng.randf_range(0.16, 0.3))
+	# The dust ring on the ground: flat sideways spread, a frame later.
+	for i in 3:
+		var side := (-1.0 if i % 2 == 0 else 1.0) * _rng.randf_range(10.0, 22.0)
+		_spawn(at + Vector2(0, 2), Vector2(side, _rng.randf_range(-3.0, 3.0)), 0.0,
+			Vector2.ONE if i == 2 else Vector2(2, 1), C_DUST, 0.3, false, HIT_DUST_DELAY)
+	# The falling debris pixels (2-3): none with Reduce motion.
+	if Look.motion():
+		for i in 3:
+			_spawn(at + Vector2(_rng.randf_range(-2.0, 2.0), _rng.randf_range(-1.0, 1.0)),
+				Vector2(_rng.randf_range(-14.0, 14.0), _rng.randf_range(-18.0, -6.0)), 150.0,
+				Vector2.ONE, C_SPARK if i == 0 else C_DUST, 0.42, false, HIT_DEBRIS_DELAY)
 
 
 ## The wolf reached a new level: a golden ring of `8 + 2 x level` sparks.
@@ -186,6 +222,10 @@ func emit_debris(r: Rect2, type_id := "") -> void:
 			r.end.y - _rng.randf_range(2.0, maxf(r.size.y, 3.0)))
 		_spawn(at, Vector2(_rng.randf_range(-12, 12), _rng.randf_range(-16, -4)), 30.0,
 			Vector2(2, 2), C_DUST, _rng.randf_range(0.5, 0.9))
+	# D1: one wide dust ring that stalls at about 16 px (none with Reduce motion).
+	if Look.motion():
+		_spawn(r.get_center(), Vector2.ZERO, 0.0, Vector2.ONE, C_DUST, DEBRIS_RING_LIFE,
+			false, DEBRIS_RING_DELAY, true)
 
 
 ## A cave was cleared: a ring of gold sparks bursting out of it.
@@ -209,6 +249,47 @@ func emit_harvest(at: Vector2, res: String) -> int:
 		_spawn(at, Vector2(_rng.randf_range(-8, 8), _rng.randf_range(-26, -14)), 70.0,
 			Vector2.ONE if i == 1 else Vector2(2, 2), col, _rng.randf_range(0.3, 0.45))
 	return 2
+
+
+# --- D4: footstep dust and prints ------------------------------------------------------
+
+## The ground colour for a step or print (palette): green1 on grass, brown4 on
+## sand and dry land, white on snow, grey3 on stone.
+static func ground_col_for(biome: String) -> Color:
+	match biome:
+		"tundra", "mountain":
+			return Color("dedcd6")   # white
+		"desert", "badlands", "heath", "saltflat":
+			return Color("938d69")   # brown4
+		"volcanic":
+			return Color("959596")   # grey3
+	return Color("22392c")           # green1 (meadow, forest, autumn, coast, swamp)
+
+func ground_col() -> Color:
+	var md = main.get("map_data") if main != null else null
+	var biome := str(md.get("biome", "meadow")) if md is Dictionary else "meadow"
+	return ground_col_for(biome)
+
+
+## D4: a walker kicked a 2 px puff of the ground's colour. Returns how many
+## particles it made (2; 0 with Effects off or Reduce motion).
+func emit_step(pos: Vector2, col: Color) -> int:
+	if not Look.effects or not Look.motion():
+		return 0
+	for i in 2:
+		_spawn(pos + Vector2(-1 + i * 2, -1), Vector2(_rng.randf_range(-5.0, 5.0), _rng.randf_range(-9.0, -4.0)),
+			24.0, Vector2(2, 1) if i == 0 else Vector2.ONE, col, _rng.randf_range(0.2, 0.3))
+	return 2
+
+
+## D4: a 2 x 1 px footprint at `pos`, fading over PRINT_LIFE s (none with
+## Effects off or Reduce motion). At most PRINT_CAP are kept.
+func emit_print(pos: Vector2, col: Color) -> void:
+	if not Look.effects or not Look.motion():
+		return
+	if prints.size() >= PRINT_CAP:
+		prints.pop_front()
+	prints.append({"pos": pos.round(), "col": col, "age": 0.0})
 
 
 # --- The producer clock ------------------------------------------------------------
@@ -286,9 +367,10 @@ func _on_raid_started(_cave: Dictionary, units: Array) -> void:
 
 # --- The pool ---------------------------------------------------------------------
 
-## Take the oldest slot for a new particle (the ring's next one).
+## Take the oldest slot for a new particle (the ring's next one). `delay` > 0
+## holds it undrawn for that many seconds (D1); `ring` draws the wide dust ring.
 func _spawn(pos: Vector2, vel: Vector2, grav: float, box: Vector2, col: Color,
-		life: float, chunk := false) -> void:
+		life: float, chunk := false, delay := 0.0, ring := false) -> void:
 	var p: Dictionary = parts[head]
 	head = (head + 1) % MAX_PARTS
 	p.pos = pos
@@ -299,6 +381,8 @@ func _spawn(pos: Vector2, vel: Vector2, grav: float, box: Vector2, col: Color,
 	p.life = maxf(life, 0.05)
 	p.age = 0.0
 	p.chunk = chunk
+	p.delay = maxf(delay, 0.0)
+	p.ring = ring
 
 
 ## Free every particle (tests, and the moment Effects is turned off).
@@ -308,6 +392,7 @@ func clear() -> void:
 		p.age = 0.0
 	live = 0
 	drawn = 0
+	prints.clear()
 
 
 ## Particle count of a resource's chips (palette colours, never test-only).
@@ -342,11 +427,21 @@ func camera_rect() -> Rect2:
 	return Rect2(c - Vector2(8, 8), camera.visible_world() + Vector2(16, 16))
 
 
-## A particle's alpha: 1 when it starts, 0 when its life is over.
+## A particle's alpha: 1 when it starts (after its delay), 0 when its life is over.
 func fade_of(p: Dictionary) -> float:
 	if float(p.life) <= 0.0:
 		return 0.0
-	return clampf(1.0 - float(p.age) / float(p.life), 0.0, 1.0)
+	var d: float = float(p.get("delay", 0.0))
+	var span: float = maxf(float(p.life) - d, 0.01)
+	if float(p.age) < d:
+		return 1.0
+	return clampf(1.0 - (float(p.age) - d) / span, 0.0, 1.0)
+
+
+## D1: a fast particle (faster than TAIL_SPEED px/s) draws a 1 px tail one step
+## back along its velocity.
+func has_tail(p: Dictionary) -> bool:
+	return Vector2(p.vel).length() > TAIL_SPEED
 
 
 ## How many particles the next _draw() would put on screen (the camera cull).
@@ -354,7 +449,7 @@ func visible_count() -> int:
 	var v := camera_rect()
 	var n := 0
 	for p in parts:
-		if float(p.life) > 0.0 and v.has_point(Vector2(p.pos)):
+		if float(p.life) > 0.0 and float(p.age) >= float(p.get("delay", 0.0)) and v.has_point(Vector2(p.pos)):
 			n += 1
 	return n
 
@@ -403,6 +498,10 @@ func step(delta: float) -> void:
 		if float(p.grav) != 0.0:
 			p.vel = v + Vector2(0.0, float(p.grav) * delta)
 		live += 1
+	if not prints.is_empty():
+		for pr in prints:
+			pr.age = float(pr.age) + delta
+		prints = prints.filter(func(pr): return float(pr.age) < PRINT_LIFE)
 	queue_redraw()
 
 
@@ -413,6 +512,14 @@ func _draw() -> void:
 	if not Look.effects:
 		return
 	var view := camera_rect()
+	# D4: the footprints, under everything else, fading in PRINT_LIFE s.
+	for pr in prints:
+		var pat: Vector2 = pr.pos
+		if not view.has_point(pat):
+			continue
+		var pc: Color = pr.col
+		var pa: float = clampf(1.0 - float(pr.age) / PRINT_LIFE, 0.0, 1.0)
+		draw_rect(Rect2(pat, Vector2(2, 1)), Color(pc.r, pc.g, pc.b, pa * 0.55))
 	# Arrow trails, under the sparks: a short fading line behind each arrow.
 	if army != null:
 		for pr in army.projectiles:
@@ -428,10 +535,24 @@ func _draw() -> void:
 	for p in parts:
 		if float(p.life) <= 0.0:
 			continue
+		if float(p.age) < float(p.get("delay", 0.0)):
+			continue   # D1: the dust / debris layers wait their frame
 		var at: Vector2 = p.pos
 		if not view.has_point(at):
 			continue
 		var a := fade_of(p)
 		var c: Color = p.col
+		if bool(p.get("ring", false)):
+			# D1: the wide dust ring, stalling at RING_PX.
+			var rr: float = RING_PX * (1.0 - exp(-float(p.age) * RING_RATE))
+			for i in 12:
+				var ang := TAU * float(i) / 12.0
+				var rp := Vector2(roundf(at.x + cos(ang) * rr), roundf(at.y + sin(ang) * rr * 0.7))
+				draw_rect(Rect2(rp, Vector2.ONE), Color(c.r, c.g, c.b, a * 0.7))
+			continue
+		if has_tail(p):
+			# D1: speed-stretched sparks: a 1 px tail one step back.
+			var back: Vector2 = at - Vector2(p.vel).normalized()
+			draw_rect(Rect2(back.floor(), Vector2.ONE), Color(c.r, c.g, c.b, a * 0.55))
 		draw_rect(Rect2(at.floor(), p.box), Color(c.r, c.g, c.b, a))
 		drawn += 1
