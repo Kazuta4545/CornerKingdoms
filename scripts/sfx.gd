@@ -203,7 +203,8 @@ func play(key: String, at: Vector2 = Vector2.INF) -> bool:
 ## Dusk C-weather-fx: the level (0..1) of the looping weather sound `key`
 ## ("rain" / "wind"). 0 stops it. Each loop has its own player outside the 16
 ## one-shot voices, on the same SFX bus (so the Sound settings control it),
-## playing the WAV looped. The first call makes the player.
+## playing the WAV looped. The first call makes the player. A loop is a world
+## sound: it pauses with the game (the pause menu) and picks up on resume.
 func set_loop(key: String, level: float) -> void:
 	var spec: Dictionary = WEATHER_SOUNDS.get(key, {})
 	if spec.is_empty() or not is_inside_tree():
@@ -219,6 +220,7 @@ func set_loop(key: String, level: float) -> void:
 		p = AudioStreamPlayer.new()
 		p.name = "Loop_" + key
 		p.bus = BUS
+		p.process_mode = Node.PROCESS_MODE_PAUSABLE   # not Sfx's ALWAYS: silent while paused
 		add_child(p)
 		var s = streams.get(key)
 		if s is AudioStreamWAV:

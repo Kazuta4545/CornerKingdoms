@@ -535,6 +535,19 @@ func _test_sounds() -> void:
 		"the rain loop is on the SFX bus (behind the Sound slider)")
 	check(sfx.loop_players.get("wind") != null and sfx.loop_players["wind"].bus == "SFX",
 		"the wind loop is on the SFX bus")
+	# A world sound, like Sfx's other world sounds: silent while the game is
+	# paused (the pause menu), back where it was on resume.
+	paused = true
+	await frames(1)
+	var rp: AudioStreamPlayer = sfx.loop_players.get("rain")
+	var wp: AudioStreamPlayer = sfx.loop_players.get("wind")
+	check(rp != null and rp.stream_paused and wp != null and wp.stream_paused,
+		"paused: the rain and wind loops are paused")
+	paused = false
+	await frames(1)
+	check(rp != null and not rp.stream_paused and wp != null and not wp.stream_paused,
+		"resumed: the rain and wind loops play again")
+	check(sfx.loop_playing("rain") and sfx.loop_playing("wind"), "resumed: the loop players are still running")
 	Weather.pinned = "storm"
 	fx.advance(0.016)
 	check(_sfx_level(sfx, "rain") > 0.0 and _sfx_level(sfx, "wind") > 0.0, "storm: rain and wind loops play")
