@@ -1,6 +1,45 @@
-# CHECKPOINT — Corner Kingdoms, 2026-12-13 (Claude local on Jamie's PC; older sections below are from the cloud, 2026-12-09 to 12-13)
+# CHECKPOINT — Corner Kingdoms, 2026-12-19 (Claude local on Jamie's PC; older sections below go back to the cloud, 2026-12-09 to 12-13)
 
 Read this first; it is the state of the world, not a log. The long history is PROGRESS.md.
+
+## The Dusk pass is live (2026-12-19, Claude; `PROGRESS-DUSK.md`, `docs/LOOK_RESEARCH.md`)
+
+- **Live:** game `main` `82e9ca9` (merge `320fcda` of `dusk`), pushed. Site `main` `79f7fc2`
+  serves it: the **served** `https://corner-kingdoms-site.vercel.app/game/index.pck` is
+  **2,946,340 bytes, sha256 `57adf421611452f2cb008bd529591dd5413c7bbd92c8f3aa2d867cc17bead52b`**,
+  equal to the local web export (served `index.html` byte-identical too). Site
+  `preview/dusk` `c79be7e` holds the same build.
+- **Release:** https://github.com/Kazuta4545/CornerKingdoms/releases/tag/v0.10.0 (Latest,
+  public). `CornerKingdoms-v0.10.0-windows.zip` 40,069,161 B, sha256
+  `e482c23228929cbb5b694316ac458def160ef43424c12ac8b78b6da7d9f260fb` (downloaded back and
+  checked): `CornerKingdoms.exe`, `CornerKingdoms.pck`, `Map Editor.bat`, `README.txt`
+  (credits Kazuta). Built by `python tools/make_release.py` on `82e9ca9`; the exe and
+  `-- --editor` boot headless with no errors.
+- **What shipped:** palette D "Cold Hollow" on every sprite and code colour
+  (`scripts/dusk_colours.gd`, `tools/check_code_colours.py`); dusk/night with real 2D
+  lights (Settings > Graphics > Lights Auto / Full / Simple / Off, auto fallback); torches
+  and camp braziers; weather rules (rain, fog, storm, snow on the ice map; small army
+  effects) and their look and sounds (`weather_fx.gd`); 2 gothic ruins per map with
+  skeleton guards (save version **23**); quiet clumped ground, dither seams, shore foam,
+  reflections, tree/rock variety; unit walk / wind-up / smear / hit-stop / dissolve /
+  afterimages; town life (hand torches, smoker, crows, pond life, leaves, moths); pixel
+  transitions, save badge, inspect ring, HUD that steps aside; the map editor in the
+  Windows game.
+- **Final checks:** gate on the final tree (`917df4c`; game files identical on `main`):
+  **131 suites, 11,350 passed, 0 failed**, rc 0. Sims: all 8 x 6 weathers
+  (`--weather=off|natural|rain|fog|storm|snow`) match the 12-18 baseline line for line.
+  Night perf at Lights = Full: 1.7-3.8 ms on every map (C wave +0.21..+0.44 ms,
+  +0..+8 calls). `tests/phone_portrait.js` on the live build: 4 phones, **694 passed,
+  0 failed**, 0 console errors (the test now expects the first start to open the meadow
+  tutorial and reads the deck frame's gold2 from the palette).
+- **Red on purpose (unchanged):** `north_raid_sim` FAIL; `wolf_sim --job=gather` FAIL
+  ("never Frost Warden"). Both Jamie's balance calls.
+- **Open for Jamie:** Meadow's camp is in the build band, so it gets braziers but no random
+  torches; torches placed in the map editor may stand in the build band; should Demolish
+  remove a *living* camp's walls (today: "Win the camp first")? Plus the older calls below
+  (pacing/balance, settlements stage 6, camp supply, the wolf look, per-map camp pinning).
+- **Not verified:** a real phone, Firefox, a long hand play, the Vercel preview URL (behind
+  Vercel's login).
 
 ## Night shift (2026-12-19 08:33, Hermes; PROGRESS "the last three suites that boot main.tscn never read or write the player's settings")
 

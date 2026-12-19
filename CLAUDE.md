@@ -57,6 +57,13 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
 
 ## What is open (CHECKPOINT.md holds the fresh version)
 
+- **The Dusk pass is live** (2026-12-19): `main` `82e9ca9`, site `79f7fc2` (served pck
+  2,946,340 B, sha256 `57adf421...`), GitHub Release **v0.10.0** with the map editor. Save
+  version 23. Jamie's open calls from it: Meadow's camp in the build band gets braziers only;
+  editor torches may stand in the build band; Demolish on a living camp's walls. The Dusk
+  mood references stay in the private brief: never name them in the repo or the game.
+- Red on purpose: `north_raid_sim` and `wolf_sim --job=gather` (balance calls for Jamie).
+
 - A `claude/*` branch may be waiting for Jamie's OK to land on `main`; do not fast-forward
   one without his word. (`claude/corner-kingdoms-alive-0vt3jp` is not one: Jamie asked for
   that pass to go to `main`, and the branch mirrors it.)
@@ -73,9 +80,11 @@ the JSON under `data/`, but **you may not claim a suite passes** — write "not 
   won (reward, Camp Hall); Hunt with no camp left hunts raiders within 28 tiles of the Den;
   watering is a perk and Raise the power.
 - Test switches: `TreesScript.forced`, `Village.forced`, `WolfScript.forced`,
-  `WolfFxScript.forced` (the forms' motes and drops) are -1 (the real rule: on only in the
-  real game), 0 off, 1 on. Suites and sims run without trees,
-  village mode and the wolf unless they turn them on, then set them back to -1.
+  `WolfFxScript.forced` (the forms' motes and drops) and the Dusk ones (`static var forced`
+  in `scripts/` weather, ruins, torches, life_fx, ground_look, transition, save_icon,
+  day_night, idle_fx, impacts and ambience `.gd`) are -1 (the real rule: on only in the
+  real game), 0 off, 1 on. Suites and sims run without them unless they turn them on, then
+  set them back to -1. `Weather.pinned` holds one kind (the sims' `--weather=`).
 - The phone build bar in village mode is exactly one full page (17 buildings and Demolish).
   A new toolbar building pages it and turns `test_phone_deck`, `test_phone_deck_states`,
   `test_research` and `test_review` red; a buttonless type goes in a list such as
