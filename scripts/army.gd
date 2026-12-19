@@ -3054,6 +3054,7 @@ var afterimages: Array[Dictionary] = []   ## D3 {uid, sprite, frame, pos, face, 
 var _trail_prev: Dictionary = {}    ## D3 uid -> {pos, t}
 var corpses: Array[Dictionary] = [] ## P3 {sprite, pos, face, elevated, t0}
 static var _opaque_cache: Dictionary = {}   ## P3 sprite path -> Array[Vector2i]
+var _draw_sprite_ids: Dictionary = {}       ## Dusk C-units: sprite name -> draw group id
 
 
 ## Real seconds (A4, A5, D3 and P3 are counted on real time, never the game clock).
@@ -3088,12 +3089,13 @@ func begin_hitstop(u: Dictionary, dmg: int, now: float = -1.0, squashed := false
 		return
 	var t := now_s() if now < 0.0 else now
 	var uid := int(u.get("uid", 0))
-	if holds.has(uid) and float(holds[uid].until) >= t:
-		holds[uid].until = maxf(float(holds[uid].until), t + dur)
+	var entry = holds.get(uid)
+	if entry != null and float(entry.until) >= t and is_same(entry.get("u"), u):
+		entry.until = maxf(float(entry.until), t + dur)
 	else:
-		holds[uid] = {"until": t + dur, "pose": {}}
+		holds[uid] = {"until": t + dur, "pose": {}, "u": u}
 	if squashed:
-		squash_until[uid] = t + SQUASH_TIME
+		squash_until[uid] = {"until": t + SQUASH_TIME, "u": u}
 
 
 ## The real-time deadline of `uid`'s hit-stop (0 when none).
@@ -3106,8 +3108,12 @@ func squash_at(u: Dictionary, now: float = -1.0) -> bool:
 	var uid := int(u.get("uid", 0))
 	if not squash_until.has(uid) or not Look.motion() or not Look.effects:
 		return false
+	var e: Dictionary = squash_until[uid]
+	if not is_same(e.get("u"), u):
+		squash_until.erase(uid)   # a loaded game's unit reusing the uid is not this unit
+		return false
 	var t := now_s() if now < 0.0 else now
-	return t < float(squash_until[uid])
+	return t < float(e.until)
 
 
 ## A7: true while `u` is breathing at idle time `t`: a 1 px chest breath every
@@ -3120,6 +3126,22 @@ func breath_at(u: Dictionary, t: float) -> bool:
 		return false
 	var ph := float(absi(int(u.get("uid", 0)) * 29 + 5) % 113) / 113.0 * BREATH_PERIOD
 	return fposmod(t + ph, BREATH_PERIOD) < BREATH_TIME
+
+
+## A7: player soldiers breathe with the baked sub-pixel chest frame (frame 9:
+## the chest mid-tone slides one row, no silhouette move); every other unit
+## breathes with the same 1 px rise as an offset, so a busy night scene keeps
+## its draw calls (the baked frame is one more texture per sprite).
+static func has_breath_frame(sprite: String) -> bool:
+	return sprite == "melee" or sprite == "archer"
+
+
+## The A7 1 px breath offset for `u` at idle time `t` (zero when it is not
+## breathing or when it draws the baked breath frame instead).
+func breath_shift(u: Dictionary, t: float) -> Vector2:
+	if not breath_at(u, t) or has_breath_frame(sprite_of(u)):
+		return Vector2.ZERO
+	return Vector2(0, -1)
 
 
 ## True while `u` has a living target inside its reach and its cooldown is
@@ -3165,7 +3187,7 @@ func live_frame(u: Dictionary, now: float = -1.0) -> int:
 			return F_SMEAR   # A3: the last tick before a melee blow
 		if cd <= WINDUP_TIME:
 			return F_WINDUP  # A2: the wind-up before a swing or shot
-	if fx and breath_at(u, time):
+	if fx and breath_at(u, time) and has_breath_frame(sprite):
 		return F_BREATH
 	return 0
 
@@ -3179,13 +3201,16 @@ func pose_of(u: Dictionary, now: float = -1.0) -> Dictionary:
 	var uid := int(u.get("uid", 0))
 	if holds.has(uid):
 		var h: Dictionary = holds[uid]
-		if t < float(h.until):
+		if not is_same(h.get("u"), u):
+			holds.erase(uid)   # a loaded game's unit reusing the uid: never hold a stranger
+		elif t < float(h.until):
 			if (h.pose as Dictionary).is_empty():
 				h.pose = _live_pose(u, t)
 			var held: Dictionary = (h.pose as Dictionary).duplicate()
 			held["held"] = true
 			return held
-		holds.erase(uid)
+		else:
+			holds.erase(uid)
 	var live := _live_pose(u, t)
 	live["held"] = false
 	return live
@@ -3193,7 +3218,8 @@ func pose_of(u: Dictionary, now: float = -1.0) -> Dictionary:
 
 func _live_pose(u: Dictionary, now: float) -> Dictionary:
 	return {"frame": live_frame(u, now), "sprite": sprite_of(u),
-		"pos": elevated_pos(u).round(), "kick": kick_offset(u), "shift": idle_shift(u),
+		"pos": elevated_pos(u).round(), "kick": kick_offset(u),
+		"shift": idle_shift(u) + breath_shift(u, time),
 		"face": int(u.get("face", 1)),
 		"flash": u.get("flash", 0) > 0 or u.get("rank_flash", 0.0) > 0.0,
 		"elevated": bool(u.get("elevated", false))}
@@ -3358,6 +3384,14 @@ func _draw_corpse(c: Dictionary, now: float) -> void:
 	draw_sprite_dissolve(self, tex, path, tl, phase, int(c.face))
 
 
+## Dusk C-units: the draw group key of one unit sprite (sprite, frame, flash,
+## face): sprites are drawn in this order so every copy of one texture batches.
+func _draw_group_key(sprite: String, f: int, flash: bool, face: int) -> int:
+	if not _draw_sprite_ids.has(sprite):
+		_draw_sprite_ids[sprite] = _draw_sprite_ids.size()
+	return (((int(_draw_sprite_ids[sprite]) * 16 + f) * 2 + (1 if flash else 0)) * 2 + (0 if face >= 0 else 1))
+
+
 func _draw() -> void:
 	var sorted := units.duplicate()
 	sorted.sort_custom(func(a, b): return elevated_pos(a).y < elevated_pos(b).y)
@@ -3369,6 +3403,14 @@ func _draw() -> void:
 	if wolf_on and str(wolf_brain.order.get("kind", "")) == "attack":
 		marked[int(wolf_brain.order.uid)] = true
 	var now := now_s()
+	# Forget transient drawing state of units that are gone (a loaded game, a
+	# killed unit): it is keyed by uid and never saved.
+	for k in holds.keys():
+		if not _by_uid.has(k):
+			holds.erase(k)
+	for k in squash_until.keys():
+		if not _by_uid.has(k):
+			squash_until.erase(k)
 	# Contact shadows first, so one never falls across the unit standing behind.
 	# They follow Settings > Graphics > Shadows (Look.shadows), the wolf's too.
 	for u in sorted:
@@ -3390,54 +3432,79 @@ func _draw() -> void:
 	prune_corpses(now)
 	for c in corpses:
 		_draw_corpse(c, now)
+	# The selection / target rings under the units, drawn together (one ring
+	# texture batches once instead of splitting every unit sprite batch).
 	for u in sorted:
-		var p: Vector2 = elevated_pos(u).round()
 		if u.get("static", false):
 			continue   # the dungeon draws its door itself
-		var sel: bool = u.selected or (wolf_on and u.has("wolf"))
-		if sel or marked.has(u.uid):
-			var m := Tex.tex(FX_DIR + ("select.png" if sel else "target.png"))
+		var rp: Vector2 = elevated_pos(u).round()
+		var sel0: bool = u.selected or (wolf_on and u.has("wolf"))
+		if sel0 or marked.has(u.uid):
+			var m := Tex.tex(FX_DIR + ("select.png" if sel0 else "target.png"))
 			if m:
-				draw_texture(m, p + Vector2(-6, 2))
+				draw_texture(m, rp + Vector2(-6, 2))
+	# Dusk C-units: every unit's pose is worked out first, then the sprites are
+	# drawn grouped by texture (same sprite frame in a row) so one CanvasItem
+	# batches every copy (the draw-call budget: 4 walk frames a kind). Units
+	# stand on their own tiles (no stacking), so grouping breaks no depth.
+	var groups := {}
+	for u in sorted:
+		if u.get("static", false):
+			continue   # the dungeon draws its door itself
 		var pose := pose_of(u, now)
 		var sprite := str(pose.sprite)
 		var f := int(pose.frame)
 		var face := int(pose.face)
 		var tex := _unit_tex(sprite, f, bool(pose.flash))
-		p = (pose.pos as Vector2) + (pose.kick as Vector2) + (pose.shift as Vector2)
-		if tex:
-			var w := tex.get_width()
-			var h := tex.get_height()
-			# On a wall the feet sit on the section's top cap (4 px higher than the
-			# ground offset): on a vertical run the palisade posts stacked above and
-			# below otherwise read as the archer standing inside the wall.
-			var foot := 1 if bool(pose.elevated) else 5
-			var tl := p + Vector2(-floori(w / 2.0), foot - h)
-			if face < 0:
-				# Godot 4: a negative width mirrors the sprite in place (the rect
-				# keeps its position). `tl.x + w` here drew every left-facing unit
-				# one sprite-width right of where it stands.
-				draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
+		var p: Vector2 = (pose.pos as Vector2) + (pose.kick as Vector2) + (pose.shift as Vector2)
+		var gk := _draw_group_key(sprite, f, bool(pose.flash), face)
+		if not groups.has(gk):
+			groups[gk] = []
+		(groups[gk] as Array).append([u, pose, p, tex, face, f, sprite])
+	var gorder: Array = groups.keys()
+	gorder.sort()
+	for gk in gorder:
+		for it in groups[gk]:
+			var u: Dictionary = it[0]
+			var pose2: Dictionary = it[1]
+			var p: Vector2 = it[2]
+			var tex: Texture2D = it[3]
+			var face := int(it[4])
+			var f := int(it[5])
+			var sprite := str(it[6])
+			if tex:
+				var w := tex.get_width()
+				var h := tex.get_height()
+				# On a wall the feet sit on the section's top cap (4 px higher than the
+				# ground offset): on a vertical run the palisade posts stacked above and
+				# below otherwise read as the archer standing inside the wall.
+				var foot := 1 if bool(pose2.elevated) else 5
+				var tl := p + Vector2(-floori(w / 2.0), foot - h)
+				if face < 0:
+					# Godot 4: a negative width mirrors the sprite in place (the rect
+					# keeps its position). `tl.x + w` here drew every left-facing unit
+					# one sprite-width right of where it stands.
+					draw_texture_rect(tex, Rect2(tl.x, tl.y, -w, h), false)
+				else:
+					draw_texture(tex, tl)
+				track_afterimage(u, p, sprite, f, face, now)
+				if u.has("wolf") and wolf_flick_at(u, time):
+					# The wolf's tail tips up now and then (polish D1): a 2 px nub of
+					# fur one row above the sprite's own tail, outlined like the art.
+					var rear := tl.x if face >= 0 else tl.x + w - 2
+					draw_rect(Rect2(rear, tl.y + 6, 2, 2), COL_WOLF_OUTLINE)
+					draw_rect(Rect2(rear, tl.y + 7, 2, 1), COL_WOLF_TAIL)
+				if int(u.get("carry_n", 0)) > 0:
+					# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
+					# under the tip of the snout (x = the sprite's front edge, 3 rows
+					# below the snout) so the grey stone reads against grass, not fur.
+					var item := Tex.tex(FX_DIR + "carry_%s.png" % ("log" if str(u.get("carry", "")) == "wood" else "stone"))
+					if item:
+						var jaw := p + Vector2(face * floori(w / 2.0), foot - h + 8)
+						draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
 			else:
-				draw_texture(tex, tl)
-			track_afterimage(u, p, sprite, f, face, now)
-			if u.has("wolf") and wolf_flick_at(u, time):
-				# The wolf's tail tips up now and then (polish D1): a 2 px nub of
-				# fur one row above the sprite's own tail, outlined like the art.
-				var rear := tl.x if face >= 0 else tl.x + w - 2
-				draw_rect(Rect2(rear, tl.y + 6, 2, 2), COL_WOLF_OUTLINE)
-				draw_rect(Rect2(rear, tl.y + 7, 2, 1), COL_WOLF_TAIL)
-			if int(u.get("carry_n", 0)) > 0:
-				# The wolf's load (wolf.gd): a log or a stone held in its jaws, hung
-				# under the tip of the snout (x = the sprite's front edge, 3 rows
-				# below the snout) so the grey stone reads against grass, not fur.
-				var item := Tex.tex(FX_DIR + "carry_%s.png" % ("log" if str(u.get("carry", "")) == "wood" else "stone"))
-				if item:
-					var jaw := p + Vector2(face * floori(w / 2.0), foot - h + 8)
-					draw_texture(item, jaw - Vector2(item.get_width() / 2.0, item.get_height() / 2.0).floor())
-		else:
-			draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
-				DuskColours.BLUE2 if u.side == "player" else DuskColours.RED2)
+				draw_rect(Rect2(p - Vector2(3, 8), Vector2(7, 11)),
+					DuskColours.BLUE2 if u.side == "player" else DuskColours.RED2)
 	for p in projectiles:
 		var at: Vector2 = p.pos.round()
 		var a := Tex.tex(FX_DIR + "%s_%d.png" % [p.sprite, dir8(p.dir)])

@@ -336,6 +336,11 @@ func _test_hitstop(army) -> void:
 	army.begin_hitstop(u, 4)
 	var until: float = army.hold_until(int(u.uid))
 	check(until > before and until <= army.now_s() + dur + 0.001, "the hold is counted down on real time (%.3f s)" % dur)
+	# A loaded game's unit that reuses the uid is never held by stale state.
+	var stranger: Dictionary = u.duplicate(true)
+	army.begin_hitstop(u, 4, 60.0, true)
+	check(not bool(army.pose_of(stranger, 60.001).held) and not army.squash_at(stranger, 60.001),
+		"a different unit with the same uid is not held (stale transient state is ignored)")
 	army.remove_unit(u)
 	# Never saved: the transient hit-stop adds no key to a unit dictionary.
 	army.clears_dusk_draw_state()
@@ -457,6 +462,21 @@ func _test_follow_squash_breath(m: Node) -> void:
 			any_motion = true
 	check(not any_motion, "Reduce motion: no breathing")
 	Look.reset()
+	# Guards and raiders breathe with the same 1 px rise as an offset (no extra texture).
+	var guard: Dictionary = army.spawn("orc", Vector2i(32, 46))
+	var gt := -1.0
+	for i in steps:
+		var t := 0.1 * float(i)
+		if army.breath_at(guard, t):
+			gt = t
+			break
+	check(gt >= 0.0, "an orc guard breathes too")
+	if gt >= 0.0:
+		army.time = gt
+		check(army.live_frame(guard) != army.F_BREATH, "the guard breathes without the extra breath texture")
+		check(is_equal_approx(army.pose_of(guard, 123.0).shift.y, -1.0), "the guard's 1 px breath is a rise")
+	army.remove_unit(guard)
+	army.time = 0.0
 	a.path = [Vector2i(29, 46)] as Array[Vector2i]
 	a.goal = Vector2i(29, 46)
 	var moving_breath := false
