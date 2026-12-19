@@ -200,8 +200,9 @@ func apply(plan: Dictionary, v: Dictionary, view: Rect2) -> void:
 	if absf(t - _item_scan_t) > 0.5:
 		_scan_items()
 	var list: Array = plan.get("real", [])
-	var slots := POOL_MAX - (1 if lightning else 0)
-	var n := mini(list.size(), maxi(slots, 0))
+	var n := mini(list.size(), POOL_MAX)
+	if lightning:
+		n = maxi(n - 1, 0)   # Dusk C-weather-fx: one slot for the flash light (any Lights level)
 	var tick := int(plan.get("tick", 0))
 	var flick: Array = cfg.get("flicker", [1.0])
 	var motion := Look.motion()
