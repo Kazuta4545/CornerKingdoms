@@ -36,7 +36,7 @@ extends Node2D
 ## the rest as glow sprites through data/day_night.json "torch" / "brazier").
 ## By day the flame shows and the light is off (the night glow is 0).
 ##
-## Crackle: data/make_sfx.py's "crackle" (quiet, under menu_open's peak),
+## Crackle: tools/make_sfx.py's "crackle" (quiet, under menu_open's peak),
 ## played by Sfx near the camera at night only (day_night glow >= crackle_glow)
 ## and only while a torch stands within crackle_near_px of the view.
 ##
