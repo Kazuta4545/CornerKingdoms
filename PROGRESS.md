@@ -10433,3 +10433,60 @@ prints, U3 readable floats, U4 tap ripple and corner brackets, U6 count-up stock
 - **Note**: `is_smoker` double-hashes because `hash(id)` alone gives 58/1000 over 0..999 (outside
   the 45-55 check); "inside the walls" = inside the influence of the other buildings (every player
   building is otherwise always inside its own ring).
+
+
+## Dusk C-weather-fx (2026-12-19, Hermes)
+
+Passover step 14: the real picture and sound of each weather kind on top of A-weather's rules.
+A-weather's rules are untouched (schedule, kinds, effects on speed and range, save key `game_time`,
+toasts, HUD icon, tint); no rule, timer or saved number reads any of this.
+
+- **`data/weather.json` `"fx"`** (new section; A-weather's keys and numbers unchanged): rain (pool
+  counts and cap, far/near length, speed, alpha, margin, splash count/life/period, ground_darken),
+  fog (banks, cap, radius, alpha, drift/sway, thin_radius_px, thin_floor), storm (min/max gap,
+  flash_s, light_radius/light_height/light_energy, screen_alpha, thunder_delay_s), snow (flakes,
+  cap, fall, sway, wind, alpha, margin, cap_fade_s, cap_alpha, cap_margin_px, cap_max_buildings,
+  cap_rects), wind (streaks, specks, cap, streak_len, speed, alpha, margin_px, lean_px).
+- **`scripts/weather_fx.gd`** (new; made by `Weather._build()` when the weather is on, `weather.fx`;
+  `scripts/weather.gd` only gained the preload, the `fx` var and those four lines in `_build`). One
+  `View` CanvasItem on its own follow-viewport CanvasLayer (layer 3, under the tint and the HUD,
+  over the day/night screen pass), drawn in world pixels: plain rects over one white texture plus
+  one small radial fog texture (the storm adds ~1 draw call). Rain (D6): far 1 x 3 px and near
+  1 x 4 px streaks from a fixed pool wrapping round the camera, 3-frame splashes, wind streaks and
+  specks (W6). Fog: soft drifting banks that thin to `thin_floor` within 48 px of a torch or light
+  (positions READ from torches.active, night_lights.pool and lights.gd sources). Storm: rain plus
+  lightning every 4-9 s for 0.14 s: a short-lived PointLight2D (its own, high and flat so it lights
+  the whole view) at Lights = Full/Simple, a full-screen rect flash at Lights = Off, none at Reduce
+  motion or Effects off; thunder sounds `thunder_delay_s` after; `night_lights.set_lightning` (one
+  small function plus one `if` in `apply`) frees one real-light slot while the flash shows so the
+  Full 16 / Simple 6 caps hold. Snow on a biome in snow_biomes only: drifting flakes (D7) and 1 px
+  roof caps drawn from each building sprite's own skyline (`_top_runs`, cached per type; no new
+  sprite). Ground: `terrain.modulate` darkened by `ground_darken` while rain/storm, the old value
+  put back after (terrain_view.gd untouched). Reduce motion: the same overlays, frozen (the clock
+  does not advance), no flash, no thunder. Effects off: nothing drawn, no ground darkening, no
+  smoke lean (A-weather's tint stays). A dungeon on screen hides it all, like the tint.
+- **Sounds**: `tools/make_sfx.py` new `WEATHER_SOUNDS` list (older WAVs byte-identical): `rain`
+  (3 s seamless loop, -18 dBFS), `wind` (4 s seamless loop, -19), `thunder` (2 s roll, -9).
+  `scripts/sfx.gd`: `WEATHER_SOUNDS` (rain / wind loops, thunder one-shot; SOUNDS stays 17),
+  `Sfx.set_loop(key, level)` / `loop_playing(key)` with one player per loop on the SFX bus, outside
+  the 16 one-shot voices. weather_fx.gd drives the loops from the kind and intensity and plays
+  thunder with the lightning.
+- **Leaning smoke (D5, puff position only)**: `WeatherFxScript.wind_lean_px(f)` added to the puff x
+  in `idle_fx.gd` (`smoke_now`), `torches.gd` (`smoke_now`) and `life_fx.gd` (`_smoker_of`); 0
+  unless the wind blows (rain, storm, snow) and Effects is on.
+- **Tests**: new `tests/test_dusk_weatherfx.gd` 177/0 (seen failing first on the old code: no
+  weather_fx.gd, no WEATHER_SOUNDS; then 172/5 -> 176/1 -> 177/0 while building). `test_weather`
+  238/0, `test_sfx` 160/0, `test_idle_fx` 112/0, `test_torches` 91/0, `test_dusk_life` 95/0,
+  `test_lights` 166/0, `test_day_night` 134/0; `check_code_colours.py` PASS; `balance_sim` PASS.
+  Gate (`ck-qa/logs/dusk-weatherfx/gate`): 129 suites, 10,939 passed, 0 failed, SCRIPT_ERROR=0, rc 0.
+- **Perf** (`perf_probe.gd -- --levels=1 --night --lights=full --weather=storm`; the probe gained
+  `--weather=<kind>`; real window, storm pinned). Fresh A/B pair (`ab_before` = starting commit
+  034b2a7, `ab_after` = this branch, back to back on the busy PC): meadow LEVEL 1 1.63 ms / 55 draw
+  calls -> 1.82 ms / 56 (+0.19 ms, +1 call); glacier_teeth `--zoom=0` 3.45 ms / 200 -> 3.55 ms / 199
+  (+0.10 ms, -1 call). Budget +0.5 ms, +4 calls. (Earlier same-session runs: before 1.51/58 and
+  3.22/199; after 1.95/56, 3.57/201, 1.93/56, 3.96/200; machine noise from parallel jobs.)
+- **Shots** (`tests/dusk_weatherfx_shot.gd`, `prompts/ck-dusk/shots/weatherfx/`, 27 PNGs): desktop
+  256 x 256 (with 2x copies) and iPhone 13 portrait, day and night: rain, fog, storm with the flash
+  caught, snow on glacier_teeth (flakes and roof caps), plus the Lights = Off screen flash at night.
+  All looked at. Not verified: web build / headless Chrome, a real phone, Firefox, a long play; the
+  lightning light at day seen in the desktop shots only.
