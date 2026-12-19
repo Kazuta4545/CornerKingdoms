@@ -8,7 +8,7 @@
     "drift_px": 2,
     "px": 3,
     "cap": 40,
-    "colours": ["d2d2d2", "b6b6b6", "9a9a9a"],
+    "colours": ["c0c0bb", "929ca2", "758c9f"],
     "at": {
       "house": [[20, 0]],
       "manor": [[23, 1]]
@@ -19,7 +19,7 @@
     "frames": 3,
     "frame_s": 0.55,
     "cap": 20,
-    "colour": "c2493a",
+    "colour": "b85934",
     "at": {
       "keep": [{ "x": 25, "y": 1, "w": 4, "h": 3, "pole": 0 }],
       "barracks": [{ "x": 17, "y": 1, "w": 4, "h": 3, "pole": 6 }]
@@ -31,6 +31,6 @@
     "life_s": 0.45,
     "cap": 20,
     "px": [1, 2],
-    "colours": ["e8f6ff", "b9e2f7"]
+    "colours": ["dedcd6", "d3d8dc"]
   }
 }

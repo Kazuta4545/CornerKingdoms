@@ -298,6 +298,51 @@ def check_biomes(palette: dict, fails: list) -> int:
     return n
 
 
+def check_data_colours(palette: dict, fails: list) -> int:
+    """data/buildings.json "color" (toolbar button / fallback tint of each
+    building) and data/idle_fx.json "colour" / "colours" (chimney smoke,
+    pennants, water glints) are drawn as they are: each must be a Dusk colour."""
+    import json
+    n = 0
+
+    def one(where: str, val) -> None:
+        nonlocal n
+        n += 1
+        s = str(val).lstrip("#")
+        try:
+            rgb = tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+        except Exception:
+            fails.append("%s: %r is not a hex colour" % (where, val))
+            print("  FAIL %s: %r is not a hex colour" % (where, val))
+            return
+        if len(s) != 6 or rgb not in palette:
+            fails.append("%s: %r is not a Dusk palette colour" % (where, val))
+            print("  FAIL %s: %r is not a Dusk palette colour" % (where, val))
+
+    def walk(rel: str, o, path: str, keys: tuple) -> None:
+        if isinstance(o, dict):
+            for k, v in o.items():
+                here = "%s.%s" % (path, k) if path else k
+                if k in keys:
+                    for i, c in enumerate(v if isinstance(v, list) else [v]):
+                        one("data/%s %s%s" % (rel, here, "[%d]" % i if isinstance(v, list) else ""), c)
+                else:
+                    walk(rel, v, here, keys)
+        elif isinstance(o, list):
+            for i, v in enumerate(o):
+                walk(rel, v, "%s[%d]" % (path, i), keys)
+
+    n0 = len(fails)
+    for rel, keys in (("buildings.json", ("color",)), ("idle_fx.json", ("colour", "colours"))):
+        path = ROOT / "data" / rel
+        if not path.exists():
+            fails.append("data/%s is missing" % rel)
+            continue
+        walk(rel, json.loads(path.read_text(encoding="utf-8")), "", keys)
+    print("  %s data/buildings.json + data/idle_fx.json colours: %d checked" % ("ok  " if n0 == len(fails) else "FAIL", n))
+    return n
+
+
 def main() -> int:
     palette = load_palette()
     allow = {}
@@ -359,6 +404,7 @@ def main() -> int:
         print("  %s: %d literals left for the orchestrator after that job merges" % (job, n))
     print("allowed white/black use: %d" % len(allowed))
     check_biomes(palette, fails)
+    check_data_colours(palette, fails)
 
     msgs = []
     if total == 0:
