@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build the Corner Kingdoms Windows release zip (Dusk C-editor, v0.10.0).
+"""Build the Corner Kingdoms Windows release zip (v0.10.1; v0.10.0 was the Dusk pass).
 
 Exports the "Windows Desktop" preset with Godot 4.7.2 and writes
-  build/release/CornerKingdoms-v0.10.0-windows.zip
-  build/release/CornerKingdoms-v0.10.0-windows.zip.sha256
+  build/release/CornerKingdoms-v0.10.1-windows.zip
+  build/release/CornerKingdoms-v0.10.1-windows.zip.sha256
 The zip holds CornerKingdoms.exe, CornerKingdoms.pck, Map Editor.bat and
 README.txt at its root. It never uploads anything: the GitHub Release is a
 separate, manual step after Jamie's own yes.
@@ -24,7 +24,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "v0.10.0"
+VERSION = "v0.10.1"
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "build" / "release"
 STAGE = OUT / "_stage"
