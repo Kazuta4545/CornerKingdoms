@@ -54,6 +54,11 @@ const SHAKE_PATTERN: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1), Vector2i
 const STAIN_TIME := 2.6
 const STAIN_FRAMES := 3
 const BODY_TIME := 0.6
+## Dusk C-units P3: the fallen body vanishes pixel by pixel (fixed 4 x 4 Bayer
+## order) over its last 0.3 s of BODY_TIME; with Reduce motion it is removed
+## plainly (no dissolve). The player's own units, which leave no stain body, get
+## the same dissolve from army.gd's draw-only corpse list.
+const DISSOLVE_TIME := 0.3
 const UNIT_DIR := "res://assets/sprites/units/"
 
 ## -1 = automatic (on in the real game), 0 = off, 1 = on (tests, sims).
@@ -81,6 +86,16 @@ static func stain_frame(s: Dictionary) -> int:
 ## True while the fallen body still shows (for a moment after the death).
 static func stain_shows_body(s: Dictionary) -> bool:
 	return float(s.age) < BODY_TIME
+
+
+## P3: the dissolve phase of the fallen body at the end of its moment: 0 while
+## whole, 0..1 over the last DISSOLVE_TIME s of BODY_TIME (1 when gone). With
+## Reduce motion the body does not dissolve: plain removal.
+static func body_dissolve(s: Dictionary) -> float:
+	if not Look.motion():
+		return 0.0
+	var start := BODY_TIME - DISSOLVE_TIME
+	return clampf((float(s.age) - start) / DISSOLVE_TIME, 0.0, 1.0)
 
 var sfx: Node              ## sfx.gd
 var army: Node2D           ## army.gd
@@ -144,9 +159,20 @@ func _on_struck(t: Dictionary, src: Dictionary, ranged: bool, dir: Vector2) -> v
 	if not muted:
 		_play(key, t.pos)
 	var n := dir.normalized()
+	var hit_dmg := 1
+	if army != null and army.has_method("damage_of") and not src.is_empty():
+		hit_dmg = maxi(1, int(army.damage_of(src)))
 	t.flash = FLASH_FRAMES
 	t.kick = Vector2i(roundi(n.x), roundi(n.y))
 	t.kick_t = KICK_TIME
+	# Dusk C-units A4/A5: picture-only hit-stop on the attacker and the target,
+	# scaled by the damage and capped; the struck unit squashes for a tick.
+	# Never a rule, a timer, a position, a cooldown or damage (army.gd holds only
+	# the drawn pose of these two units, counted down on real time).
+	if army != null and army.has_method("begin_hitstop"):
+		army.begin_hitstop(t, hit_dmg, -1.0, true)
+		if not src.is_empty():
+			army.begin_hitstop(src, hit_dmg)
 	spawn("hitdust" if ranged else "spark", t.pos + Vector2(0, -3) - n * 2.0)
 
 
@@ -154,7 +180,12 @@ func _on_unit_died(u: Dictionary) -> void:
 	if not muted:
 		_play(_sound_of(u, "death_sound", "soldier_death" if u.side == "player" else "enemy_death"), u.pos)
 	spawn("puff", u.pos + Vector2(0, -2))
-	if str(u.get("side", "")) != "player" and Look.effects and stain_on():
+	if str(u.get("side", "")) == "player":
+		# Dusk C-units P3: no stain body for the player's own: a draw-only
+		# corpse that dissolves pixel by pixel in army.gd (never in `units`).
+		if Look.effects and army != null and army.has_method("add_corpse"):
+			army.add_corpse(u)
+	elif Look.effects and stain_on():
 		var spr := ""
 		if army != null and army.has_method("sprite_of"):
 			spr = str(army.sprite_of(u))
@@ -321,7 +352,10 @@ func _draw() -> void:
 				var w := bt.get_width()
 				var h := bt.get_height()
 				var tl := base + Vector2(-floori(w / 2.0), 5 - h)
-				if int(s.face) < 0:
+				# Dusk C-units P3: the body dissolves over its last 0.3 s.
+				if army != null and army.has_method("draw_sprite_dissolve"):
+					army.draw_sprite_dissolve(self, bt, str(s.body), tl, body_dissolve(s), int(s.face))
+				elif int(s.face) < 0:
 					draw_texture_rect(bt, Rect2(tl.x, tl.y, -w, h), false)
 				else:
 					draw_texture(bt, tl)

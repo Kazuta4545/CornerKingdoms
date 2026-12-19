@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import random
 import sys
 from pathlib import Path
@@ -21,24 +22,182 @@ from .fx import flash_frames, make_building_flash
 
 
 def make_villagers():
-    """fx/villager_<v>_<f>.png, 5 x 8: three tunic colours x two walk frames."""
+    """fx/villager_<v>_<f>.png, 5 x 8: three tunic colours x four walk frames
+    (Dusk C-units A1: contact, passing, contact, passing; arms and legs swing)."""
     files = []
     for v, tunic in enumerate(("red2", "blue1", "green4")):
-        for f in (0, 1):
+        for f in range(4):
             cv = Canvas(5, 8)
             cv.px(2, 1, "brown1")                 # hair
             cv.px(2, 2, "brown5")                 # face
             cv.rect(1, 3, 3, 4, tunic)            # tunic + arms
-            cv.px(1, 3, "brown5" if f else tunic)  # arm swing
-            cv.px(3, 4, "brown5" if not f else tunic)
-            if f == 0:
+            cv.px(1, 3, "brown5" if f in (1, 2) else tunic)   # arm swing
+            cv.px(3, 4, "brown5" if f in (0, 3) else tunic)
+            if f % 2 == 0:                        # contact: feet apart
                 cv.px(1, 5, "brown0")
                 cv.px(3, 5, "brown0")
-            else:
+            else:                                 # passing: feet together
                 cv.px(2, 5, "brown0")
             finish_unit(cv)
             files.append(cv.save(f"fx/villager_{v}_{f}.png"))
     return files
+
+
+## Dusk C-units frame layout for every UNIT_ROWS kind (11 x 12 canvas, 10 frames):
+##   0-3  walk: contact, passing, contact, passing (the body drops 1 px on the
+##        passing frames, A1; a 1 px trailing cloth pixel behind the body on
+##        those frames, A6)
+##   4    attack pose
+##   5    wind-up / anticipation pose (A2)
+##   6    smear: the swing as a curved band (A3; ranged kinds: a copy of 4)
+##   7    squash: 1 px shorter and 1 px wider (A5)
+##   8    follow-through: the weapon settles 1 row down (A6)
+##   9    breathing idle: the chest mid-tone slides 1 row up (A7)
+UNIT_FRAME_COUNT = 10
+WALK_BOB = [0, 1, 0, 1]
+
+
+def _shift_row(r, dx):
+    if dx > 0:
+        return "." * dx + r[:len(r) - dx]
+    if dx < 0:
+        return r[-dx:] + "." * (-dx)
+    return r
+
+
+def _legs4(narrow, wide):
+    """A1: the four walk leg poses from the old two: contact (wide), passing
+    (narrow), the other foot's contact (wide, shifted), passing (narrow,
+    shifted)."""
+    return [wide, narrow, [_shift_row(r, 1) for r in wide], [_shift_row(r, -1) for r in narrow]]
+
+
+def _smear(cv, cx, cy, r0, r1, a0, a1, c):
+    """A3: a curved band between radii r0..r1 and angles a0..a1, drawn on the
+    Canvas pixel by pixel (no outline or light pass on top)."""
+    steps = 96
+    for i in range(steps + 1):
+        a = a0 + (a1 - a0) * i / steps
+        r = r0
+        while r <= r1 + 1e-9:
+            cv.px(round(cx + math.cos(a) * r), round(cy + math.sin(a) * r), c)
+            r += 0.25
+
+
+def _follow_rows(rows, cols=2):
+    """A6: the rightmost `cols` columns (the weapon / bow) drop one row."""
+    n = max(len(r) for r in rows)
+    g = [list(r.ljust(n, ".")) for r in rows]
+    taken = [(y, x, g[y][x]) for y in range(len(g)) for x in range(n - cols, n) if g[y][x] != "."]
+    for y in range(len(g)):
+        for x in range(n - cols, n):
+            g[y][x] = "."
+    for (y, x, ch) in taken:
+        g[min(y + 1, len(g) - 1)][x] = ch
+    return ["".join(r) for r in g]
+
+
+def _breath_rows(rows):
+    """A7: the torso's most common (mid-tone) pixel slides one row up, its
+    neighbour taking its place: the silhouette does not move."""
+    g = [list(r) for r in rows]
+    counts = {}
+    order = {}
+    for y in range(3, min(6, len(g))):
+        for ch in g[y]:
+            if ch != ".":
+                if ch not in counts:
+                    order[ch] = len(order)
+                counts[ch] = counts.get(ch, 0) + 1
+    if not counts:
+        return ["".join(r) for r in rows]
+    glyph = sorted(counts, key=lambda k: (-counts[k], order[k]))[0]
+    for y in (4, 5, 3):
+        if y >= len(g) or y == 0:
+            continue
+        span = min(len(g[y]), len(g[y - 1]))
+        for x in range(span - 1, -1, -1):
+            if g[y][x] == glyph and g[y - 1][x] != "." and g[y - 1][x] != glyph:
+                g[y - 1][x], g[y][x] = glyph, g[y - 1][x]
+                return ["".join(r) for r in g]
+    return ["".join(r) for r in rows]
+
+
+def _squash_rows(body):
+    """A5: drop one middle torso row (1 px shorter) and double one belly
+    column (1 px wider)."""
+    g = [list(r) for r in body]
+    if len(g) > 4:
+        del g[4]
+    out = []
+    for r in g:
+        if len(r) > 4 and r[4] != ".":
+            out.append("".join(r[:4] + [r[4]] + r[4:]))
+        else:
+            out.append("".join(r))
+    return out
+
+
+def unit_frames(spec, key):
+    """The 10 frames of one unit kind (see UNIT_FRAME_COUNT), each finished
+    with finish_unit (light, heavy underside, outline, contact shadow)."""
+    body, attack, windup = spec["body"], spec["attack"], spec["windup"]
+    legs = _legs4(spec["legs"][0], spec["legs"][1])
+    trail = spec.get("trail", "")
+    out = []
+    for f in range(4):
+        cv = Canvas(11, 12)
+        bob = WALK_BOB[f]
+        rows_to(cv, body, key, 1, 1 + bob)
+        rows_to(cv, legs[f], key, 1, 8)
+        if bob and trail:
+            y = 1 + bob + 3
+            xs = [x for x in range(cv.w) if cv.get(x, y)[3]]
+            if xs and xs[0] > 0 and cv.get(xs[0] - 1, y)[3] == 0:
+                cv.px(xs[0] - 1, y, key[trail])   # the loose cloth lags a pixel behind
+        finish_unit(cv)
+        out.append(cv)
+    # 4: attack
+    cv = Canvas(11, 12)
+    rows_to(cv, attack, key, 1, 1)
+    rows_to(cv, legs[0], key, 1, 8)
+    finish_unit(cv)
+    out.append(cv)
+    # 5: wind-up / anticipation (A2)
+    cv = Canvas(11, 12)
+    rows_to(cv, windup, key, 1, 1)
+    rows_to(cv, legs[0], key, 1, 8)
+    finish_unit(cv)
+    out.append(cv)
+    # 6: smear (A3): a light 3-band arc hugging the body; ranged kinds get the
+    #    attack copy (they have no swing).
+    cv = Canvas(11, 12)
+    rows_to(cv, attack, key, 1, 1)
+    rows_to(cv, legs[0], key, 1, 8)
+    finish_unit(cv)
+    if spec.get("smear", False):
+        _smear(cv, 6.0, 5.0, 3.9, 4.2, -1.05, 0.85, "white")
+        _smear(cv, 6.0, 5.0, 3.4, 3.65, -1.05, 0.85, "grey4")
+        _smear(cv, 6.0, 5.0, 2.9, 3.15, -1.05, 0.85, "gold3")
+    out.append(cv)
+    # 7: squash (A5)
+    cv = Canvas(11, 12)
+    rows_to(cv, _squash_rows(body), key, 1, 2)
+    rows_to(cv, legs[0], key, 1, 8)
+    finish_unit(cv)
+    out.append(cv)
+    # 8: follow-through (A6)
+    cv = Canvas(11, 12)
+    rows_to(cv, _follow_rows(attack + legs[0]), key, 1, 1)
+    finish_unit(cv)
+    out.append(cv)
+    # 9: breathing idle (A7)
+    cv = Canvas(11, 12)
+    rows_to(cv, _breath_rows(body), key, 1, 1)
+    rows_to(cv, legs[0], key, 1, 8)
+    finish_unit(cv)
+    out.append(cv)
+    return out
 
 
 UNIT_ROWS = {
@@ -62,6 +221,14 @@ UNIT_ROWS = {
                    ".sSsbbgww",
                    ".sssbb...",
                    "..sbbb..."],
+        "windup": ["..hHh...w.",
+                   "..hhh...w.",
+                   "..fff...w.",
+                   ".sbBb...g.",
+                   "sSsbb.....",
+                   "sssbbb....",
+                   "..sbbb...."],
+        "trail": "b", "smear": True,
     },
     # Archer: green hood and tunic, bow. Faces right.
     "archer": {
@@ -83,6 +250,14 @@ UNIT_ROWS = {
                    "..cccaaat",
                    "..cccc.wb",
                    "...cc...b"],
+        "windup": ["..gGg.....",
+                   "..gggg...b",
+                   "..fff...wb",
+                   ".cCccf..wb",
+                   ".cccfa.aat",
+                   ".cccc..wb.",
+                   "..cc....b."],
+        "trail": "c", "smear": False,
     },
     # Burrowling (cave enemy): purple, red belly, gold eyes, grey claws.
     "enemy": {
@@ -103,6 +278,14 @@ UNIT_ROWS = {
                    "kppppppp.",
                    "kprrrrrpk",
                    ".prrrrrpk"],
+        "windup": [".........",
+                   "..pp.pp..",
+                   ".pppppppk",
+                   ".pYpppYpk",
+                   ".ppppppp.",
+                   "pprrrrrpp",
+                   ".prrrrrp."],
+        "trail": "r", "smear": True,
     },
     # Orc warrior (Ironjaw Clan raider): olive skin, white tusks, red eye, dark iron
     # shoulders over a red war cloth, a big axe. Faces right.
@@ -126,6 +309,14 @@ UNIT_ROWS = {
                    "sarrrashX",
                    ".arrra..x",
                    "..bbbb..."],
+        "windup": ["..sSs...hX",
+                   ".ssSe...hX",
+                   "..tst..h..",
+                   "aAaaA..h..",
+                   "arrras.h..",
+                   ".arrra....",
+                   "..bbbb...."],
+        "trail": "r", "smear": True,
     },
     # Orc archer: red bandana, olive skin and bare arms, tusks, leather vest, short
     # bow. Faces right.
@@ -149,6 +340,14 @@ UNIT_ROWS = {
                    ".scccaaaq",
                    "..ccc..wb",
                    "..pppp..b"],
+        "windup": ["..rRr....",
+                   "..sSSe..b",
+                   "..tst..wb",
+                   ".sCccsSwb",
+                   ".scccaaq.",
+                   "..ccc..wb",
+                   "..pppp..b"],
+        "trail": "c", "smear": False,
     },
     # Zombie (cave guard): pale grey skin with green rot, red eye, arms held out in
     # front, torn blue rags, bare feet. Pale so it never reads as an orc. Faces right.
@@ -171,27 +370,33 @@ UNIT_ROWS = {
                    "..rrrr...",
                    "..rRr.r..",
                    "..pppp..."],
+        "windup": ["..hzZ....",
+                   "..zZE....",
+                   "...z.....",
+                   "..rRrzZzz",
+                   ".rrrZzzZ.",
+                   "..rRr.r..",
+                   "..pppp..."],
+        "trail": "r", "smear": True,
     },
 }
 
 
 def make_units():
-    """units/<kind>_0.png, _1.png (walk) and _2.png (attack), 11 x 12 each."""
+    """units/<kind>_0..9.png (Dusk C-units: 0-3 walk, 4 attack, 5 wind-up,
+    6 smear, 7 squash, 8 follow-through, 9 breathing idle) and their hit-flash
+    copies, 11 x 12 each."""
     files = []
     for kind, spec in UNIT_ROWS.items():
-        frames = [spec["body"] + spec["legs"][0], spec["body"] + spec["legs"][1],
-                  spec["attack"] + spec["legs"][0]]
-        for f, rows in enumerate(frames):
-            cv = Canvas(11, 12)
-            rows_to(cv, rows, spec["key"], 1, 1)
-            finish_unit(cv)
+        for f, cv in enumerate(unit_frames(spec, spec["key"])):
             files.append(cv.save(f"units/{kind}_{f}.png"))
+    files += make_unit_flash()
     return files
 
 
 def make_unit_flash():
-    """Hit-flash copies of the town units (3 frames each)."""
-    return flash_frames([(kind, 3) for kind in UNIT_ROWS])
+    """Hit-flash copies of the town units (every frame of each kind)."""
+    return flash_frames([(kind, UNIT_FRAME_COUNT) for kind in UNIT_ROWS])
 
 
 CAMP_UNIT_KEYS = {
@@ -209,13 +414,9 @@ def make_camp_units():
         spec = UNIT_ROWS[base]
         key = dict(spec["key"])
         key.update(recolour)
-        frames = [spec["body"] + spec["legs"][0], spec["body"] + spec["legs"][1],
-                  spec["attack"] + spec["legs"][0]]
-        for f, rows in enumerate(frames):
-            cv = Canvas(11, 12)
-            rows_to(cv, rows, key, 1, 1)
-            finish_unit(cv)
+        for f, cv in enumerate(unit_frames(spec, key)):
             files.append(cv.save(f"units/{kind}_{f}.png"))
+        files += flash_frames([(kind, UNIT_FRAME_COUNT)])
     return files
 
 

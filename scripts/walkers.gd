@@ -29,6 +29,8 @@ const STEP_EVERY_PX := 5.0
 const FX_DIR := "res://assets/sprites/fx/"
 const Tex := preload("res://scripts/tex_cache.gd")
 const VARIANTS := 3
+## Dusk C-units (A1): four walk frames per villager (was two).
+const WALK_FRAMES := 4
 ## door_of() found no walkable tile ((-1, -1) is real land once the map grew).
 const NO_DOOR := GridModel.NO_TILE
 var _cheapest := 1.0   ## the cheapest walk_cost (every tile weight is scaled by it)
@@ -52,7 +54,7 @@ func setup(p_model: GridModel, p_catalog: BuildingCatalog) -> void:
 	catalog = p_catalog
 	for v in VARIANTS:
 		var pair: Array[Texture2D] = []
-		for f in 2:
+		for f in WALK_FRAMES:
 			var path := FX_DIR + "villager_%d_%d.png" % [v, f]
 			pair.append(load(path) if ResourceLoader.exists(path) else null)
 		_frames.append(pair)
@@ -439,9 +441,9 @@ func _draw() -> void:
 		var standing := not is_outside(w)
 		if not standing and not live:
 			continue
-		var frame := 0 if standing else int(w.walked / 3.0) % 2
+		var frame := 0 if standing else int(w.walked / 3.0) % WALK_FRAMES
 		var off: Vector2 = idle_pose(w, i) if standing else Vector2.ZERO
-		shown.append([w, int(w.variant) * 2 + frame, off, standing])
+		shown.append([w, int(w.variant) * WALK_FRAMES + frame, off, standing])
 	# By sprite, so neighbours sharing a sprite go in one draw batch (polish D1
 	# draws more villagers: the ones waiting at a door).
 	shown.sort_custom(func(a, b): return a[1] < b[1])
@@ -451,7 +453,7 @@ func _draw() -> void:
 	for s in shown:
 		var w: Dictionary = s[0]
 		var key: int = s[1]
-		var tex: Texture2D = _frames[key / 2][key % 2]
+		var tex: Texture2D = _frames[key / WALK_FRAMES][key % WALK_FRAMES]
 		var p: Vector2 = w.pos.round() + (s[2] as Vector2)
 		if tex:
 			draw_texture(tex, p - Vector2(2, 7))
